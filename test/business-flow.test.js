@@ -1,0 +1,300 @@
+'use strict';
+// v2.0.0 #v2-5: 業務フロー図（たたき台 1・3）のテスト。最初の画面の「業務フロー図」の段と「＋ MPD から業務フロー図を追加する」・業務フロー図の画面・
+// 工程のリンク先（システム → アプリ → 画面設計 → 画面 → ステータス）と［リンク先を開く］・工程から操作確認モード・MPD の取り込み直し（工程の id とリンク先を保つ）・
+// MPD への出力（元の MPD の対応しないシェイプ・グループ枠・補足を残す）・編集の画面の「業務フロー図の工程」・保存と読み直し・元に戻す・ごみ箱と完全な削除。
+// 資料の窓口（preload.js の materialsAPI）は身代わり。MPD の案と出力は、本物の bdm-swimlane.js・bdm-export.js で作る（main の側と同じ中身）。
+// 名前は架空の業務（出張申請・旅費精算・顧客管理）だけを使う。AI のツールの試験は test/business-flow-ai.test.js
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { bootApp, waitFor } = require('./harness');
+const { bdmPlan } = require('../bdm-swimlane');
+const { exportBdmHtml } = require('../bdm-export');
+const { extractBdmState } = require('../bdm-state');
+
+const KEY = 'mockimagemaker.v1';
+const OLD = '2026-10-01T00:00:00.000Z';
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const ticks = async (n = 4) => { for (let i = 0; i < n; i++) await tick(); };
+const click = (el) => el.dispatchEvent(new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true }));
+function setValue(el, value, type = 'change') {
+  el.value = value;
+  el.dispatchEvent(new el.ownerDocument.defaultView.Event(type, { bubbles: true }));
+}
+
+// ── MPD の見本（test/fixtures の出張申請の図に、グループ枠と補足〔メモ〕を追加した物）──
+const TRIP = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'materials', 'bdm-trip-state.json'), 'utf8'));
+const GROUP = { id: 'e20', type: 'group_box', x: 10, y: 60, w: 200, h: 200, text: '申請の手続き', lid: 'e1' };
+const MEMO = { id: 'e21', type: 'supplement', x: 230, y: 200, w: 100, h: 40, text: '旅費規程を確認する', lid: 'e2' };
+const MEMO_EDGE = { id: 'e22', from: 'e21', to: 'e7', label: '', fromLabel: '', toLabel: '', fromLid: null, toLid: null };
+const MPD_V1 = { ...TRIP, diagramName: '出張申請の流れ', nodes: [...TRIP.nodes, GROUP, MEMO], edges: [...TRIP.edges, MEMO_EDGE], uid: 22 };
+// 新しい版: 「出張を申請する」の名前を変え（e5）、「出張精算書」（e10）を削除し、「旅費を振り込む」（e30。経理）を追加し、「概算払いを処理する」（e9）を
+// 承認の前に並べ替えた（承認されたか → 終了 の矢印に変え、概算払いの位置を承認の前の列に動かした）
+function mpdV2() {
+  const s = JSON.parse(JSON.stringify(MPD_V1));
+  s.nodes.find((n) => n.id === 'e5').text = '出張の申請書を書く';
+  s.nodes = s.nodes.filter((n) => n.id !== 'e10');
+  s.edges = s.edges.filter((e) => e.to !== 'e10');
+  s.nodes.push({ id: 'e30', type: 'rect', lid: 'e3', x: 500, y: 540, w: 120, h: 37, text: '旅費を振り込む' });
+  s.edges.push({ id: 'e31', from: 'e9', to: 'e30', label: '' });
+  s.uid = 31;
+  return s;
+}
+const BACKSLASH = String.fromCharCode(92);
+const htmlOf = (st) => `<!DOCTYPE html>\n<html><head><title>図</title><script id="swimlane-state">window.__SWIMLANE_STATE__=${JSON.stringify(st).replace(/<\/script>/gi, '<' + BACKSLASH + '/script>')};</script></head>\n<body><div id="app"></div></body></html>`;
+
+// 資料の窓口の身代わり。pick は queue の先頭のファイル（{ name, state }。なければ取りやめ）を、業務フロー図の id のフォルダに写した返事を返す。
+// bdmPlan と bdmExport は、写したファイルの MPD を本物の bdm-swimlane.js・bdm-export.js で読む。頼みは calls に控える
+function fakeMaterials() {
+  const files = new Map(); // `${systemId}/${file}` → MPD の図の中身
+  const calls = { pick: [], plan: [], export: [], remove: [], sweep: [] };
+  const queue = [];
+  let n = 0;
+  const api = {
+    available: true,
+    pick: async (systemId) => {
+      calls.pick.push(systemId);
+      const next = queue.shift();
+      if (!next) return { ok: false, canceled: true };
+      n += 1;
+      const id = `m-${n}`;
+      if (next.kind && next.kind !== 'bdm') return { ok: true, added: [{ id, name: next.name, kind: next.kind, size: 100, file: `${id}.pdf` }], skipped: [] };
+      files.set(`${systemId}/${id}.html`, next.state);
+      return { ok: true, added: [{ id, name: next.name, kind: 'bdm', size: 4096, file: `${id}.html` }], skipped: [] };
+    },
+    addDropped: async () => ({ ok: true, added: [], skipped: [] }),
+    read: async () => ({ ok: false, error: { code: 'unavailable', message: '身代わり' } }),
+    bdmPlan: async (req) => {
+      calls.plan.push(plain(req));
+      const st = files.get(`${req.systemId}/${req.file}`);
+      return st ? { ok: true, plan: bdmPlan(st) } : { ok: false, error: { code: 'file_missing', message: '資料のファイルが見つかりません。' } };
+    },
+    bdmExport: async (req) => {
+      calls.export.push(plain(req));
+      const st = files.get(`${req.systemId}/${req.file}`);
+      const out = exportBdmHtml(htmlOf(st), req.plan);
+      calls.lastHtml = out.html;
+      return { ok: true, path: `C:\\出力\\${req.name}`, warnings: out.warnings, counts: out.counts };
+    },
+    sweep: async (keep) => { calls.sweep.push(plain(keep)); return { ok: true, removedFiles: 0, removedDirs: 0 }; },
+    removeSystem: async (systemId) => { calls.remove.push(systemId); return { ok: true, removed: 1 }; },
+  };
+  return { api, calls, queue, files };
+}
+
+// ── 見本（架空の業務。kintone に出張申請アプリ、Salesforce に旅費精算アプリ）──
+const screen = (id, name, parts = []) => ({ id, name, device: 'pc', width: 1280, height: 800, showHeader: true, tablePos: 'right', parts, callouts: [] });
+const STATUS = {
+  id: 'i-st', name: 'ステータス', type: 'status', required: false, memo: '', lookup: null, link: null,
+  props: { states: [{ id: 't-draft', name: '下書き' }, { id: 't-wait', name: '承認待ち' }], actions: [] },
+};
+// 申請の入力の画面の［申請する］ボタンは、申請の一覧の画面へ移る（操作確認モードの確かめ）
+const SUBMIT = { id: 'p-submit', type: 'button', x: 40, y: 600, w: 160, h: 40, label: '申請する', props: { to: 'screen', toScreen: 's-list' } };
+const design = (id, name, target, extra = {}) => ({
+  id, name, target, description: '', createdAt: OLD, updatedAt: OLD, trashedAt: null, revisions: [], items: [],
+  screens: [screen(`s1-${id}`, '一覧')], mapPos: {}, processPos: {}, flowPos: {}, ...extra,
+});
+const app = (id, name, target, designIds) => ({
+  id, name, target, description: '', createdAt: OLD, updatedAt: OLD, trashedAt: null, designIds, roles: [], swimlane: { steps: [], edges: [] },
+  materials: [], notes: {}, revisions: [],
+});
+function sampleState() {
+  return plain({
+    schemaVersion: 4,
+    settings: { customTargets: [], mapPos: {} },
+    designs: [
+      design('d-trip', '出張申請', 'kintone', { screens: [screen('s-list', '申請の一覧'), screen('s-in', '申請の入力', [SUBMIT])], items: [STATUS] }),
+      design('d-pay', '旅費精算', 'salesforce'),
+      design('d-cust', '顧客管理', 'salesforce'),
+    ],
+    systems: [app('y-trip', '出張申請アプリ', 'kintone', ['d-trip']), app('y-pay', '旅費精算アプリ', 'salesforce', ['d-pay'])],
+  });
+}
+
+async function boot(t, { state = sampleState(), materials = fakeMaterials(), storage = null } = {}) {
+  const a = bootApp({ localStorage: storage ? null : { [KEY]: JSON.stringify(state) }, storage, materialsAPI: materials ? materials.api : null });
+  if (t) t.after(() => a.close());
+  const api = await a.api();
+  const $ = (sel) => a.document.querySelector(sel);
+  const $$ = (sel) => [...a.document.querySelectorAll(sel)];
+  const S = () => api.store.state;
+  return {
+    app: a, api, $, $$, S, materials,
+    flows: () => plain(api.bizFlowsOf(S())),
+    flow: (id) => plain(api.findBizFlow(S(), id)),
+    toast: () => $('#toast').textContent,
+    side: () => $('#sys-side').textContent,
+    list: () => $('#sys-list').textContent.replace(/\s+/g, ''),
+    node: (id) => $(`#sys-swim .mnode[data-node="w:${id}"]`),
+    // 工程の src.id（元の MPD の箱の id）から工程を引く
+    stepOf: (flowId, box) => plain(api.findBizFlow(S(), flowId).swimlane.steps.find((w) => w.src && w.src.id === box) || null),
+    dialog: () => $('#dialog-root .modal'),
+    ok: () => click($('#dialog-root [data-dlg="ok"]')),
+    cancel: () => click($('#dialog-root [data-dlg="cancel"]')),
+  };
+}
+// MPD から業務フロー図を作る（最初の画面の「＋ MPD から業務フロー図を追加する」を押す）。戻り値は作った業務フロー図の id
+async function addFlow(b, state = MPD_V1, name = '出張申請の流れ.html') {
+  b.materials.queue.push({ name, state });
+  click(b.$('.sys-list [data-action="add-biz"]'));
+  await waitFor(() => b.api.ui.view === 'system' && b.api.isBizFlowId(b.api.ui.systemId), { label: '業務フロー図の画面' });
+  return b.api.ui.systemId;
+}
+// 工程を選んで、右のパネルの選ぶ欄（data-sw）を変える
+function pickRef(b, stepId, sw, value) {
+  b.api.selectStep(stepId);
+  const el = b.$(`#sys-side select[data-sw="${sw}"]`);
+  assert.ok(el, `右のパネルに ${sw} の欄がある`);
+  setValue(el, value);
+}
+
+// ── 最初の画面と MPD からの作成 ──
+test('最初の画面: 「＋ MPD から業務フロー図を追加する」は資料の窓口があるときだけ。押すと MPD を選び、工程・役割・矢印・src を取り込んだ業務フロー図を作って開く', async (t) => {
+  const plainBoot = await boot(t, { materials: null });
+  assert.equal(plainBoot.$('.sys-list [data-action="add-biz"]'), null, 'ブラウザで開いたとき（資料の窓口なし）は出さない');
+  const b = await boot(t);
+  assert.equal(b.$('.sys-list [data-action="add-biz"]').textContent, '＋ MPD から業務フロー図を追加する');
+  assert.equal(b.$('.sys-list .sys-sec-box.biz'), null, '業務フロー図がないときは段を出さない');
+  const id = await addFlow(b);
+  assert.match(id, /^bf-/);
+  assert.deepEqual(b.materials.calls.pick, [id], '新しい業務フロー図の id のフォルダに写してもらう');
+  assert.deepEqual(b.materials.calls.plan, [{ systemId: id, file: 'm-1.html' }]);
+  const f = b.flow(id);
+  assert.equal(f.name, '出張申請の流れ', '名前は MPD の図の名前');
+  assert.deepEqual(f.roles.map((r) => r.name), ['申請者', '上長', '経理']);
+  assert.equal(f.swimlane.orientation, 'vertical', '図の向きは MPD の向き');
+  assert.deepEqual(f.swimlane.steps.map((w) => [w.src.id, w.text, w.kind]), [
+    ['e4', '開始', 'start'], ['e5', '出張を申請する', 'task'], ['e6', '出張申請システムに入力', 'input'], ['e7', '上長が承認する', 'task'],
+    ['e8', '承認されたか', 'decision'], ['e9', '概算払いを処理する', 'task'], ['e10', '出張精算書', 'doc'], ['e11', '終了', 'end'],
+  ]);
+  assert.deepEqual(f.swimlane.steps[1].src, { id: 'e5', x: 60, y: 140, w: 120, h: 37, material: 'm-1', text: '出張を申請する', role: '申請者' }, 'src に元の箱・資料の行・取り込んだ時の文字と役割');
+  assert.equal(f.swimlane.edges.length, 8);
+  assert.equal(f.swimlane.edges.find((e) => e.label === '差し戻し').to, b.stepOf(id, 'e5').id);
+  assert.deepEqual({ ...f.source, addedAt: '' }, { id: 'm-1', name: '出張申請の流れ.html', kind: 'bdm', size: 4096, addedAt: '', memo: '', file: 'm-1.html', keys: ['e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e10', 'e11'] });
+  // 業務フロー図の画面（たたき台 3）
+  assert.equal(b.$('#sys-title').textContent, '出張申請の流れ（業務フロー図）');
+  assert.equal(b.api.ui.sysPanel, 'swimlane');
+  assert.deepEqual(b.$$('#sys-list .sys-entry b').map((e) => e.textContent), ['概要', '役割', '業務フロー図', '元にした MPD', '履歴']);
+  assert.match(b.list(), /業務フロー図工程8つ🔷元にしたMPD出張申請の流れ\.html/);
+  assert.match(b.list(), /リンク先まだリンク先がありません/);
+  assert.deepEqual(b.$$('#toolbar .rgroup .glabel').map((e) => e.textContent).slice(0, 2), ['ファイル', 'MPD']);
+  assert.equal(b.$('#sys-biz-reimport').disabled, false);
+  assert.equal(b.$('#sys-biz-export').disabled, false);
+  assert.equal(b.$('#toolbar [data-action="export"]'), null, 'アプリを出力するボタンは出さない');
+  assert.equal(b.$$('#sys-swim .swim-inner .mnode.sw').length, 8);
+  assert.match(b.toast(), /「出張申請の流れ\.html」から業務フロー図「出張申請の流れ」を作りました（工程 8 つ・矢印 8 本）/);
+  // 最初の画面の段（たたき台 1）
+  b.api.goHome();
+  assert.equal(b.$('.sys-list .sys-sec-box.biz .sys-sec').textContent.replace(/\s+/g, ''), '▾業務業務フロー図1件');
+  assert.deepEqual(b.$$('.sys-list .sys-item.biz').map((e) => e.textContent), ['出張申請の流れ工程 8 つ']);
+  click(b.$('.sys-list .sys-sec-box.biz .fold'));
+  assert.equal(b.$$('.sys-list .sys-item.biz').length, 0, '▾ で畳む');
+  click(b.$('.sys-list .sys-sec-box.biz .fold'));
+  click(b.$('.sys-list .sys-item.biz'));
+  assert.equal(b.api.ui.systemId, id, '行を押すと業務フロー図の画面を開く');
+});
+
+test('MPD でないファイル・工程のない図は、業務フロー図を作らない。取りやめたときは何もしない', async (t) => {
+  const b = await boot(t);
+  b.materials.queue.push({ name: '出張規程.pdf', kind: 'pdf' });
+  click(b.$('.sys-list [data-action="add-biz"]'));
+  await waitFor(() => b.toast(), { label: 'お知らせ' });
+  assert.match(b.toast(), /MPD ではありません/);
+  b.materials.queue.push({ name: '空の図.html', state: { ...TRIP, nodes: [], edges: [] } });
+  click(b.$('.sys-list [data-action="add-biz"]'));
+  await waitFor(() => /工程がありません/.test(b.toast()), { label: '工程がない' });
+  click(b.$('.sys-list [data-action="add-biz"]'));
+  await ticks();
+  assert.deepEqual(b.flows(), [], '業務フロー図は作らない');
+  assert.equal(b.S().bizFlows, undefined, 'state に欄も付けない');
+});
+
+// ── 工程のリンク先 ──
+test('リンク先: 右のパネルでシステム → アプリ → 画面設計 → 画面 → ステータスを選ぶ。工程の下に「システム › 画面設計 › 画面」を、システムの色で出す。左の一覧に「リンク先 N つ」', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const w = b.stepOf(id, 'e6');
+  b.api.selectStep(w.id);
+  assert.deepEqual(b.$$('#sys-side .biz-ref .field > span').map((e) => e.textContent), ['システム', 'アプリ', '画面設計', '画面', 'ステータス']);
+  assert.deepEqual(b.$$('#sys-side select[data-sw="ref-target"] option').map((o) => o.textContent), ['（なし）', 'kintone', 'Salesforce', 'Claude で作るアプリ']);
+  assert.equal(b.$('#sys-side [data-action="sys-ref-open"]').disabled, true, 'リンク先がないときは開けない');
+  assert.equal(b.$('#sys-side [data-action="sys-biz-walk"]').disabled, true, '画面を選ぶまで操作確認は押せない');
+  assert.match(b.side(), /元にした MPD の工程「出張申請システムに入力」（レーン「申請者」）と対応しています。/);
+  pickRef(b, w.id, 'ref-target', 'kintone');
+  assert.deepEqual(b.$$('#sys-side select[data-sw="ref-app"] option').map((o) => o.textContent), ['（なし）', '出張申請アプリ'], 'システムのアプリだけ');
+  pickRef(b, w.id, 'ref-app', 'y-trip');
+  assert.deepEqual(b.$$('#sys-side select[data-sw="ref-design"] option').map((o) => o.textContent), ['（なし）', '出張申請'], 'アプリの画面設計だけ');
+  pickRef(b, w.id, 'ref-design', 'd-trip');
+  pickRef(b, w.id, 'ref-screen', 's-in');
+  pickRef(b, w.id, 'ref-state', 't-draft');
+  assert.deepEqual(b.stepOf(id, 'e6').ref, { target: 'kintone', appId: 'y-trip', designId: 'd-trip', screenId: 's-in', stateId: 't-draft' });
+  const tag = b.node(w.id).querySelector('.ref');
+  assert.equal(tag.textContent, 'kintone › 出張申請 › 申請の入力');
+  assert.match(tag.getAttribute('style'), /color:#15803d/, 'kintone は緑');
+  assert.match(b.node(w.id).title, /リンク先: kintone › 出張申請 › 申請の入力/);
+  assert.match(b.list(), /リンク先1つ出張申請kintone›出張申請アプリ/);
+  // アプリだけを指す工程（Salesforce は青）と、画面設計だけを指す工程（システムは画面設計のシステム）
+  const w2 = b.stepOf(id, 'e9');
+  pickRef(b, w2.id, 'ref-app', 'y-pay');
+  assert.deepEqual(b.stepOf(id, 'e9').ref, { target: 'salesforce', appId: 'y-pay', designId: null, screenId: null, stateId: null }, 'アプリを選ぶと、システムもそのアプリのシステム');
+  assert.equal(b.node(w2.id).querySelector('.ref').textContent, 'Salesforce › 旅費精算アプリ');
+  assert.match(b.node(w2.id).querySelector('.ref').getAttribute('style'), /color:#1d4ed8/, 'Salesforce は青');
+  const w3 = b.stepOf(id, 'e11');
+  pickRef(b, w3.id, 'ref-design', 'd-cust');
+  assert.equal(b.node(w3.id).querySelector('.ref').textContent, 'Salesforce › 顧客管理');
+  assert.match(b.list(), /リンク先3つ出張申請kintone›出張申請アプリ旅費精算アプリSalesforce顧客管理Salesforce/);
+  // システムを選び直すと、入らないアプリ・画面設計は外す
+  pickRef(b, w.id, 'ref-target', 'salesforce');
+  assert.deepEqual(b.stepOf(id, 'e6').ref, { target: 'salesforce', designId: null, screenId: null, stateId: null });
+  // 元に戻す（Ctrl+Z）で、選ぶ前に戻る
+  b.api.runCommand('undo');
+  assert.deepEqual(b.stepOf(id, 'e6').ref, { target: 'kintone', appId: 'y-trip', designId: 'd-trip', screenId: 's-in', stateId: 't-draft' });
+});
+
+test('［リンク先を開く］: 画面設計（選んだ画面）を開き、ツールバーの「業務フロー図へ戻る」で戻る。アプリだけならアプリの画面、システムだけならシステムの画面。左の一覧の行も開く', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const w = b.stepOf(id, 'e6');
+  b.api.actions.updateStep(id, w.id, { ref: { target: 'kintone', appId: 'y-trip', designId: 'd-trip', screenId: 's-in' } });
+  b.api.selectStep(w.id);
+  click(b.$('#sys-side [data-action="sys-ref-open"]'));
+  assert.equal(b.api.ui.view, 'editor');
+  assert.deepEqual([b.api.ui.designId, b.api.ui.screenId], ['d-trip', 's-in']);
+  assert.equal(b.$('#tb-home').textContent.replace(/\s+/g, ''), '←業務フロー図へ戻る');
+  assert.equal(b.$('#tb-home').title, '出張申請の流れの画面へ戻ります');
+  b.api.runCommand('backToSystem');
+  assert.deepEqual([b.api.ui.view, b.api.ui.systemId], ['system', id]);
+  b.api.actions.updateStep(id, w.id, { ref: { appId: 'y-pay' } });
+  b.api.openBizRef(b.flow(id), w.id);
+  assert.deepEqual([b.api.ui.view, b.api.ui.systemId], ['system', 'y-pay'], 'アプリの画面');
+  b.api.openSystem(id);
+  b.api.actions.updateStep(id, w.id, { ref: { target: 'salesforce' } });
+  b.api.openBizRef(b.flow(id), w.id);
+  assert.equal(b.api.ui.systemId, 'rel:salesforce', 'システムの画面');
+  b.api.openSystem(id);
+  b.api.actions.updateStep(id, w.id, { ref: { designId: 'd-cust' } });
+  click(b.$('#sys-list .biz-link[data-id="d-cust"]'));
+  assert.deepEqual([b.api.ui.view, b.api.ui.designId], ['editor', 'd-cust'], '左の一覧のリンク先の行は、その画面設計を開く');
+});
+
+test('［▶ 操作確認］: リンク先の画面から操作確認モードを始める。終了すると、その画面設計の編集の画面（「業務フロー図へ戻る」で戻れる）', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const w = b.stepOf(id, 'e6');
+  b.api.actions.updateStep(id, w.id, { ref: { designId: 'd-trip' } });
+  b.api.selectStep(w.id);
+  assert.equal(b.$('#sys-side [data-action="sys-biz-walk"]').disabled, true, '画面がないときは押せない');
+  b.api.actions.updateStep(id, w.id, { ref: { designId: 'd-trip', screenId: 's-in' } });
+  b.api.selectStep(w.id);
+  const btn = b.$('#sys-side [data-action="sys-biz-walk"]');
+  assert.equal(btn.disabled, false);
+  assert.match(btn.title, /リンク先の画面「申請の入力」から、操作確認モードを始めます/);
+  click(btn);
+  assert.deepEqual(plain(b.api.walkState()), { designId: 'd-trip', screenId: 's-in', trail: [] });
+  assert.ok(b.$('#walk-root'));
+  b.api.endWalkthrough();
+  assert.deepEqual([b.api.ui.view, b.api.ui.designId, b.api.ui.editorFrom], ['editor', 'd-trip', id]);
+});
