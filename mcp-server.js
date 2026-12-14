@@ -30,7 +30,7 @@ const errorResult = (code, message, candidates) => ({
 function toToolResult(res) {
   if (!res || res.ok !== true) {
     const e = (res && res.error) || {};
-    return errorResult(e.code || 'internal', e.message || 'アプリからの返事の形が正しくありません。', e.candidates);
+    return errorResult(e.code || 'internal', e.message || 'モックイメージメーカーからの返事の形が正しくありません。', e.candidates);
   }
   const png = (data) => ({ type: 'image', data, mimeType: 'image/png' });
   const content = [];

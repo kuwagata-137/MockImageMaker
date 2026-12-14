@@ -94,7 +94,7 @@ function compareReadBack(read, plan, idOfKey) {
     const r = readById.get(idOfKey.get(s.key));
     const name = `工程${quoted(s.text)}`;
     if (!r) warnings.push(`${name}は、MPD で読み直すと見つかりません。`);
-    else if (r.kind !== s.kind) warnings.push(`${name}は、MPD で読み直すと種類が「${KIND_NAMES[r.kind]}」になります（アプリでは「${KIND_NAMES[s.kind]}」）。`);
+    else if (r.kind !== s.kind) warnings.push(`${name}は、MPD で読み直すと種類が「${KIND_NAMES[r.kind]}」になります（モックイメージメーカーでは「${KIND_NAMES[s.kind]}」）。`);
     else if (r.role !== cleanText(plan.lanes[s.lane]) || r.col !== ranks.get(s.col) || r.text !== cleanText(s.text)) warnings.push(`${name}は、MPD で読み直すと役割・列・文字のどれかが違います。`);
   }
   const edgeKey = (from, to, label) => `${from}\n${to}\n${cleanText(label)}`;

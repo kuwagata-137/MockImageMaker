@@ -34,7 +34,7 @@ test('説明書のページの並び: システムの表紙 → スイムレー�
   const one = (n) => api.exportDocument(d(n), api.store.state, PER, AT).pages.length;
   const [a, b] = [one('出張申請'), one('経費精算')];
   assert.equal(N, 2 + a + b + 1);
-  assert.equal(names[0], '表紙:システム設計書:出張申請システム');
+  assert.equal(names[0], '表紙:アプリ設計書:出張申請システム');
   assert.equal(names[1], 'スイムレーン図');
   assert.equal(names[2], '表紙:画面設計書:出張申請');
   assert.equal(names[2 + a], '表紙:画面設計書:経費精算');
@@ -82,7 +82,7 @@ test('説明書の全部のページで、要素の id と矢印の印の id が
 test('システムの表紙: 小見出し・名前・説明・数・役割とメモ・構築先・ほかの（ごみ箱でない）システムでも使っている画面設計の札・出力した日', async (t) => {
   const { parse, doc, api } = await boot(t);
   const c = parse(doc().pages[0]);
-  assert.equal(c.querySelector('.cv-kicker').textContent, 'システム設計書');
+  assert.equal(c.querySelector('.cv-kicker').textContent, 'アプリ設計書');
   assert.match(c.querySelector('.cv-desc').textContent, /出張の事前申請と/);
   const meta = c.querySelector('.cv-meta').textContent;
   assert.match(meta, /出力した日 2026-10-20/);
@@ -193,7 +193,7 @@ test('画面設計が入っていないシステム: 表紙の一覧は「（画
   assert.match(c.querySelector('.cv-revs').textContent, /（役割はまだありません）/);
   assert.ok(c.querySelector('.cv-cols').classList.contains('stack'));
   assert.deepEqual(JSON.parse(JSON.stringify(x.designs)), []);
-  assert.match(x.html, /<title>空のシステム_システム設計書<\/title>/);
+  assert.match(x.html, /<title>空のシステム_アプリ設計書<\/title>/);
 });
 
 test('表紙の札「〇〇でも使っている」: ほかのシステムの名前は 2 つまで、残りは「ほか N つ」。名前の切れ目でだけ折り返す（見直しの B-5）', async (t) => {
@@ -214,7 +214,7 @@ test('表紙の役割の表: 入る数（roleMax）までにし、残りを省�
   const c = (roleMax) => parse(api.systemCoverHtml(y(), api.store.state, P, [], 1, AT, { roleMax }));
   const one = c(1);
   assert.equal(one.querySelectorAll('.cv-revs tbody tr').length, 1);
-  assert.equal(one.querySelector('.cv-revs .cv-desc-cut').textContent, '（表紙に入りきらないため、残りの役割 2 つを省略しました。全部はアプリのシステムの「役割」で見られます）');
+  assert.equal(one.querySelector('.cv-revs .cv-desc-cut').textContent, '（表紙に入りきらないため、残りの役割 2 つを省略しました。全部はモックイメージメーカーのアプリの画面の「役割」で見られます）');
   const zero = c(0);
   assert.equal(zero.querySelectorAll('.cv-revs tbody tr').length, 0);
   assert.match(zero.querySelector('.cv-revs').textContent, /残りの役割 3 つを省略しました/);

@@ -65,7 +65,7 @@ test('読んだ後に人が直したとき（expect が今の更新日時と違�
   T.actions.updateDesignInfo('d1', { description: '人が直した' });
   const r = await call('update_design', { design: 'd1', expect: read.result.updatedAt, description: 'AI の古い中身' });
   assert.equal(r.error.code, 'stale');
-  assert.match(r.error.message, /「顧客管理」は、読んだ後にアプリで変更されました。読み直してから依頼してください/);
+  assert.match(r.error.message, /「顧客管理」は、読んだ後にモックイメージメーカーで変更されました。読み直してから依頼してください/);
   const fresh = await call('get_design', { design: 'd1' });
   assert.equal((await call('update_design', { design: 'd1', expect: fresh.result.updatedAt, description: '読み直した' })).ok, true);
   const t = await call('update_design', { design: '出張申請', description: 'x' });

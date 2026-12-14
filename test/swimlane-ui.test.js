@@ -778,7 +778,7 @@ test('右のパネルの「この工程で使う画面とステータス」: こ
   const { api, $, $$, node } = await boot(t);
   api.actions.updateStep('y-trip', 'w-1', { ref: { designId: 'd-cli', screenId: null, stateId: null } });
   press(node('w-1'));
-  assert.deepEqual($$('#sys-side [data-sw="ref-design"] option').map((o) => o.textContent), ['（なし）', '出張申請', '社員マスタ', '取引先マスタ（このシステムに入っていない）']);
+  assert.deepEqual($$('#sys-side [data-sw="ref-design"] option').map((o) => o.textContent), ['（なし）', '出張申請', '社員マスタ', '取引先マスタ（このアプリに入っていない）']);
   assert.equal($('#sys-side [data-sw="ref-design"]').value, 'd-cli');
   api.actions.updateStep('y-trip', 'w-1', { ref: { designId: 'd-lost', screenId: null, stateId: null } });
   assert.equal($('#sys-side [data-sw="ref-design"] option:checked').textContent, '（ない画面設計）');

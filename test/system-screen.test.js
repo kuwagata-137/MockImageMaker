@@ -98,15 +98,15 @@ async function boot(t, state = sampleState(), sysId = 'y-trip') {
 }
 
 // ── 配置（q62 の案A）──
-test('配置: いちばん上の帯（システムの名前と小さく「（システム）」）・メニューバー（一覧へ・元に戻す・やり直す・選択・接続・手のひらツール・コピー・貼り付け・削除・拡大・縮小・全体を表示）・左の入口 5 つ（資料の窓口がないとき）・右のパネル。最初はスイムレーン図', async (t) => {
+test('配置: いちばん上の帯（システムの名前と小さく「（アプリ）」）・メニューバー（一覧へ・元に戻す・やり直す・選択・接続・手のひらツール・コピー・貼り付け・削除・拡大・縮小・全体を表示）・左の入口 5 つ（資料の窓口がないとき）・右のパネル。最初はスイムレーン図', async (t) => {
   const { $, $$, api, entries } = await boot(t);
   assert.equal($('.brandbar .brand').textContent, 'モックイメージメーカー');
-  assert.equal($('#sys-title').textContent, '出張申請システム（システム）');
-  assert.equal($('#sys-title small').textContent, '（システム）');
+  assert.equal($('#sys-title').textContent, '出張申請システム（アプリ）');
+  assert.equal($('#sys-title small').textContent, '（アプリ）');
   // メニューバーは編集の画面と同じ見た目（組と、組の名前）
   assert.deepEqual($$('#toolbar > .rgroup > .glabel').map((e) => e.textContent), ['ファイル', '履歴', 'モード', '編集', '図の向き', '配置', 'スペース', 'グループ', '表示']);
   assert.match($('#toolbar [data-action="home"]').textContent, /一覧へ/);
-  assert.equal($('#toolbar [data-action="home"]').title, 'システムと画面設計の一覧へ戻ります');
+  assert.equal($('#toolbar [data-action="home"]').title, 'システム・アプリ・画面設計の一覧へ戻ります');
   assert.deepEqual($$('#toolbar .tbtn').map((b) => b.textContent), ['↶ 元に戻す', '↷ やり直す', '⧉ 選んだ工程をコピーする', '📋 コピーした工程を貼り付ける', '✕ 選んだものを削除する', ' スペース挿入', ' スペース調整', '⧉ グループ化', '⧈ グループ解除', ' グループ枠', '＋ 拡大', '－ 縮小', '⊡ 全体を表示', '100%']);
   assert.equal($('#toolbar [data-action="undo"]').disabled, true);
   assert.equal($('#toolbar [data-action="redo"]').disabled, true);
@@ -174,7 +174,7 @@ test('画面設計のカード: 小見出し「画面設計 2 つ」・designIds
   assert.ok(trip.querySelector('.thumb'));
   assert.equal(trip.classList.contains('shared'), false);
   assert.ok(emp.classList.contains('shared'));
-  assert.equal(emp.querySelector('.share-tag').textContent, '2 つのシステムで使っている');
+  assert.equal(emp.querySelector('.share-tag').textContent, '2 つのアプリで使っている');
   assert.equal(emp.querySelector('.share-tag').title, '出張申請システム・経費精算システムで使っています');
   assert.equal(trip.querySelector('.share-tag'), null);
   assert.equal($('#sys-list .sys-add').textContent, '＋ 画面設計を追加する ▾');
@@ -187,7 +187,7 @@ test('カードを押すと、その画面設計の編集の画面を開く。�
   assert.deepEqual([api.ui.view, api.ui.designId], ['editor', 'd-emp']);
   const back = $('#tb-home');
   assert.equal(back.dataset.action, 'back-system');
-  assert.equal(back.textContent, '←システムへ戻る');
+  assert.equal(back.textContent, '←アプリへ戻る');
   assert.equal(back.title, '出張申請システムの画面へ戻ります');
   click(back);
   assert.deepEqual([api.ui.view, api.ui.systemId, api.ui.sysPanel], ['system', 'y-trip', 'roles'], '開いていた入口のまま');
@@ -198,7 +198,7 @@ test('カードを押すと、その画面設計の編集の画面を開く。�
   // 編集の画面から、ほかの画面設計を開いても、戻る先はシステムのまま
   click($$('#sys-list .sys-dcard')[0]);
   api.openDesign('d-cli');
-  assert.equal($('#tb-home').textContent, '←システムへ戻る');
+  assert.equal($('#tb-home').textContent, '←アプリへ戻る');
   click($('#tb-home'));
   assert.equal(api.ui.view, 'system');
   // 最初の画面から開いたとき
@@ -243,7 +243,7 @@ test('カードの「…」: 開く・上へ動かす・下へ動かす・この
   click(more(0));
   assert.equal(api.ui.sysDesignMenu, 'd-trip');
   const items = () => $$('#sys-menu-root [role="menuitem"]');
-  assert.deepEqual(items().map((b) => b.textContent), ['この画面設計を開く', 'この画面設計を上へ移動する', 'この画面設計を下へ移動する', '画面設計をこのシステムから外す']);
+  assert.deepEqual(items().map((b) => b.textContent), ['この画面設計を開く', 'この画面設計を上へ移動する', 'この画面設計を下へ移動する', '画面設計をこのアプリから外す']);
   assert.deepEqual(items().map((b) => b.disabled), [false, true, false, false]);
   assert.equal(more(0).getAttribute('aria-expanded'), 'true');
   click(items()[2]);
@@ -350,7 +350,7 @@ test('「＋ 画面設計を追加する ▾」: 最初の画面と同じ 3 つ�
   setValue($('.modal [name=name]'), '旅費の精算', 'input');
   click($('[data-dlg="ok"]'));
   await waitFor(() => api.ui.view === 'editor', { label: '編集の画面' });
-  assert.equal($('#tb-home').textContent, '←システムへ戻る');
+  assert.equal($('#tb-home').textContent, '←アプリへ戻る');
 });
 
 // ── 概要 ──
@@ -365,7 +365,7 @@ test('概要: 名前（1 行）と説明（複数行）の欄。直すと update
   name.focus();
   setValue(name, '出張と精算のシステム');
   assert.equal(sys().name, '出張と精算のシステム');
-  assert.equal($('#sys-title').textContent, '出張と精算のシステム（システム）');
+  assert.equal($('#sys-title').textContent, '出張と精算のシステム（アプリ）');
   assert.equal($('#sys-view h3').textContent, '概要（出張と精算のシステム）');
   assert.equal(app.document.activeElement, name, '打っている欄は作り直さない');
   setValue(name, '  ');
@@ -568,7 +568,7 @@ test('スイムレーン図: 役割がないときは案内の文と「役割を
 test('履歴: 日時・行（AI の行は紫・戻す前の状態は灰色）・そのときの中身・「この状態に戻す…」。新しい行が上', async (t) => {
   const { $, $$, entry } = await boot(t);
   click(entry('history'));
-  assert.match($('#sys-view .map-note').textContent, /AI がこのシステム（名前・説明・役割・スイムレーン図・画面設計の並び）を変更する前の中身を、自動で記録しています（新しい方から 10 行まで）。「この状態に戻す…」で戻したときは、戻す前の中身を「戻す前の状態」の行に残します（これも新しい方から 10 行まで）。中の画面設計の履歴は、それぞれの画面設計の「改訂履歴」にあります。/);
+  assert.match($('#sys-view .map-note').textContent, /AI がこのアプリ（名前・説明・システム・役割・スイムレーン図・画面設計の並び）を変更する前の中身を、自動で記録しています（新しい方から 10 行まで）。「この状態に戻す…」で戻したときは、戻す前の中身を「戻す前の状態」の行に残します（これも新しい方から 10 行まで）。中の画面設計の履歴は、それぞれの画面設計の「改訂履歴」にあります。/);
   assert.deepEqual($$('#sys-view thead th').map((e) => e.textContent), ['日時', '行', 'そのときの中身', '']);
   const rows = $$('#sys-view tbody tr').map((tr) => [...tr.children].map((td) => td.textContent));
   assert.deepEqual(rows, [
@@ -582,7 +582,7 @@ test('履歴: 日時・行（AI の行は紫・戻す前の状態は灰色）・
 test('履歴: 行がないときの案内', async (t) => {
   const { $, entry } = await boot(t, sampleState(), 'y-exp');
   click(entry('history'));
-  assert.match($('#sys-view').textContent, /まだ履歴はありません。AI がこのシステムを変更すると、変更する前の中身がここに残ります。/);
+  assert.match($('#sys-view').textContent, /まだ履歴はありません。AI がこのアプリを変更すると、変更する前の中身がここに残ります。/);
   assert.equal($('#sys-view table'), null);
 });
 

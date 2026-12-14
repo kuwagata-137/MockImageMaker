@@ -650,7 +650,7 @@ const checkManualScene = () => require('./check-electron-manual')({ launch, conn
   console.log('v1 の形の designs.json: 一覧', m.names.join('、'), '／ 画面のアイテムの項目名', m.labels.join('・'), '／ 項目一覧', m.rows.join('・'));
   console.log('項目を 1 つ足して保存した後: 形の版', m.saved.schemaVersion, '／ 項目', md.items.map((it) => `${it.name}（${it.type}${it.required ? '・必須' : ''}）`).join('、'),
     '／ アイテムが指す項目', md.screens[0].parts.map((p) => (p.itemId ? md.items.find((it) => it.id === p.itemId).name : `なし（${p.label}）`)).join('・'), '／ .bak の形の版', m.bakVersion);
-  const migrateOk = m.labels.join() === '顧客名,区分' && m.rows.join() === '顧客名,区分' && m.saved.schemaVersion === 3 && md.items.length === 3
+  const migrateOk = m.labels.join() === '顧客名,区分' && m.rows.join() === '顧客名,区分' && m.saved.schemaVersion === 4 && md.items.length === 3
     && md.screens[0].parts[0].itemId === md.items[0].id && md.screens[0].parts[1].itemId === md.items[1].id && !md.screens[0].parts[2].itemId
     && md.items[0].required === true && md.items[1].props.options.join() === '法人,個人' && m.bakVersion === 1;
   const v = await migrateV2();
@@ -666,7 +666,7 @@ const checkManualScene = () => require('./check-electron-manual')({ launch, conn
     '／ 閉じた後の designs.json は同じか', JSON.stringify(v.after.designs) === JSON.stringify(v.saved.designs));
   const v2Ok = v.first.badge === '確認待ち' && v.first.states.join() === '受付,確認待ち,確認済み,完了' && v.first.cards === 1
     && v.first.notes.includes('操作なし') && v.first.notes.includes('移動先 1 つ')
-    && v.saved.schemaVersion === 3 && st.props.states.every((s) => /^t-/.test(s.id)) && st.props.actions.length === 1
+    && v.saved.schemaVersion === 4 && st.props.states.every((s) => /^t-/.test(s.id)) && st.props.actions.length === 1
     && part('p-st1').view.current === idOf('確認待ち') && part('p-l1').props.designId === '' && part('p-l1').props.screenId === 's-detail'
     && part('p-b1').props.to === '' && part('p-b1').props.action === '新規登録の画面を開く' && Array.isArray(v.saved.systems)
     && v.bakVersion === 2 && v.again.badge === '確認待ち' && v.again.states.join() === v.first.states.join() && v.again.cards === 1

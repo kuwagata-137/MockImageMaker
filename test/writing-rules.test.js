@@ -77,7 +77,7 @@ test('手引き "writing": 5 項目のルールと文字数の目安があり、
   WR.saveWritingRules(dir, '金額は税込で書く\n敬語を使わない');
   const withRules = guideText('writing', dir);
   assert.ok(withRules.startsWith(base));
-  assert.match(withRules.slice(base.length), /^\n\n## 追加ルール（このアプリの利用者が追加したルール）\n.*追加ルールを優先します。\n- 金額は税込で書く\n- 敬語を使わない$/s);
+  assert.match(withRules.slice(base.length), /^\n\n## 追加ルール（モックイメージメーカーの利用者が追加したルール）\n.*追加ルールを優先します。\n- 金額は税込で書く\n- 敬語を使わない$/s);
   assert.equal(guideText('rules', dir), GUIDES.rules.text);
   assert.equal(guideText('writing', undefined), base, '保存先が分からない時も、手引きは返す');
 });
@@ -106,7 +106,7 @@ test('文字数の目安は、手引き "writing" の表と、ページの点検
   assert.equal(row('ボタンの「押したとき」'), limits.action);
   assert.equal(row('スイムレーン図の工程'), limits.step);
   assert.equal(row('工程のメモ・役割のメモ'), limits.stepMemo);
-  assert.equal(row('画面設計とシステムの説明'), limits.description);
+  assert.equal(row('画面設計とアプリの説明'), limits.description);
   plain(T.AI_WRITING_RULES).forEach((rule) => assert.ok(GUIDES.writing.text.includes(rule), rule));
   app.close();
 });
@@ -136,7 +136,7 @@ test('点検: 目安の文字数を超える説明文と、質問番号・日付
 test('点検: システムの説明・役割のメモ・スイムレーン図の工程と工程のメモも点検する。変えていない説明文は、もう一度渡しても返さない', async () => {
   const { app, ok } = await boot();
   const y = await ok('update_system', { system: 'y1', description: long(201), ops: [{ op: 'set_memo', role: '上長', memo: long(61) }] });
-  assert.deepEqual(y.warnings.map((w) => w.replace(/。.*$/, '')), ['システム「営業管理システム」の説明が 201 字あります（目安 200 字）', '役割「上長」のメモが 61 字あります（目安 60 字）']);
+  assert.deepEqual(y.warnings.map((w) => w.replace(/。.*$/, '')), ['アプリ「営業管理システム」の説明が 201 字あります（目安 200 字）', '役割「上長」のメモが 61 字あります（目安 60 字）']);
   const sys = await ok('get_system', { system: 'y1' });
   const steps = sys.steps.map((w) => ({ id: w.id, roleId: w.roleId, text: w.text }));
   steps[1] = { ...steps[1], text: long(21), memo: long(61) };
@@ -195,7 +195,7 @@ test('「AI と連携」のウィンドウ: 「説明文ルール」に 5 項目
   assert.deepEqual($$('.aic-rule-list li').map(text), ['読み手を意識して書く', '結論だけを簡潔に書く', '検討の経緯を書かない', '理由と未決事項は設計ノートに書く', '技術用語を控える']);
   assert.equal(text($('.aic-rules-label')), '追加ルール（1 行に 1 項目。AI が次に手引きを読んだ時から適用されます）');
   assert.equal($('#aic-rules').value, '金額は税込で書く\n敬語を使わない');
-  assert.match(text($('.aic-rules')), /追加ルールは、このパソコンのアプリに保存されます。出力した HTML には含まれません。/);
+  assert.match(text($('.aic-rules')), /追加ルールは、このパソコンのモックイメージメーカーに保存されます。出力した HTML には含まれません。/);
   assert.deepEqual($$('.modal-actions button:not([hidden])').map((b) => b.textContent), ['追加ルールを保存する', 'このウィンドウを閉じる']);
   assert.equal($('#aic-rules-saved').hidden, true);
   $('#aic-rules').value = '金額は税込で書く\n\n  ボタン名は ［ ］ で囲む  ';

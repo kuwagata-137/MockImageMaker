@@ -63,12 +63,12 @@ async function boot(t, state = sampleState()) {
 const notesOf = (sys, id) => plain(sys(id).notes);
 
 // ── 定数 ──
-test('定数: 段階の鍵と順・段階の名前・進捗・文の上限。SCHEMA_VERSION は 3 のまま', async (t) => {
+test('定数: 段階の鍵と順・段階の名前・進捗・文の上限。SCHEMA_VERSION は 4（設計ノートでは上げていない。v2.0.0 でアプリの target のために上げた）', async (t) => {
   const { api } = await boot(t);
-  assert.equal(api.SCHEMA_VERSION, 3);
+  assert.equal(api.SCHEMA_VERSION, 4);
   assert.deepEqual(plain(api.NOTE_STAGES), ['read', 'flow', 'items', 'screens', 'docs']);
   assert.deepEqual(plain(api.NOTE_STAGE_NAMES), {
-    read: '① 資料から読み取る', flow: '② 業務の流れ', items: '③ データベースの項目', screens: '④ 画面', docs: '⑤ システム設計書と出力',
+    read: '① 資料から読み取る', flow: '② 業務の流れ', items: '③ データベースの項目', screens: '④ 画面', docs: '⑤ アプリ設計書と出力',
   });
   assert.deepEqual(plain(api.NOTE_STATES), ['todo', 'doing', 'review', 'done', 'skipped']);
   assert.equal(api.NOTE_TEXT_MAX, 8000);
@@ -440,7 +440,7 @@ test('中身が同じになる操作は履歴に積まず、更新日時も変�
 // ── 履歴・ごみ箱・完全に削除 ──
 test('設計ノートはシステムの履歴の写しに入らない（SYSTEM_CONTENT_KEYS・systemContentOf）。履歴の行に戻しても、設計ノートは変わらない', async (t) => {
   const { api, sys } = await boot(t);
-  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'roles', 'swimlane', 'designIds']);
+  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'target', 'roles', 'swimlane', 'designIds']);
   assert.equal('notes' in api.systemContentOf(sys('y-trip')), false);
   const content = api.systemContent(sys('y-trip'));
   api.actions.setNoteMemo('y-trip', '設計ノートだけを直した');

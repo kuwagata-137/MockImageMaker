@@ -23,7 +23,7 @@ const UNIQUE_MAX = 999; // writeUnique で番号を付ける上限
 // それより短くして、入口が時間切れにした後で頼みを実行しないようにする（書く頼みを AI がやり直して 2 回入るのを防ぐ）
 const QUEUE_GRACE_MS = 10000;
 const MSG = {
-  protocol: 'アプリの版が変わりました。AI のアプリを起動し直してください。',
+  protocol: 'モックイメージメーカーの版が変わりました。AI のアプリを起動し直してください。',
   timeout: P.TIMEOUT_MESSAGE,
   queueTimeout: 'ほかの依頼を実行していて、順番が来る前に時間切れになりました。この依頼は実行していません。もう一度依頼してください。',
 };
@@ -67,8 +67,8 @@ function listen(srv, pipe) {
 // onRequest の返事 { ok, result?, image?, error? } に id を付ける（返事の中の id は使わない）
 function answerFor(id, outcome) {
   if (outcome === TIMEOUT) return failure(id, 'timeout', MSG.timeout);
-  if ('error' in outcome) return failure(id, 'internal', `アプリの中で失敗しました（${errText(outcome.error)}）。`);
-  if (!isPlainObject(outcome.value)) return failure(id, 'internal', 'アプリの中で失敗しました（返事の形が正しくありません）。');
+  if ('error' in outcome) return failure(id, 'internal', `モックイメージメーカーの中で失敗しました（${errText(outcome.error)}）。`);
+  if (!isPlainObject(outcome.value)) return failure(id, 'internal', 'モックイメージメーカーの中で失敗しました（返事の形が正しくありません）。');
   const { id: _ignored, ...rest } = outcome.value;
   return { id, ...rest, ok: rest.ok === true };
 }

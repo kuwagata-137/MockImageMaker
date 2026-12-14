@@ -9,7 +9,7 @@
 //   （クラウドのセッションで npm が使えないときは NODE_PATH=/opt/node22/lib/node_modules で playwright を使う）。
 //   差のある所（画面の大きさ・evaluate の引数）は下の薄い関数でそろえる。
 // Linux では日本語が中国語の字体に落ちるので、IPA P ゴシックを先にする fonts.conf を一時ファイルに書いて FONTCONFIG_FILE で渡す（Windows では何もしない）。
-// 窓は出さない（headless）。見本は架空の業務（出張申請システムなど）だけを使い、AI の道具（テスト用の窓口の aiDispatch）で組み立てる。
+// 窓は出さない（headless）。見本は架空の業務（アプリ「出張管理」など）だけを使い、AI の道具（テスト用の窓口の aiDispatch）で組み立てる。
 // 注釈（赤い枠・番号・カーソルの絵・矢印・札）は、撮る直前にページのいちばん上へ重ねる SVG で描き、撮ったら外す。
 //   注釈の先が見つからないときは例外で止める（画面が変わって注釈が黙ってずれるのを防ぐ）。
 'use strict';
@@ -335,7 +335,7 @@ async function shot(name, opts = {}) {
   const so = { path: path.join(OUT, file), type: fmt };
   if (fmt === 'jpeg') so.quality = 85;
   if (clip) so.clip = clip;
-  // puppeteer は切り抜くとき、既定で窓の大きさを一時的に変える。アプリは窓の大きさが変わるとシステムのメニューを閉じるので、変えずに撮る
+  // puppeteer は切り抜くとき、既定で窓の大きさを一時的に変える。モックイメージメーカーは窓の大きさが変わるとアプリのメニューを閉じるので、変えずに撮る
   if (clip && B.kind === 'puppeteer') so.captureBeyondViewport = false;
   await page.screenshot(so);
   await ev(() => window.__mnl.clear());
@@ -344,9 +344,11 @@ async function shot(name, opts = {}) {
 }
 
 // ============================================================
-//  見本（架空の業務: 出張申請システム）
+//  見本（架空の業務: アプリ「出張管理」。システムは kintone）
+//  v2.0.0（#v2-2 階層再編）から、前の「システム」はアプリと呼ぶ。名前は、用語の「システム」（kintone など）と取り違えないよう「出張管理」にした
+//  （画面設計の名前「出張申請」とも別の名前にする）。AI のツールの名前・引数の名前（create_system・system）は、互換のため system のまま
 // ============================================================
-const SYS = '出張申請システム';
+const SYS = '出張管理';
 const T = (fn, arg) => ev(fn, arg); // ページの中で window.__test__ を使う短い書き方
 const designId = (name) => T((n) => window.__test__.store.state.designs.find((d) => d.name === n).id, name);
 const systemId = () => T((n) => window.__test__.store.state.systems.find((y) => y.name === n).id, SYS);
@@ -358,10 +360,11 @@ async function partId(design, screen, label) {
   return p.id;
 }
 
-// 見本を組む。システム 1 つ（役割 3・画面設計 3・スイムレーン・資料・設計ノート）と、システムに入っていない画面設計 2 つ
+// 見本を組む。アプリ 1 つ（システムは kintone。役割 3・画面設計 3・スイムレーン・資料・設計ノート）と、どのアプリにも入っていない画面設計 2 つ
+// （日報は kintone、取引先マスタは Salesforce。最初の画面の左の一覧に、kintone のアプリと（アプリ未登録）・Salesforce の（アプリ未登録）が並ぶ）
 // 画面設計は、作る先が kintone・Salesforce でも標準の見た目で作る（使用説明書の画像の多くは標準の見た目で説明する。ほかの見た目は 3.10 の looks で撮る）
 async function sampleAll({ notes = true, materials = true } = {}) {
-  await call('create_system', { name: SYS, description: '出張の事前申請と、上長の承認、旅費の精算までをまとめるシステム。紙の申請書と押印をやめ、申請から精算までの進捗を、誰でも見られるようにする。' });
+  await call('create_system', { name: SYS, target: 'kintone', description: '出張の事前申請と、上長の承認、旅費の精算までをまとめるアプリ。紙の申請書と押印をやめ、申請から精算までの進捗を、誰でも見られるようにする。' });
   await call('update_system', { system: SYS, ops: [
     { op: 'add', name: '申請者', memo: '出張する社員' }, { op: 'add', name: '上長', memo: '申請者の課の課長' }, { op: 'add', name: '経理', memo: '経理課の担当者' },
   ] });
@@ -435,12 +438,12 @@ async function sampleAll({ notes = true, materials = true } = {}) {
     { op: 'add', text: '10 万円を超えるときは、部長の承認も要る', target: await partId('出張申請', '新規申請', '概算の金額') },
   ] });
 
-  // システムに入っていない画面設計
+  // どのアプリにも入っていない画面設計（（アプリ未登録））
   await call('create_design', { name: '取引先マスタ', target: 'Salesforce', look: 'standard', description: '取引先の会社名と担当者' });
   await call('layout_screen', { design: '取引先マスタ', screen: '画面 1', layout: { columns: 2, rows: [
     [{ item: '会社名', type: 'text1' }, { item: '担当者', type: 'text1' }], [{ item: '電話番号', type: 'text1' }],
   ] } });
-  await call('create_design', { name: '日報', target: 'Claude で作るアプリ', description: '毎日の作業の記録' });
+  await call('create_design', { name: '日報', target: 'kintone', description: '毎日の作業の記録' });
   await call('layout_screen', { design: '日報', screen: '画面 1', layout: { columns: 1, rows: [[{ item: '日付', type: 'date' }], [{ item: '作業の内容', type: 'text2' }]] } });
 
   // スイムレーン図
@@ -619,11 +622,12 @@ async function shootDocPages(html, list) {
 //  章ごとの撮影
 // ============================================================
 const CHAPTERS = {
-  // 2 章 最初の画面
+  // 2 章 最初の画面（v2.0.0 #v2-2: システム → アプリ → 画面設計 の一覧）
   async home() {
     await open();
     await sampleAll();
     await clearAiMarks();
+    await rest();
     await shot('home_overview', { anno: [
       { box: '.home-head h1', n: 1 },
       { box: '.home-tools', n: 2 },
@@ -631,11 +635,34 @@ const CHAPTERS = {
       { box: '.sys-block .sys-head', n: 4 },
       { box: { sel: '.sys-block .card', i: 0 }, n: 5 },
     ] });
+    // 2.2 左の一覧: システムの見出し・アプリの行・（アプリ未登録）の行・一覧の下の 2 つのボタン。番号は行の右の外に置く（行の数の字に重ねない）
+    await shot('home_list', { clip: '.sys-list', pad: 8, anno: [
+      { box: { sel: '.sys-list .sys-sec', i: 0 }, n: 1, pad: 0, at: 'r', bdx: 18 },
+      { box: { sel: '.sys-list .sys-item:not(.lone)', i: 0 }, n: 2, pad: 0, at: 'r', bdx: 18 },
+      { box: { sel: '.sys-list .sys-item.lone', i: 0 }, n: 3, pad: 0, at: 'r', bdx: 18 },
+      { box: '.sys-list .sys-new', n: 4, pad: 2, at: 'r', bdx: 18 },
+    ] });
     await shot('home_card', { clip: { sel: '.sys-block .card', i: 0 }, anno: [{ box: { sel: '.sys-block .card .card-more', i: 0 }, n: 1, at: 'tr', pad: 2 }] });
     // カードの「…」のメニュー
     await click({ sel: '.sys-block .card .card-more', i: 0 });
     await shot('home_cardmenu', { clip: [{ sel: '.sys-block .card', i: 0 }, '.card-menu'], pad: 12 });
     await page.keyboard.press('Escape');
+    await rest();
+    // 2.3 アプリの「…」のメニューと、「システムを変更する…」のウィンドウ
+    await click('.sys-block [data-action="sys-menu"]');
+    await T(() => { if (document.activeElement) document.activeElement.blur(); });
+    await shot('home_appmenu', { clip: ['.sys-block .sys-head', '.sys-pop'], pad: 10 });
+    await click('.sys-pop [data-action="sys-target"]');
+    await sleep(300);
+    await shot('home_apptarget', { clip: '.modal', pad: 12 });
+    await closeDlg();
+    await rest();
+    // 2.3 新しいシステムのウィンドウ（名前の見本の値と同じ名前を書いたところ）
+    await run('newTarget');
+    await sleep(300);
+    await page.keyboard.type('Power Apps');
+    await shot('home_newsys', { clip: '.modal', pad: 12 });
+    await closeDlg();
     // ごみ箱（日報を移してから開く）
     await T(() => { const t = window.__test__; t.actions.trashDesign(t.store.state.designs.find((d) => d.name === '日報').id); t.goHome(); });
     await sleep(200);
@@ -644,7 +671,7 @@ const CHAPTERS = {
     await T(() => { const el = document.querySelector('#home-trash'); el.scrollIntoView({ block: 'end' }); });
     await sleep(200);
     await shot('home_trash', { clip: '#home-trash', pad: 10 });
-    // つながりの図
+    // 関連図
     await T(() => { window.__test__.goHome(); window.scrollTo(0, 0); document.querySelectorAll('*').forEach((el) => { if (el.scrollTop) el.scrollTop = 0; }); });
     await sleep(150);
     await click({ sel: '.home-tools .btn', text: '関連図' });
@@ -1148,27 +1175,36 @@ const CHAPTERS = {
     await closeDlg();
   },
 
-  // 7 章 システム
+  // 7 章 アプリ（v2.0.0 #v2-2 で、前の「システム」をアプリと呼ぶ。コードの名前〔newSystem・openSystem・sys-*〕は system のまま）
   async system() {
     await open();
     await sampleAll();
     await clearAiMarks();
     const yid = await systemId();
-    // 新しいシステムの窓
+    // 新しいアプリのウィンドウ（作り方・システム・名前に番号）
     await run('newSystem');
     await sleep(300);
-    await page.keyboard.type('備品管理システム');
-    await shot('sys_new', { clip: '.modal', pad: 12 });
+    await page.keyboard.type('備品管理');
+    await shot('sys_new', { clip: '.modal', pad: 12, anno: [
+      // 番号は欄の左の外に置く（欄の中の文字に重ねない）
+      { box: '.modal .sys-kinds', n: 1, pad: 3, at: 'l', bdx: -13 },
+      { box: '.modal .target-picker', n: 2, pad: 3, at: 'l', bdx: -13 },
+      { box: '.modal input[name="name"]', n: 3, pad: 3, at: 'l', bdx: -13 },
+    ] });
     await closeDlg();
-    // 作り方の「CRM の見本」を選んだとき（第 17 段階。名前と説明の欄に見本の名前と説明が入る）
+    // 作り方の「CRM の見本」を選び、システムに Salesforce を選んだとき（第 17 段階。説明の欄に見本の説明が入り、見た目も Salesforce になる）。
+    // 名前は先に書いておく（見本の名前「顧客管理システム」の「システム」を、用語の「システム」と取り違えないため）
     await run('newSystem');
     await sleep(300);
+    await page.keyboard.type('顧客管理');
     await click('.modal [data-sys-kind="crm"]');
+    await sleep(200);
+    await T(() => { const sel = document.querySelector('.modal .target-select'); sel.value = 'b:salesforce'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
     await sleep(200);
     await T(() => { if (document.activeElement) document.activeElement.blur(); });
     await shot('sys_sample', { clip: '.modal', pad: 12 });
     await closeDlg();
-    // システムの画面（概要）
+    // アプリの画面（概要）
     await T((id) => window.__test__.openSystem(id, { panel: 'overview' }), yid);
     await sleep(400);
     await shot('sys_overview', { anno: [
@@ -1223,8 +1259,8 @@ const CHAPTERS = {
     await click('#toolbar [data-action="export"]');
     await sleep(200);
     await shot('sys_exportmenu', { clip: [{ sel: '#toolbar .rgroup', text: 'ファイル' }, '.sys-pop'], pad: 10 });
-    // 説明書（PDF）の窓
-    await click({ sel: '.sys-pop [role="menuitem"]', text: 'システム設計書' });
+    // アプリ設計書（PDF）のウィンドウ
+    await click({ sel: '.sys-pop [role="menuitem"]', text: 'アプリ設計書' });
     await sleep(300);
     await shot('sys_doc', { clip: '.modal', pad: 12 });
     await closeDlg();

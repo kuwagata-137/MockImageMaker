@@ -65,9 +65,9 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
       page.ready = false;
       failPending('page_reloaded', message);
     };
-    wc.on('did-start-loading', () => lost('アプリの画面が読み込み直されました。もう一度依頼してください。'));
-    wc.on('render-process-gone', () => lost('アプリの画面が止まりました。もう一度依頼してください。'));
-    wc.once('destroyed', () => lost('アプリのウィンドウが閉じました。もう一度依頼してください。'));
+    wc.on('did-start-loading', () => lost('モックイメージメーカーの画面が読み込み直されました。もう一度依頼してください。'));
+    wc.on('render-process-gone', () => lost('モックイメージメーカーの画面が止まりました。もう一度依頼してください。'));
+    wc.once('destroyed', () => lost('モックイメージメーカーのウィンドウが閉じました。もう一度依頼してください。'));
   }
   function waitReady() {
     watch(currentWc());
@@ -85,14 +85,14 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
     const resolve = msg && pending.get(msg.rid);
     if (!resolve) return; // 時間切れの後に届いた返事は捨てる
     pending.delete(msg.rid);
-    resolve(msg.res && typeof msg.res === 'object' ? msg.res : fail('internal', 'アプリの画面からの返事の形が正しくありません。'));
+    resolve(msg.res && typeof msg.res === 'object' ? msg.res : fail('internal', 'モックイメージメーカーの画面からの返事の形が正しくありません。'));
   });
 
   async function onRequest({ tool, args, session, client }) {
-    if (quitting) return fail('quitting', 'アプリを終わらせているところです。少し待ってから、もう一度依頼してください。');
-    if (!(await waitReady())) return fail('not_ready', 'アプリの画面の準備ができませんでした。もう一度依頼してください。');
+    if (quitting) return fail('quitting', 'モックイメージメーカーを終了しているところです。少し待ってから、もう一度依頼してください。');
+    if (!(await waitReady())) return fail('not_ready', 'モックイメージメーカーの画面の準備ができませんでした。もう一度依頼してください。');
     const wc = page.wc;
-    if (!wc || wc.isDestroyed()) return fail('page_reloaded', 'アプリのウィンドウが閉じました。もう一度依頼してください。');
+    if (!wc || wc.isDestroyed()) return fail('page_reloaded', 'モックイメージメーカーのウィンドウが閉じました。もう一度依頼してください。');
     const id = ++rid;
     const res = await new Promise((resolve) => {
       pending.set(id, resolve);

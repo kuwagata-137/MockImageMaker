@@ -32,8 +32,8 @@ test('list_systems: ごみ箱にないシステムを並べる（id・名前・�
   const r = ok(await call('list_systems'));
   const stages = { read: 'todo', flow: 'todo', items: 'todo', screens: 'todo', docs: 'todo' }; // 設計ノートの段階ごとの進み具合（第 10 段階。test/ai-notes.test.js）
   assert.deepEqual(r.systems, [
-    { id: 'y1', name: '営業管理システム', description: '顧客の登録から受注までをまとめる。', designs: 2, roles: 2, steps: 3, materials: 1, stages, updatedAt: OLD },
-    { id: 'y2', name: '請求管理システム', description: 'あ'.repeat(60) + '…', designs: 1, roles: 0, steps: 0, materials: 0, stages, updatedAt: OLD },
+    { id: 'y1', name: '営業管理システム', target: 'kintone', description: '顧客の登録から受注までをまとめる。', designs: 2, roles: 2, steps: 3, materials: 1, stages, updatedAt: OLD },
+    { id: 'y2', name: '請求管理システム', target: 'kintone', description: 'あ'.repeat(60) + '…', designs: 1, roles: 0, steps: 0, materials: 0, stages, updatedAt: OLD },
   ]);
   assert.deepEqual([r.total, r.nextCursor], [2, null]);
   assert.deepEqual(ok(await call('list_systems', { query: '請求' })).systems.map((y) => y.id), ['y2']);
@@ -108,7 +108,7 @@ test('create_system: 作ったシステムの id を返す。同じ名前があ�
   assert.match(warn, /Claude Code が「出張申請 システム」を作ったので、元に戻す（Ctrl\+Z）の履歴を消しました。開いている「顧客管理」は変わっていません。/);
   assert.doesNotMatch(warn, /から戻せます/);
   const same = ok(await call('create_system', { name: '営業管理システム' }));
-  assert.match(same.warnings[0], /同じ名前のシステムがもうあります（y1）/);
+  assert.match(same.warnings[0], /同じ名前のアプリがもうあります（y1）/);
   ng(await call('create_system', { name: '  ' }), 'bad_request');
   app.close();
 });
@@ -164,12 +164,12 @@ test('システムの指し方: 名前が 2 つに当たれば候補を付けて
   assert.deepEqual(a.candidates.map((c) => c.id), ['y2', 'y4']);
   ng(await call('get_system', { system: 'ないシステム' }), 'not_found');
   const t = ng(await call('update_system', { system: '古いシステム', description: 'x' }), 'trashed');
-  assert.match(t.message, /「古いシステム」はごみ箱にあるため、変更できません。アプリのごみ箱から一覧に戻してから/);
+  assert.match(t.message, /「古いシステム」はごみ箱にあるため、変更できません。モックイメージメーカーのごみ箱から一覧に戻してから/);
   ng(await call('set_swimlane', { system: 'y3', steps: [] }), 'trashed');
   const read = ok(await call('get_system', { system: 'y1' }));
   T.actions.updateSystem('y1', { description: '人が直した' });
   const s = ng(await call('update_system', { system: 'y1', expect: read.updatedAt, description: 'AI の古い中身' }), 'stale');
-  assert.match(s.message, /「営業管理システム」は、読んだ後にアプリで変更されました。読み直してから依頼してください/);
+  assert.match(s.message, /「営業管理システム」は、読んだ後にモックイメージメーカーで変更されました。読み直してから依頼してください/);
   ok(await call('update_system', { system: 'y1', expect: ok(await call('get_system', { system: 'y1' })).updatedAt, description: '読み直した' }));
   app.close();
 });
@@ -183,7 +183,7 @@ test('q65: システムの「AI が変更する前の状態」の行は、接続
   assert.equal(rows.length, 1);
   assert.match(rows[0].id, /^r-/);
   assert.deepEqual([rows[0].note, rows[0].aiSession, typeof rows[0].date], ['Claude Code が変更する前の状態', 's-1', 'string']);
-  assert.deepEqual(Object.keys(rows[0].snapshot).sort(), ['description', 'designIds', 'name', 'roles', 'swimlane']);
+  assert.deepEqual(Object.keys(rows[0].snapshot).sort(), ['description', 'designIds', 'name', 'roles', 'swimlane', 'target']);
   assert.equal(rows[0].snapshot.description, '顧客の登録から受注までをまとめる。');
   assert.deepEqual(rows[0].snapshot.designIds, ['d1', 'd2']);
   assert.equal(rows[0].snapshot.swimlane.steps.length, 3);
@@ -413,7 +413,7 @@ test('画面設計の道具がシステムも変えるとき（画面・ステ�
   const { app, call, sys } = await boot();
   const r = ok(await call('edit_screen', { design: 'd1', ops: [{ op: 'delete', screen: '新規登録' }] }));
   assert.equal(stepOf(sys('y1'), 'w2').ref.screenId, null);
-  assert.ok(r.warnings.some((w) => /システム「営業管理システム」/.test(w)), JSON.stringify(r.warnings));
+  assert.ok(r.warnings.some((w) => /アプリ「営業管理システム」/.test(w)), JSON.stringify(r.warnings));
   const rows = aiRows(sys('y1'));
   assert.equal(rows.length, 1);
   assert.equal(stepOf(rows[0].snapshot, 'w2').ref.screenId, 's1');
@@ -542,7 +542,7 @@ test('set_swimlane: get_system の形も受け取る（作業の roleId・ref �
   assert.equal(r.changed, false);
   assert.deepEqual(sys2('y1').swimlane.steps[1].ref, { designId: 'd1', screenId: 's1', stateId: 't1' });
   const add = ng(await call2('set_swimlane', { system: 'y1', steps: [{ role: '営業', text: '新しい作業', ref: { design: '顧客管理' } }] }), 'bad_request');
-  assert.match(add.message, /先に add_to_system でこのシステムに追加してください/);
+  assert.match(add.message, /先に add_to_system でこのアプリに追加してください/);
   app.close();
   app2.close();
 });
@@ -605,7 +605,7 @@ test('ステータスの並びを書き直す・ステータスの項目を消�
     const { app, call, sys } = await boot();
     const r = ok(await call('edit_process', { design: 'd1', ops: [{ op: 'set_states', states: ['申請', '承認済み'] }] }));
     assert.deepEqual([stepOf(sys('y1'), 'w2').ref.stateId, stepOf(sys('y1'), 'w3').ref], ['t1', { designId: 'd1', screenId: 's2', stateId: null }]);
-    assert.ok(r.warnings.some((w) => /システム「営業管理システム」/.test(w)), JSON.stringify(r.warnings));
+    assert.ok(r.warnings.some((w) => /アプリ「営業管理システム」/.test(w)), JSON.stringify(r.warnings));
     assert.equal(aiRows(sys('y1')).length, 1);
     assert.equal(stepOf(aiRows(sys('y1'))[0].snapshot, 'w3').ref.stateId, 't2');
     app.close();
@@ -631,7 +631,7 @@ test('restore_revision で画面が減って作業の指す先が外れたとき
   T.actions.updateStep('y1', 'w1', { ref: { designId: 'd1', screenId: sc, stateId: null } });
   const r = ok(await call('restore_revision', { design: 'd1', revision: rv }));
   assert.deepEqual(stepOf(sys('y1'), 'w1').ref, { designId: 'd1', screenId: null, stateId: null });
-  assert.ok(r.warnings.some((w) => /システム「営業管理システム」/.test(w)), JSON.stringify(r.warnings));
+  assert.ok(r.warnings.some((w) => /アプリ「営業管理システム」/.test(w)), JSON.stringify(r.warnings));
   assert.equal(stepOf(aiRows(sys('y1'))[0].snapshot, 'w1').ref.screenId, sc);
   assert.deepEqual(d('d1').revisions.map((x) => x.kind), ['revision', 'restore'], '画面設計には「AI が変更する前の状態」の行を足さない');
   app.close();
@@ -685,7 +685,7 @@ test('返事の更新日時: create_design に system を書くと system.update
   const copy = ok(await call('add_to_system', { system: 'y2', design: '顧客管理', mode: 'copy' }));
   const made = T.store.state.designs.find((x) => x.id === copy.design.id);
   assert.deepEqual([copy.updatedAt, copy.design.updatedAt], [sys('y2').updatedAt, made.updatedAt]);
-  assert.match(GUIDES.overview.text, /create_design に system を書くと、システムの更新日時も変わる/);
+  assert.match(GUIDES.overview.text, /create_design に system を書くと、アプリの更新日時も変わる/);
   app.close();
 });
 
@@ -738,7 +738,7 @@ test('細かいもの: update_system でほかのシステムと同じ名前に�
   st.systems[1].designIds.push('d3');
   const { app, call, sys } = await boot(st);
   const r = ok(await call('update_system', { system: 'y2', name: '営業管理システム' }));
-  assert.match(r.warnings[0], /同じ名前のシステムがもうあります（y1）/);
+  assert.match(r.warnings[0], /同じ名前のアプリがもうあります（y1）/);
   assert.equal(ok(await call('update_system', { system: 'y2', name: '営業管理システム', description: 'x' })).warnings, undefined, '名前が変わらなければ知らせない');
   const t = ng(await call('remove_from_system', { system: 'y2', design: '出張申請' }), 'trashed');
   assert.match(t.message, /「出張申請」はごみ箱にあるため/);

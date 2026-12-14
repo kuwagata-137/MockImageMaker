@@ -179,6 +179,18 @@
   "h": 666,
   "dsf": 2
  },
+ "home_appmenu": {
+  "file": "home_appmenu.png",
+  "w": 942,
+  "h": 185,
+  "dsf": 2
+ },
+ "home_apptarget": {
+  "file": "home_apptarget.png",
+  "w": 464,
+  "h": 256,
+  "dsf": 2
+ },
  "home_card": {
   "file": "home_card.png",
   "w": 490,
@@ -191,10 +203,22 @@
   "h": 279,
   "dsf": 2
  },
+ "home_list": {
+  "file": "home_list.png",
+  "w": 301,
+  "h": 320,
+  "dsf": 2
+ },
  "home_map": {
   "file": "home_map.jpg",
   "w": 1280,
   "h": 800,
+  "dsf": 2
+ },
+ "home_newsys": {
+  "file": "home_newsys.png",
+  "w": 464,
+  "h": 274,
   "dsf": 2
  },
  "home_overview": {
@@ -229,7 +253,7 @@
  },
  "new_step1": {
   "file": "new_step1.png",
-  "w": 440,
+  "w": 558,
   "h": 72,
   "dsf": 2
  },
@@ -421,8 +445,8 @@
  },
  "sys_new": {
   "file": "sys_new.png",
-  "w": 464,
-  "h": 550,
+  "w": 472,
+  "h": 614,
   "dsf": 2
  },
  "sys_notes": {

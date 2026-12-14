@@ -55,7 +55,7 @@ test('データの形 v1 → v2: 入力欄のアイテム 1 つから項目を 1
     ] }],
   });
   assert.equal(blockReason, null);
-  assert.equal(state.schemaVersion, 3, '版 1 は、今の形（版 3）まで直す');
+  assert.equal(state.schemaVersion, 4, '版 1 は、今の形（版 4）まで直す');
   const d = state.designs[0];
   assert.deepEqual(plain(d.items.map((it) => it.name)), ['顧客名', '区分', '顧客名'], '画面の順、画面の中は上から下の順。同じ名前でもまとめない');
   const [i1, i2, i3] = d.items;
@@ -379,6 +379,7 @@ test('元の画面設計を完全に削除すると、取り込んだ項目は�
   const { app, api, dst, src, srcId, dstId, ids } = await bootTwo(t);
   api.actions.importItems(dstId, srcId, [ids.pref, ids.tel]);
   api.goHome();
+  click($(app, '[data-action="home-group"][data-group="lone:その他"]')); // 元の画面設計はシステム「その他」の（アプリ未登録）に並ぶ（v2.0.0）
   click($(app, `.card-more[data-id="${srcId}"]`));
   click($(app, `[data-action="trash"][data-id="${srcId}"]`));
   await settle();

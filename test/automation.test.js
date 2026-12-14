@@ -218,7 +218,7 @@ test('protocol が違うと、code protocol と日本語の文が来て切れる
   assert.deepEqual(await c.next(), {
     type: 'hello',
     ok: false,
-    error: { code: 'protocol', message: 'アプリの版が変わりました。AI のアプリを起動し直してください。' },
+    error: { code: 'protocol', message: 'モックイメージメーカーの版が変わりました。AI のアプリを起動し直してください。' },
   });
   await expectClosed(c);
   assert.equal(srv.clientCount(), 0);
@@ -389,7 +389,7 @@ test('onRequest の例外・reject・形の違う返事で code internal', async
   assert.equal(r1.id, 1);
   assert.equal(r1.ok, false);
   assert.equal(r1.error.code, 'internal');
-  assert.match(r1.error.message, /アプリの中で/);
+  assert.match(r1.error.message, /モックイメージメーカーの中で/);
   assert.match(r1.error.message, /こわれた/);
   c.send({ id: 2, tool: 'reject' });
   const r2 = await c.next();

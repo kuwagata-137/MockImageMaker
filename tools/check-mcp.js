@@ -299,7 +299,7 @@ async function checkWindowPortal(client, made) {
 
 // 第 9 段階の道具（システム）を 1 回ずつ呼ぶ: 作る・役割を足す・画面設計を入れる・スイムレーンを書く・読む・図の画像・外す
 async function checkSystemTools(client, made) {
-  const ys = await tool(client, 'create_system', { name: '出張申請システム（確かめ）', description: '確かめの見本' });
+  const ys = await tool(client, 'create_system', { name: '出張申請システム（確かめ）', target: 'Salesforce', description: '確認用の見本' });
   await tool(client, 'update_system', { system: ys.id, expect: ys.updatedAt, ops: [{ op: 'add', name: '申請者' }, { op: 'add', name: '上長', memo: '課長以上' }] });
   await tool(client, 'add_to_system', { system: ys.id, design: made.id });
   const sw = await tool(client, 'set_swimlane', { system: ys.id, steps: [
@@ -310,10 +310,10 @@ async function checkSystemTools(client, made) {
   const gs = await tool(client, 'get_system', { system: ys.id });
   const ls = await tool(client, 'list_systems');
   const saved = (JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).systems || []).find((y) => y.id === ys.id);
-  check('A. システムを作り、役割・画面設計・スイムレーンを書くと、get_system・list_systems で読め、designs.json に残る（第 9 段階）',
-    gs.roles.length === 2 && gs.designs.length === 1 && gs.steps.length === 3 && gs.edges.length === 2 && sw.steps.map((s) => s.col).join(',') === '0,1,2'
+  check('A. アプリ（create_system。target は Salesforce）を作り、役割・画面設計・スイムレーンを書くと、get_system・list_systems で読め（target も）、designs.json に残る（第 9 段階・v2.0.0 #v2-2）',
+    gs.target === 'Salesforce' && ls.systems.some((y) => y.id === ys.id && y.target === 'Salesforce') && gs.roles.length === 2 && gs.designs.length === 1 && gs.steps.length === 3 && gs.edges.length === 2 && sw.steps.map((s) => s.col).join(',') === '0,1,2'
       && ls.systems.some((y) => y.id === ys.id) && !!saved && saved.swimlane.steps.length === 3 && saved.revisions.some((r) => r.kind === 'ai'),
-    `役割 ${gs.roles.length}・画面設計 ${gs.designs.length}・工程 ${gs.steps.length}・矢印 ${gs.edges.length}・列 ${sw.steps.map((s) => s.col).join(',')}`);
+    `target ${gs.target}・役割 ${gs.roles.length}・画面設計 ${gs.designs.length}・工程 ${gs.steps.length}・矢印 ${gs.edges.length}・列 ${sw.steps.map((s) => s.col).join(',')}`);
   const vi = await client.callTool({ name: 'get_view_image', arguments: { system: ys.id, view: 'swimlane' } });
   const vim = vi.content.find((c) => c.type === 'image');
   const vb = vim ? Buffer.from(vim.data, 'base64') : Buffer.alloc(0);
@@ -322,6 +322,10 @@ async function checkSystemTools(client, made) {
   const rm = await tool(client, 'remove_from_system', { system: ys.id, design: made.id });
   const after = await tool(client, 'get_system', { system: ys.id });
   check('A. remove_from_system で外しても、画面設計は残る', rm.design.id === made.id && after.designs.length === 0 && (await tool(client, 'list_designs')).designs.some((d) => d.id === made.id));
+  // アプリのシステム（target）の変更（v2.0.0 #v2-2）
+  const ut = await tool(client, 'update_system', { system: ys.id, expect: after.updatedAt, target: 'kintone' });
+  const moved = await tool(client, 'get_system', { system: ys.id });
+  check('A. update_system の target で、アプリのシステムを変更できる（返事と get_system の target が kintone）', ut.target === 'kintone' && moved.target === 'kintone', `返事 ${ut.target}・get_system ${moved.target}`);
 }
 
 async function phaseB() {

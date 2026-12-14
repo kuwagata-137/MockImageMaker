@@ -29,13 +29,13 @@ const MAX_SCREEN_HEIGHT = 20000;
 
 const S = {
   design: ref('画面設計の id か名前'),
-  system: ref('システムの id か名前'),
-  role: ref('役割の id か名前（そのシステムの中で）'),
-  material: ref('資料の id か名前（そのシステムの資料の中で。list_materials の id・name）'),
+  system: ref('アプリの id か名前'),
+  role: ref('役割の id か名前（そのアプリの中で）'),
+  material: ref('資料の id か名前（そのアプリの資料の中で。list_materials の id・name）'),
   screen: ref('画面の id か名前（その画面設計の中で）'),
   part: ref('アイテムの id か赤い番号（その画面の中で）'),
   item: ref('データベースの項目の id か項目名'),
-  expect: opt(z.string().describe('読んだときの更新日時（get_design などの updatedAt）。今の更新日時と違えば断る（人がアプリで変更した後に上書きしないため）。省くと確かめない')),
+  expect: opt(z.string().describe('読んだときの更新日時（get_design などの updatedAt）。今の更新日時と違えば断る（人がモックイメージメーカーで変更した後に上書きしないため）。省くと確かめない')),
   cursor: opt(z.string().describe('続きを読むときに、前の返事の nextCursor を書く')),
   props: z.record(z.any()).describe('設定の欄 { 欄の名前: 値 }。使える欄と値の形は get_catalog の parts[].props'),
   to: z.union([
@@ -72,7 +72,7 @@ const S = {
   kintone: z.union([
     obj({
       type: opt(z.string().describe('kintone の種類（get_catalog の kintoneTypes の type。アイテムの種類で選べるものだけ。"" で既定）')),
-      code: opt(z.string().describe('フィールドコード（文字・数字・_ だけで、数字で始めない。128 字まで。アプリの中で重ねない。"" で項目名から作る）')),
+      code: opt(z.string().describe('フィールドコード（文字・数字・_ だけで、数字で始めない。128 字まで。画面設計の中で重ねない。"" で項目名から作る）')),
       formula: opt(z.string().describe('kintone の書き方の計算式（自動計算の項目だけ。例 "数量 * 単価"）')),
     }),
     z.null(),
@@ -126,7 +126,7 @@ const layoutRow = z.union([
 const layout = obj({
   columns: opt(z.number().int().min(1).max(4).describe('列の数（1〜4。2 列はパソコンの画面だけ。3・4 列は列の幅が 160 より狭くなる機器では列を減らす）')),
   rows: z.array(layoutRow).min(1).describe('上から順に置く行'),
-}).describe('アイテムの並べ方（read_guide の "layout"）。位置と大きさはアプリが決める');
+}).describe('アイテムの並べ方（read_guide の "layout"）。位置と大きさはモックイメージメーカーが決める');
 
 // ── 項目の操作（edit_items）──
 const lookup = obj({
@@ -163,7 +163,7 @@ const screenOps = z.discriminatedUnion('op', [
     itemView: opt(z.enum(ITEM_VIEWS).describe('項目の表示: "input"（入力欄で表示。入力欄の枠）・"show"（値だけ表示。値と下の線。詳細の画面に使う）')),
     overlay: opt(z.union([S.overlay, z.null()]).describe('小さなウィンドウ（ほかの画面の上に開くウィンドウ）にする・位置と大きさを変更する。null でふつうの画面に戻す（アイテムはそのまま）。'
       + '初めて下に重ねる画面を選ぶと、今のアイテムをウィンドウの中の左上へ移す。ウィンドウの画面の機器は、下に重ねる画面と同じ')),
-    headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（アプリ。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),
+    headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（業務アプリのヘッダー。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),
     portalMenu: opt(z.string().describe('お客さまポータルのヘッダーで下線を付けるメニュー（"" なら画面の名前と同じメニュー）')),
   }, '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・小さなウィンドウを変更する'),
   op('move', { screen: S.screen, ...where }, '画面を並べ替える'),
@@ -220,7 +220,7 @@ const swimHexOf = (what) => z.string().regex(/^#[0-9a-fA-F]{6}$/).describe(`${wh
 // ── システムの役割（update_system。第 9 段階）──
 const roleOps = z.discriminatedUnion('op', [
   op('add', { name: z.string().describe('役割の名前（例 "申請者"・"上長"・"経理"）'), memo: opt(z.string().describe('役割のメモ')) }, '役割を追加する（いちばん下のレーン）'),
-  op('rename', { role: S.role, name: z.string() }, '役割の名前を変える（同じシステムに同じ名前の役割は作れない）'),
+  op('rename', { role: S.role, name: z.string() }, '役割の名前を変える（同じアプリに同じ名前の役割は作れない）'),
   op('set_memo', { role: S.role, memo: z.string() }, '役割のメモを書く'),
   op('move', { role: S.role, to: z.number().int().min(0).describe('動かした後の位置（0 がいちばん上のレーン）') }, '役割（スイムレーン図のレーン）を並べ替える'),
   op('set_color', {
@@ -237,7 +237,7 @@ const SWIM_KINDS = ['start', 'task', 'input', 'decision', 'doc', 'end'];
 // 図の向き（v1.03・q141）。ページの SWIM_ORIENTS と同じ（test/mcp.test.js で比べる）
 const SWIM_ORIENTS = ['horizontal', 'vertical'];
 const swimOrient = opt(z.enum(SWIM_ORIENTS).describe('図の向き: "horizontal"（横向き。レーンを上から下へ並べ、工程を左から右へ進める）・"vertical"（縦向き。レーンを左から右へ並べ、工程を上から下へ進める）。' +
-  '省くと今の向きのまま。工程の位置はアプリが決める'));
+  '省くと今の向きのまま。工程の位置はモックイメージメーカーが決める'));
 // 画面遷移図の向き（update_design の flowOrientation。v1.05 段階 B・q185 案C）
 const flowOrient = opt(z.enum(['horizontal', 'vertical']).describe('画面遷移図の向き: "horizontal"（横向き。つながりの順に左から右へ列を並べる）・"vertical"（縦向き。上から下へ段を並べる）。' +
   '省くと今の向きのまま。向きを変えると、人がドラッグで動かした画面遷移図のボックスの位置は、自動で並べた位置に戻る'));
@@ -252,10 +252,10 @@ const swimStep = obj({
   kind: opt(z.enum(SWIM_KINDS).describe('工程の種類: "start"（始まり）・"task"（作業。既定）・"input"（システムへの入力）・"decision"（判断）・"doc"（書類）・"end"（終わり）')),
   text: z.string().describe('工程の文（例 "出張申請書を書く"）'),
   memo: opt(z.string()),
-  col: opt(z.number().int().min(0).describe('流れの何番目の列か（0 から。横向きの図は左から、縦向きの図は上から）。省くと、今ある工程（id を書いた工程）は今の列のまま、新しい工程は矢印の順からアプリが付ける')),
+  col: opt(z.number().int().min(0).describe('流れの何番目の列か（0 から。横向きの図は左から、縦向きの図は上から）。省くと、今ある工程（id を書いた工程）は今の列のまま、新しい工程は矢印の順からモックイメージメーカーが付ける')),
   ref: opt(z.union([
     obj({
-      design: swimRefField('このシステムに入っている画面設計の id か名前'),
+      design: swimRefField('このアプリに入っている画面設計の id か名前'),
       screen: swimRefField('その画面設計の画面の id か名前'),
       state: swimRefField('その画面設計のステータスの id か名前'),
     }),
@@ -275,7 +275,7 @@ const swimEdge = obj({
   from: z.string().describe('矢印の元の工程（key か id か文字）'),
   to: z.string().describe('矢印の先の工程（key か id か文字）'),
   label: opt(z.string().describe('矢印の文字（例 "差し戻し"）。省くと、今の矢印の文字のまま（新しい矢印は文字なし）')),
-  dashed: opt(z.union([z.boolean(), z.null()]).describe('線を灰色の点線にする（省略できる流れなど。戻る流れの橙の点線はアプリが付ける）。省くと今のまま（v1.03）')),
+  dashed: opt(z.union([z.boolean(), z.null()]).describe('線を灰色の点線にする（省略できる流れなど。戻る流れの橙の点線はモックイメージメーカーが付ける）。省くと今のまま（v1.03）')),
 });
 
 // ── 資料の置き場（list_materials・read_material・swimlane_from_bdm。第 9 段階の後半。export_bdm は第 11 段階）──
@@ -301,7 +301,7 @@ const opsOf = (union) => z.array(union).min(1).describe('操作の並び（ま�
 // set_stage の todo（まだ）は、ページが「前の段階を直すときは review に戻す」の文で断る（その文を AI に届けるため、入口の形では断らない）
 const NOTE_STAGES = ['read', 'flow', 'items', 'screens', 'docs'];
 const NOTE_STATES = ['todo', 'doing', 'review', 'done', 'skipped'];
-const noteStage = z.enum(NOTE_STAGES).describe('段階: "read"（① 資料から読み取る）・"flow"（② 業務の流れ）・"items"（③ データベースの項目）・"screens"（④ 画面）・"docs"（⑤ システム設計書と出力）');
+const noteStage = z.enum(NOTE_STAGES).describe('段階: "read"（① 資料から読み取る）・"flow"（② 業務の流れ）・"items"（③ データベースの項目）・"screens"（④ 画面）・"docs"（⑤ アプリ設計書と出力）');
 const noteRow = (what) => z.string().describe(`${what}の行の id（get_notes の id）`);
 const noteOps = z.discriminatedUnion('op', [
   op('set_findings', { text: z.string().describe('読み取ったことの全体（8000 字まで。空の文で消す）') },

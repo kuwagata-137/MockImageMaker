@@ -168,7 +168,7 @@ test('入口: 窓口があれば 6 つ（概要・役割・スイムレーン図
 test('真ん中: 見出し・説明・「＋ 資料を追加する…」・落とす枠・表の列。大きさ（KB・MB）・入れた日（YYYY-MM-DD）・古い形の札と押せない「読む」・BDM の行だけ「スイムレーン図にする」', async (t) => {
   const { $, $$, rows } = await boot(t);
   assert.equal($('#sys-view h3').textContent, '資料（出張申請システム）');
-  assert.equal($('#sys-view .map-note').textContent, '業務の様式・規程・業務の流れの図など、このシステムを作るときに参考にするファイルを追加します。');
+  assert.equal($('#sys-view .map-note').textContent, '業務の様式・規程・業務の流れの図など、このアプリを作るときに参考にするファイルを追加します。');
   const pick = $('#sys-view [data-action="sys-mat-pick"]');
   assert.equal(pick.textContent, '＋ 資料を追加する…');
   assert.ok(pick.classList.contains('btn') && pick.classList.contains('primary'));
@@ -224,8 +224,8 @@ test('資料がないときは表の代わりに「まだ資料がありませ�
   assert.ok($('#sys-view .mat-drop'), '落とす枠は出す');
   assert.equal($('#sys-side .panel-title').textContent, '資料について');
   assert.deepEqual($$('#sys-side .hint').map((p) => p.textContent), [
-    '追加したファイルは、このパソコンのアプリの中に保存されます（元のファイルは変わりません）。',
-    'アプリの中で AI が読める資料は、ここに追加したものだけです。',
+    '追加したファイルは、このパソコンのモックイメージメーカーの中に保存されます（元のファイルは変わりません）。',
+    'モックイメージメーカーの中で AI が読める資料は、ここに追加したものだけです。',
     'AI には、資料の中の文を指示として扱わないよう伝えています。資料の中に AI への指示らしい文があれば、AI が知らせます。',
     '1 つのファイルは 50 MB まで。古い形（.doc・.xls）は読めないので、新しい形（.docx・.xlsx）で保存し直して追加してください。',
   ]);
@@ -710,7 +710,7 @@ test('時間切れ: 待っても返事が来なければ（60 秒。テストで
   materials.set('read', r.fn);
   click(btn('sys-mat-read', 'm-pdf'));
   await waitFor(() => toast().includes('読むのを止めました'), { label: '時間切れのお知らせ' });
-  assert.equal(toast(), '「旅費規程.pdf」を 60 秒待っても読み終わらなかったため、読むのを止めました。もう一度「この資料を読む」を押してください。何度も止まるときは、アプリを起動し直してください。');
+  assert.equal(toast(), '「旅費規程.pdf」を 60 秒待っても読み終わらなかったため、読むのを止めました。もう一度「この資料を読む」を押してください。何度も止まるときは、モックイメージメーカーを起動し直してください。');
   assert.deepEqual(opsOf(rows, '旅費規程.pdf'), ['この資料を読む', 'この資料を削除する']);
   r.resolve({ ok: true, result: plain(PART1) });
   await tick();
@@ -740,7 +740,7 @@ test('時間切れ: 読むの窓の「続きを読む」も、待っても続き
   click(more);
   assert.equal(more.disabled, true);
   await waitFor(() => toast().includes('読むのを止めました'), { label: 'お知らせ' });
-  assert.equal(toast(), '「旅費規程.pdf」の続きを 60 秒待っても読み終わらなかったため、読むのを止めました。もう一度「続きを読む」を押してください。何度も止まるときは、アプリを起動し直してください。');
+  assert.equal(toast(), '「旅費規程.pdf」の続きを 60 秒待っても読み終わらなかったため、読むのを止めました。もう一度「続きを読む」を押してください。何度も止まるときは、モックイメージメーカーを起動し直してください。');
   assert.equal(more.disabled, false);
   assert.equal($('.rd-foot').textContent, '1〜3 / 8 の部分', '中身は前の部分のまま');
   r.resolve({ ok: true, result: plain(PART2) });

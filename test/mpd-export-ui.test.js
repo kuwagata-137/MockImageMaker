@@ -198,7 +198,7 @@ test('待つ間の印: 「MPD に出力…」は「出力しています…」�
   assert.ok(!toast().includes('待つのをやめました'), '保存の窓が開いている間は数えない');
   tell({ open: false });
   await waitFor(() => toast().includes('待つのをやめました'), { label: '時間切れのお知らせ' });
-  assert.equal(toast(), '「出張申請の流れ.html」を元にした MPD への出力が 60 秒たっても終わらなかったため、待つのをやめました。出力したファイルができているかを確かめてから、もう一度「MPD に出力…」を押してください。何度も止まるときは、アプリを起動し直してください。');
+  assert.equal(toast(), '「出張申請の流れ.html」を元にした MPD への出力が 60 秒たっても終わらなかったため、待つのをやめました。出力したファイルができているかを確かめてから、もう一度「MPD に出力…」を押してください。何度も止まるときは、モックイメージメーカーを起動し直してください。');
   assert.deepEqual(ops('m-bdm'), ['この資料を読む', 'この図をスイムレーン図にする', 'スイムレーン図を MPD に出力…', 'この資料を削除する']);
 });
 
@@ -206,7 +206,7 @@ test('待つ間の印: 「MPD に出力…」は「出力しています…」�
 test('入口 B: ツールバーの「出力」で小さなメニュー。「MPD に出力…」は押せないとき、理由を小さな字で出す', async (t) => {
   const { api, $, menu, openExportMenu } = await boot(t, { panel: 'swimlane' });
   openExportMenu();
-  assert.deepEqual(menu(), [['システム設計書（PDF）を出力…', 'システム 1 つ分を、1 つの PDF にする', false], ['スイムレーン図を MPD に出力…', '資料の MPD を元に、中の図をスイムレーン図に入れ替えて保存する', false]]);
+  assert.deepEqual(menu(), [['アプリ設計書（PDF）を出力…', 'アプリ 1 つ分を、1 つの PDF にする', false], ['スイムレーン図を MPD に出力…', '資料の MPD を元に、中の図をスイムレーン図に入れ替えて保存する', false]]);
   assert.equal($('.sys-pop').getAttribute('aria-label'), '出力');
   api.openSystem('y-exp');
   openExportMenu();
@@ -216,7 +216,7 @@ test('入口 B: ツールバーの「出力」で小さなメニュー。「MPD 
   assert.deepEqual(menu()[1], ['スイムレーン図を MPD に出力…', '資料に MPD がありません（左の「資料」から追加します）', true]);
   const old = await boot(t, { materials: fakeMaterialsAPI({ bdmExport: false }), panel: 'swimlane' });
   old.openExportMenu();
-  assert.deepEqual(old.menu()[1], ['スイムレーン図を MPD に出力…', 'デスクトップ版のアプリで使えます', true]);
+  assert.deepEqual(old.menu()[1], ['スイムレーン図を MPD に出力…', 'デスクトップ版のモックイメージメーカーで使えます', true]);
 });
 
 test('入口 B: 元にする MPD を選ぶ窓。題・ボタンの並び（「出力…」が左）・資料の MPD の行（最初の行を選ぶ）。キャンセルでは頼まない。選んだ MPD で頼む', async (t) => {
@@ -324,7 +324,7 @@ test('入口 B: メニューを開いた後に押せない理由ができたら�
   click(a.$('.sys-pop [data-action="sys-export-mpd"]'));
   await tick();
   assert.equal(a.$('.modal'), null);
-  assert.equal(a.toast(), 'MPD に出力できません（デスクトップ版のアプリで使えます）。');
+  assert.equal(a.toast(), 'MPD に出力できません（デスクトップ版のモックイメージメーカーで使えます）。');
   a.materials.api.bdmExport = bdmExport;
   for (const gone of [(api) => api.actions.deleteMaterial('y-trip', 'm-bdm'), (api) => api.actions.trashSystem('y-trip')]) {
     const b = await boot(t, { panel: 'swimlane' });

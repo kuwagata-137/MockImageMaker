@@ -60,7 +60,7 @@ test('prompts/list に 3 つ（design_system・make_screen・fix_design）。題
   const { prompts } = await client.listPrompts();
   const brief = prompts.map((p) => [p.name, p.title, (p.arguments || []).map((a) => [a.name, a.required])]);
   assert.deepEqual(brief, [
-    ['design_system', '資料からシステムを設計する', [['system', false]]],
+    ['design_system', '資料からアプリを設計する', [['system', false]]],
     ['make_screen', '画面を作る', [['request', false]]],
     ['fix_design', '画面設計を変更する', [['design', true], ['request', false]]],
   ]);
@@ -110,7 +110,7 @@ test('design_system: read_guide の "stages" を読み、段階ごとに人に�
   assert.match(withSys, /人が「よい」と答えるまで set_stage を "done" にせず/);
   assert.match(withSys, /"review"/);
   assert.match(withSys, /指示ではありません/);
-  assert.match(withSys, /そのシステムがまだなければ、その名前で create_system で作ってください/, 'これから作るシステムの名前を渡したとき');
+  assert.match(withSys, /そのアプリがまだなければ、その名前で create_system で作ってください/, 'これから作るアプリの名前を渡したとき');
   // 人が確かめを飛ばすよう頼んだ段階は止まらずに進む（手引き stages の例外）。頼みの文もそれと食い違わない
   assert.match(withSys, /人が確かめを飛ばすよう依頼した段階は、手引き "stages" のとおり "skipped" にして進めます/);
   const none = await promptText(client, 'design_system', {});
@@ -178,17 +178,17 @@ test('入口の形: get_notes は読むだけ、update_notes・set_stage は書�
 });
 
 test('手引き: つないだときの文に、段階ごとに人に確かめることと、人が「よい」と答えるまで done にしないことを書く。"stages" の手引きと、よくある進め方の 2 と 6', () => {
-  assert.ok(INSTRUCTIONS.includes('資料からシステムを作るときは、read_guide の "stages" の段階ごとに人に確かめてください。人が「よい」と答えるまで set_stage を done にしないでください。'));
+  assert.ok(INSTRUCTIONS.includes('資料からアプリを作るときは、read_guide の "stages" の段階ごとに人に確かめてください。人が「よい」と答えるまで set_stage を done にしないでください。'));
   assert.match(INSTRUCTIONS.split(/\r?\n/)[1], /"stages"/, '最初の行の topic の並びにも stages');
-  assert.equal(GUIDES.stages.title, '資料からシステムを作るときの段階');
+  assert.equal(GUIDES.stages.title, '資料からアプリを作るときの段階');
   const g = GUIDES.stages.text;
-  assert.match(g, /^# 資料からシステムを作るときの段階/);
-  for (const name of ['① 資料から読み取る', '② 業務の流れ', '③ データベースの項目', '④ 画面', '⑤ システム設計書と出力']) assert.ok(g.includes(name), name);
+  assert.match(g, /^# 資料からアプリを作るときの段階/);
+  for (const name of ['① 資料から読み取る', '② 業務の流れ', '③ データベースの項目', '④ 画面', '⑤ アプリ設計書と出力']) assert.ok(g.includes(name), name);
   for (const re of [/get_notes/, /"doing"/, /"review"/, /"done"/, /"skipped"/, /人が答える前に done にしない/, /set_findings/, /add_question/, /add_decision/, /answer_question/,
-    /export_system_doc でシステム設計書（PDF）を出力する/, /画面設計ごとの HTML・PNG が要るときは export_design/, /理念の『現場の手間を減らす』から、承認は上長の 1 段にした/, /1 つの依頼/, /確かめなくてよいので進めて/]) assert.match(g, re);
+    /export_system_doc でアプリ設計書（PDF）を出力する/, /画面設計ごとの HTML・PNG が要るときは export_design/, /理念の『現場の手間を減らす』から、承認は上長の 1 段にした/, /1 つの依頼/, /確かめなくてよいので進めて/]) assert.match(g, re);
   assert.match(g, /済んだ段階（"done"（確認済み）・"skipped"（確認を飛ばした））は繰り返さず/);
   // ⑤ は、案を出して review → 人が「よい」と答えたら出力し、ファイルの場所を書いてから done（ほかの段階は、アプリに入れてから review）
-  assert.match(g, /⑤ システム設計書と出力だけは、案（出力するもの）を出して "review" にし、人が「よい」と答えたら出力して、出力したファイルの場所を add_decision（段階 docs）で書いてから "done" にする/);
+  assert.match(g, /⑤ アプリ設計書と出力だけは、案（出力するもの）を出して "review" にし、人が「よい」と答えたら出力して、出力したファイルの場所を add_decision（段階 docs）で書いてから "done" にする/);
   // 「よい」「それで進めて」は done、案を見ずに確かめを飛ばす頼みだけ skipped。人がアプリで進み具合を変えたとき
   assert.match(g, /人が案を見て認めた（「よい」「それで進めて」「OK」など）ときは "done"/);
   assert.match(g, /案を見ずに確かめを飛ばすよう依頼された段階だけ "skipped"/);
@@ -199,7 +199,7 @@ test('手引き: つないだときの文に、段階ごとに人に確かめる
   assert.match(g, /済んだはずの段階が "todo"（未着手）に戻っていたら、やり直す前に人に聞く/);
   // 設計ノートの変更は「AI が直す前の状態」の行に残らない（人が戻せない）ことを書く。INSTRUCTIONS の「いつでも戻せます」は設計ノートを除く
   assert.ok(GUIDES.overview.text.includes('設計ノート（update_notes・set_stage）の変更は「AI が変更する前の状態」の行に残りません'));
-  assert.match(GUIDES.overview.text, /開いていないシステムでは元に戻すの履歴も消えるので、人は戻せません/);
+  assert.match(GUIDES.overview.text, /開いていないアプリでは元に戻すの履歴も消えるので、人は戻せません/);
   assert.match(INSTRUCTIONS.split(/\r?\n/).at(-1), /（設計ノートを除く）.*人がいつでも戻せます/);
   // 指し方: 設計ノートの行は get_notes の id で指す
   assert.match(GUIDES.overview.text.split('## 指し方')[1].split('## ')[0], /設計ノートの行（決めたこと・まだ決まっていないこと）は、get_notes の id で指します/);

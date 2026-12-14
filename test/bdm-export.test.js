@@ -277,7 +277,7 @@ test('exportBdmHtml — 見た目（v1.03 段階 D・q161）: 人が決めた色
 test('exportBdmHtml — 始まり・終わりは矢印で読み直されるので、食い違えば warnings で知らせる', () => {
   const payload = flow(['申請者'], [step('a', 0, 0, 'task', '申請する'), step('b', 0, 1, 'end', '受付')], [['b', 'a']]);
   const out = exportBdmHtml(saved(BLANK), payload);
-  assert.deepEqual(out.warnings, ['工程「受付」は、MPD で読み直すと種類が「始まり」になります（アプリでは「終わり」）。']);
+  assert.deepEqual(out.warnings, ['工程「受付」は、MPD で読み直すと種類が「始まり」になります（モックイメージメーカーでは「終わり」）。']);
 });
 
 test('exportBdmHtml — id: 元の uid が小さい・id が e 番号でない・同じ id があっても、重ならない id を振り、uid は最後の番号', () => {
