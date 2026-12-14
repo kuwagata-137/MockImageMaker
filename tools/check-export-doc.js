@@ -106,8 +106,10 @@ async function checkSystemDoc({ page, OUT, check, waitFile, enableTestHooks }) {
   await page.click('#sys-menu-root [data-action="sys-export-doc"]');
   await page.waitForSelector('.modal [data-dpage]');
   const shown = await page.evaluate(() => [...document.querySelectorAll('.modal [data-dpage]')].map((x) => `${x.dataset.dpage}:${x.checked ? '入れる' : '外す'}`));
-  // v1.04 の q164 で、設定一覧のチェックボックス（settings）を追加した。8 つのページと合わせて 9 つ
-  check('6. 説明書のウィンドウが開き、最初は 8 つのページと設定一覧を全部入れる', shown.length === 9 && shown.every((s) => s.endsWith('入れる')), shown.join('・'));
+  // v1.04 の q164 で、設定一覧のチェックボックス（settings）を追加した。8 つのページと合わせて 9 つ。
+  // v2.0.0 #v2-3 で、アプリ画面遷移図（appFlow）・アプリ関連図（appMap）を追加して 11（2 つは、移動先・関連がない時は押せず「外す」）
+  check('6. 説明書のウィンドウが開き、最初は 10 のページと設定一覧を全部入れる（アプリ画面遷移図・アプリ関連図は出せる時）',
+    shown.length === 11 && shown.filter((s) => !/^app(Flow|Map):/.test(s)).every((s) => s.endsWith('入れる')), shown.join('・'));
   const opts = await page.evaluate(() => ({ ...window.__test__.docOpts }));
   await page.click('.modal [data-dlg="ok"]');
   await page.waitForFunction(() => !document.querySelector('.modal'));
