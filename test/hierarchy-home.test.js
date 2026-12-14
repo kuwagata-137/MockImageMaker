@@ -105,6 +105,15 @@ test('アプリの行・（アプリ未登録）の行を選ぶと右の欄が�
   assert.deepEqual(cards(), ['問い合わせ']);
 });
 
+test('最初に選ぶ行: 最初のシステムにアプリがなく（アプリ未登録）だけのときも、いちばん上のアプリ（次のシステムの最初のアプリ）を選ぶ', async (t) => {
+  const st = sampleState();
+  st.systems = st.systems.filter((y) => y.id === 'y-cust');
+  const { api, list, head } = await boot(t, st);
+  assert.deepEqual(list().slice(0, 2), [['見出し', 'kintone', 'アプリ 0 件', true], ['（アプリ未登録）', '5 つ', false]]);
+  assert.match(head(), /^Salesforce ›顧客管理/);
+  assert.equal(api.ui.homeGroup, null, '選んだことは覚えない');
+});
+
 test('▾ で畳む: システムの見出しを押すと、そのシステムの行を隠し（▸・aria-expanded）、もう一度押すと開く。畳んだ状態は保存しない', async (t) => {
   const { app, api, $, list, sec, S } = await boot(t);
   click(sec('kintone'));

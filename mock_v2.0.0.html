@@ -11435,14 +11435,15 @@ function homeSections(state, query = '') {
 }
 // 左の一覧の行を、上から順に並べたもの（アプリと（アプリ未登録））
 const homeGroups = (state, query = '') => homeSections(state, query).flatMap((s) => s.groups);
-// 右に出す行。選んでいた行（人が選んだもの）が並びになければ、いちばん上の行（最初のシステムの最初のアプリ）。
+// 右に出す行。選んでいた行（人が選んだもの）が並びになければ、いちばん上のアプリ（最初のシステムの最初のアプリ。前の版で、システムを
+// 「システムに入っていない」より先に出していたのと同じ考え方）。アプリがなければ、いちばん上の（アプリ未登録）。
 // いちばん上を出したことは覚えない（アプリがない間に（アプリ未登録）を出していて、後からアプリができたときに、いちばん上のアプリを出すため）。
 // 選んでいた行がなくなったら（探していないとき）、選んでいないことにする。探している間は、選んでいた行を覚えておく
 function pickHomeGroup(groups) {
   const keep = groups.find((g) => g.id === ui.homeGroup);
   if (keep) return keep;
   if (ui.homeGroup && !cleanName(ui.query)) ui.homeGroup = null;
-  return groups[0] || null;
+  return groups.find((g) => g.system) || groups[0] || null;
 }
 // 最初の画面の右に出しているアプリ（（アプリ未登録）・関連図のときは null）。新しい画面設計のウィンドウの「追加先のアプリ」の最初の値
 function homeSystem() {
