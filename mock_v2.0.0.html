@@ -4557,6 +4557,7 @@ function createSystemData({ name, description = '', target = APP_TARGET_DEFAULT 
   return {
     id: newId('y'), name, description, target: appTargetOf(target), createdAt: now, updatedAt: now, trashedAt: null,
     designIds: [], roles: [], swimlane: { steps: [], edges: [] }, materials: [], notes: normalizeNotes({}), revisions: [],
+    flowPos: {}, mapPos: {}, // アプリ画面遷移図とアプリ関連図のボックスの位置（#v2-3。読み込む時の normalizeSystem と形をそろえる）
   };
 }
 // 役割の並び。名前のない役割は「名前なし」。id の重なりを直す。知らない欄は残す

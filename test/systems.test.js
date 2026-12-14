@@ -174,6 +174,7 @@ test('システムを作り、同じ画面設計を 2 つのシステムに入�
   assert.deepEqual(plain({ ...y, id: '', createdAt: '', updatedAt: '' }), {
     id: '', name: '出張申請システム', description: '出張の申請と精算をまとめる', target: 'kintone', createdAt: '', updatedAt: '', trashedAt: null,
     designIds: [], roles: [], swimlane: { steps: [], edges: [] }, materials: [], notes: emptyNotes(), revisions: [],
+    flowPos: {}, mapPos: {},
   });
   assert.equal(y.updatedAt, y.createdAt);
   const emp = api.actions.createDesign('社員マスタ', 'kintone');
