@@ -14202,10 +14202,10 @@ function updateBizMpdTools() {
 // 業務フロー図の中身の数の文「役割 4 つ・工程 10 つ・矢印 9 本」（概要・履歴の行・戻す前の確認のウィンドウ）
 const bizContentCounts = (c) => [sysCount(c.roles.length, '役割', 'つ'), sysCount(c.swimlane.steps.length, '工程', 'つ'), sysCount(c.swimlane.edges.length, '矢印', '本')].join('・');
 // 履歴の入口の小さな字（AI が変更する前の状態の行があればその数、なければ行の数）
+// 業務フロー図の履歴は、MPD を取り込み直す前の状態と AI が変更する前の状態の 2 種類があるため、行の数だけを書く
 function bizHistoryNote(f) {
-  const rows = f.revisions.filter(isObj);
-  const ai = rows.filter((r) => r.kind === 'ai').length;
-  return ai ? `AI が変更する前の状態 ${ai}` : rows.length ? `${rows.length} 件` : 'まだありません';
+  const rows = f.revisions.filter(isObj).length;
+  return rows ? `${rows} 件` : 'まだありません';
 }
 // 左の一覧: 入口 5 つ（アプリの画面の入口と同じ形）と、リンク先の行（名前と「システム › アプリ」。工程の並びの順）
 function bizListHtml(f) {
