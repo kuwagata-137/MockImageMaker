@@ -102,9 +102,9 @@ const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r.error)); return r.
 // ── 入口 ──
 test('入口: 資料の窓口があれば 6 つ（資料と履歴の間に「設計ノート」）。札は 📓・「設計ノート」・今の段階、title は開くものの説明', async (t) => {
   const { api, $, entries, entry } = await boot(t, { materials: true, panel: 'swimlane' });
-  assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'materials', 'notes', 'history']);
-  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '資料', '設計ノート', '履歴']);
-  assert.deepEqual(entries()[4], ['📓', '設計ノート', '③ 確認待ち']);
+  assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'appflow', 'appmap', 'materials', 'notes', 'history']);
+  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '資料', '設計ノート', '履歴']);
+  assert.deepEqual(entries()[6], ['📓', '設計ノート', '③ 確認待ち']); // 画面遷移図・関連図（v2.0.0 #v2-3）の後
   assert.equal(entry('notes').title, '段階ごとの進捗・決めたことと理由・まだ決まっていないことを開きます');
   assert.equal(entry('notes').classList.contains('active'), false);
   click(entry('notes'));
@@ -116,7 +116,7 @@ test('入口: 資料の窓口があれば 6 つ（資料と履歴の間に「設
 
 test('入口: 資料の窓口がないとき（ブラウザで開いたとき）は 5 つで、設計ノートは出る。設計ノートの入口で開ける', async (t) => {
   const { api, $, entries } = await boot(t);
-  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '設計ノート', '履歴']);
+  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '設計ノート', '履歴']);
   assert.equal(api.ui.sysPanel, 'notes');
   assert.equal($('#sys-view h3').textContent, '設計ノート（出張申請システム）');
   api.openSystemPanel('roles');
@@ -129,7 +129,7 @@ test('入口: 資料の窓口がないとき（ブラウザで開いたとき）
 
 test('入口の小さな字: 確認待ち・作業中の段階があれば最初のもの、全部まだなら「まだ始めていません」、全部済みなら「⑤ まで済み」、ほかはまだの段階の最初', async (t) => {
   const { api, entries } = await boot(t);
-  const note = () => entries()[3][2];
+  const note = () => entries()[5][2];
   assert.equal(note(), '③ 確認待ち');
   api.actions.setNoteStage('y-trip', 'flow', 'doing');
   assert.equal(note(), '② 作業中', '確認待ちより前の段階の作業中');
@@ -697,5 +697,5 @@ test('文字は esc() で逃がす（<b> などを書いても要素にならな
   click(tab('read'));
   assert.equal(field('note-findings').value, '</textarea>' + tag);
   assert.equal($$('#sys-view b, #sys-view img, #sys-list b img').length, 0);
-  assert.deepEqual(entries()[3].slice(1), ['設計ノート', '③ 確認待ち']);
+  assert.deepEqual(entries()[5].slice(1), ['設計ノート', '③ 確認待ち']);
 });

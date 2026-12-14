@@ -58,14 +58,16 @@ const TOOLS = [
     { design: S.design, cursor: S.cursor }),
   read('get_view_image', '図の画像',
     '図の画像（PNG。長い辺を 1568 ドットまでに縮める）を返す。view: "map"（関連図。ルックアップと取り込みで関連する画面設計）・' +
-    '"process"（ステータスの流れ）・"screenflow"（画面遷移図）・"swimlane"（アプリのスイムレーン図）。作った流れや画面の移動を見て確かめるときに使う。' +
-    '"swimlane" はアプリの図なので system（アプリ）を書き、ほかの図は画面設計の図なので design を書く。"swimlane" で system の代わりに target（システム）を書くと、そのシステムのアプリ相関図を返す。' +
+    '"process"（ステータスの流れ）・"screenflow"（画面遷移図）・"swimlane"（アプリのスイムレーン図）・' +
+    '"app_screenflow"（アプリ画面遷移図。アプリの全部の画面設計の画面を、画面設計ごとの色の枠で囲んで 1 枚に描き、画面設計をまたぐ移動先も描く）・' +
+    '"app_map"（アプリ関連図。アプリの画面設計どうしと、関連する画面設計の関連図）。作った流れや画面の移動を見て確かめるときに使う。' +
+    '"swimlane"・"app_screenflow"・"app_map" はアプリの図なので system（アプリ）を書き、ほかの図は画面設計の図なので design を書く。"swimlane" で system の代わりに target（システム）を書くと、そのシステムのアプリ相関図を返す。' +
     '縮めると文字が読めない大きい図は、返事に areas（範囲の数）が付く。area（1〜areas）を書くと、その範囲を縮めずに返す（範囲は左上から右へ、次に下の段へ数える）。',
     {
       design: S.design.optional().describe('画面設計の id か名前（view が "map"・"process"・"screenflow" のとき）'),
-      system: S.system.optional().describe('アプリの id か名前（view が "swimlane" のとき）'),
+      system: S.system.optional().describe('アプリの id か名前（view が "swimlane"・"app_screenflow"・"app_map" のとき）'),
       target: RELATION_TARGET.optional().describe(`システムの名前（view が "swimlane" のとき、system の代わりに書くと、そのシステムのアプリ相関図を返す。${TARGET_VALUES}）`),
-      view: z.enum(['map', 'process', 'screenflow', 'swimlane']).describe('図の種類'),
+      view: z.enum(['map', 'process', 'screenflow', 'swimlane', 'app_screenflow', 'app_map']).describe('図の種類'),
       area: z.number().int().min(1).optional().describe('大きい図の範囲の番号（1 から。返事の areas まで）。省くと図の全体を、長い辺 1568 ドットまでに縮めて返す'),
     }, { slow: true }),
   read('get_catalog', 'アイテムのカタログ',
@@ -219,9 +221,9 @@ const TOOLS = [
       moveTargets: MOVE_TARGETS.describe('PDF の画面のページと PNG の画像で、移動先のあるボタンとリンクの文字の左上に、移動先を表示する（既定は表示する。HTML は false にすると、開いたときに移動先を隠す）'),
       diffWith: z.union([z.string(), z.number()]).optional().describe('この版（改訂履歴の行の id か版の番号）との違いを「新」「変」の変更マークで示す'),
     }, { slow: true }),
-  // ページの名前（systemCover・swimlane・notes・cover・map・items・process・flow・settings）は、アプリの説明書の窓と同じ（第 10 段階の後半。settings は v1.04）
+  // ページの名前（systemCover・appFlow・appMap・swimlane・notes・cover・map・items・process・flow・settings）は、アプリの説明書の窓と同じ（第 10 段階の後半。settings は v1.04。appFlow・appMap は v2.0.0 #v2-3）
   write('export_system_doc', 'アプリ設計書（PDF）を出力する',
-    'アプリ設計書（PDF）（1 つの PDF。アプリの表紙 → スイムレーン図 → 入っている画面設計ごとに、export_design の PDF と同じページ → 設計ノート）を出力し、' +
+    'アプリ設計書（PDF）（1 つの PDF。アプリの表紙 → アプリ画面遷移図 → アプリ関連図 → スイムレーン図 → 入っている画面設計ごとに、export_design の PDF と同じページ → 設計ノート）を出力し、' +
     '決めたフォルダ（ドキュメント\\モックイメージメーカー\\AI の出力）に書いたファイルの場所を返す。同じ名前のファイルがあれば番号を付ける。' +
     'ページの番号はアプリ設計書（PDF）の全体の通し番号。出せないページ（工程がない・設計ノートに行がない・関連する画面設計がないなど）は外し、返事の included と designs（画面設計ごとの始まりのページ firstPage・ページ数・入れたページ）に書く。' +
     '設計ノートのページには、段階 ①〜④ の決めたことと理由・まだ決まっていないこと（答えのある行も）を入れる（⑤ の行は入れない）。ごみ箱のアプリも出力できる。',
@@ -230,6 +232,8 @@ const TOOLS = [
       paper: PDF_PAPER,
       orient: PDF_ORIENT,
       systemCover: z.boolean().optional().describe('アプリの表紙（画面設計の一覧と役割）を入れる（既定は入れる）'),
+      appFlow: z.boolean().optional().describe('アプリ画面遷移図のページを入れる（ボタン・リンクの移動先があるとき。既定は入れる）'),
+      appMap: z.boolean().optional().describe('アプリ関連図のページを入れる（関連する画面設計があるとき。既定は入れる）'),
       swimlane: z.boolean().optional().describe('スイムレーン図のページを入れる（工程があるとき。既定は入れる）'),
       notes: z.boolean().optional().describe('設計ノートのページを入れる（決めたこと・まだ決まっていないことの行があるとき。既定は入れる）'),
       cover: z.boolean().optional().describe('画面設計ごとの表紙を入れる（既定は入れる）'),

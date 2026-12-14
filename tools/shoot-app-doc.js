@@ -86,7 +86,9 @@ async function shootDialogs(ctx, page, ids) {
   await page.waitForSelector('.modal [data-dpage]');
   let d = await readDialog(page);
   need(d.title === '「出張申請システム」のアプリ設計書を出力する' && d.buttons.join() === 'アプリ設計書を出力…,キャンセル', `窓の題・ボタンの並びが違う: ${d.title} ／ ${d.buttons.join()}`);
-  need(d.pages.length === 8 && d.pages.every(([, on, off]) => on && !off), `最初は 8 つの印が全部入って押せるはず: ${JSON.stringify(d.pages)}`);
+  // 設定一覧（v1.04）を合わせて 9 つ（前の 8 は、設定一覧を数えていなかった）。v2.0.0 #v2-3 で、アプリ画面遷移図・アプリ関連図の 2 つを追加して 11。
+  // 見本にはボタン・リンクの移動先がないので、アプリ画面遷移図だけ押せない
+  need(d.pages.length === 11 && d.pages.every(([k, on, off]) => (k === 'appFlow' ? !on && off : on && !off)), `最初は 10 の印が入って押せ、アプリ画面遷移図は押せないはず: ${JSON.stringify(d.pages)}`);
   need(/入っている画面設計 2 つ（出張申請・経費精算）/.test(d.note), `窓の説明の文が違う: ${d.note}`);
   await sleep(150);
   await ctx.shot(page, '158_システム設計書_システムの画面のツールバーの「出力」と説明書の窓');
@@ -110,7 +112,7 @@ async function shootDialogs(ctx, page, ids) {
   await page.waitForSelector('.modal [data-dpage]');
   d = await readDialog(page);
   const off = d.pages.filter(([, , dis]) => dis).map(([k, , , why]) => `${k}:${why}`);
-  need(off.join() === 'swimlane:工程がないので、出しません,notes:設計ノートに行がないので、出しません', `押せない印と理由が違う: ${off.join()}`);
+  need(off.join() === 'appFlow:ボタン・リンクの移動先がないので、出しません,swimlane:工程がないので、出しません,notes:設計ノートに行がないので、出しません', `押せない印と理由が違う: ${off.join()}`);
   await sleep(150);
   await ctx.shot(page, '160_システム設計書_押せない印のある窓（作業の箱なし・設計ノートの行なし）');
   await page.click('.modal [data-dlg="cancel"]');
@@ -131,7 +133,8 @@ async function shootPages(ctx, page) {
       kicker: (pgs[0].querySelector('.cv-kicker') || {}).textContent,
       share: [...pgs[0].querySelectorAll('.share-tag')].map((x) => x.textContent),
       roles: pgs[0].querySelectorAll('.cv-revs tbody tr').length,
-      swim: (pgs[1].querySelector('.pg-head h2') || {}).textContent, boxes: pgs[1].querySelectorAll('.mnode').length,
+      // スイムレーン図のページ（v2.0.0 #v2-3 から、表紙の次はアプリ関連図。見本に移動先がないので、アプリ画面遷移図のページはない）
+      swim: (pgs[2].querySelector('.pg-head h2') || {}).textContent, boxes: pgs[2].querySelectorAll('.mnode').length,
       notes: (last.querySelector('.pg-head h2') || {}).textContent, tables: last.querySelectorAll('table.xp-itable').length, done: last.querySelectorAll('tr.done').length,
       docsRow: document.body.textContent.includes('アプリ設計書を出力した'),
     };
@@ -140,7 +143,7 @@ async function shootPages(ctx, page) {
   need(facts.swim === 'スイムレーン図' && facts.boxes === 7, `スイムレーン図のページが違う: ${facts.swim}・箱 ${facts.boxes}`);
   need(facts.notes === '設計ノート' && facts.tables === 2 && facts.done === 1 && !facts.docsRow, `設計ノートのページが違う: ${JSON.stringify(facts)}`);
   const pages = await doc.$$('body > .pg');
-  const shots = [[0, '161_システム設計書_PDF_システムの表紙'], [1, '162_システム設計書_PDF_スイムレーン図のページ'], [pages.length - 1, '163_システム設計書_PDF_設計ノートのページ']];
+  const shots = [[0, '161_システム設計書_PDF_システムの表紙'], [2, '162_システム設計書_PDF_スイムレーン図のページ'], [pages.length - 1, '163_システム設計書_PDF_設計ノートのページ']];
   for (const [i, label] of shots) {
     const file = path.join(ctx.OUT, `v${ctx.VERSION}_${label}.png`);
     await pages[i].screenshot({ path: file });
