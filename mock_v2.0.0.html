@@ -18686,7 +18686,7 @@ function walkScreen(at) {
 // 操作確認モードを始める（ツールバーの［▶ 操作確認］・アプリのメニューの「表示 > 操作確認」。命令 startWalkthrough）。編集の画面で画面を開いている時だけ
 function startWalkthrough() {
   if (walk) return;
-  if (ui.view !== 'editor' || ui.panel !== 'screen' || !currentScreen()) { toast('操作確認は、編集の画面で画面を開いてから始めてください。'); return; }
+  if (ui.view !== 'editor' || ui.panel !== 'screen' || !currentScreen()) { toast('操作確認モードは、編集の画面で画面を開いてから始めてください。'); return; }
   walk = { designId: ui.designId, screenId: currentScreen().id, trail: [] };
   const root = document.createElement('div');
   root.id = 'walk-root';
@@ -18728,7 +18728,7 @@ function renderWalk() {
   const s = walkScreen(walk);
   if (!s) {
     endWalkthrough();
-    toast('操作確認で開いていた画面がなくなったため、操作確認を終了しました。');
+    toast('操作確認モードで開いていた画面がなくなったため、操作確認モードを終了しました。');
     return;
   }
   const d = walkDesign(walk.designId);
@@ -18791,7 +18791,7 @@ function walkTarget(state, d, p) {
   const kind = p.type === 'link' ? 'リンク' : 'ボタン';
   const pr = p.props;
   const url = pr.to === 'url' ? String(pr.url == null ? '' : pr.url).trim() : '';
-  if (url) return { msg: `URL「${clipText(url, WALK_URL_MAX)}」へ移ります（操作確認では開きません）` };
+  if (url) return { msg: `URL「${clipText(url, WALK_URL_MAX)}」へ移ります（操作確認モードでは開きません）` };
   if (pr.to !== 'screen' || !pr.screenId) return { msg: `この${kind}には移動先がありません` };
   const designId = pr.designId || d.id;
   const owner = findDesign(state, designId);

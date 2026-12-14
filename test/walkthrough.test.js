@@ -75,7 +75,7 @@ test('ツールバー: 「表示」の組に［▶ 操作確認］。画面を�
   // 画面を開いていない時に命令が来たら、始めずに知らせる
   assert.equal(api.runCommand('startWalkthrough'), true);
   assert.equal(api.walkState(), null);
-  assert.match($(app, '#toast').textContent, /操作確認は、編集の画面で画面を開いてから始めてください/);
+  assert.match($(app, '#toast').textContent, /操作確認モードは、編集の画面で画面を開いてから始めてください/);
   api.runCommand('goHome');
   api.runCommand('startWalkthrough');
   assert.equal(api.walkState(), null, '最初の画面では始めない');
@@ -143,7 +143,7 @@ test('通知: 移動先のないボタン・リンクの文字、URL、ない画
   };
   stay(ids.none, 'このボタンには移動先がありません');
   stay(ids.noneLink, 'このリンクには移動先がありません');
-  stay(ids.url, 'URL「https://example.com/help」へ移ります（操作確認では開きません）');
+  stay(ids.url, 'URL「https://example.com/help」へ移ります（操作確認モードでは開きません）');
   stay(ids.gone, 'このボタンの移動先の画面が見つかりません');
   stay(ids.trashed, '画面設計「見積」はごみ箱にあるため、その画面へは移りません');
   $(app, '#wk-msg').hidden = true;
@@ -159,7 +159,7 @@ test('押した時の動き（walkTarget）: 長い URL は 60 字で切る。�
   const { api, A, d } = await boot(t);
   const long = 'https://example.com/' + 'a'.repeat(80);
   const r = api.walkTarget(api.store.state, d(A), { type: 'link', props: { to: 'url', url: long } });
-  assert.equal(r.msg, `URL「${long.slice(0, 60)}…」へ移ります（操作確認では開きません）`);
+  assert.equal(r.msg, `URL「${long.slice(0, 60)}…」へ移ります（操作確認モードでは開きません）`);
   assert.equal(api.walkTarget(api.store.state, d(A), { type: 'text1', props: { to: 'screen', screenId: 'x' } }), null, 'ボタン・リンクの文字のほかは null');
   assert.deepEqual(JSON.parse(JSON.stringify(api.walkTarget(api.store.state, d(A), { type: 'button', props: { to: 'screen', screenId: d(A).screens[1].id } }))),
     { go: { designId: A, screenId: d(A).screens[1].id } });
@@ -231,7 +231,7 @@ test('中身が変わった時（AI の変更など）は今の中身で描き�
   api.actions.deleteScreen(A, a2);
   assert.equal(api.walkState(), null);
   assert.equal($(app, '#walk-root'), null);
-  assert.match($(app, '#toast').textContent, /操作確認で開いていた画面がなくなったため/);
+  assert.match($(app, '#toast').textContent, /操作確認モードで開いていた画面がなくなったため/);
   assert.equal(api.ui.screenId, a1);
 });
 
