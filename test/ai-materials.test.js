@@ -169,7 +169,7 @@ test('read_material: 資料の窓口がない（ブラウザで開いた）と u
   {
     const { app, call } = await boot({ materials: null });
     const e = ng(await call('read_material', { system: 'y1', material: 'm1' }), 'unavailable');
-    assert.equal(e.message, 'この資料はデスクトップ版のアプリでだけ読めます。');
+    assert.equal(e.message, 'この資料はデスクトップ版のモックイメージメーカーでだけ読めます。');
     app.close();
   }
   const { app, call } = await boot();
@@ -315,9 +315,9 @@ test('read_material・swimlane_from_bdm: 資料の行のファイルの名前が
   const { app, call, sys, calls } = await boot({ state: st });
   const before = sys('y4');
   const r = ng(await call('read_material', { system: 'y1', material: 'm11' }), 'file_missing');
-  assert.equal(r.message, '「ファイルのない表.txt」のファイルがありません。人にアプリで資料を追加し直してもらってください。');
+  assert.equal(r.message, '「ファイルのない表.txt」のファイルがありません。人にモックイメージメーカーで資料を追加し直してもらってください。');
   const s = ng(await call('swimlane_from_bdm', { system: 'y4', material: 'm10' }), 'file_missing');
-  assert.equal(s.message, '「ファイルのない図.html」のファイルがありません。人にアプリで資料を追加し直してもらってください。');
+  assert.equal(s.message, '「ファイルのない図.html」のファイルがありません。人にモックイメージメーカーで資料を追加し直してもらってください。');
   assert.equal(calls.length, 0);
   assert.deepEqual(sys('y4'), before);
   app.close();

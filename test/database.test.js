@@ -379,6 +379,7 @@ test('元の画面設計を完全に削除すると、取り込んだ項目は�
   const { app, api, dst, src, srcId, dstId, ids } = await bootTwo(t);
   api.actions.importItems(dstId, srcId, [ids.pref, ids.tel]);
   api.goHome();
+  click($(app, '[data-action="home-group"][data-group="lone:その他"]')); // 元の画面設計はシステム「その他」の（アプリ未登録）に並ぶ（v2.0.0）
   click($(app, `.card-more[data-id="${srcId}"]`));
   click($(app, `[data-action="trash"][data-id="${srcId}"]`));
   await settle();

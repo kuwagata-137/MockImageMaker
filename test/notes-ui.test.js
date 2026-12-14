@@ -155,7 +155,7 @@ test('札: 5 つ（段階の名前と印〔確認済み ✓・確認待ち ●�
     ['read', '✓', 'done', false], ['flow', '✓', 'done', false], ['items', '●', 'review', true], ['screens', '–', 'todo', false], ['docs', '–', 'todo', false],
   ]);
   assert.deepEqual(['read', 'flow', 'items', 'screens', 'docs'].map((k) => tab(k).firstChild.textContent),
-    ['① 資料から読み取る', '② 業務の流れ', '③ データベースの項目', '④ 画面', '⑤ システム設計書と出力']);
+    ['① 資料から読み取る', '② 業務の流れ', '③ データベースの項目', '④ 画面', '⑤ アプリ設計書と出力']);
   assert.equal(tab('items').getAttribute('aria-pressed'), 'true');
   assert.equal(api.ui.notesStages['y-trip'], 'items');
   api.actions.setNoteStage('y-trip', 'flow', 'doing');
@@ -212,7 +212,7 @@ test('真ん中の見出しと案内の文、右のパネル「設計ノート�
   const { $, $$ } = await boot(t);
   assert.equal($('#sys-view h3').textContent, '設計ノート（出張申請システム）');
   assert.equal($('#sys-view .map-note').textContent,
-    'AI が資料からこのシステムを作るときに、段階ごとに読み取ったこと・決めたことと理由・まだ決まっていないことを書きます。人も変更できます（欄を離れると保存します）。');
+    'AI が資料からこのアプリを作るときに、段階ごとに読み取ったこと・決めたことと理由・まだ決まっていないことを書きます。人も変更できます（欄を離れると保存します）。');
   assert.equal($('#sys-side .panel-title').textContent, '設計ノートについて');
   assert.deepEqual($$('#sys-side .hint').map((p) => p.textContent), [
     'AI は段階の終わりに、案をチャットに出して止まり、段階のタブを「確認待ち」（オレンジ）にします。チャットで「よい」と答えると、AI が「確認済み」（緑）にして次の段階へ進みます。',
@@ -220,7 +220,7 @@ test('真ん中の見出しと案内の文、右のパネル「設計ノート�
     '① のタブを押すと、① で資料から読み取ったこと（業務の要約・登場人物・今の手順・様式の欄）が出ます。',
     'AI と連携していないときは、「この段階の進捗」のボタンを押して、進捗を変えられます。',
     'まだ決まっていないことに答えを書くと「決まった」になり、表の下へ移ります。',
-    '決めたことと理由と、まだ決まっていないこと（答えのある行も）は、システム設計書（PDF）の最後のページに入ります（⑤ の行は入りません）。',
+    '決めたことと理由と、まだ決まっていないこと（答えのある行も）は、アプリ設計書（PDF）の最後のページに入ります（⑤ の行は入りません）。',
   ]);
 });
 
@@ -640,7 +640,7 @@ test('紫の帯の「開く」: 設計ノートだけを直したときは設計
   ok(await call('set_stage', { system: 'y-trip', stage: 'items', state: 'done' }));
   assert.equal($('#ai-band [data-action="ai-open-system"]'), null);
   const open = $('#ai-band [data-action="ai-open-system-notes"]');
-  assert.deepEqual([open.textContent, open.dataset.id], ['このシステムを開く', 'y-trip']);
+  assert.deepEqual([open.textContent, open.dataset.id], ['このアプリを開く', 'y-trip']);
   click(open);
   assert.deepEqual([api.ui.view, api.ui.systemId, api.ui.sysPanel], ['system', 'y-trip', 'notes']);
   // 設計ノートを直した後に中身も直した（同じ帯）: 前に開いていた入口で開く

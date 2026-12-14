@@ -196,5 +196,5 @@ test('get_kintone_app: 重なるフィールドコード・使えない文字は
   const wn = r.warnings.join('\n');
   assert.match(wn, /「貸出番号」と同じフィールドコード/);
   assert.match(wn, /「目的」.*使えない文字/);
-  assert.match(wn, /構築先も見た目も kintone ではありません/);
+  assert.match(wn, /システムも見た目も kintone ではありません/);
 });

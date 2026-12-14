@@ -381,7 +381,7 @@ test('完全に削除: 確かめの窓で資料のファイルの数を知らせ
   const { api, calls } = fakeMaterialsAPI();
   const ctx = await boot(t, { storage, materialsAPI: api });
   const text = await openDeleteForever(ctx, 'y-gone');
-  assert.equal(text, '「古いシステム」を完全に削除します。システムの役割とスイムレーン図が消えます。資料のファイル（1 つ）も消えます。'
+  assert.equal(text, '「古いシステム」を完全に削除します。アプリの役割とスイムレーン図が消えます。資料のファイル（1 つ）も消えます。'
     + '入っていた画面設計は消えません。元に戻せません（元に戻す〔Ctrl+Z〕の履歴も消えます）。');
   const saves0 = storage.saves.length;
   click(ctx.$('[data-dlg="ok"]'));

@@ -68,7 +68,7 @@ test('定数: 段階の鍵と順・段階の名前・進捗・文の上限。SCH
   assert.equal(api.SCHEMA_VERSION, 4);
   assert.deepEqual(plain(api.NOTE_STAGES), ['read', 'flow', 'items', 'screens', 'docs']);
   assert.deepEqual(plain(api.NOTE_STAGE_NAMES), {
-    read: '① 資料から読み取る', flow: '② 業務の流れ', items: '③ データベースの項目', screens: '④ 画面', docs: '⑤ システム設計書と出力',
+    read: '① 資料から読み取る', flow: '② 業務の流れ', items: '③ データベースの項目', screens: '④ 画面', docs: '⑤ アプリ設計書と出力',
   });
   assert.deepEqual(plain(api.NOTE_STATES), ['todo', 'doing', 'review', 'done', 'skipped']);
   assert.equal(api.NOTE_TEXT_MAX, 8000);

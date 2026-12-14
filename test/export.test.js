@@ -760,7 +760,7 @@ test('取り込み: このアプリの出力でない HTML・新しい版のア�
   const newer = html.replace('"format":"mockimagemaker-design","schemaVersion":4', '"format":"mockimagemaker-design","schemaVersion":99');
   const r = await api.importHtmlText(newer);
   assert.equal(r.status, 'error');
-  assert.match(r.error, /新しい版のアプリで出力した HTML/);
+  assert.match(r.error, /新しい版のモックイメージメーカーで出力した HTML/);
   assert.equal((await api.importHtmlText(html.replace('id="mim-embedded">{', 'id="mim-embedded">{{'))).status, 'error');
   assert.equal((await api.importHtmlText(html.replace('"format":"mockimagemaker-design"', '"format":"swimlane-state"'))).status, 'error');
   assert.equal(JSON.stringify(api.store.state), before, '何も変えない');

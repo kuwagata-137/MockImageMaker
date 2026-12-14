@@ -133,7 +133,7 @@ test('アプリがなくても、道具の一覧・read_guide・resources は返
   assert.match(textOf(wg), /^# 説明文の書き方/);
   assert.doesNotMatch(textOf(wg), /## 追加ルール/);
   require('../mcp-writing-rules').saveWritingRules(dir, '金額は税込で書く');
-  assert.match(textOf(await call(client, 'read_guide', { topic: 'writing' })), /## 追加ルール（このアプリの利用者が追加したルール）[\s\S]*\n- 金額は税込で書く$/);
+  assert.match(textOf(await call(client, 'read_guide', { topic: 'writing' })), /## 追加ルール（モックイメージメーカーの利用者が追加したルール）[\s\S]*\n- 金額は税込で書く$/);
   assert.match((await client.readResource({ uri: 'mim://guide/writing' })).contents[0].text, /\n- 金額は税込で書く$/);
   assert.equal(fs.existsSync(marker), false, 'まだ起動していない');
   const r = await call(client, 'list_designs');
@@ -245,7 +245,7 @@ test('protocol が違うと「アプリの版が変わりました」と返し�
   const dir = makeDir(t);
   const pipe = P.pipePathFor(P.newPipeId(), dir);
   const fake = net.createServer((s) => {
-    P.readLines(s, () => P.sendLine(s, { type: 'hello', ok: false, error: { code: 'protocol', message: 'アプリの版が変わりました。AI のアプリを起動し直してください。' } }));
+    P.readLines(s, () => P.sendLine(s, { type: 'hello', ok: false, error: { code: 'protocol', message: 'モックイメージメーカーの版が変わりました。AI のアプリを起動し直してください。' } }));
     s.on('error', () => {});
   });
   await new Promise((r) => fake.listen(pipe, r));
@@ -255,7 +255,7 @@ test('protocol が違うと「アプリの版が変わりました」と返し�
   const client = await openEntry(t, dir, { MIM_APP_CMD: JSON.stringify([process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, 'x')`, '--']) });
   const r = await call(client, 'list_designs');
   assert.equal(r.isError, true);
-  assert.match(textOf(r), /^アプリの版が変わりました。AI のアプリを起動し直してください。/);
+  assert.match(textOf(r), /^モックイメージメーカーの版が変わりました。AI のアプリを起動し直してください。/);
   assert.match(textOf(r), /"code":"protocol"/);
   await delay(200);
   assert.equal(fs.existsSync(marker), false);

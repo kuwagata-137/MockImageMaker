@@ -11,7 +11,7 @@ const ALL = { paper: 'A4', orient: 'landscape', systemCover: true, swimlane: tru
 // 画面設計を 1 つ出力するときの全部のページ
 const PER = { paper: 'A4', orient: 'landscape', cover: true, map: true, items: true, process: true, flow: true };
 // ⑤（説明書と出力）の決めたことに AI が書く、出力したファイルの場所（説明書の PDF に入れない）
-const DOCS_PATH = 'D:\\共有\\モックイメージメーカー\\AI の出力\\出張申請システム_システム設計書.pdf';
+const DOCS_PATH = 'D:\\共有\\モックイメージメーカー\\AI の出力\\出張申請システム_アプリ設計書.pdf';
 
 async function buildDesigns(api) {
   const call = async (tool, args) => {

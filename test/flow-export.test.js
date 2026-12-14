@@ -148,7 +148,7 @@ test('PDF のステータスの流れのページ: 操作一覧の行が 1 行�
       : this.tagName === 'TR' && this.textContent.includes('とても長い条件') ? [1000, 5000] : [100, 20];
     return { x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height };
   };
-  const NOTE = '長い行は途中まで（全文はアプリか HTML で見られます）';
+  const NOTE = '長い行は途中まで（全文はモックイメージメーカーか HTML で見られます）';
   const subsWithLong = (k) => {
     api.store.commit((s) => {
       const it = s.designs.find((x) => x.id === A).items.find((x) => x.type === 'status');
