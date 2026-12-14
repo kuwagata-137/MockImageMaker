@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '公開する版のタグ（例 v1.04）。空なら、インストーラを作るだけ'
+        description: '公開する版のタグ（例 v2.0.0）。空なら、インストーラを作るだけ'
         required: false
         default: ''
       target:
@@ -19,10 +19,10 @@ on:
         required: false
         default: ''
       remove_exe_from:
-        description: '公開した後に、インストーラ（.exe）を消す古い版のタグ（例 v1.03）。使用説明書と説明の文は残す。空なら消さない'
+        description: '公開した後に、インストーラ（.exe）を消す古い版のタグ（例 v1.06・v2.0.0）。使用説明書と説明の文は残す。空なら消さない'
         required: false
         default: ''
-  # 版のタグ（例 v1.00）を push したら、GitHub の Releases に下書きを作り、インストーラと Word の別冊を載せる（2026-10-24 の q92）
+  # 版のタグ（例 v2.0.0）を push したら、GitHub の Releases に下書きを作り、インストーラと Word の別冊を載せる（2026-10-24 の q92）
   push:
     tags:
       - 'v*'
@@ -119,15 +119,16 @@ jobs:
           shopt -s nullglob
           manual_run=false
           if [ "$EVENT" = "workflow_dispatch" ]; then manual_run=true; TAG="$IN_TAG"; else TAG="$REF_NAME"; fi
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]{2}$ ]]; then echo "版のタグの形が違います（例 v1.04）: $TAG" >&2; exit 1; fi
+          # 版のタグは v<左>.<真ん中>.<右>（2026-12-14 から。例 v2.0.0。CLAUDE.md の「版の表記と上げ方」）
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "版のタグの形が違います（例 v2.0.0）: $TAG" >&2; exit 1; fi
           exe=(dist/*.exe)
           docx=(manual/*_"${TAG}".docx)
           if [ "${#exe[@]}" -ne 1 ] || [ "${#docx[@]}" -ne 1 ]; then
             echo "インストーラ（dist/*.exe）か、この版の使用説明書（manual/*_${TAG}.docx）が 1 つずつ見つかりません" >&2
             exit 1
           fi
-          # インストーラの版（1.0.4）がタグ（v1.04）と合うか。違うコミットで作ったものを載せないため（v1.04 → 1.0.4、v1.10 → 1.0.10）
-          major="${TAG#v}"; major="${major%%.*}"; minor="${TAG#*.}"; want="${major}.0.$((10#$minor))"
+          # インストーラの版（2.0.0）がタグ（v2.0.0）と合うか。違うコミットで作ったものを載せないため
+          want="${TAG#v}"
           if [ "$(basename "${exe[0]}")" != "MockImageMaker Setup ${want}.exe" ]; then
             echo "インストーラの版が ${TAG}（${want}）と合いません: $(basename "${exe[0]}")" >&2
             exit 1
@@ -150,7 +151,8 @@ jobs:
           # 手で動かしたとき: タグを付けるコミットを決め、GitHub の側でタグを作って公開する
           sha="${IN_TARGET:-$RUN_SHA}"
           if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "target は 40 桁のコミットの番号にしてください: $sha" >&2; exit 1; fi
-          if [ -n "$IN_REMOVE" ] && ! [[ "$IN_REMOVE" =~ ^v[0-9]+\.[0-9]{2}$ ]]; then echo "remove_exe_from の形が違います（例 v1.03）: $IN_REMOVE" >&2; exit 1; fi
+          # 古い版は、v1.06 までの形（v1.06）と、v2.0.0 からの形（v2.0.0）のどちらでも指せる
+          if [ -n "$IN_REMOVE" ] && ! [[ "$IN_REMOVE" =~ ^v[0-9]+\.[0-9]{2}$ || "$IN_REMOVE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "remove_exe_from の形が違います（例 v1.06・v2.0.0）: $IN_REMOVE" >&2; exit 1; fi
           if [ "$IN_REMOVE" = "$TAG" ]; then echo "公開する版のインストーラは消せません: $IN_REMOVE" >&2; exit 1; fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "${TAG} の Releases はもうあります" >&2; exit 1; fi
           gh release create "$TAG" "${exe[@]}" "${manual}#$(basename "${docx[0]}")" \

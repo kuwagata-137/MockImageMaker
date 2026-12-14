@@ -1046,6 +1046,29 @@ const CHAPTERS = {
     await shot('sc_flow_vertical', { anno: [{ box: '.map-head .mz-group', n: 1, pad: 2 }] });
     await click('[data-action="flow-horizontal"]');
     await sleep(200);
+    // 4.5 移動先表示（v2.0.0 の #v2-1）: ボタンの左上の札と、ツールバーの［移動先を表示する］
+    // 倍率 100% で、2 つの札（この画面設計の画面・ほかの画面設計の画面）が真ん中の欄の左上に来るように送る
+    await openDesignAt('出張申請', '一覧', { zoom: 1 });
+    await scrollCanvasTo('#stage .mv-badge', 120);
+    await shot('sc_move_badge', { anno: [
+      { box: '#tb-move-targets', n: 1, pad: 2 },
+      { box: { sel: '#stage .mv-badge', i: 0 }, n: 2, pad: 2, at: 'l', bdx: -40 },
+      { box: { sel: '#stage .mv-badge', i: 1 }, n: 3, pad: 2, at: 'r', bdx: 40 },
+    ] });
+    // 4.6 操作確認モード（v2.0.0 の #v2-1）: 画面「一覧」で始め、［＋ 新規申請］を押して画面「新規申請」に切り替わる
+    await openDesignAt('出張申請', '一覧', { zoom: 0.5 });
+    await click('#tb-walk');
+    await sleep(400);
+    await shot('sc_walk', { anno: [
+      { box: '#wk-band .wk-mark', n: 1, pad: 2 },
+      { box: { sel: '#wk-stage .part', text: '＋ 新規申請' }, n: 2, pad: 2, at: 'tr' },
+      { box: '#wk-band .wk-end', n: 3, pad: 2 },
+    ] });
+    await click({ sel: '#wk-stage .part', text: '＋ 新規申請' });
+    await sleep(400);
+    await shot('sc_walk_next', { anno: [{ box: '#wk-band [data-walk="back"]', n: 1, pad: 2 }] });
+    await page.keyboard.press('Escape');
+    await sleep(300);
   },
 
   // 5 章 改訂履歴

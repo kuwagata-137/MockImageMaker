@@ -158,7 +158,7 @@
  "ex_html": {
   "file": "ex_html.png",
   "w": 664,
-  "h": 444,
+  "h": 510,
   "dsf": 2
  },
  "ex_import": {
@@ -170,13 +170,13 @@
  "ex_pdf": {
   "file": "ex_pdf.png",
   "w": 664,
-  "h": 640,
+  "h": 706,
   "dsf": 2
  },
  "ex_png": {
   "file": "ex_png.png",
   "w": 664,
-  "h": 598,
+  "h": 666,
   "dsf": 2
  },
  "home_card": {
@@ -347,6 +347,12 @@
   "h": 668,
   "dsf": 2
  },
+ "sc_move_badge": {
+  "file": "sc_move_badge.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
  "sc_pager": {
   "file": "sc_pager.png",
   "w": 294,
@@ -365,10 +371,22 @@
   "h": 81,
   "dsf": 2
  },
+ "sc_walk": {
+  "file": "sc_walk.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "sc_walk_next": {
+  "file": "sc_walk_next.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
  "sys_doc": {
   "file": "sys_doc.png",
   "w": 704,
-  "h": 436,
+  "h": 504,
   "dsf": 2
  },
  "sys_exportmenu": {
@@ -446,7 +464,7 @@
  "vd_html_pdf": {
   "file": "vd_html_pdf.png",
   "w": 664,
-  "h": 512,
+  "h": 580,
   "dsf": 2
  },
  "vd_pdf_cover": {
