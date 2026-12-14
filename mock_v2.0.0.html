@@ -18667,9 +18667,9 @@ function nudgePart(dx, dy) {
 // walk は { designId, screenId（今の画面）, trail（移った順の [{ designId, screenId }]。［← 戻る］で 1 つ戻る）}。始めていない時は null
 let walk = null;
 let walkMsgTimer = null;
-const WALK_MSG_MS = 3500; // 帯の下の知らせを表示しておく時間（お知らせ〔toast〕と同じ）
+const WALK_MSG_MS = 3500; // 帯の下の通知を表示しておく時間（お知らせ〔toast〕と同じ）
 const WALK_MIN_SCALE = 0.5; // 画面全体を描くとこの倍率より小さくなる縦に長い画面は、幅に合わせて描き、縦に送る（walkScale）
-const WALK_URL_MAX = 60; // 知らせに書く URL の字数（超えた分は「…」）
+const WALK_URL_MAX = 60; // 通知に書く URL の字数（超えた分は「…」）
 const WALK_GUIDE = '移動先のあるボタンを押すと、その画面へ移ります';
 const WALK_BLOCKED = '操作確認モードの間は、ほかの操作はできません。［操作確認を終了する］か Esc で、編集の画面に戻ってから操作してください。';
 
@@ -18784,7 +18784,7 @@ function fitWalk() {
   fit.dataset.scale = String(k);
 }
 
-// アイテムを押した時の動き。{ go: { designId, screenId } }（移動先の画面に切り替える）か { msg }（帯の下に表示する知らせ）。ボタン・リンクの文字でなければ null。
+// アイテムを押した時の動き。{ go: { designId, screenId } }（移動先の画面に切り替える）か { msg }（帯の下に表示する通知）。ボタン・リンクの文字でなければ null。
 // ごみ箱の画面設計の画面へは移らない。単体で開いた HTML に入っていないほかの画面設計の画面は、screenPeers から名前を取得して知らせる
 function walkTarget(state, d, p) {
   if (!hasMoveTarget(p)) return null;
@@ -18813,7 +18813,7 @@ function onWalkClick(e) {
   const el = e.target.closest('#wk-stage .part[data-part-id]');
   if (el) pressWalkPart(el.dataset.partId);
 }
-// アイテムを押した時: 移動先の画面に切り替えるか、帯の下に知らせを表示する（ボタンとリンクの文字のほかのアイテムは何もしない）
+// アイテムを押した時: 移動先の画面に切り替えるか、帯の下に通知を表示する（ボタンとリンクの文字のほかのアイテムは何もしない）
 function pressWalkPart(partId) {
   const d = walk && walkDesign(walk.designId);
   const p = d && findPart(walkScreen(walk), partId);
@@ -18825,7 +18825,7 @@ function pressWalkPart(partId) {
   hideWalkMessage();
   renderWalk();
 }
-// 帯の下の知らせ（数秒で消す）
+// 帯の下の通知（数秒で消す）
 function showWalkMessage(text) {
   const el = $('#wk-msg');
   if (!el) return;

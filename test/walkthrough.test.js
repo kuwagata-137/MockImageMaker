@@ -1,7 +1,7 @@
 'use strict';
 // v2.0.0 #v2-1「操作確認モード」のテスト: 画面設計の画面を、実際のアプリのように押して確かめる表示。
 // 始め方（ツールバー・アプリのメニュー）・帯・移動先の画面への切り替え（ほかの画面設計へも）・［← 戻る］・終わり方（ボタン・Esc）・
-// 移動先のないボタンなどの知らせ・保存データと元に戻すの履歴を変えないこと・前の版を見ている間・出力した HTML。
+// 移動先のないボタンなどの通知・保存データと元に戻すの履歴を変えないこと・前の版を見ている間・出力した HTML。
 // 画面設計の名前は架空の業務（顧客管理・商談）だけを使う。
 
 const test = require('node:test');
@@ -132,7 +132,7 @@ test('押す: 移動先の画面に切り替わり（ほかの画面設計の画
   assert.equal(api.ui.designId, A);
 });
 
-test('知らせ: 移動先のないボタン・リンクの文字、URL、ない画面、ごみ箱の画面設計は、移らずに帯の下に知らせる。ほかのアイテムは何もしない', async (t) => {
+test('通知: 移動先のないボタン・リンクの文字、URL、ない画面、ごみ箱の画面設計は、移らずに帯の下に知らせる。ほかのアイテムは何もしない', async (t) => {
   const { app, api, A, ids } = await boot(t);
   api.openDesign(A);
   api.runCommand('startWalkthrough');
@@ -149,7 +149,7 @@ test('知らせ: 移動先のないボタン・リンクの文字、URL、ない
   $(app, '#wk-msg').hidden = true;
   pressPart(app, ids.text);
   assert.equal(message(app), '', 'テキストなどを押しても何も出さない');
-  // 移ったら知らせを消す
+  // 移ったら通知を消す
   pressPart(app, ids.none);
   pressPart(app, ids.own);
   assert.equal(message(app), '');
@@ -244,7 +244,7 @@ test('前の版を見ている間も使える（見ている版の画面で確�
   assert.equal($(app, '#tb-walk').disabled, false, '前の版を見ている間も押せる');
   click($(app, '#tb-walk'));
   assert.ok(api.walkState());
-  assert.match($(app, `#wk-stage .part[data-part-id="${ids.own}"]`).textContent, /詳細を見る/, '見ている版のボタンの名前');
+  assert.match($(app, `#wk-stage .part[data-part-id="${ids.own}"]`).textContent, /詳細を見る/, '見ている版のボタン名');
   pressPart(app, ids.own);
   assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の詳細」');
   key(app, 'Escape');
@@ -282,7 +282,7 @@ test('出力した HTML: 操作確認モードが使える。HTML に入って�
   click(v.document.querySelector(`#wk-stage .part[data-part-id="${ids.other}"]`));
   assert.equal(v.document.querySelector('#wk-msg').textContent, '画面設計「商談」の画面「商談の詳細」へ移ります（この HTML には入っていません）');
   assert.equal(v.document.querySelector('#wk-band .wk-where').textContent, '画面設計「顧客管理」／ 画面「顧客の詳細」', '移らない');
-  // 単体で開いた HTML の Ctrl+S・Ctrl+P は、操作確認モードの間は何もしない（保存と PDF の出力のウィンドウを出さない）
+  // 単体で開いた HTML の Ctrl+S・Ctrl+P は、操作確認モードの間は何もしない（保存と PDF の出力のウィンドウを表示しない）
   const ev = new v.window.KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
   v.document.dispatchEvent(ev);
   assert.equal(ev.defaultPrevented, true, 'ブラウザの印刷も止める');
