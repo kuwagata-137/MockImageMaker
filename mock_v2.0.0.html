@@ -8479,26 +8479,27 @@ function wireHitsBox(wps, boxes, from, to) {
 //    （例: 列を飛ばす線が、間のボックスの手前まで進んでから曲がり、間のボックスへ入る線と並ぶとき）。
 //    3 回まで繰り返し、近づく所が減らなくなったら・ボックスの中を通る線が増えたらやめる
 // ③ ends（線の端の並び）を渡すと、②の後も残る近づく所を、線の端をずらして直す（wirePinsApart。v1.05 の q191）。route は route(mids, fr)（fr は端の位置の差し替え）
+// vertical は図の向き（true は縦向き）か、線ごとの向きを返す関数（v2.0.0 #v2-3。縦向きのアプリ画面遷移図では、枠の中の線は縦向き、枠をまたぐ線は横向き）
 function wireRoutesApart(route, wires, mids, skips, boxes, vertical, ends = null) {
+  const crossOf = (w) => ((typeof vertical === 'function' ? vertical(w) : vertical) ? 'h' : 'v');
   let routes = route(mids);
   const bad = wires.filter((w) => skips.has(w) && routes[w.id] && wireHitsBox(routes[w.id].wps, boxes, w.from, w.to));
   if (bad.length) {
     bad.forEach((w) => mids.delete(w));
     routes = route(mids);
   }
-  const cross = vertical ? 'h' : 'v';
   let best = { routes, n: wireOverlaps(routes).length, mids };
   for (let k = 0; k < 3 && best.n; k++) {
     const next = new Map(best.mids);
     wireOverlaps(best.routes).forEach((o) => {
-      if (o.dir === cross) {
-        const w = wires.find((x) => x.id === o.b);
-        if (w) next.set(w, o.ca + Math.sign(o.cb - o.ca || 1) * WIRE_GAP_MIN);
+      const wb = wires.find((x) => x.id === o.b);
+      if (wb && o.dir === crossOf(wb)) {
+        next.set(wb, o.ca + Math.sign(o.cb - o.ca || 1) * WIRE_GAP_MIN);
         return;
       }
       const [first, start] = o.sa[0] <= o.sb[0] ? [o.a, o.sb[0]] : [o.b, o.sa[0]];
       const w = wires.find((x) => x.id === first);
-      if (w) next.set(w, start - WIRE_GAP_MIN);
+      if (w && o.dir !== crossOf(w)) next.set(w, start - WIRE_GAP_MIN);
     });
     const r = route(next);
     const n = wireOverlaps(r).length;
@@ -8514,7 +8515,7 @@ function wireRoutesApart(route, wires, mids, skips, boxes, vertical, ends = null
 // 同じ辺のほかの端を飛び越える位置（端の並びの順が変わり、線が交わるため）には置かない。近づく所が減り、ボックスの中を通る線が増えない候補だけを使う（3 回まで）。
 // 動かした端は、ends の frac と pt も直す（端の文字を、ずらした端の位置に置くため）。戻り値は線の道（routes）
 function wirePinsApart(best0, route, wires, boxes, vertical, ends) {
-  const flow = vertical ? 'v' : 'h';
+  const vOf = (id) => { const w = wires.find((x) => x.id === id); return !!w && (typeof vertical === 'function' ? vertical(w) : vertical); }; // 線ごとの向き（v2.0.0 #v2-3）
   const boxOf = new Map(boxes.map((b) => [b.key, b]));
   const hits = (r) => wires.filter((w) => r[w.id] && wireHitsBox(r[w.id].wps, boxes, w.from, w.to)).length;
   const keyOf = (p) => `${p.wire.id}|${p.end}`;
@@ -8524,10 +8525,11 @@ function wirePinsApart(best0, route, wires, boxes, vertical, ends) {
   let best = { ...best0, fr: new Map(), hit: hits(best0.routes) };
   for (let k = 0; k < 3 && best.n; k++) {
     let found = null;
-    for (const o of wireOverlaps(best.routes).filter((x) => x.dir === flow)) {
+    for (const o of wireOverlaps(best.routes)) {
       for (const [id, c, other] of [[o.b, o.cb, o.ca], [o.a, o.ca, o.cb]]) {
         const wps = best.routes[id] && best.routes[id].wps;
-        if (!wps || wps.length < 2) continue;
+        const vertical = vOf(id);
+        if (!wps || wps.length < 2 || o.dir !== (vertical ? 'v' : 'h')) continue;
         const ax = vertical ? 0 : 1;
         const on = (i, j) => Math.abs(wps[i][ax] - c) < 0.5 && Math.abs(wps[j][ax] - c) < 0.5;
         const end = on(0, 1) ? 'from' : on(wps.length - 1, wps.length - 2) ? 'to' : null;
@@ -8573,15 +8575,13 @@ function mapWireLayout(model, saved, wires, baseH, loneRight = false, apart = fa
   }
   return pos;
 }
-// 線の道と、端の文字の置き場。戻り値 { wires, routes（線の id ごと。swimRoutes の戻り値）, labels（[{ wire, x, y, w, h, lines }]）, right, bottom（線と文字の右と下の端） }
-function mapWireRoute(model, wires, pos) {
-  const { ends } = mapWireEnds(wires, pos);
-  const endOf = (wire, end) => ends.find((p) => p.wire === wire && p.end === end);
-  const boxes = model.nodes.map((n) => ({ key: n.key, x: pos[n.key].x, y: pos[n.key].y, w: MAP_W, h: pos[n.key].h || MAP_H }));
-  // 曲がる位置。左右に向かい合う 2 つのボックスの間（間にほかのボックスがない所）は、線ごとに縦の通り道を 1 本ずつ割り振る。
-  // 上がる線は上のものほど左、下がる線は上のものほど右を通す（出る所と入る所の横の線が、ほかの線の縦の線と交わらない並び）
-  // 列を飛ばす線（間にほかのボックスがある線）は、左のボックスと、その右の次の列の間に通り道を割り振る（v1.05 段階 B。割り振らないと、
-  // 間のボックスの手前まで横に進んでから曲がり、間のボックスへ入る線と並んで走るため）。右の端は、次の列の左の縁とする
+// 左右に向かい合う 2 つのボックスの間の、縦の通り道の割り振り（mapWireRoute から分けた。v2.0.0 #v2-3 で、縦向きのアプリ画面遷移図の枠をまたぐ線にも使う）。
+// 曲がる位置。左右に向かい合う 2 つのボックスの間（間にほかのボックスがない所）は、線ごとに縦の通り道を 1 本ずつ割り振る。
+// 上がる線は上のものほど左、下がる線は上のものほど右を通す（出る所と入る所の横の線が、ほかの線の縦の線と交わらない並び）
+// 列を飛ばす線（間にほかのボックスがある線）は、左のボックスと、その右の次の列の間に通り道を割り振る（v1.05 段階 B。割り振らないと、
+// 間のボックスの手前まで横に進んでから曲がり、間のボックスへ入る線と並んで走るため）。右の端は、次の列の左の縁とする。
+// 戻り値 { mids（線ごとの縦の通り道の x）, skips（列を飛ばす線） }
+function wireLrMids(wires, endOf, boxes) {
   const groups = new Map();
   const skips = new Set();
   const nextX = (x) => Math.min(Infinity, ...boxes.filter((o) => o.x > x + 1).map((o) => o.x));
@@ -8612,6 +8612,15 @@ function mapWireRoute(model, wires, pos) {
     const down = bent.filter((r) => r.r.pt[1] > r.l.pt[1]).sort((p, q) => q.l.pt[1] - p.l.pt[1]);
     [...up, ...down].forEach((r, j) => mids.set(r.wire, g.xl + lw + (j + 1) * step));
   });
+  return { mids, skips };
+}
+// 線の道と、端の文字の置き場。戻り値 { wires, routes（線の id ごと。swimRoutes の戻り値）, labels（[{ wire, x, y, w, h, lines }]）, right, bottom（線と文字の右と下の端） }
+function mapWireRoute(model, wires, pos) {
+  const { ends } = mapWireEnds(wires, pos);
+  const endOf = (wire, end) => ends.find((p) => p.wire === wire && p.end === end);
+  // 幅を持つボックス（アプリ画面遷移図の枠の見出し。v2.0.0 #v2-3）は、その幅で避ける
+  const boxes = model.nodes.map((n) => ({ key: n.key, x: pos[n.key].x, y: pos[n.key].y, w: pos[n.key].w || MAP_W, h: pos[n.key].h || MAP_H }));
+  const { mids, skips } = wireLrMids(wires, endOf, boxes);
   const routes = wireRoutesApart((m, fr) => swimRoutes({
     vertical: false, lanes: [],
     w: Math.max(0, ...boxes.map((b) => b.x + b.w)) + 240,
@@ -8666,8 +8675,9 @@ function mapWireSvg(wire, w, h, o = {}) {
   // 関連図は、使わない色の印も今までどおり入れる
   const defs = o.style ? [...marks].map(([mk, col]) => mapMarker(`${idp}-arrow-${mk}`, col)).join('')
     : mapMarker(`${idp}-arrow-n`, '#1d3f6e') + mapMarker(`${idp}-arrow-g`, '#16a34a');
+  // o.under は線の下に描く SVG の文字（アプリ画面遷移図の画面設計の枠。v2.0.0 #v2-3）
   return `<svg width="${w}" height="${h}" font-family="'Segoe UI','Yu Gothic UI','Meiryo',sans-serif" aria-hidden="true"><defs>${defs}
-    </defs>${lines.join('')}${arcs.length ? `<g class="mw-arcs">${arcs.join('')}</g>` : ''}${labels.join('')}</svg>`;
+    </defs>${o.under || ''}${lines.join('')}${arcs.length ? `<g class="mw-arcs">${arcs.join('')}</g>` : ''}${labels.join('')}</svg>`;
 }
 // ── 画面遷移図の縦向き（v1.05 段階 B。画像 q185 の案C 向き選択）──
 // 画面設計ごとに、横向き（左から右へ列を並べる。mapWireLayout）と縦向き（上から下へ段を並べる）を選ぶ。縦向きを選んだ画面設計は flowVertical: true を持つ。
@@ -8687,11 +8697,11 @@ function flowVSides(a, b) {
   return b.x + b.w / 2 >= a.x + a.w / 2 ? ['right', 'left'] : ['left', 'right'];
 }
 // 線の端の並び（mapWireEnds の縦向き）。上下の辺の端は、相手のボックスの位置の順（左から）に、文字の幅ずつ、辺の真ん中に寄せて並べる。
-// 左右の辺の端は、辺に等間隔で並べる
-function flowVEnds(wires, pos) {
+// 左右の辺の端は、辺に等間隔で並べる。sidesOf は線が出る辺と入る辺を決める関数（v2.0.0 #v2-3。縦向きのアプリ画面遷移図は、枠をまたぐ線を左右の辺に付ける）
+function flowVEnds(wires, pos, sidesOf = flowVSides) {
   const ends = [];
   wires.forEach((wire) => {
-    const [sa, sb] = flowVSides(flowVBox(pos, wire.from), flowVBox(pos, wire.to));
+    const [sa, sb] = sidesOf(flowVBox(pos, wire.from), flowVBox(pos, wire.to), wire);
     ends.push({ wire, end: 'from', node: wire.from, other: wire.to, side: sa, lines: wire.fwd });
     ends.push({ wire, end: 'to', node: wire.to, other: wire.from, side: sb, lines: wire.back });
   });
@@ -8805,9 +8815,10 @@ function flowVLayout(model, saved, wires, loneBelow = false, hOf = () => MAP_H) 
   }
   return pos;
 }
-// 線の道と、端の文字の置き場（mapWireRoute の縦向き。戻り値の形も同じ）
-function flowVRoute(model, wires, pos) {
-  const { ends } = flowVEnds(wires, pos);
+// 線の道と、端の文字の置き場（mapWireRoute の縦向き。戻り値の形も同じ）。
+// o.sides（縦向きのアプリ画面遷移図。v2.0.0 #v2-3）を渡すと、その関数で線の辺を決め、左右の辺どうしの線にも縦の通り道を割り振る
+function flowVRoute(model, wires, pos, o = {}) {
+  const { ends } = flowVEnds(wires, pos, o.sides);
   const endOf = (wire, end) => ends.find((p) => p.wire === wire && p.end === end);
   const boxes = model.nodes.map((n) => ({ key: n.key, ...flowVBox(pos, n.key) }));
   // 曲がる位置。上下に向かい合う 2 つのボックスの間（間にほかのボックスがない所）は、線ごとに横の通り道を 1 本ずつ割り振る。
@@ -8843,6 +8854,13 @@ function flowVRoute(model, wires, pos) {
     const left = bent.filter((r) => r.l.pt[0] < r.u.pt[0]).sort((p, q) => p.u.pt[0] - q.u.pt[0]);
     [...right, ...left].forEach((r, j) => mids.set(r.wire, g.yu + th + (j + 1) * step));
   });
+  if (o.sides) {
+    const lr = wireLrMids(wires, endOf, boxes);
+    lr.mids.forEach((v, w) => mids.set(w, v));
+    lr.skips.forEach((w) => skips.add(w));
+  }
+  // 線ごとの向き（上下の辺から出る線は縦向き）。o.sides がないときは、全部の線が縦向き
+  const vert = o.sides ? (w) => ['top', 'bottom'].includes(endOf(w, 'from').side) : true;
   const routes = wireRoutesApart((m, fr) => swimRoutes({
     vertical: true, lanes: [],
     w: Math.max(0, ...boxes.map((b) => b.x + b.w)) + 240,
@@ -8851,7 +8869,7 @@ function flowVRoute(model, wires, pos) {
     edges: wires.map((wire) => ({ id: wire.id, from: wire.from, to: wire.to,
       fromPin: wirePin(endOf(wire, 'from'), fr), toPin: wirePin(endOf(wire, 'to'), fr),
       ...(m.has(wire) ? { mid: m.get(wire) } : {}) })),
-  }), wires, mids, skips, boxes, true, ends);
+  }), wires, mids, skips, boxes, vert, ends);
   // 端の文字。上下の辺は、縦の線の右（重なるときは左）。左右の辺は、横の線の上（重なるときは下）
   const placed = boxes.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
   const hit = (a, b) => a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1;
