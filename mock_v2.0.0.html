@@ -5259,7 +5259,9 @@ function bizStepsUsingDesign(state, designId) {
 // 照合は 2 段（どちらも、比べる文字と役割の名前は、取り込んだ時の MPD のもの〔src.text・src.role〕と今の工程のもの）:
 //   1 段目: 今の工程の src.id と案の工程の key（MPD のシェイプの id）が同じで、文字か役割の名前のどちらかが同じ工程（別の MPD のシェイプと取り違えないため）。
 //   2 段目: 1 段目で照合できなかった案の工程は、まだ照合していない工程のうち、文字と役割の名前が両方同じ工程（業務フロー図で追加して MPD に出力した工程と、
-//   MPD で作り直したシェイプ。出力した MPD を取り込み直しても、工程が重ならないため）。
+//   MPD で作り直したシェイプ。出力した MPD を取り込み直しても、工程が重ならないため）。文字と役割の名前が同じ工程が 2 つ以上ある時は、
+//   MPD のシェイプの並びの順ではなく、列の順に組にする（bizPairByCol。シェイプを前面・背面へ動かしても、リンク先が入れ替わらないため）。
+//   メモは、MPD から読んだメモが空の時は、今の工程のメモを残す（業務フロー図で書いたメモを、出力と取り込み直しの往復で消さないため）。
 //   同じ工程は、工程の id・リンク先（ref）・見た目・大きさ・グループを保ち、役割・列・種類・文字・メモ・src を案のものにし、覚えた位置（pos）は外す（MPD の列から置き直す）。
 // 照合できない案の工程は、新しい工程として追加する。MPD から取り込んだ工程（src のある工程）で照合できなかったものは、削除する（MPD で削除した工程。リンク先も消える）。
 // 業務フロー図で追加した工程（src のない工程）は残す。役割は、案の役割の並び（同じ名前の今の役割を使い回す）の後に、残した工程の役割を続ける。
@@ -5283,9 +5285,20 @@ function bizReimport(f, plan, materialId) {
   const keyOf = (p) => (p.key == null ? '' : String(p.key));
   const take = (w) => { if (w) used.add(w.id); return w || null; };
   const byShape = (p) => steps0.find((w) => !used.has(w.id) && fromMpd(w) && String(w.src.id) === keyOf(p) && (sameText(w, p) || sameRole(w, p)));
-  const byName = (p) => steps0.find((w) => !used.has(w.id) && sameText(w, p) && sameRole(w, p));
   const olds = psteps.map((p) => take(keyOf(p) ? byShape(p) : null)); // 1 段目
-  psteps.forEach((p, i) => { if (!olds[i]) olds[i] = take(byName(p)); }); // 2 段目
+  // 2 段目: 1 段目で照合できなかった案の工程を、文字と役割の名前ごとにまとめ、候補の工程と列の順に組にする
+  const groups = new Map();
+  psteps.forEach((p, i) => {
+    if (olds[i]) return;
+    const k = `${str(p.text).trim()}\n${planRoleName(p.role)}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(i);
+  });
+  groups.forEach((idx) => {
+    const p0 = psteps[idx[0]];
+    const cands = steps0.filter((w) => !used.has(w.id) && sameText(w, p0) && sameRole(w, p0));
+    bizPairByCol(idx.map((i) => ({ i, col: swimCol(psteps[i].col) })), cands).forEach(([i, w]) => { olds[i] = take(w); });
+  });
   const stats = { matched: 0, added: 0, removed: 0, removedLinked: 0, kept: 0 };
   const idByKey = new Map();
   const next = psteps.map((p, i) => {
@@ -5294,7 +5307,8 @@ function bizReimport(f, plan, materialId) {
     stats[old ? 'matched' : 'added'] += 1;
     const { pos, ...keep } = old ? clone(old) : {};
     const w = {
-      ...keep, id: old ? old.id : newId('w'), roleId: roleIdOf.get(planRoleName(p.role)), col: swimCol(p.col), kind: p.kind, text: str(p.text).trim(), memo: str(p.memo),
+      ...keep, id: old ? old.id : newId('w'), roleId: roleIdOf.get(planRoleName(p.role)), col: swimCol(p.col), kind: p.kind, text: str(p.text).trim(),
+      memo: str(p.memo) || (old ? str(old.memo) : ''),
       // src には、取り込んだ時の MPD の文字と役割も入れる（右のパネルの「元にした MPD の工程」と、次に取り込み直す時の照合に使う）
       ref: old ? keep.ref : {}, src: isObj(p.src) ? { ...clone(p.src), material: materialId, text: str(p.text).trim(), role: planRoleName(p.role) } : null,
     };
@@ -5332,6 +5346,23 @@ function bizStepBox(f, w) {
   if (!f.source || !isObj(w.src) || w.src.id == null) return null;
   const key = String(w.src.id);
   return f.source.keys.includes(key) ? key : null;
+}
+// 取り込み直しの 2 段目（bizReimport）で、文字と役割の名前が同じ案の工程 ps（[{ i（案の工程の番号）, col（MPD のシェイプの位置から求めた列）}]）と、
+// 今の工程 ws を組にする。戻り値は [[i, 今の工程]]。数が同じ時は、どちらも列の順（同じ列は前のものから）に並べて順に組にする。
+// 数が違う時は、列が近い組から決める（同じ近さなら、列の小さい案の工程・前の今の工程から）
+function bizPairByCol(ps, ws) {
+  const P = [...ps].sort((a, b) => a.col - b.col || a.i - b.i);
+  const W = ws.map((w, k) => ({ w, k, col: w.col })).sort((a, b) => a.col - b.col || a.k - b.k);
+  if (P.length === W.length) return P.map((p, n) => [p.i, W[n].w]);
+  const pairs = P.flatMap((p) => W.map((x) => ({ p, x, d: Math.abs(p.col - x.col) }))).sort((a, b) => a.d - b.d || a.p.col - b.p.col || a.p.i - b.p.i || a.x.k - b.x.k);
+  const [doneP, doneW, out] = [new Set(), new Set(), []];
+  pairs.forEach(({ p, x }) => {
+    if (doneP.has(p.i) || doneW.has(x.k)) return;
+    doneP.add(p.i);
+    doneW.add(x.k);
+    out.push([p.i, x.w]);
+  });
+  return out;
 }
 // MPD に出力する時の渡す形（bdmExportPlan に、元の MPD の対応しないシェイプを残す keepOriginal と、業務フロー図で削除した工程のシェイプ dropBoxes を足す。bdm-compose.js）。
 // 工程のシェイプは bizStepBox。dropBoxes は、取り込んだ MPD のシェイプ（source.keys）のうち、出力する工程のどれも対応していないもの
@@ -27853,7 +27884,7 @@ function exposeForTest() {
     BROWSER_PDF_NOTE, PRINT_FRAME_ID, printDocInBrowser, setBrowserPrint: (fn) => { browserPrint = fn || printDocInBrowser; },
     setMaterialWaitMs: (ms) => { materialWaitMs = ms; },
     // 業務フロー図（v2.0.0 #v2-5）
-    isBizFlowId, findBizFlow, bizFlowsOf, liveBizFlows, trashedBizFlows, normalizeBizFlow, bizReimport, bizExportPlan, bizLinks, bizRefNames, bizRefPath,
+    isBizFlowId, findBizFlow, bizFlowsOf, liveBizFlows, trashedBizFlows, normalizeBizFlow, bizReimport, bizPairByCol, bizExportPlan, bizLinks, bizRefNames, bizRefPath,
     bizStepsUsingDesign, bizRefAfterPick, bizRefDesigns, BIZ_PANELS, BIZ_CONTENT_KEYS, addBizFlowFromMpd, reimportBizFlowWithMpd, exportBizFlowToMpd,
     openBizStep, startBizWalk, openBizRef, deleteBizFlowWithConfirm,
     ready: true,

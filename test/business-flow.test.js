@@ -479,7 +479,53 @@ test('出力した MPD を取り込み直す: 業務フロー図で追加した�
   assert.equal(st3.nodes.length, st1.nodes.length, '3 回目の出力でもシェイプの数は同じ');
 });
 
-test('履歴から戻した後の出力: 今の元にした MPD にあるシェイプを使う（MPD を取り込み直す前の状態・AI が変更する前の状態のどちらに戻しても）。出力した MPD を取り込み直すと、全部の工程を照合する', async (t) => {
+test('出力した MPD のシェイプの並びを入れ替えて取り込み直しても、同じ役割にある同じ文字の工程は列の順に照合し、リンク先は入れ替わらない', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const boss = b.flow(id).roles.find((r) => r.name === '上長').id;
+  const first = b.api.actions.addStep(id, { roleId: boss, kind: 'task', text: '内容を確認する', col: 1, ref: { designId: 'd-trip' } });
+  const second = b.api.actions.addStep(id, { roleId: boss, kind: 'task', text: '内容を確認する', col: 6, ref: { designId: 'd-pay' } });
+  const st = await exportNow(b);
+  const shapes = st.nodes.filter((n) => n.text === '内容を確認する');
+  assert.equal(shapes.length, 2);
+  const [upper, lower] = [...shapes].sort((x, y) => x.y - y.y); // 縦向きの図なので、上のシェイプが前の列
+  // 2 つのシェイプの並び（nodes の順）だけを入れ替える（位置と id は変えない。前面・背面へ動かした時と同じ）
+  const [i, j] = shapes.map((n) => st.nodes.indexOf(n));
+  [st.nodes[i], st.nodes[j]] = [st.nodes[j], st.nodes[i]];
+  assert.deepEqual(statsOf(b, id, st), { matched: 10, added: 0, removed: 0, removedLinked: 0, kept: 0 });
+  await reimportNow(b, st, '並びを入れ替えた図.html');
+  const stepOfId = (x) => b.flow(id).swimlane.steps.find((w) => w.id === x);
+  assert.equal(stepOfId(first).src.id, upper.id, '前の列の工程は、上のシェイプと対応する');
+  assert.equal(stepOfId(second).src.id, lower.id, '後の列の工程は、下のシェイプと対応する');
+  assert.equal(stepOfId(first).ref.designId, 'd-trip', 'リンク先は入れ替わらない');
+  assert.equal(stepOfId(second).ref.designId, 'd-pay');
+  assert.ok(stepOfId(first).col < stepOfId(second).col);
+  // 照合の組み方（bizPairByCol）: 数が同じなら列の順、数が違うなら列が近い組から
+  const pair = (ps, ws) => plain(b.api.bizPairByCol(ps, ws.map((col, k) => ({ id: `w${k}`, col }))).map(([n, w]) => [n, w.id]));
+  assert.deepEqual(pair([{ i: 0, col: 6 }, { i: 1, col: 1 }], [1, 6]), [[1, 'w0'], [0, 'w1']]);
+  assert.deepEqual(pair([{ i: 0, col: 2 }, { i: 1, col: 3 }], [3, 4]), [[0, 'w0'], [1, 'w1']], '列がずれていても順に組にする');
+  assert.deepEqual(pair([{ i: 0, col: 5 }], [1, 6]), [[0, 'w1']], '数が違う時は列が近い工程');
+});
+
+test('出力と取り込み直しの往復で、業務フロー図で書いた工程のメモを残す（MPD から読んだメモが空の時）。MPD にメモがある時は MPD のメモにする', async (t) => {
+  const b = await boot(t);
+  const { id, mine } = await linkedFlow(b);
+  const w8 = b.stepOf(id, 'e8').id;
+  const w7 = b.stepOf(id, 'e7').id;
+  b.api.actions.updateStep(id, mine, { memo: '規程の第 3 条' });
+  b.api.actions.updateStep(id, w8, { memo: '差し戻しの基準' });
+  b.api.actions.updateStep(id, w7, { memo: '上長のメモ' });
+  const st = await exportNow(b);
+  await reimportNow(b, st, '出力した図.html');
+  const memoOf = (x) => b.flow(id).swimlane.steps.find((w) => w.id === x).memo;
+  assert.equal(memoOf(mine), '規程の第 3 条', '業務フロー図で追加した工程のメモ');
+  assert.equal(memoOf(w8), '差し戻しの基準', 'MPD から取り込んだ工程でも、MPD のメモが空なら残す');
+  // MPD にメモがある工程（e7 は補足とつながっている）は、MPD のメモにする
+  await reimportNow(b, MPD_V1, '出張申請の流れ.html');
+  assert.match(memoOf(w7), /補足: 旅費規程を確認する/);
+});
+
+test('履歴から戻した後の出力:今の元にした MPD にあるシェイプを使う（MPD を取り込み直す前の状態・AI が変更する前の状態のどちらに戻しても）。出力した MPD を取り込み直すと、全部の工程を照合する', async (t) => {
   const b = await boot(t);
   const { id } = await linkedFlow(b);
   const r = await b.api.aiDispatch('set_business_flow', { flow: id, links: [{ step: '上長が承認する', ref: { app: '出張申請アプリ' } }] }, { session: 's-1', client: 'claude-code' });
