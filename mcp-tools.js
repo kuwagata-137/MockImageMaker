@@ -1,6 +1,6 @@
 // mcp-tools.js — AI の入口（mcp-server.js）が出す MCP の道具の一覧（第 7 段階。第 8 段階で 3 つ、第 9 段階の前半でシステムの 7 つ、後半で資料の 3 つ、
 // 第 10 段階の前半で設計ノートの 3 つ、後半で説明書の 1 つ〔export_system_doc〕、第 11 段階で MPD への出力の 1 つ〔export_bdm〕、
-// 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕を足して 36 個。設計書の 9-2）
+// 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕、v2.0.0 #v2-4 でアプリ相関図の 2 つ〔get_app_relation・set_app_relation〕を追加して 38 個。設計書の 9-2）
 // 名前・日本語の説明・入力の形（mcp-schemas.js）・読むだけか・時間がかかるか、を決める。道具の中身はページの「AI の窓口」にある。
 // read_guide だけは入口の中で返す（local。アプリが動いていなくても読めるように）。
 // slow の道具は、アプリの側（automation-main.js の SLOW_TOOLS）でも時間切れを 5 分にしている。2 か所を同じにする。
@@ -20,6 +20,8 @@ const MOVE_TARGETS = z.boolean().optional();
 // 値の中身（組み込みの名前か id・ほかの名前）は、ページの「AI の窓口」が resolveTargetName で読み替える
 const TARGET_VALUES = '"kintone"・"Salesforce"・"Claude で作るアプリ" か、ほかの名前。get_catalog の targets';
 const targetField = (text) => z.string().optional().describe(text);
+// アプリ相関図（get_app_relation・set_app_relation・get_view_image の target。v2.0.0 #v2-4）で指すシステム
+const RELATION_TARGET = z.string().describe(`システムの名前（${TARGET_VALUES}）。そのシステムのアプリ相関図を指す`);
 
 const TOOLS = [
   read('read_guide', '手引きを読む',
@@ -59,11 +61,12 @@ const TOOLS = [
     '"process"（ステータスの流れ）・"screenflow"（画面遷移図）・"swimlane"（アプリのスイムレーン図）・' +
     '"app_screenflow"（アプリ画面遷移図。アプリの全部の画面設計の画面を、画面設計ごとの色の枠で囲んで 1 枚に描き、画面設計をまたぐ移動先も描く）・' +
     '"app_map"（アプリ関連図。アプリの画面設計どうしと、関連する画面設計の関連図）。作った流れや画面の移動を見て確かめるときに使う。' +
-    '"swimlane"・"app_screenflow"・"app_map" はアプリの図なので system（アプリ）を書き、ほかの図は画面設計の図なので design を書く。' +
+    '"swimlane"・"app_screenflow"・"app_map" はアプリの図なので system（アプリ）を書き、ほかの図は画面設計の図なので design を書く。"swimlane" で system の代わりに target（システム）を書くと、そのシステムのアプリ相関図を返す。' +
     '縮めると文字が読めない大きい図は、返事に areas（範囲の数）が付く。area（1〜areas）を書くと、その範囲を縮めずに返す（範囲は左上から右へ、次に下の段へ数える）。',
     {
       design: S.design.optional().describe('画面設計の id か名前（view が "map"・"process"・"screenflow" のとき）'),
       system: S.system.optional().describe('アプリの id か名前（view が "swimlane"・"app_screenflow"・"app_map" のとき）'),
+      target: RELATION_TARGET.optional().describe(`システムの名前（view が "swimlane" のとき、system の代わりに書くと、そのシステムのアプリ相関図を返す。${TARGET_VALUES}）`),
       view: z.enum(['map', 'process', 'screenflow', 'swimlane', 'app_screenflow', 'app_map']).describe('図の種類'),
       area: z.number().int().min(1).optional().describe('大きい図の範囲の番号（1 から。返事の areas まで）。省くと図の全体を、長い辺 1568 ドットまでに縮めて返す'),
     }, { slow: true }),
@@ -85,6 +88,11 @@ const TOOLS = [
     '資料の並び（list_materials と同じ形）・設計ノートの段階ごとの進捗 stages（state だけ。中身は get_notes）・履歴の行・更新日時 updatedAt。多いときは、役割・画面設計・工程・矢印・資料 の順に分けて nextCursor を付ける（説明は最初のページだけに入れる）。' +
     '工程（steps）と矢印（edges）は、そのまま set_swimlane に渡せる形で返す。',
     { system: S.system, cursor: S.cursor }),
+  read('get_app_relation', 'アプリ相関図の中身',
+    'システム（target）のアプリ相関図（レーンをアプリにしたスイムレーン図。工程はアプリで行う登録や受け渡し、矢印の文字は受け渡すデータ）の中身を返す: システムの名前 target・説明・図の向き orientation・' +
+    'レーン（lanes。そのシステムのアプリ。id・名前・工程の数・画面設計の数）・工程（レーンのアプリ・列・種類・文字・リンク先の画面設計と画面とステータス）と矢印・履歴の行・更新日時 updatedAt。' +
+    '多いときは、レーン・工程・矢印 の順に分けて nextCursor を付ける。工程（steps）と矢印（edges）は、そのまま set_app_relation に渡せる形で返す。',
+    { target: RELATION_TARGET, cursor: S.cursor }),
   read('list_materials', '資料の一覧',
     'アプリの資料（人がモックイメージメーカーで追加した業務の資料。様式・規程・業務の流れの図など）の一覧を返す: id・名前・種類 kind（text 文字・image 画像・pdf・word・excel・bdm〔MPD: MultipurposeDiagramMaker（旧名 ビジネスダイアグラムメーカー・BDM）で保存した業務の流れの図の HTML〕・other）・' +
     '種類の名前・大きさ（バイト）・追加した日・メモ。古い形（.doc・.xls）の資料は oldFormat: true（読めない）。中身は read_material で読む。資料を追加する・消すツールはない。',
@@ -167,6 +175,12 @@ const TOOLS = [
     'edges を省くと、今の矢印のうち両端の工程が残っているものを残す（[] で全部消す）。orientation で図の向き（横向き・縦向き）も変えられる（省くと今のまま）。' +
     '工程の位置はモックイメージメーカーが決める（人が動かした工程は、役割と列を変えなければその位置のまま。人が決めた工程の大きさ・レーンの太さ・矢印の線の形も残り、矢印の端を変えたときだけ、その端の線の形を自動に戻す）。返事は図の向き orientation・工程の key・id・col と、矢印の数 edgesTotal。',
     { system: S.system, expect: S.expect, steps: swimSteps, edges: swimEdges.optional(), orientation: swimOrient }),
+  write('set_app_relation', 'アプリ相関図を書く',
+    'システム（target）のアプリ相関図をまとめて置き換える（set_swimlane と同じ形）。工程の role はレーンのアプリの名前か id（そのシステムのアプリ。アプリは create_system で作る）。' +
+    '工程の ref は、そのレーンのアプリに入っている画面設計・画面・ステータスを指す。矢印の label には受け渡すデータ（例 "申請番号"）を書く。get_app_relation で読んだ steps・edges は、そのまま渡せる。' +
+    'orientation で図の向き、description でシステムの説明も変えられる（省くと今のまま）。描いていないレーン（ごみ箱のアプリなど）の工程と、その工程につながる矢印は残す。' +
+    '返事は図の向き orientation・工程の key・id・col と、矢印の数 edgesTotal・更新日時 updatedAt（次に変更するときの expect に渡す）。',
+    { target: RELATION_TARGET, expect: S.expect, steps: swimSteps, edges: swimEdges.optional(), orientation: swimOrient, description: z.string().optional().describe('システムの説明（省くと今のまま）') }),
   write('swimlane_from_bdm', 'MPD からスイムレーン図を作る',
     'アプリの資料の MPD（kind bdm。MultipurposeDiagramMaker〔旧名 ビジネスダイアグラムメーカー・BDM〕で保存したスイムレーン図・フローチャート・BPMN の図の HTML）から、アプリのスイムレーン図を作る。人に依頼されたときだけ使う。' +
     '図のレーンを役割にし（同じ名前の役割はそのまま使い、ない役割は追加する）、シェイプを工程、矢印を矢印にして、今の工程と矢印を全部置き換える。' +
