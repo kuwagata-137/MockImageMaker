@@ -618,6 +618,52 @@ async function shootDocPages(html, list) {
   await p2.close();
 }
 
+// 7.5 アプリ画面遷移図・7.6 アプリ関連図（v2.0.0 #v2-3）。7 章の最後に撮る（前に撮る画像の中身を変えないため）。
+// このアプリに入っていない画面設計（日報）のボックスを出すため、旅費精算から日報へのリンクと、日報の社員番号のルックアップ（社員マスタから引く）を足す。
+// 社員マスタの一覧から詳細へのリンクも足す（2 つの画面を縦に並べ、図の幅を欄に収めるため）。
+// ほかの章の画像を変えないよう、見本（sampleAll）ではなく、この場面だけで足す
+async function appDiagrams(yid) {
+  await call('layout_screen', { design: '社員マスタ', screen: '一覧', mode: 'append', layout: { columns: 2, rows: [
+    { align: 'left', parts: [{ type: 'link', label: '詳細を開く', to: '詳細' }] },
+  ] } });
+  await call('layout_screen', { design: '旅費精算', screen: '精算の入力', mode: 'append', layout: { columns: 2, rows: [
+    { align: 'left', parts: [{ type: 'link', label: '日報を書く', to: { design: '日報', screen: '画面 1' } }] },
+  ] } });
+  await call('edit_items', { design: '日報', ops: [{ op: 'add', name: '社員番号', type: 'text1' }] });
+  await call('edit_items', { design: '日報', ops: [
+    { op: 'lookup', item: '社員番号', lookup: { design: '社員マスタ', key: '社員番号', copies: [{ from: '氏名', to: '氏名', create: true }] } },
+  ] });
+  await clearAiMarks();
+  await T(() => { window.__test__.aiView.warn = null; });
+  await T((id) => window.__test__.openSystem(id, { panel: 'overview' }), yid);
+  await sleep(300);
+  // アプリ画面遷移図（最初の縦向き）。入口を押すと、図の幅に合わせた倍率（50% より小さくしない）で開くので、図全体が写るように「全体を表示」を押す
+  await click('#sys-list .db-entry[data-panel="appflow"]');
+  await sleep(500);
+  await run('zoomFit');
+  await sleep(300);
+  await rest();
+  const [apply, travel] = [await designId('出張申請'), await designId('旅費精算')];
+  await shot('sys_appflow', { anno: [
+    { box: '#sys-list .db-entry[data-panel="appflow"]', n: 1, pad: 2, at: 'tr', bdx: -10 },
+    { box: `#sys-map .af-frame[data-design="${apply}"]`, n: 2, pad: 2, at: 'bl' }, // 左上に置くと枠の見出しの字に、左の辺の真ん中に置くと新規申請のボックスに重なる
+    // 線は枠で囲むと、枠が線の文字と承認・精算の入力の字に重なるので、番号だけを線の下の区間の真ん中に置く
+    { badge: 3, at: { sel: `#sys-map .mw-line[data-wire^="s:${apply}/"][data-wire*="|s:${travel}/"]`, at: 'b' } },
+    { box: '#sys-map .mnode.ext', n: 4, pad: 3, at: 'tr' },
+    { box: '#sys-view .map-head .mz-group', n: 5, pad: 2 },
+    { box: '#toolbar .rgroup:has(#sys-mode-select)', n: 6, pad: -2, at: 'tr', bdx: -12, bdy: 12 },
+    { box: '#toolbar .rgroup:has(#sys-zoom-fit)', n: 7, pad: -2, at: 'r', bdx: 14 }, // 右上に置くと「全体を表示」の字に重なる
+  ] });
+  // アプリ関連図
+  await click('#sys-list .db-entry[data-panel="appmap"]');
+  await sleep(500);
+  await rest();
+  await shot('sys_appmap', { anno: [
+    { box: '#sys-list .db-entry[data-panel="appmap"]', n: 1, pad: 2, at: 'tr', bdx: -10 },
+    { box: { sel: '#sys-map .mnode', text: 'このアプリに入っていない画面設計' }, n: 2, pad: 3, at: 'tr' },
+  ] });
+}
+
 // ============================================================
 //  章ごとの撮影
 // ============================================================
@@ -1262,7 +1308,10 @@ const CHAPTERS = {
     // アプリ設計書（PDF）のウィンドウ
     await click({ sel: '.sys-pop [role="menuitem"]', text: 'アプリ設計書' });
     await sleep(300);
-    await shot('sys_doc', { clip: '.modal', pad: 12 });
+    // 「出力するページ（アプリ）」のアプリ画面遷移図とアプリ関連図のチェック（v2.0.0 #v2-3）に番号を付ける
+    await shot('sys_doc', { clip: '.modal', pad: 12, anno: [
+      { box: ['.modal label.check:has(> [data-dpage="appFlow"])', '.modal label.check:has(> [data-dpage="appMap"])'], n: 1, pad: 3, at: 't', bdy: -8 }, // 右上に置くと「図」の字に、上の辺にそのまま置くと「移図」の字に重なる
+    ] });
     await closeDlg();
     // MPD に出力（元にする MPD を選ぶ窓）
     await click('#toolbar [data-action="export"]');
@@ -1271,6 +1320,7 @@ const CHAPTERS = {
     await sleep(300);
     await shot('sys_mpd', { clip: '.modal', pad: 12 });
     await closeDlg();
+    await appDiagrams(yid);
   },
 
   // 8 章 AI とつなぐ
