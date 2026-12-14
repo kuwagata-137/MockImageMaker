@@ -278,6 +278,42 @@ const swimEdge = obj({
   dashed: opt(z.union([z.boolean(), z.null()]).describe('線を灰色の点線にする（省略できる流れなど。戻る流れの橙の点線はモックイメージメーカーが付ける）。省くと今のまま（v1.03）')),
 });
 
+// ── 業務フロー図（list_business_flows・get_business_flow・set_business_flow。v2.0.0 #v2-5）──
+// 工程の形は swimStep と同じで、ref はリンク先（システム・アプリ・画面設計・画面・ステータス）。get_business_flow の工程の src（元にした MPD の工程）は、
+// 読んだまま送り直せるように受け付ける（読み捨てる。src は id で書いた工程に残る）
+const bizRef = opt(z.union([
+  obj({
+    target: swimRefField('システムの名前（"kintone"・"Salesforce" など。get_catalog の targets）'),
+    app: swimRefField('アプリの id か名前（target を書くと、そのシステムのアプリ）'),
+    design: swimRefField('画面設計の id か名前（app を書くとそのアプリの画面設計、target だけならそのシステムの画面設計）'),
+    screen: swimRefField('その画面設計の画面の id か名前'),
+    state: swimRefField('その画面設計のステータスの id か名前'),
+  }),
+  z.null(),
+]).describe('工程のリンク先（null で外す）。今ある工程の今と同じリンク先（get_business_flow で読んだまま）は、そのまま残す'));
+const bizStep = swimStep.extend({
+  role: opt(z.union([z.string(), z.number(), z.null()]).describe('どの役割（レーン）の工程か。今ある役割の id か名前（役割を追加するツールはない）。roleId を書けば省ける')),
+  ref: bizRef,
+  src: opt(z.any().describe('get_business_flow の src（読み捨てる）')),
+});
+const bizLink = obj({
+  step: z.union([z.string(), z.number()]).describe('工程の id か文字（get_business_flow の steps[].id・text）'),
+  ref: z.union([bizRef.unwrap(), z.null()]).describe('工程のリンク先（{ target, app, design, screen, state }。null で外す）'),
+});
+const bizInputs = {
+  list: { query: opt(z.string().describe('名前に含まれる文字')), trashed: opt(z.boolean().describe('ごみ箱にある業務フロー図も返す')), cursor: S.cursor },
+  get: { flow: ref('業務フロー図の id か名前'), cursor: S.cursor },
+  set: {
+    flow: ref('業務フロー図の id か名前'), expect: S.expect,
+    name: opt(z.string().describe('業務フロー図の名前（省くと今のまま）')),
+    description: opt(z.union([z.string(), z.null()]).describe('業務フロー図の説明（省くと今のまま）')),
+    steps: opt(z.array(bizStep).describe('工程の並び（今の工程を全部置き換える。get_business_flow で読んだ工程は、そのまま渡せる。links と一緒には書かない）')),
+    edges: opt(z.array(swimEdge).describe('矢印の並び（steps と一緒に書く。省くと、今の矢印のうち両端の工程が残っているものを残す）')),
+    links: opt(z.array(bizLink).min(1).describe('リンク先だけを変える工程の並び（書いた工程のリンク先を置き換える。steps と一緒には書かない）')),
+    orientation: swimOrient,
+  },
+};
+
 // ── 資料の置き場（list_materials・read_material・swimlane_from_bdm。第 9 段階の後半。export_bdm は第 11 段階）──
 // 入力の形の欄（mcp-tools.js の read・write が obj で包み、知らない欄を断る）。ファイルの場所を受け取る欄は作らない（設計書の 1-4）
 const materialInputs = {
@@ -339,6 +375,6 @@ module.exports = {
   swimEdges: z.array(swimEdge).describe('矢印の並び（今の矢印を全部置き換える。省くと、今の矢印のうち両端の工程が残っているものを残す。[] で全部消す）'),
   swimOrient,
   flowOrient,
-  materialInputs, noteInputs, promptArgs, DEVICES, LOOKS, ITEM_VIEWS, TABLE_KINDS, FRAME_COLORS, CALLOUT_COLORS, CALLOUT_TIPS, ALIGN_HOW, MAX_SCREEN_HEIGHT, SWIM_KINDS, SWIM_ORIENTS, NOTE_STAGES, NOTE_STATES,
+  materialInputs, noteInputs, bizInputs, promptArgs, DEVICES, LOOKS, ITEM_VIEWS, TABLE_KINDS, FRAME_COLORS, CALLOUT_COLORS, CALLOUT_TIPS, ALIGN_HOW, MAX_SCREEN_HEIGHT, SWIM_KINDS, SWIM_ORIENTS, NOTE_STAGES, NOTE_STATES,
   WINDOW_POS, HEADER_KINDS,
 };

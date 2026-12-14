@@ -14259,7 +14259,7 @@ function bizSourceHtml(f) {
     ${table}
     <div class="mat-top"><button class="btn primary" data-action="sys-biz-reimport"${re}>MPD を取り込み直す…</button>
       <button class="btn" data-action="sys-biz-export"${ex}>MPD に出力する…</button></div>
-    <p class="hint">MPD を取り込み直す: 元にした MPD の新しい版（同じ図を MultipurposeDiagramMaker で変更して保存したもの）を選びます。工程を元の MPD の工程（シェイプ）で照合し、工程とリンク先の対応を保ったまま、元の図の変更（工程の追加・削除・名前の変更・並べ替え）を反映します。</p>
+    <p class="hint">MPD を取り込み直す: 元にした MPD の新しい版（同じ図を MultipurposeDiagramMaker で変更して保存したもの）を選びます。工程を元の MPD の工程（シェイプ）で照合し、工程とリンク先の対応を保ったまま、元の図の変更（工程追加・工程削除・名前変更・並べ替え）を反映します。</p>
     <p class="hint">MPD に出力する: この業務フロー図を、元にした MPD を元にした HTML ファイルに出力します。元の図にある、この業務フロー図と対応しないシェイプ・グループ枠・補足は残し、この業務フロー図で削除した工程のシェイプは削除します。</p></div>`;
 }
 // 履歴（アプリの履歴と同じ形）: MPD を取り込み直す前の状態・AI が変更する前の状態・戻す前の状態の行（新しい行が上）と「この状態に戻す…」
@@ -21748,7 +21748,7 @@ const VIEW_IMAGE_MIN_W = { map: 560, process: 720 };
 function swimlaneImageDoc(state, sys, area = null) {
   const model = swimlaneModel(state, sys);
   const html = swimlaneHtml(state, sys, { idPrefix: 'xi-swim', bare: true });
-  return diagramImageDoc(`${sys.name} ／ ${sys.relation ? 'アプリ相関図' : VIEW_TITLES.swimlane}`, VIEW_LEGENDS.swimlane, html, { boxes: model.nodes.length, arrows: model.edges.length }, 880, { area, idp: 'xi-swim' });
+  return diagramImageDoc(`${sys.name} ／ ${sys.relation ? 'アプリ相関図' : isBizFlow(sys) ? '業務フロー図' : VIEW_TITLES.swimlane}`, VIEW_LEGENDS.swimlane, html, { boxes: model.nodes.length, arrows: model.edges.length }, 880, { area, idp: 'xi-swim' });
 }
 // 図の画像の文書の骨組み（ページの枠なし・縮めない・上に凡例・まわりに白の余白）。図の HTML の箱のある所（diagramCrop）を切り出す。
 // 箱がなければ（案内の文だけのとき）480 × 120 を切り出す。minW は図の部分の幅の下限。counts（{ boxes, arrows }）は戻り値にそのまま入れる
@@ -24077,6 +24077,7 @@ function aiAddSystemBeforeRows(tx, beforeSys) {
 // システムの道具は aiSystemHistoryMode で決める（q66）
 function aiHistoryMode(tx, beforeMap, beforeSys) {
   if (tx.relation != null) return aiRelationHistoryMode(tx, beforeMap, beforeSys); // アプリ相関図（v2.0.0 #v2-4）
+  if (tx.bizFlow != null) return aiBizHistoryMode(tx, beforeMap, beforeSys); // 業務フロー図（v2.0.0 #v2-5）
   if (tx.system || tx.createdSystem) return aiSystemHistoryMode(tx, beforeMap, beforeSys);
   const open = ui.view === 'editor' ? ui.designId : null;
   if (!open || !tx.design || tx.design.id !== open || tx.createdDesign) return 'clear';
@@ -25745,7 +25746,7 @@ function aiKeptSwimEdges(tx, y, specs) {
 // システムは target（"kintone"・"Salesforce"・"Claude で作るアプリ"・追加したシステムの名前。組み込みの名前は大文字と小文字を区別しない）で指す。
 // レーンは、そのシステムのアプリ（ごみ箱にないもの）。工程の role はアプリの名前か id（roleId はアプリの id）、ref はそのレーンのアプリに入っている画面設計を指す。
 // 描くレーンのないアプリ（ごみ箱・ほかのシステムへ移したアプリ）の工程は、読む返事に出さず、書くときはそのまま残す（hiddenSteps に数）
-const aiSwimWhat = (y) => (y.relation ? `「${y.name}」のアプリ相関図` : `「${y.name}」のスイムレーン`);
+const aiSwimWhat = (y) => (y.relation ? `「${y.name}」のアプリ相関図` : isBizFlow(y) ? `業務フロー図「${y.name}」` : `「${y.name}」のスイムレーン`); // 業務フロー図は v2.0.0 #v2-5
 // 指せるシステム（最初の画面の左の一覧の見出しと同じ並び: 組み込み・追加したシステム・アプリと画面設計の target）
 function aiKnownTargets(S) {
   const out = [...BUILTIN_TARGETS.map((t) => t.id), ...S.settings.customTargets];
@@ -25882,8 +25883,10 @@ function aiSwimStep(y, w, index) {
   if (typeof w.text !== 'string') throw aiBad('text（工程の文）を書いてください。');
   if (w.col != null && !isSwimCol(w.col)) throw aiBad('col（列）は 0 以上の整数で書いてください（0 が流れの最初。横向きの図はいちばん左、縦向きの図はいちばん上）。省くと、今ある工程は今の列のまま、新しい工程は矢印の順からモックイメージメーカーが付けます。');
   const memo = w.memo !== undefined ? (w.memo == null ? '' : aiStrVal(w.memo, 'memo')) : old ? old.memo : '';
-  const keepRef = w.ref === undefined || (old && aiSameStepRef(old.ref, w.ref));
-  const ref = keepRef ? (old ? clone(old.ref) : aiSwimRef(y, null)) : aiSwimRef(y, w.ref, role.id);
+  // 業務フロー図（v2.0.0 #v2-5）の工程の ref は、システムとアプリも指せる形（aiBizRef）
+  const biz = isBizFlow(y);
+  const keepRef = w.ref === undefined || (old && (biz ? aiSameBizRef(old.ref, w.ref) : aiSameStepRef(old.ref, w.ref)));
+  const ref = keepRef ? (old ? clone(old.ref) : biz ? aiBizRef(null) : aiSwimRef(y, null)) : biz ? aiBizRef(w.ref) : aiSwimRef(y, w.ref, role.id);
   const col = w.col == null ? (old ? old.col : null) : w.col;
   const step = aiSwimLook(w, { ...(old ? clone(old) : {}), id: old ? old.id : newId('w'), roleId: role.id, col, kind, text: w.text.trim(), memo, ref });
   return { key: w.key == null ? step.text : aiKey(w.key), explicitKey: w.key != null, step, index, isNew: !old };
@@ -25909,6 +25912,8 @@ function aiSwimRole(y, ref) {
   } catch (e) {
     // アプリ相関図（v2.0.0 #v2-4）のレーンは、そのシステムのアプリ
     if (e instanceof AiRefusal && e.code === 'not_found' && y.relation) e.message += `アプリ相関図のレーンは、このシステムのアプリです（今のアプリ: ${y.roles.map((r) => r.name).join('・') || 'なし'}）。アプリは create_system で作ります。`;
+    // 業務フロー図（v2.0.0 #v2-5）の役割は MPD のレーンから作る。役割を追加するツールはない
+    else if (e instanceof AiRefusal && e.code === 'not_found' && isBizFlow(y)) e.message += `業務フロー図の役割は、今ある役割から選んでください（今の役割: ${y.roles.map((r) => r.name).join('・') || 'なし'}）。役割を追加する時は、人にモックイメージメーカーで追加してもらってください。`;
     else if (e instanceof AiRefusal && e.code === 'not_found') e.message += `役割は、先に update_system の ops の add で追加してください（今の役割: ${y.roles.map((r) => r.name).join('・') || 'なし'}）。`;
     throw e;
   }
@@ -25987,6 +25992,186 @@ function aiSwimEnd(specs, ref, what) {
       { candidates: hits.map((s) => ({ key: s.key, ...(s.isNew ? {} : { id: s.step.id }), text: s.step.text, index: s.index })) });
   }
   throw aiBad(`${what} の「${key}」という工程は steps にありません（矢印の元と先は、steps に書いた工程の key か id か文字で書きます）。`);
+}
+
+// ── 業務フロー図（v2.0.0 #v2-5。list_business_flows・get_business_flow・set_business_flow・get_view_image の flow）──
+// AI は業務フロー図を読み、工程とリンク先を変更できる。MPD から作る・取り込み直す・MPD に出力する・役割を追加する・ごみ箱へ移す・削除するツールはない
+// （人の操作だけ。資料のファイルを扱う操作と、データを消す操作を AI にさせない決まりと同じ）。業務フロー図は id か名前で指す。
+// 工程の ref は { target（システム）, app（アプリ）, design（画面設計）, screen, state }。src（元にした MPD の工程）は読むだけで、id で書いた工程に残る
+const aiResolveBizFlow = (S, ref, { write = false } = {}) => aiPickLiveFirst(bizFlowsOf(S), ref, '業務フロー図', write);
+const aiBizBrief = (f) => ({ id: f.id, name: f.name });
+function aiBizFlowSummary(f) {
+  return {
+    id: f.id, name: f.name, description: aiHead(f.description, AI_DESC_HEAD), roles: f.roles.length, steps: f.swimlane.steps.length, edges: f.swimlane.edges.length,
+    linkedSteps: f.swimlane.steps.filter(bizStepLinked).length, source: f.source ? f.source.name : null, updatedAt: f.updatedAt, ...(f.trashedAt ? { trashed: true } : {}),
+  };
+}
+function aiListBizFlows(args) {
+  const S = aiState();
+  const ql = cleanName(str(args.query)).toLowerCase();
+  const hit = (f) => !ql || f.name.toLowerCase().includes(ql);
+  const list = [...liveBizFlows(S).filter(hit), ...(args.trashed ? trashedBizFlows(S).filter(hit) : [])];
+  const { page, nextCursor } = aiPage(list.map(aiBizFlowSummary), args.cursor);
+  return { flows: page, total: list.length, nextCursor };
+}
+// 工程のリンク先（get_business_flow）。どれも指していなければ null。target はシステムの名前（書いていなければ、アプリか画面設計のシステム）。
+// 指す先がもうないものは、名前を「（ない画面設計）」などにする
+function aiBizStepRef(S, ref) {
+  if (!ref || !bizStepLinked({ ref })) return null;
+  const n = bizRefNames(S, ref);
+  const one = (id, name) => (id ? { id, name } : null);
+  return { target: n.system, app: one(ref.appId, n.app), design: one(ref.designId, n.design), screen: one(ref.screenId, n.screen), state: one(ref.stateId, n.state) };
+}
+// 工程の元にした MPD の工程 { id（MPD の箱の id）, text, role（取り込んだ時の文字とレーン）, inSource（今の元にした MPD の工程か）}。MPD にない工程は null
+function aiBizStepSrc(f, w) {
+  const s = w.src;
+  if (!isObj(s) || s.id == null) return null;
+  return { id: String(s.id), text: str(s.text), role: str(s.role), inSource: !!f.source && s.material === f.source.id };
+}
+// 業務フロー図の中身。多いときは、役割・工程・矢印・リンク先 の順に分ける（説明は最初のページだけ）。工程と矢印は、そのまま set_business_flow に渡せる形
+function aiGetBizFlow(args) {
+  const S = aiState();
+  const f = aiResolveBizFlow(S, args.flow);
+  const roleOf = new Map(f.roles.map((r) => [r.id, r]));
+  const roles = f.roles.map((r) => ({ id: r.id, name: r.name, memo: r.memo, steps: f.swimlane.steps.filter((w) => w.roleId === r.id).length }));
+  const steps = f.swimlane.steps.map((w) => ({
+    id: w.id, role: roleOf.has(w.roleId) ? roleOf.get(w.roleId).name : null, roleId: w.roleId, col: w.col, kind: w.kind, text: w.text, memo: w.memo,
+    ref: aiBizStepRef(S, w.ref), src: aiBizStepSrc(f, w), ...aiStepLook(w),
+  }));
+  const edges = f.swimlane.edges.map((e) => ({ id: e.id, from: e.from, to: e.to, label: e.label, ...(e.dashed ? { dashed: true } : {}) }));
+  const links = bizLinks(S, f).map((l) => ({ kind: l.kind, id: l.id, name: l.name, path: l.path, steps: l.steps.length }));
+  const src = f.source;
+  const out = {
+    id: f.id, name: f.name, ...(args.cursor ? {} : { description: f.description }), updatedAt: f.updatedAt, ...(f.trashedAt ? { trashed: true } : {}),
+    orientation: swimOrientOf(f), source: src ? { name: src.name, addedAt: src.addedAt ? fmtDateTime(src.addedAt).slice(0, 10) : null, steps: src.keys.length } : null,
+    roles: [], rolesTotal: roles.length, steps: [], stepsTotal: steps.length, edges: [], edgesTotal: edges.length, links: [], linksTotal: links.length,
+    revisions: f.revisions.filter(isObj).map((r) => ({ id: r.id, kind: r.kind, title: bizRevisionTitle(r), date: r.date ? revisionDay(r) : null, note: str(r.note) })),
+    nextCursor: null,
+  };
+  return aiPageInto(out, [['roles', roles], ['steps', steps], ['edges', edges], ['links', links]], args.cursor);
+}
+// 業務フロー図の工程のリンク先（set_business_flow の steps[].ref・links[].ref）。{ target, app, design, screen, state } の書いた欄を検める
+// （どれも id か名前か、get_business_flow の返事の形 { id, name }。target はシステムの名前）。app を書くと、システムはそのアプリのシステム。
+// design は、app を書けばそのアプリの画面設計、target だけならそのシステムの画面設計、どちらもなければ、ごみ箱にない全部の画面設計から引く。null はリンク先なし
+function aiBizRef(v) {
+  const S = store.state;
+  if (v === null) return normalizeStepRef({});
+  if (!isObj(v)) throw aiBad('ref は { target, app, design, screen, state } の形か null で書いてください。');
+  const [appRef, design, screenRef, stateRef] = [v.app, v.design, v.screen, v.state].map(aiRefField);
+  let target = v.target == null ? '' : aiResolveTarget(S, aiRefField(v.target));
+  const apps = S.systems.filter((y) => !y.trashedAt && (!target || y.target === target));
+  const app = appRef == null ? null : aiPickOrList(apps, appRef, target ? `システム「${targetLabel(target)}」のアプリ` : 'アプリ');
+  if (app) target = app.target;
+  const ref = { ...(target ? { target } : {}), ...(app ? { appId: app.id } : {}) };
+  if (design == null) {
+    if (screenRef != null || stateRef != null) throw aiBad('ref の screen・state は、design（画面設計）と一緒に書いてください。');
+    return normalizeStepRef(ref);
+  }
+  const where = app ? `「${app.name}」に入っている画面設計` : target ? `システム「${targetLabel(target)}」の画面設計` : '画面設計';
+  const d = aiPickOrList(bizRefDesigns(S, ref), design, where);
+  const screen = screenRef == null ? null : aiPickOrList(d.screens, screenRef, `「${d.name}」の画面`);
+  const it = aiStatusItem(d);
+  if (stateRef != null && !it) throw aiBad(`「${d.name}」にはステータスの項目がないので、ref の state は書けません。`);
+  const state = stateRef == null ? null : aiPickOrList(it.props.states, stateRef, `「${d.name}」のステータス`);
+  return normalizeStepRef({ ...ref, designId: d.id, screenId: screen ? screen.id : null, stateId: state ? state.id : null });
+}
+// 書いた ref が、今の工程のリンク先と同じか（get_business_flow で読んだまま送り直したとき。id で書いた欄だけ同じとみなす。target はシステムの名前で比べる）
+function aiSameBizRef(cur, v) {
+  if (v === null) return !bizStepLinked({ ref: cur });
+  if (!isObj(v)) return false;
+  const id = (x) => {
+    const k = aiRefField(x);
+    return k == null || k === '' ? null : aiKey(k);
+  };
+  const t = v.target == null ? null : aiKey(aiRefField(v.target));
+  return t === bizRefNames(store.state, cur).system && id(v.app) === (cur.appId || null)
+    && id(v.design) === cur.designId && id(v.screen) === cur.screenId && id(v.state) === cur.stateId;
+}
+// links の 1 行 { step（工程の id か文字）, ref }。書いた工程のリンク先だけを置き換える
+function aiSetBizLink(flowId, l) {
+  if (!isObj(l)) throw aiBad('links の行は { step, ref } の形で書いてください。');
+  if (!('ref' in l)) throw aiBad('ref（リンク先。{ target, app, design, screen, state } か null）を書いてください。');
+  const f = findBizFlow(store.state, flowId);
+  const w = aiPick(f.swimlane.steps, l.step, `「${f.name}」の工程`, { nameOf: (x) => x.text });
+  if (aiSameBizRef(w.ref, l.ref)) return;
+  actions.updateStep(flowId, w.id, { ref: aiBizRef(l.ref) });
+}
+// 業務フロー図を変更する。steps を書くと、工程と矢印をまとめて置き換える（set_swimlane と同じ形）。links を書くと、書いた工程のリンク先だけを変える。
+// name・description・orientation も変えられる。変わったときは、その接続で最初の 1 回だけ、履歴に「AI が変更する前の状態」の行を残す
+async function aiSetBizFlow(args, ctx) {
+  const f0 = aiResolveBizFlow(store.state, args.flow, { write: true });
+  return aiWrite(ctx, {}, (tx) => {
+    tx.bizFlow = f0.id;
+    const f = findBizFlow(store.state, f0.id);
+    aiCheckExpect(f, args.expect);
+    if (args.steps == null && args.links == null && args.name === undefined && args.description === undefined && args.orientation == null) {
+      throw aiBad('steps（工程の置き換え）・links（リンク先の変更）・name・description・orientation のどれかを書いてください。');
+    }
+    if (args.steps != null && args.links != null) throw aiBad('steps と links は、どちらか 1 つにしてください（steps の工程にも ref を書けます）。');
+    if (args.edges != null && args.steps == null) throw aiBad('edges は steps と一緒に書いてください。');
+    if (args.orientation != null && !SWIM_ORIENTS.includes(args.orientation)) {
+      throw aiBad(`orientation（図の向き）は ${SWIM_ORIENTS.map((k) => `"${k}"（${SWIM_ORIENT_NAMES[k]}）`).join('・')} です。省くと今の向きのままです。`);
+    }
+    const name = args.name === undefined ? null : cleanName(aiStrVal(args.name, 'name'));
+    if (args.name !== undefined && !name) throw aiBad('name（業務フロー図の名前）を空にはできません。');
+    const before = clone(bizContentOf(f));
+    let specs = null;
+    if (args.steps != null) {
+      if (!f.roles.length && aiArr(args.steps, 'steps').length) throw new AiRefusal('bad_request', `「${f.name}」には、まだ役割がありません。役割は、人がモックイメージメーカーで追加します。`);
+      specs = aiArr(args.steps, 'steps').map((w, i) => aiAt(`steps[${i}]`, () => aiSwimStep(f, w, i)));
+      aiCheckSwimSpecs(specs);
+      const edges = args.edges == null ? aiKeptSwimEdges(tx, f, specs) : aiSwimEdges(f, specs, aiArr(args.edges, 'edges'));
+      actions.setSwimlane(f.id, { steps: swimAutoCols(specs.map((sp) => sp.step), edges), edges });
+    }
+    if (args.links != null) aiArr(args.links, 'links').forEach((l, i) => aiAt(`links[${i}]`, () => aiSetBizLink(f.id, l)));
+    if (args.orientation != null) actions.setSwimOrient(f.id, args.orientation);
+    const patch = { ...(name ? { name } : {}), ...(args.description !== undefined ? { description: args.description == null ? '' : aiStrVal(args.description, 'description') } : {}) };
+    if (Object.keys(patch).length) actions.updateBizFlow(f.id, patch);
+    aiAddBizBeforeRow(ctx, f.id, before);
+    const after = findBizFlow(store.state, f.id);
+    const colOf = new Map(after.swimlane.steps.map((w) => [w.id, w.col]));
+    return {
+      flow: aiBizBrief(after), orientation: swimOrientOf(after),
+      ...(specs ? { steps: specs.map((sp) => ({ key: sp.key, id: sp.step.id, col: colOf.get(sp.step.id) })) } : {}),
+      stepsTotal: after.swimlane.steps.length, linkedSteps: after.swimlane.steps.filter(bizStepLinked).length, edgesTotal: after.swimlane.edges.length, updatedAt: after.updatedAt,
+    };
+  });
+}
+// 「AI が変更する前の状態」の行（アプリと同じ。その接続で最初の 1 回だけ。新しい方から 10 行まで）
+function aiAddBizBeforeRow(ctx, flowId, before) {
+  const f = findBizFlow(store.state, flowId);
+  if (!f || bizContent(f) === canonicalJson(before) || aiHasBeforeRow(f, ctx.session)) return;
+  store.commit((s) => {
+    const ff = findBizFlow(s, flowId);
+    ff.revisions.push(Object.assign(bizRevisionRow(ff, 'ai', { note: `${aiClientLabel(ctx.client)} が変更する前の状態`, content: before }), { aiSession: ctx.session }));
+    trimAiRows(ff);
+  });
+}
+// 元に戻すの履歴（アプリ相関図と同じ）。人がその業務フロー図の画面を開いていて、変わったのがその業務フロー図だけなら、元に戻すの 1 回分として積む
+function aiBizHistoryMode(tx, beforeMap, beforeSys) {
+  if (!(ui.view === 'system' && ui.systemId === tx.bizFlow)) return 'clear';
+  const S = store.state;
+  const designsSame = S.designs.length === beforeMap.size && S.designs.every((x) => beforeMap.get(x.id) === tx.afterMap.get(x.id));
+  const appsSame = S.systems.length === beforeSys.size && S.systems.every((y) => beforeSys.get(y.id) === tx.afterSys.get(y.id));
+  return designsSame && appsSame ? true : 'clear';
+}
+// AI が業務フロー図を変更した後のお知らせ。元に戻すの履歴を消したときは、履歴から戻せることも書く
+function aiNoteBizEdited(tx, mode, hadHistory) {
+  if (mode === 'clear' && aiView.band && (aiView.band.kind === 'edited' || aiView.band.kind === 'system')) aiView.band.undoable = false;
+  const cleared = mode === 'clear' && hadHistory ? '元に戻す（Ctrl+Z）の履歴を消しました。戻すときは、業務フロー図の画面の「履歴」から戻せます。' : '';
+  const f = findBizFlow(store.state, tx.bizFlow);
+  toast(`${aiClientLabel(tx.ctx.client)} が業務フロー図「${f ? f.name : ''}」を変更しました。${cleared}`);
+}
+// 業務フロー図の画像（view "swimlane" の flow）。描くのはアプリのスイムレーン図と同じ関数。ごみ箱の業務フロー図も描ける
+function aiBizFlowImage(S, args) {
+  if (args.system != null || args.design != null || args.target != null) throw aiBad('flow（業務フロー図）を書いたときは、system・design・target は書かないでください。');
+  const f = aiResolveBizFlow(S, args.flow);
+  const area = aiViewArea(args, swimlaneImageDoc(S, f).areas);
+  const doc = swimlaneImageDoc(S, f, area);
+  return new AiRendered(
+    { flow: aiBizBrief(f), updatedAt: f.updatedAt, view: 'swimlane', boxes: doc.boxes, arrows: doc.arrows, ...aiAreaFields(doc, area) },
+    { kind: 'image', html: doc.html, width: doc.width, height: doc.height },
+  );
 }
 
 // ── 資料の置き場（第 9 段階の後半。設計書の 5-3・8-7・9-2・11 章）──
@@ -26281,6 +26466,7 @@ async function aiGetViewImage(args) {
   aiFlushBeforeRead();
   const S = aiState();
   const key = str(args.view);
+  if (args.flow != null && key !== 'swimlane') throw aiBad('flow（業務フロー図）を書けるのは、view "swimlane" のときだけです。'); // v2.0.0 #v2-5
   if (key === 'swimlane') return aiSwimlaneImage(S, args);
   if (own(AI_APP_VIEWS, key)) return aiAppViewImage(S, args, key);
   if (!own(AI_VIEWS, key)) throw aiBad(`view は ${[...Object.keys(AI_VIEWS), 'swimlane', ...Object.keys(AI_APP_VIEWS)].map((x) => `"${x}"`).join('・')} です。`);
@@ -26313,6 +26499,7 @@ function aiViewArea(args, areas, t = AI_AREA_VIEW) {
 const aiAreaFields = (doc, area) => (area == null ? (doc.areas ? { areas: doc.areas } : {}) : { areas: doc.areas || 1, area });
 // スイムレーン図の画像（第 9 段階）。ごみ箱のシステムも描ける
 function aiSwimlaneImage(S, args) {
+  if (args.flow != null) return aiBizFlowImage(S, args); // 業務フロー図（v2.0.0 #v2-5）
   if (args.target != null) return aiRelationImage(S, args); // アプリ相関図（v2.0.0 #v2-4）
   if (args.system == null || args.design != null) {
     throw aiBad('view "swimlane"（スイムレーン図）はアプリの図なので、system（アプリの id か名前）を書き、design は書かないでください。');
@@ -26470,6 +26657,9 @@ const AI_TOOLS = {
   set_swimlane: { write: true, run: aiSetSwimlane },
   get_app_relation: { write: false, run: aiGetAppRelation },
   set_app_relation: { write: true, run: aiSetAppRelation },
+  list_business_flows: { write: false, run: aiListBizFlows },
+  get_business_flow: { write: false, run: aiGetBizFlow },
+  set_business_flow: { write: true, run: aiSetBizFlow },
   list_materials: { write: false, run: aiListMaterials },
   read_material: { write: false, run: aiReadMaterial },
   swimlane_from_bdm: { write: true, run: aiSwimlaneFromBdm },
@@ -26649,6 +26839,7 @@ function aiViewBefore(S, systems = new Map(), sys = null) {
 // システムの道具（tx.system・tx.createdSystem）は、知らせの名前をシステムの名前にする（第 9 段階）
 function aiAfterWrite(tx, mode, hadHistory, beforeMap, seen) {
   if (tx.relation != null) { aiNoteRelationEdited(tx, mode, hadHistory); return; } // アプリ相関図（v2.0.0 #v2-4）
+  if (tx.bizFlow != null) { aiNoteBizEdited(tx, mode, hadHistory); return; } // 業務フロー図（v2.0.0 #v2-5）
   const S = store.state;
   const label = aiClientLabel(tx.ctx.client);
   const sys = tx.system || tx.createdSystem ? findSystem(S, tx.createdSystem || tx.system.id) : null;
