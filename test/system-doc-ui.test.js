@@ -14,7 +14,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const settle = () => new Promise((r) => setTimeout(r, 150));
 // ラジオを選んで change を起こす（窓は change で向きの押せる・押せないを決める）
 const pickRadio = (el) => { el.checked = true; el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true })); };
-const PAGE_KEYS = ['systemCover', 'swimlane', 'notes', 'cover', 'map', 'items', 'process', 'flow', 'settings'];
+const PAGE_KEYS = ['systemCover', 'appFlow', 'appMap', 'swimlane', 'notes', 'cover', 'map', 'items', 'process', 'flow', 'settings']; // appFlow・appMap は v2.0.0 #v2-3
 
 // 出力の窓口の身代わり（デスクトップ版のとき）。呼ばれた中身を calls に残す。hold なら savePdf は release() まで返事を待つ
 function fakeExportAPI(result = {}, { hold = false } = {}) {
@@ -141,7 +141,7 @@ test('説明書の窓: ブラウザで開いたとき（exportAPI なし）は�
 test('説明書の窓: 出せないページは印を外して押せなくし、理由を添える（作業の箱なし・設計ノートの行なし・画面設計なし）。何も選ばないと窓が閉じない', async (t) => {
   const { api, $, $$, xapi } = await boot(t, { steps: false, notes: false });
   await openDocDialog(api, $);
-  assert.deepEqual(pageChecks($$), [['systemCover', true, false], ['swimlane', false, true], ['notes', false, true],
+  assert.deepEqual(pageChecks($$), [['systemCover', true, false], ['appFlow', true, false], ['appMap', true, false], ['swimlane', false, true], ['notes', false, true],
     ['cover', true, false], ['map', true, false], ['items', true, false], ['process', true, false], ['flow', true, false], ['settings', true, false]]);
   assert.match($('.modal').textContent, /工程がないので、出しません/);
   assert.match($('.modal').textContent, /設計ノートに行がないので、出しません/);
@@ -152,7 +152,8 @@ test('説明書の窓: 出せないページは印を外して押せなくし、
   api.openSystem(empty);
   await openDocDialog(api, $);
   assert.match($('.modal .xp-note').textContent, /このアプリには、まだ画面設計が入っていません。/);
-  assert.deepEqual(pageChecks($$).slice(3).map((r) => r[2]), [true, true, true, true, true, true]);
+  assert.deepEqual(pageChecks($$).slice(5).map((r) => r[2]), [true, true, true, true, true, true]);
+  assert.deepEqual(pageChecks($$).slice(1, 3), [['appFlow', false, true], ['appMap', false, true]], 'アプリ画面遷移図・アプリ関連図も押せない（v2.0.0 #v2-3）');
   assert.match($('.modal').textContent, /このアプリには画面設計が入っていません/);
   const cover = $('.modal [data-dpage="systemCover"]');
   cover.checked = false;
@@ -184,14 +185,14 @@ test('説明書の窓: 選んだ設定はアプリを閉じるまで覚える（
   assert.equal(p.open, false);
   assert.equal(p.pageSize.width.toFixed(3), (297 / 25.4).toFixed(3), 'A3 縦');
   assert.doesNotMatch(p.html, /設計ノート<\/h2>/);
-  assert.doesNotMatch(p.html, /関連図<\/h2>/);
+  assert.doesNotMatch(p.html, /<h2>関連図<\/h2>/); // アプリ関連図（v2.0.0 #v2-3）は入る
   // 作業の箱を全部消したシステムで開き直す: スイムレーン図は押せないが、覚えた設定（入れる）は変わらない
   const y = api.store.state.systems.find((x) => x.name === '出張申請システム');
   for (const w of [...y.swimlane.steps]) api.actions.deleteStep(y.id, w.id);
   await openDocDialog(api, $);
   assert.equal($('.modal [name="dp-paper"]:checked').value, 'A3');
   assert.equal($('.modal [name="dp-orient"]:checked').value, 'portrait');
-  assert.deepEqual(pageChecks($$).map((r) => r.slice(0, 2)), [['systemCover', true], ['swimlane', false], ['notes', false], ['cover', true], ['map', false], ['items', true], ['process', true], ['flow', true], ['settings', true]]);
+  assert.deepEqual(pageChecks($$).map((r) => r.slice(0, 2)), [['systemCover', true], ['appFlow', true], ['appMap', true], ['swimlane', false], ['notes', false], ['cover', true], ['map', false], ['items', true], ['process', true], ['flow', true], ['settings', true]]);
   click($('[data-dlg="ok"]'));
   await settle();
   assert.equal(api.docOpts.swimlane, true, '押せなかった印は前の設定のまま');

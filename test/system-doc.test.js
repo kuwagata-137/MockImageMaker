@@ -49,7 +49,8 @@ test('説明書のページの並び: システムの表紙 → スイムレー�
   assert.deepEqual(JSON.parse(JSON.stringify(x.designs.map((r) => [r.name, r.firstPage, r.pages]))), [['出張申請', 3, a], ['経費精算', 3 + a, b]]);
   const rows = [...parse(x.pages[0]).querySelectorAll('.cv-list tbody tr')].map((tr) => [tr.querySelector('.nm').childNodes[0].textContent, tr.querySelector('.no').textContent]);
   assert.deepEqual(JSON.parse(JSON.stringify(rows)), [['スイムレーン図', '2'], ['出張申請', '3'], ['経費精算', String(3 + a)], ['設計ノート', String(N)]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(x.included)), { systemCover: true, swimlane: true, notes: true });
+  // appFlow・appMap（v2.0.0 #v2-3）は ALL に入れていないので false（2 つのページは test/app-diagrams.test.js で確かめる）
+  assert.deepEqual(JSON.parse(JSON.stringify(x.included)), { systemCover: true, appFlow: false, appMap: false, swimlane: true, notes: true });
 });
 
 test('説明書の中の画面設計のページは、その画面設計を 1 つ出力したときのページと、番号と矢印の印の id の頭のほかは同じ', async (t) => {
@@ -158,12 +159,13 @@ test('出せないページは黙って外す: 作業の箱がない → スイ�
   const x = doc();
   const names = [...x.pages].map((h) => pageName(parse, h));
   assert.ok(!names.includes('スイムレーン図') && !names.includes('設計ノート'));
-  assert.deepEqual(JSON.parse(JSON.stringify(x.included)), { systemCover: true, swimlane: false, notes: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(x.included)), { systemCover: true, appFlow: false, appMap: false, swimlane: false, notes: false });
   assert.equal(x.designs[0].firstPage, 2);
   const listed = [...parse(x.pages[0]).querySelectorAll('.cv-list .nm')].map((n) => n.childNodes[0].textContent);
   assert.deepEqual(JSON.parse(JSON.stringify(listed)), ['出張申請', '経費精算']);
   const can = api.systemDocCan(y(), api.store.state);
-  assert.deepEqual(JSON.parse(JSON.stringify(can)), { swimlane: false, notes: false, designs: 2 });
+  // appFlow・appMap（v2.0.0 #v2-3）: 出張申請の詳細から経費精算へ移るリンクと、経費精算のルックアップがあるので出せる
+  assert.deepEqual(JSON.parse(JSON.stringify(can)), { swimlane: false, notes: false, designs: 2, appFlow: true, appMap: true });
 });
 
 test('印を外したページは入らない: システムの表紙・スイムレーン図・設計ノート・画面設計ごとの表紙など。画面のページはいつも入る', async (t) => {
@@ -171,7 +173,7 @@ test('印を外したページは入らない: システムの表紙・スイム
   const x = doc({ ...ALL, systemCover: false, swimlane: false, notes: false, cover: false, map: false, items: false, process: false, flow: false });
   const screens = d('出張申請').screens.length + d('経費精算').screens.length;
   assert.equal(x.pages.length, screens);
-  assert.deepEqual(JSON.parse(JSON.stringify(x.included)), { systemCover: false, swimlane: false, notes: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(x.included)), { systemCover: false, appFlow: false, appMap: false, swimlane: false, notes: false });
   assert.equal(pageNo(parse, x.pages[0]), `1 / ${screens}`);
   assert.deepEqual(JSON.parse(JSON.stringify(x.designs.map((r) => r.included))), [
     { cover: false, map: false, items: false, process: false, flow: false, settings: true, moveTargets: true }, { cover: false, map: false, items: false, process: false, flow: false, settings: true, moveTargets: true }]);

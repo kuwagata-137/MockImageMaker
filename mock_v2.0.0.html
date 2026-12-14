@@ -20129,12 +20129,16 @@ function noteDocRows(y) {
 // 説明書に出せるページ { swimlane（作業の箱がある）, notes（設計ノートに入れる行がある）, designs（入っている画面設計の数。ごみ箱のものは除く） }
 function systemDocCan(y, state) {
   const r = noteDocRows(y);
-  return { swimlane: swimlaneModel(state, y).nodes.length > 0, notes: r.decisions.length + r.open.length + r.decided.length > 0, designs: designsOfSystem(state, y).length };
+  return { swimlane: swimlaneModel(state, y).nodes.length > 0, notes: r.decisions.length + r.open.length + r.decided.length > 0, designs: designsOfSystem(state, y).length,
+    ...appDocCan(y, state) }; // appFlow・appMap（v2.0.0 #v2-3）
 }
 // システムの表紙の「画面設計の一覧」の行。plan { swimlanePage, notesPage, designs: [{ d, firstPage, pages, others（ほかのシステムの名前） }] }
 function systemCoverRows(plan) {
   const lead = (name, page) => `<tr class="lead"><td class="nm">${name}</td><td class="dev"></td><td class="no">${page}</td></tr>`;
-  const rows = plan.swimlanePage ? [lead('スイムレーン図', pageRange(plan.swimlanePage, plan.swimlanePages))] : [];
+  const rows = [];
+  if (plan.appFlowPage) rows.push(lead('アプリ画面遷移図', pageRange(plan.appFlowPage, plan.appFlowPages))); // v2.0.0 #v2-3
+  if (plan.appMapPage) rows.push(lead('アプリ関連図', pageRange(plan.appMapPage, plan.appMapPages)));
+  if (plan.swimlanePage) rows.push(lead('スイムレーン図', pageRange(plan.swimlanePage, plan.swimlanePages)));
   plan.designs.forEach((r) => rows.push(`<tr><td class="nm">${esc(r.d.name)}${r.others.length ? systemShareTag(r.others) : ''}</td>`
     + `<td class="dev">${targetChip(r.d.target)}</td><td class="no">${r.pages ? r.firstPage : ''}</td></tr>`));
   if (!plan.designs.length) rows.push('<tr><td class="empty" colspan="3">（画面設計は入っていません）</td></tr>');
@@ -20289,15 +20293,22 @@ function exportSystemDocument(y, state, opts, exportedAt = nowIso()) {
   const measured = canMeasure();
   const { aw, ah } = pageBodySize(P, measured);
   const can = systemDocCan(y, state);
-  const included = { systemCover: !!opts.systemCover, swimlane: !!opts.swimlane && can.swimlane, notes: !!opts.notes && can.notes };
+  // アプリ画面遷移図・アプリ関連図のページは、表紙の次（v2.0.0 #v2-3。たたき台 8 の表）
+  const included = { systemCover: !!opts.systemCover, appFlow: !!opts.appFlow && can.appFlow, appMap: !!opts.appMap && can.appMap,
+    swimlane: !!opts.swimlane && can.swimlane, notes: !!opts.notes && can.notes };
   const per = { paper: opts.paper, orient: opts.orient, cover: !!opts.cover, map: !!opts.map, items: !!opts.items, process: !!opts.process, flow: !!opts.flow, settings: opts.settings !== false,
     moveTargets: opts.moveTargets !== false };
   const notes = included.notes ? noteDocSections(y) : { sub: '', sections: [] };
   const notePages = splitNoteSections(notes.sections, aw, ah, measured);
   const swimF = included.swimlane ? swimFigure(y, state, { aw, ah, measured }) : null;
-  const plan = systemDocPlan(y, state, P, { included, per, notePages: notePages.length, swimPages: figurePages(swimF), measured, ah, exportedAt });
+  const flowF = included.appFlow ? appFlowFigure(y, state, aw, ah) : null;
+  const mapF = included.appMap ? appMapFigure(y, state, aw, ah) : null;
+  const plan = systemDocPlan(y, state, P, { included, per, notePages: notePages.length, swimPages: figurePages(swimF),
+    appFlowPages: figurePages(flowF), appMapPages: figurePages(mapF), measured, ah, exportedAt });
   const pages = plan.coverChunks.map((rows, k) => (k === 0 ? systemCoverHtml(y, state, P, rows, plan.total, exportedAt, { descCut: plan.descCut, roleMax: plan.roleMax })
     : systemCoverContHtml(y, P, rows, k + 1, plan.total)));
+  if (included.appFlow) pages.push(...appFigurePagesHtml(y, state, P, flowF, 'appflow', plan.appFlowPage, plan.total));
+  if (included.appMap) pages.push(...appFigurePagesHtml(y, state, P, mapF, 'appmap', plan.appMapPage, plan.total));
   if (included.swimlane) pages.push(...swimlanePagesHtml(y, P, swimF, plan.swimlanePage, plan.total));
   const designs = plan.designs.map((r, k) => {
     const doc = exportDocument(r.d, state, { ...per, pageStart: r.firstPage, grandTotal: plan.total, idTag: '-d' + (k + 1) }, exportedAt);
@@ -20309,18 +20320,23 @@ function exportSystemDocument(y, state, opts, exportedAt = nowIso()) {
 }
 // 説明書のページの並べ方。画面設計ごとのページの数を数え（countOnly）、表紙を分けてから番号を決め直す（exportLayout と同じ 2 回の形）。
 // 戻り値 { swimlanePage, designs: [{ d, firstPage, pages, others }], notesPage, total, coverChunks, descCut, roleMax（表紙に入る役割の数。null は全部） }
-function systemDocPlan(y, state, P, { included, per, notePages, swimPages = 1, measured, ah, exportedAt }) {
+function systemDocPlan(y, state, P, { included, per, notePages, swimPages = 1, appFlowPages = 1, appMapPages = 1, measured, ah, exportedAt }) {
   const dl = designsOfSystem(state, y).map((d) => ({ d, pages: exportDocument(d, state, { ...per, countOnly: true }).total,
     others: systemsOf(state, d.id).filter((x) => x.id !== y.id).map((x) => x.name) }));
   // スイムレーン図は、読めない大きさまで縮むときは何ページかに分ける（swimPages。v1.05 段階 C）
   const numbering = (coverPages) => {
     let n = coverPages;
+    // アプリ画面遷移図・アプリ関連図（v2.0.0 #v2-3。分けた図は何ページか）
+    const appFlowPage = included.appFlow ? n + 1 : 0;
+    n += included.appFlow ? appFlowPages : 0;
+    const appMapPage = included.appMap ? n + 1 : 0;
+    n += included.appMap ? appMapPages : 0;
     const swimlanePage = included.swimlane ? n + 1 : 0;
     const swimlanePages = included.swimlane ? swimPages : 0;
     n += swimlanePages;
     const designs = dl.map((r) => { const firstPage = n + 1; n += r.pages; return { ...r, firstPage }; });
     const notesPage = notePages ? n + 1 : 0;
-    return { swimlanePage, swimlanePages, designs, notesPage, total: n + notePages };
+    return { appFlowPage, appFlowPages: appFlowPage ? appFlowPages : 0, appMapPage, appMapPages: appMapPage ? appMapPages : 0, swimlanePage, swimlanePages, designs, notesPage, total: n + notePages };
   };
   let plan = numbering(included.systemCover ? 1 : 0);
   if (!included.systemCover) return { ...plan, coverChunks: [], descCut: false, roleMax: null };
@@ -21203,8 +21219,8 @@ let browserPrint = printDocInBrowser;
 // 選んだ設定は、アプリを閉じるまで覚える（保存データには入れない。画面設計の出力の窓の設定 exportOpts とは別）。
 // ページの名前は、窓・exportSystemDocument の opts・AI の export_system_doc の入力と返事で同じ
 // moveTargets は画面のページに移動先表示の札を描くか（v1.07 段階 1。ページではないので DOC_PAGE_KEYS に入れない）
-const docOpts = { paper: 'A4', orient: 'landscape', systemCover: true, swimlane: true, notes: true, cover: true, map: true, items: true, process: true, flow: true, settings: true, moveTargets: true, openAfter: true };
-const DOC_SYSTEM_PAGES = [['systemCover', '表紙'], ['swimlane', 'スイムレーン図'], ['notes', '設計ノート（決めたことと理由・まだ決まっていないこと）']];
+const docOpts = { paper: 'A4', orient: 'landscape', systemCover: true, appFlow: true, appMap: true, swimlane: true, notes: true, cover: true, map: true, items: true, process: true, flow: true, settings: true, moveTargets: true, openAfter: true };
+const DOC_SYSTEM_PAGES = [['systemCover', '表紙'], ['appFlow', 'アプリ画面遷移図'], ['appMap', 'アプリ関連図'], ['swimlane', 'スイムレーン図'], ['notes', '設計ノート（決めたことと理由・まだ決まっていないこと）']];
 // 設定一覧の名前は、画面設計の出力の窓と同じ（v1.04 の q164 案B。ページではないが、出力するページの並びに置く）
 const SETTINGS_PAGE_LABEL = '設定一覧（画面のページに付ける表）';
 const DOC_DESIGN_PAGES = [['cover', '表紙'], ['map', '関連図'], ['items', '項目一覧'], ['process', 'ステータスの流れ'], ['flow', '画面遷移図'], ['settings', SETTINGS_PAGE_LABEL]];
@@ -21213,6 +21229,9 @@ const DOC_PAGE_KEYS = [...DOC_SYSTEM_PAGES, ...DOC_DESIGN_PAGES].map(([k]) => k)
 const docWaiting = new Set();
 // 押せないページの理由（押せるときは ''）。can は systemDocCan の戻り値
 function systemDocWhy(key, can) {
+  if ((key === 'appFlow' || key === 'appMap') && !can.designs) return 'このアプリには画面設計が入っていません'; // v2.0.0 #v2-3
+  if (key === 'appFlow' && !can.appFlow) return 'ボタン・リンクの移動先がないので、出しません';
+  if (key === 'appMap' && !can.appMap) return '関連する画面設計がないので、出しません';
   if (key === 'swimlane' && !can.swimlane) return '工程がないので、出しません';
   if (key === 'notes' && !can.notes) return '設計ノートに行がないので、出しません';
   if (!can.designs && DOC_DESIGN_PAGES.some(([k]) => k === key)) return 'このアプリには画面設計が入っていません';
@@ -25071,14 +25090,17 @@ async function aiGetScreenImage(args) {
 // 図の画像（つながりの図・ステータスの移り方の図・画面の移り方の図。第 8 段階。スイムレーン図は第 9 段階）。view は入口の道具の名前（screenflow）で受ける。
 // スイムレーン図はシステムの図なので system で、ほかの図は画面設計の図なので design で指す（取り違えは断る）
 const AI_VIEWS = { map: 'map', process: 'process', screenflow: 'flow' };
+// アプリの図（v2.0.0 #v2-3）: アプリ画面遷移図・アプリ関連図。スイムレーン図と同じく system（アプリ）で指す
+const AI_APP_VIEWS = { app_screenflow: 'appflow', app_map: 'appmap' };
 async function aiGetViewImage(args) {
   aiFlushBeforeRead();
   const S = aiState();
   const key = str(args.view);
   if (key === 'swimlane') return aiSwimlaneImage(S, args);
-  if (!own(AI_VIEWS, key)) throw aiBad(`view は ${[...Object.keys(AI_VIEWS), 'swimlane'].map((x) => `"${x}"`).join('・')} です。`);
+  if (own(AI_APP_VIEWS, key)) return aiAppViewImage(S, args, key);
+  if (!own(AI_VIEWS, key)) throw aiBad(`view は ${[...Object.keys(AI_VIEWS), 'swimlane', ...Object.keys(AI_APP_VIEWS)].map((x) => `"${x}"`).join('・')} です。`);
   if (args.design == null || args.system != null) {
-    throw aiBad(`view "${key}" は画面設計の図なので、design（画面設計の id か名前）を書き、system は書かないでください（system を書くのは view "swimlane" のときだけです）。`);
+    throw aiBad(`view "${key}" は画面設計の図なので、design（画面設計の id か名前）を書き、system は書かないでください（system を書くのは view "swimlane"・"app_screenflow"・"app_map" のときだけです）。`);
   }
   const d = aiResolveDesign(S, args.design);
   const view = AI_VIEWS[key];
@@ -25114,6 +25136,20 @@ function aiSwimlaneImage(S, args) {
   const doc = swimlaneImageDoc(S, y, area);
   return new AiRendered(
     { system: aiSystemBrief(y), view: 'swimlane', boxes: doc.boxes, arrows: doc.arrows, ...aiAreaFields(doc, area) },
+    { kind: 'image', html: doc.html, width: doc.width, height: doc.height },
+  );
+}
+// アプリ画面遷移図・アプリ関連図の画像（v2.0.0 #v2-3）。ごみ箱のアプリも描ける（スイムレーン図と同じ）
+function aiAppViewImage(S, args, key) {
+  if (args.system == null || args.design != null) {
+    throw aiBad(`view "${key}"（${APP_VIEW_TITLES[AI_APP_VIEWS[key]]}）はアプリの図なので、system（アプリの id か名前）を書き、design は書かないでください。`);
+  }
+  const y = aiResolveSystem(S, args.system);
+  const view = AI_APP_VIEWS[key];
+  const area = aiViewArea(args, appViewImageDoc(S, y, view).areas);
+  const doc = appViewImageDoc(S, y, view, area);
+  return new AiRendered(
+    { system: aiSystemBrief(y), view: key, boxes: doc.boxes, arrows: doc.arrows, ...aiAreaFields(doc, area) },
     { kind: 'image', html: doc.html, width: doc.width, height: doc.height },
   );
 }
