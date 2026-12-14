@@ -29,9 +29,9 @@ const MAX_SCREEN_HEIGHT = 20000;
 
 const S = {
   design: ref('画面設計の id か名前'),
-  system: ref('システムの id か名前'),
-  role: ref('役割の id か名前（そのシステムの中で）'),
-  material: ref('資料の id か名前（そのシステムの資料の中で。list_materials の id・name）'),
+  system: ref('アプリの id か名前'),
+  role: ref('役割の id か名前（そのアプリの中で）'),
+  material: ref('資料の id か名前（そのアプリの資料の中で。list_materials の id・name）'),
   screen: ref('画面の id か名前（その画面設計の中で）'),
   part: ref('アイテムの id か赤い番号（その画面の中で）'),
   item: ref('データベースの項目の id か項目名'),
@@ -72,7 +72,7 @@ const S = {
   kintone: z.union([
     obj({
       type: opt(z.string().describe('kintone の種類（get_catalog の kintoneTypes の type。アイテムの種類で選べるものだけ。"" で既定）')),
-      code: opt(z.string().describe('フィールドコード（文字・数字・_ だけで、数字で始めない。128 字まで。アプリの中で重ねない。"" で項目名から作る）')),
+      code: opt(z.string().describe('フィールドコード（文字・数字・_ だけで、数字で始めない。128 字まで。画面設計の中で重ねない。"" で項目名から作る）')),
       formula: opt(z.string().describe('kintone の書き方の計算式（自動計算の項目だけ。例 "数量 * 単価"）')),
     }),
     z.null(),
@@ -163,7 +163,7 @@ const screenOps = z.discriminatedUnion('op', [
     itemView: opt(z.enum(ITEM_VIEWS).describe('項目の表示: "input"（入力欄で表示。入力欄の枠）・"show"（値だけ表示。値と下の線。詳細の画面に使う）')),
     overlay: opt(z.union([S.overlay, z.null()]).describe('小さなウィンドウ（ほかの画面の上に開くウィンドウ）にする・位置と大きさを変更する。null でふつうの画面に戻す（アイテムはそのまま）。'
       + '初めて下に重ねる画面を選ぶと、今のアイテムをウィンドウの中の左上へ移す。ウィンドウの画面の機器は、下に重ねる画面と同じ')),
-    headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（アプリ。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),
+    headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（アプリのヘッダー。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),
     portalMenu: opt(z.string().describe('お客さまポータルのヘッダーで下線を付けるメニュー（"" なら画面の名前と同じメニュー）')),
   }, '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・小さなウィンドウを変更する'),
   op('move', { screen: S.screen, ...where }, '画面を並べ替える'),
@@ -220,7 +220,7 @@ const swimHexOf = (what) => z.string().regex(/^#[0-9a-fA-F]{6}$/).describe(`${wh
 // ── システムの役割（update_system。第 9 段階）──
 const roleOps = z.discriminatedUnion('op', [
   op('add', { name: z.string().describe('役割の名前（例 "申請者"・"上長"・"経理"）'), memo: opt(z.string().describe('役割のメモ')) }, '役割を追加する（いちばん下のレーン）'),
-  op('rename', { role: S.role, name: z.string() }, '役割の名前を変える（同じシステムに同じ名前の役割は作れない）'),
+  op('rename', { role: S.role, name: z.string() }, '役割の名前を変える（同じアプリに同じ名前の役割は作れない）'),
   op('set_memo', { role: S.role, memo: z.string() }, '役割のメモを書く'),
   op('move', { role: S.role, to: z.number().int().min(0).describe('動かした後の位置（0 がいちばん上のレーン）') }, '役割（スイムレーン図のレーン）を並べ替える'),
   op('set_color', {
@@ -255,7 +255,7 @@ const swimStep = obj({
   col: opt(z.number().int().min(0).describe('流れの何番目の列か（0 から。横向きの図は左から、縦向きの図は上から）。省くと、今ある工程（id を書いた工程）は今の列のまま、新しい工程は矢印の順からアプリが付ける')),
   ref: opt(z.union([
     obj({
-      design: swimRefField('このシステムに入っている画面設計の id か名前'),
+      design: swimRefField('このアプリに入っている画面設計の id か名前'),
       screen: swimRefField('その画面設計の画面の id か名前'),
       state: swimRefField('その画面設計のステータスの id か名前'),
     }),
@@ -301,7 +301,7 @@ const opsOf = (union) => z.array(union).min(1).describe('操作の並び（ま�
 // set_stage の todo（まだ）は、ページが「前の段階を直すときは review に戻す」の文で断る（その文を AI に届けるため、入口の形では断らない）
 const NOTE_STAGES = ['read', 'flow', 'items', 'screens', 'docs'];
 const NOTE_STATES = ['todo', 'doing', 'review', 'done', 'skipped'];
-const noteStage = z.enum(NOTE_STAGES).describe('段階: "read"（① 資料から読み取る）・"flow"（② 業務の流れ）・"items"（③ データベースの項目）・"screens"（④ 画面）・"docs"（⑤ システム設計書と出力）');
+const noteStage = z.enum(NOTE_STAGES).describe('段階: "read"（① 資料から読み取る）・"flow"（② 業務の流れ）・"items"（③ データベースの項目）・"screens"（④ 画面）・"docs"（⑤ アプリ設計書と出力）');
 const noteRow = (what) => z.string().describe(`${what}の行の id（get_notes の id）`);
 const noteOps = z.discriminatedUnion('op', [
   op('set_findings', { text: z.string().describe('読み取ったことの全体（8000 字まで。空の文で消す）') },

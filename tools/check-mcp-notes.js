@@ -58,12 +58,12 @@ async function checkWithoutApp(client, env) {
 
   const ds0 = await client.getPrompt({ name: 'design_system' });
   const t0 = promptText(ds0);
-  check('E. design_system（引数なし）は user の文 1 つで、read_guide の "stages" を読む指示と、設計するシステムが決まっていない時の進め方がある',
+  check('E. design_system（引数なし）は user の 1 つの文で、read_guide の "stages" を読む指示と、設計するアプリが決まっていない時の進め方がある',
     ds0.messages.length === 1 && ds0.messages[0].role === 'user' && ds0.messages[0].content.type === 'text'
       && /read_guide の "stages"/.test(t0) && /決まっていません/.test(t0) && /set_stage/.test(t0), `${t0.length} 字`);
   const ds1 = await client.getPrompt({ name: 'design_system', arguments: { system: SYSTEM_NAME } });
   const t1 = promptText(ds1);
-  check('E. design_system（system あり）は user の文 1 つで、"stages" を読む指示・そのシステムの名前・get_notes で続きから進める指示がある',
+  check('E. design_system（system あり）は user の 1 つの文で、"stages" を読む指示・そのアプリの名前・get_notes で続きから進める指示がある',
     ds1.messages.length === 1 && ds1.messages[0].role === 'user' && /read_guide の "stages"/.test(t1) && t1.includes(`「${SYSTEM_NAME}」`) && /get_notes/.test(t1) && !/決まっていません/.test(t1), `${t1.length} 字`);
 
   // Claude Code は prompts の引数を空白のところで切って渡すので、頼みは省けて、文で「人が打った文の全部を頼みとして読む・分からなければ人に聞く」と伝える
@@ -85,12 +85,12 @@ async function checkWithoutApp(client, env) {
   const guide = await client.callTool({ name: 'read_guide', arguments: { topic: 'stages' } });
   const guideText = guide.content.map((c) => c.text).join('');
   check('E. resources は 8 つ（第 13 段階で kintone、第 17 段階で crm、v1.05 段階 E で writing が増えた）で mim://guide/stages が読め、read_guide の "stages" と同じ文（5 つの段階の表がある）',
-    uris.length === 8 && uris.includes('mim://guide/writing') && uris.includes('mim://guide/stages') && resText === guideText && /^# 資料からシステムを作るときの段階/.test(resText) && /## 5 つの段階/.test(resText),
+    uris.length === 8 && uris.includes('mim://guide/writing') && uris.includes('mim://guide/stages') && resText === guideText && /^# 資料からアプリを作るときの段階/.test(resText) && /## 5 つの段階/.test(resText),
     `${uris.map((u) => u.replace('mim://guide/', '')).join('・')} ／ ${resText.length} 字`);
   const crm = await client.callTool({ name: 'read_guide', arguments: { topic: 'crm' } });
   const crmText = crm.content.map((c) => c.text).join('');
   check('E. read_guide の "crm" が読め、画面設計の分け方・ひな形・つなぎ方・ステータス・スイムレーン図の節がある（第 17 段階）',
-    /^# CRM のシステムを作るとき/.test(crmText) && ['## 画面設計の分け方と画面', '## つなぎ方', '## ステータスと操作', '## 役割とスイムレーン図'].every((h) => crmText.includes(h)) && /"crmDetail"/.test(crmText),
+    /^# CRM のアプリを作るとき/.test(crmText) && ['## 画面設計の分け方と画面', '## つなぎ方', '## ステータスと操作', '## 役割とスイムレーン図'].every((h) => crmText.includes(h)) && /"crmDetail"/.test(crmText),
     `${crmText.length} 字`);
   check('E. 道具の一覧・prompts・resources・手引きを読むだけでは、アプリを起動しない', !appInfo(), appInfo() ? `起動していた（pid ${appInfo().pid}）` : '起動していない');
 }
