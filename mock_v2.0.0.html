@@ -98,6 +98,10 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .sys-list .sys-sec .fold{width:12px;flex-shrink:0;color:#475569;font-size:11px;text-align:center}
 .sys-list .sys-sec .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sys-list .sys-sec small{margin-left:auto;color:#64748b;font-size:11.5px;font-weight:400;white-space:nowrap;flex-shrink:0}
+/* 見出しの ▾ と名前のボタン（v2.0.0 #v2-4）。名前を押すとシステムの画面（アプリ相関図）を開く */
+.sys-list .sys-sec button.fold{border:none;background:none;padding:0;cursor:pointer;font-family:inherit}
+.sys-list .sys-sec button.nm{border:none;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.sys-list .sys-sec button.nm:hover{color:#1d4ed8;text-decoration:underline}
 .sys-tag{flex-shrink:0;background:#1e3a5f;color:#fff;font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 6px;white-space:nowrap}
 .sys-list .sys-sec-box .sys-item{padding-left:26px}
 .sys-list .sys-item.lone .nm{color:#64748b;font-style:italic}
@@ -1119,6 +1123,13 @@ body.screen-sorting .sys-dcard.dragging{opacity:.4}
 .pop-menu.sys-pop.sys-fixed{position:fixed;right:auto;z-index:30}
 .sys-empty{color:#64748b;font-size:13px;line-height:1.7;margin:6px 0 12px}
 .sys-sum{margin-top:2px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12.5px;color:#475569}
+/* システムの画面（v2.0.0 #v2-4。たたき台 2）: 左の一覧のアプリの行（押すとアプリの画面を開く）・概要の名前・リンク先を開くボタン */
+.rel-app{display:block;width:100%;border:1px solid #e2e8f0;border-radius:8px;background:#fff;padding:7px 10px;margin-bottom:6px;text-align:left;cursor:pointer}
+.rel-app:hover{border-color:#94a3b8;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+.rel-app b{display:block;font-size:12.5px;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rel-app small{display:block;color:#64748b;font-size:11px}
+.rel-name{margin:2px 0 0;font-size:14px;font-weight:700;color:#0f172a}
+.sw-ref [data-action="sys-ref-open"]{margin-top:2px}
 .sys-role{gap:6px;margin-bottom:6px}
 .sys-role input[data-sy="role-name"]{flex:1 1 0}
 .sys-role input[data-sy="role-memo"]{flex:1.4 1 0}
@@ -1644,6 +1655,7 @@ const APP_SCRIPT = document.currentScript ? document.currentScript.textContent :
 // systems（システム。いくつかの画面設計をまとめる入れ物）の形は、下の「システム」に書いた（第 8 段階で入れ物を足し、第 9 段階で中身を作った）。
 // v2.0.0（#v2-2 階層再編）から、画面の文では systems の 1 件を「アプリ」と呼び、構築先（画面設計の target・settings.customTargets）を「システム」と呼ぶ。
 // コードの中の名前（systems・system・target）は変えない。
+// settings.targets（システムごとの説明とアプリ相関図。v2.0.0 #v2-4）の形は、下の「システムのアプリ相関図」に書いた。データの形の版は上げない。
 // 倍率・モード・開いている画面・選んでいる部品・コピーした部品は保存しない（下の ui に持つ）。
 // データの形の版: 1＝部品が項目名と設定を持つ（第 3 段階の前半まで）。2＝項目は画面設計の items に持ち、入力欄の部品は itemId で項目を指す。
 // 3＝ステータスに id（{ id, name }）と操作（actions）を持ち、ボタンにも移る先を持つ。図の位置（processPos・flowPos）と systems を足した（第 8 段階）。
@@ -4890,7 +4902,7 @@ function trashedSystems(state) {
 // screenId も stateId も渡さないとき（画面設計を完全に削除したとき）は、指す先を全部外す。画面とステータスの id は画面設計の中だけで
 // 重ならないものなので、同じ画面設計を指す作業だけを見る
 function clearStepRefs(state, designId, { screenId = null, stateId = null } = {}) {
-  state.systems.forEach((y) => y.swimlane.steps.forEach((w) => {
+  allSwimlanes(state).forEach((sw) => sw.steps.forEach((w) => {
     if (w.ref.designId !== designId) return;
     if (!screenId && !stateId) Object.assign(w.ref, { designId: null, screenId: null, stateId: null });
     if (screenId && w.ref.screenId === screenId) w.ref.screenId = null;
@@ -4913,8 +4925,114 @@ function dropMissingStepRef(state, ref) {
 // 前の版に戻す・取り込みで置き換えるなど）では、どれでも外す（第 9 段階の見直しで決めた）。読み込みのときは外さない
 function clearDanglingStepRefs(state, designIds) {
   const ids = designIds instanceof Set ? designIds : new Set([designIds]);
-  state.systems.forEach((y) => y.swimlane.steps.forEach((w) => { if (ids.has(w.ref.designId)) dropMissingStepRef(state, w.ref); }));
+  allSwimlanes(state).forEach((sw) => sw.steps.forEach((w) => { if (ids.has(w.ref.designId)) dropMissingStepRef(state, w.ref); }));
 }
+
+// ── システムのアプリ相関図（v2.0.0 #v2-4。たたき台 2）──
+// システム（kintone・Salesforce など）ごとに 1 枚のスイムレーン図を持つ。レーンは、そのシステムのアプリ（ごみ箱にないアプリ。systems の並び）。
+// 工程はアプリで行う登録や受け渡し、矢印の文字は受け渡すデータ。データは settings.targets[システム]（システムの値は、アプリの target と同じ）に持つ:
+//   { description（システムの説明）, lanes: [{ id（アプリの id）, memo, bg, hd, laneW }]（レーンの並びと見た目。名前はアプリの名前を使う）,
+//     swimlane（アプリのスイムレーン図と同じ形。工程の roleId はアプリの id）, updatedAt, revisions（履歴の行。写しは RELATION_CONTENT_KEYS）}。
+// データの形の版は 4 のまま（ないときは空として読む。settings.targets を知らない版で開いても、知らない項目として残る）。
+// スイムレーン図の処理（swimlaneModel・swimlaneLayout・swimlaneHtml・スイムレーン図の actions）は、図の持ち主（レーンの並び roles と swimlane を持つもの）を受け取る。
+// アプリのスイムレーン図の持ち主はアプリそのもの、アプリ相関図の持ち主は relationOwner が作る（id は 'rel:システム'。findSwim・mutateSwim で引く・書く）。
+// ごみ箱へ移したアプリ・ほかのシステムへ移したアプリのレーンは描かない（工程とレーンの見た目は残し、戻すとまた描く）。アプリを完全に削除したときに、そのレーンの工程と矢印を消す
+const RELATION_PREFIX = 'rel:';
+const relationId = (target) => RELATION_PREFIX + target;
+const isRelationId = (id) => typeof id === 'string' && id.startsWith(RELATION_PREFIX) && id.length > RELATION_PREFIX.length;
+const relationTargetOf = (id) => id.slice(RELATION_PREFIX.length);
+const relationRecords = (state) => (isObj(state.settings) && isObj(state.settings.targets) ? state.settings.targets : {});
+const relationRecord = (state, target) => (isObj(relationRecords(state)[target]) ? relationRecords(state)[target] : null);
+// アプリとアプリ相関図の、すべてのスイムレーン図（作業の指す先を外すとき）
+const allSwimlanes = (state) => [...state.systems.map((y) => y.swimlane), ...Object.values(relationRecords(state)).filter(isObj).map((r) => r.swimlane)];
+// レーンの並びと見た目。id の重なりと id のない行は外す。名前は持たない（アプリの名前を使う）。空のメモは持たない。知らない欄は残す
+function normalizeRelationLanes(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter(isObj).map(({ laneW, name, ...l }) => {
+    const lw = normalizeLaneW(laneW);
+    const out = { ...fixSwimLook(l, ['bg', 'hd']), ...(lw ? { laneW: lw } : {}), id: str(l.id) };
+    if (!str(out.memo)) delete out.memo;
+    return out;
+  }).filter((l) => l.id && !seen.has(l.id) && seen.add(l.id));
+}
+const RELATION_CONTENT_KEYS = ['description', 'lanes', 'swimlane'];
+const relationContentOf = (rec) => Object.fromEntries(RELATION_CONTENT_KEYS.map((k) => [k, rec[k]]));
+function relationContentFrom(raw) {
+  const c = isObj(raw) ? raw : {};
+  return { ...c, description: str(c.description), lanes: normalizeRelationLanes(c.lanes), swimlane: normalizeSwimlane(c.swimlane) };
+}
+function normalizeRelationRecord(raw) {
+  const r = isObj(raw) ? raw : {};
+  const revs = (Array.isArray(r.revisions) ? r.revisions : []).filter(isObj)
+    .map((x) => ({ ...x, id: str(x.id) || newId('r'), kind: str(x.kind), date: str(x.date) || null, note: str(x.note), snapshot: isObj(x.snapshot) ? relationContentFrom(x.snapshot) : null }));
+  return { ...r, ...relationContentFrom(r), updatedAt: str(r.updatedAt) || null, revisions: uniqueIds(revs, 'r') };
+}
+// settings.targets を読み込める形に直す（システムの名前が空の行・オブジェクトでない行は外す）
+function normalizeRelationRecords(raw) {
+  const out = {};
+  if (isObj(raw)) Object.entries(raw).forEach(([t, r]) => { if (t.trim() && isObj(r)) out[t] = normalizeRelationRecord(r); });
+  return out;
+}
+// そのシステムのアプリ（ごみ箱にないもの。systems の並び）
+const relationApps = (state, target) => state.systems.filter((y) => !y.trashedAt && y.target === target);
+// レーンの並び（覚えた並びのうち今あるアプリ、続けて覚えていないアプリ）。役割と同じ形 { id, name, memo, bg, hd, laneW } の写しを返す
+function relationRoles(lanes, apps) {
+  const byId = new Map(apps.map((y) => [y.id, y]));
+  const kept = lanes.filter((l) => byId.has(l.id));
+  const known = new Set(kept.map((l) => l.id));
+  return [...kept, ...apps.filter((y) => !known.has(y.id)).map((y) => ({ id: y.id }))]
+    .map((l) => ({ ...clone(l), name: byId.get(l.id).name, memo: str(l.memo) }));
+}
+// レーンの並び（roles。並べ替え・色・太さを変えた後）を、覚えた並び（lanes）に書き戻す。今ないアプリの行は、その場所に残す
+function relationLanesBack(lanes, roles) {
+  const queue = roles.map(({ name, ...l }) => { const o = clone(l); if (!o.memo) delete o.memo; return o; });
+  const here = new Set(queue.map((l) => l.id));
+  return [...lanes.map((l) => (here.has(l.id) ? queue.shift() : l)), ...queue];
+}
+// アプリ相関図の持ち主（スイムレーン図の処理に渡す）。rec はそのシステムの settings.targets の行（ないときは空の図）
+function relationOwner(state, target, rec = relationRecord(state, target)) {
+  return {
+    id: relationId(target), relation: true, target, name: targetLabel(target), description: rec ? rec.description : '',
+    roles: relationRoles(rec ? rec.lanes : [], relationApps(state, target)), swimlane: rec ? rec.swimlane : { steps: [], edges: [] },
+    updatedAt: rec ? rec.updatedAt : null, revisions: rec ? rec.revisions : [],
+  };
+}
+// スイムレーン図の持ち主（アプリか、アプリ相関図）
+const findSwim = (state, id) => (isRelationId(id) ? relationOwner(state, relationTargetOf(id)) : findSystem(state, id));
+// 工程の指す先に選べる画面設計: アプリのスイムレーン図はそのアプリの画面設計、アプリ相関図は工程のレーンのアプリの画面設計
+const swimRefDesigns = (state, owner, roleId) => designsOfSystem(state, owner.relation ? roleId : owner);
+// 描くレーンのない工程（ごみ箱やほかのシステムへ移したアプリのレーンの工程）を外した持ち主（AI が読む・書くとき）
+function swimShownOwner(o) {
+  const lanes = new Set(o.roles.map((r) => r.id));
+  const steps = o.swimlane.steps.filter((w) => lanes.has(w.roleId));
+  const ids = new Set(steps.map((w) => w.id));
+  return { ...o, swimlane: { ...o.swimlane, steps, edges: o.swimlane.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) } };
+}
+// アプリを完全に削除したとき、そのアプリのレーンの行と工程と、工程につながる矢印を、全部のアプリ相関図から消す
+function dropAppFromRelations(state, appId) {
+  Object.values(relationRecords(state)).filter(isObj).forEach((rec) => {
+    const gone = new Set(rec.swimlane.steps.filter((w) => w.roleId === appId).map((w) => w.id));
+    rec.lanes = rec.lanes.filter((l) => l.id !== appId);
+    rec.swimlane.steps = rec.swimlane.steps.filter((w) => !gone.has(w.id));
+    rec.swimlane.edges = rec.swimlane.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
+  });
+}
+// 履歴の行（AI が変更する前の状態・戻す前の状態）。content を渡すと、それを写しにする
+function relationRevisionRow(rec, kind, { note = '', date = nowIso(), content = null } = {}) {
+  return { id: newId('r'), kind, date, note, snapshot: clone(content || relationContentOf(rec)) };
+}
+// 戻すときの中身（写しを今の形に直し、作業の指す先のうち、もうないものを外す）
+function relationFromSnapshot(snap, state) {
+  const c = relationContentFrom(clone(snap));
+  c.swimlane.steps.forEach((w) => dropMissingStepRef(state, w.ref));
+  return relationContentOf(c);
+}
+// 中身を比べるための JSON。レーンの並びは、今のアプリに合わせた並び（覚えていないアプリを後ろに追加した並び）にしてから比べる
+// （アプリを追加しただけで、中身が変わったとみなさないため）
+function relationContentJson(state, target, c) {
+  return canonicalJson({ ...relationContentOf(c), lanes: relationLanesBack(c.lanes, relationRoles(c.lanes, relationApps(state, target))) });
+}
+const sameAsRelationRevision = (state, target, rec, r) => relationContentJson(state, target, relationFromSnapshot(r.snapshot, state)) === relationContentJson(state, target, rec);
 
 function normalizeState(raw, schemaVersion) {
   const settings = isObj(raw.settings) ? raw.settings : {};
@@ -4925,7 +5043,9 @@ function normalizeState(raw, schemaVersion) {
     ...raw,
     schemaVersion,
     // mapPos は最初の画面の「全部の画面設計のつながりの図」の箱の位置
-    settings: { ...settings, customTargets: [...new Set(customs.filter((t) => typeof t === 'string' && t.trim()))], mapPos: normalizeMapPos(settings.mapPos) },
+    settings: { ...settings, customTargets: [...new Set(customs.filter((t) => typeof t === 'string' && t.trim()))], mapPos: normalizeMapPos(settings.mapPos),
+      // システムごとのアプリ相関図と説明（v2.0.0 #v2-4）。ないときは欄を付けない
+      ...('targets' in settings ? { targets: normalizeRelationRecords(settings.targets) } : {}) },
     // システム（第 9 段階）。画面設計を直した後に直す（designIds を、ある画面設計の id だけにするため）
     systems: uniqueIds((Array.isArray(raw.systems) ? raw.systems : []).filter(isObj).map((y) => normalizeSystem(y, designIds)), 'y'),
     designs,
@@ -5301,6 +5421,36 @@ function mutateSystem(id, fn, { touch = true } = {}) {
   });
   return true;
 }
+// スイムレーン図の持ち主（アプリか、システムのアプリ相関図。v2.0.0 #v2-4）を書き換える。アプリは mutateSystem と同じ。
+// アプリ相関図は、そのシステムの settings.targets の行（なければ作る）の持ち主 relationOwner を fn に渡し、説明・スイムレーン図・レーンの並びと見た目を書き戻す。
+// 中身が変わったときだけ updatedAt を変える。行を新しく作って中身が変わらなかったときは、行を作らなかったことにする
+const editableSwim = (id) => (store.isViewing ? null : findSwim(store.state, id));
+function mutateSwim(id, fn, { touch = true } = {}) {
+  if (!isRelationId(id)) return mutateSystem(id, fn, { touch });
+  if (!editableSwim(id)) return false;
+  const target = relationTargetOf(id);
+  store.commit((s) => {
+    const made = !relationRecord(s, target);
+    const hadTargets = isObj(s.settings.targets);
+    if (!hadTargets) s.settings.targets = {};
+    if (made) s.settings.targets[target] = normalizeRelationRecord({});
+    const rec = s.settings.targets[target];
+    const lanes0 = rec.lanes;
+    const before = relationContentJson(s, target, rec);
+    const o = relationOwner(s, target, rec);
+    fn(o, s);
+    Object.assign(rec, { description: o.description, swimlane: o.swimlane, lanes: relationLanesBack(rec.lanes, o.roles) });
+    if (relationContentJson(s, target, rec) !== before) {
+      if (touch) rec.updatedAt = nowIso();
+      return;
+    }
+    rec.lanes = lanes0; // 中身が変わらないときは、レーンの並びも書き戻さない（元に戻すの履歴に積まないため）
+    if (!made) return;
+    delete s.settings.targets[target];
+    if (!hadTargets) delete s.settings.targets;
+  });
+  return true;
+}
 // ── 設計ノートの操作の下請け（第 10 段階。actions の setNote…・editNote…・removeNote… が使う）。どれも、変わらないとき・直せないときは false ──
 // 読み取ったこと・メモ（key は 'findings'・'memo'）。前後の空白と改行はそのまま入れ、NOTE_TEXT_MAX を超える分は切る
 function setNoteText(sysId, key, text) {
@@ -5513,7 +5663,10 @@ const actions = {
   deleteSystemForever(id) {
     if (!editableSystem(id)) return false;
     store.clearHistory();
-    store.commit((s) => { s.systems = s.systems.filter((y) => y.id !== id); }, { history: false });
+    store.commit((s) => {
+      s.systems = s.systems.filter((y) => y.id !== id);
+      dropAppFromRelations(s, id); // アプリ相関図のこのアプリのレーンの工程と矢印も消す（v2.0.0 #v2-4）
+    }, { history: false });
     return true;
   },
   // 今ある画面設計を、同じ画面設計のまま入れる（案B。ほかのシステムにも入っていてよい）。もう入っている・ごみ箱の画面設計は入れない。
@@ -5579,39 +5732,42 @@ const actions = {
       yy.designIds = yy.designIds.map((id) => (shown.includes(id) ? next[k++] : id));
     });
   },
-  // 役割（スイムレーンのレーン）。名前は空にしない・同じシステムの中で同じ名前にしない。戻り値は役割の id
+  // 役割（スイムレーンのレーン）。名前は空にしない・同じシステムの中で同じ名前にしない。戻り値は役割の id。
+  // スイムレーン図の操作は、図の持ち主（アプリか、システムのアプリ相関図〔sysId が 'rel:システム'〕。v2.0.0 #v2-4）の id を受け取る（editableSwim・mutateSwim）。
+  // アプリ相関図のレーンはアプリなので、レーンを追加する・削除する操作はない（アプリを追加する・削除すると、レーンも合う）。レーンの名前を変えると、アプリの名前が変わる
   addRole(sysId, name) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const n = cleanName(name);
-    if (!y || !n || y.roles.some((r) => r.name === n)) return null;
+    if (!y || y.relation || !n || y.roles.some((r) => r.name === n)) return null;
     const id = newId('l');
-    mutateSystem(sysId, (yy) => { yy.roles.push({ id, name: n, memo: '' }); });
+    mutateSwim(sysId, (yy) => { yy.roles.push({ id, name: n, memo: '' }); });
     return id;
   },
   renameRole(sysId, roleId, name) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const n = cleanName(name);
     if (!y || !n || !y.roles.some((r) => r.id === roleId) || y.roles.some((r) => r.name === n && r.id !== roleId)) return false;
-    return mutateSystem(sysId, (yy) => { yy.roles.find((r) => r.id === roleId).name = n; });
+    if (y.relation) return actions.updateSystem(roleId, { name: n });
+    return mutateSwim(sysId, (yy) => { yy.roles.find((r) => r.id === roleId).name = n; });
   },
   // 役割のメモ（その役割の人・仕事の説明など。T4 で AI の update_system の set_memo のために足した）
   setRoleMemo(sysId, roleId, memo) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !y.roles.some((r) => r.id === roleId)) return false;
-    return mutateSystem(sysId, (yy) => { yy.roles.find((r) => r.id === roleId).memo = str(memo); });
+    return mutateSwim(sysId, (yy) => { yy.roles.find((r) => r.id === roleId).memo = str(memo); });
   },
   // toIndex は動かした後の位置（0 がいちばん上のレーン）
   moveRole(sysId, roleId, toIndex) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const from = y ? y.roles.findIndex((r) => r.id === roleId) : -1;
     if (from < 0 || !Number.isInteger(toIndex) || toIndex < 0 || toIndex >= y.roles.length || toIndex === from) return false;
-    return mutateSystem(sysId, (yy) => { yy.roles.splice(toIndex, 0, ...yy.roles.splice(from, 1)); });
+    return mutateSwim(sysId, (yy) => { yy.roles.splice(toIndex, 0, ...yy.roles.splice(from, 1)); });
   },
   // 役割を消す。その役割の作業と、その作業につながる矢印も一緒に消す（1 回の変更なので、元に戻す 1 回で戻る）
   deleteRole(sysId, roleId) {
-    const y = editableSystem(sysId);
-    if (!y || !y.roles.some((r) => r.id === roleId)) return false;
-    return mutateSystem(sysId, (yy) => {
+    const y = editableSwim(sysId);
+    if (!y || y.relation || !y.roles.some((r) => r.id === roleId)) return false;
+    return mutateSwim(sysId, (yy) => {
       const gone = new Set(yy.swimlane.steps.filter((w) => w.roleId === roleId).map((w) => w.id));
       yy.roles = yy.roles.filter((r) => r.id !== roleId);
       yy.swimlane.steps = yy.swimlane.steps.filter((w) => !gone.has(w.id));
@@ -5620,15 +5776,15 @@ const actions = {
   },
   // スイムレーンをまとめて置き換える（読み込むときと同じに直す: 知らない種類は「作業」・端のない矢印と自分への矢印は外す）
   setSwimlane(sysId, sw = {}) {
-    if (!editableSystem(sysId) || !isObj(sw)) return false;
+    if (!editableSwim(sysId) || !isObj(sw)) return false;
     const next = normalizeSwimlane(clone({ steps: Array.isArray(sw.steps) ? sw.steps : [], edges: Array.isArray(sw.edges) ? sw.edges : [] }));
-    return mutateSystem(sysId, (yy) => { yy.swimlane = { ...yy.swimlane, steps: next.steps, edges: next.edges }; });
+    return mutateSwim(sysId, (yy) => { yy.swimlane = { ...yy.swimlane, steps: next.steps, edges: next.edges }; });
   },
   // スイムレーン図の向きを変える（q141。orient は SWIM_ORIENTS の 1 つ）。作業の役割と列はそのまま。今と同じ向き・知らない向き・直せないときは false
   setSwimOrient(sysId, orient) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !SWIM_ORIENTS.includes(orient) || swimOrientOf(y) === orient) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const { orientation, ...rest } = yy.swimlane;
       yy.swimlane = orient === 'vertical' ? { ...rest, orientation: 'vertical' } : rest;
     });
@@ -5641,7 +5797,7 @@ const actions = {
   // 戻り値 { addedRoles, reusedRoles（役割の名前の並び）, steps, edges（置き換えた後の数）, orientation（置き換えた後の向き）, orientChanged, changed }。
   // 直せないシステム・案の形が違うときは null
   swimlaneFromPlan(sysId, plan, opts = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSystem(sysId); // アプリだけ（アプリ相関図は MPD から作らない）
     if (!y || !isObj(plan) || !Array.isArray(plan.steps)) return null;
     const roles = rolesFromPlan(y, plan);
     const sw = swimlaneFromPlanSteps(y, plan, roles.idOf, (isObj(opts) && str(opts.materialId)) || null);
@@ -5662,7 +5818,7 @@ const actions = {
   // 作業を足す。spec は { roleId, col, kind, text, memo, ref }。役割はこのシステムにあるもの。列を書かなければ、いちばん右の作業の次の列。
   // 種類を書かなければ「作業」。役割が見つからない・知らない種類・列が 0 以上の整数でないときは null。戻り値は作業の id
   addStep(sysId, spec = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !isObj(spec) || !y.roles.some((r) => r.id === spec.roleId)) return null;
     if ((spec.kind != null && !SWIM_KINDS.includes(spec.kind)) || (spec.col != null && !isSwimCol(spec.col))) return null;
     const w = normalizeStep({
@@ -5670,14 +5826,14 @@ const actions = {
       col: spec.col != null ? spec.col : y.swimlane.steps.reduce((m, x) => Math.max(m, x.col + 1), 0),
       kind: spec.kind || 'task', text: str(spec.text).trim(), memo: str(spec.memo), ref: clone(spec.ref || {}),
     });
-    mutateSystem(sysId, (yy) => { yy.swimlane.steps.push(w); });
+    mutateSwim(sysId, (yy) => { yy.swimlane.steps.push(w); });
     return w.id;
   },
   // 作業を直す。patch は { kind, text, memo, ref } のどれか（ref は丸ごと置き換える）。役割と列は moveStep で変える
   updateStep(sysId, stepId, patch = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !isObj(patch) || !findStep(y, stepId) || ('kind' in patch && !SWIM_KINDS.includes(patch.kind))) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const w = findStep(yy, stepId);
       if ('kind' in patch) w.kind = patch.kind;
       if ('text' in patch) w.text = str(patch.text).trim();
@@ -5687,10 +5843,10 @@ const actions = {
   },
   // 作業を動かす。to は { roleId, col } のどれか（役割はこのシステムにあるもの、列は 0 以上の整数）
   moveStep(sysId, stepId, to = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !isObj(to) || !findStep(y, stepId)) return false;
     if (('roleId' in to && !y.roles.some((r) => r.id === to.roleId)) || ('col' in to && !isSwimCol(to.col))) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const w = findStep(yy, stepId);
       if ('roleId' in to) w.roleId = to.roleId;
       if ('col' in to) w.col = to.col;
@@ -5705,13 +5861,13 @@ const actions = {
   // いくつかの工程をまとめて置き直す（v1.03 段階 B。まとめて動かす・矢印キー）。moves は [{ id, roleId, flow, cross }]（placeStep と同じ位置）。
   // 1 つでも直せない行があれば何もしない。元に戻すの 1 回分。戻り値は中身が変わったか
   placeSteps(sysId, moves = []) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const ok = (m) => isObj(m) && findStep(y, m.id) && y.roles.some((r) => r.id === m.roleId) && Number.isFinite(m.flow) && Number.isFinite(m.cross);
     if (!y || !Array.isArray(moves) || !moves.length || !moves.every(ok)) return false;
     const orient = swimOrientOf(y);
     const L = swimlaneLayout(swimlaneModel(store.state, y), y);
     const before = JSON.stringify(y.swimlane);
-    mutateSystem(sysId, (yy) => {
+    mutateSwim(sysId, (yy) => {
       swimShiftManualRoutes(yy, L, orient, moves);
       swimFreezePos(yy, L, orient);
       moves.forEach((m) => {
@@ -5721,20 +5877,20 @@ const actions = {
       });
       swimRenumber(yy, orient, moves.map((m) => m.id));
     });
-    return JSON.stringify(findSystem(store.state, sysId).swimlane) !== before;
+    return JSON.stringify(findSwim(store.state, sysId).swimlane) !== before;
   },
   // 工程の大きさを変える（v1.03 段階 C・q151。1 つだけ選んだ工程の 8 つの四角のドラッグを放したとき）。to は { w?, h?（変えた向きだけ。MPD の manualW・manualH）,
   // roleId, flow, cross（大きさを変えた後の箱の真ん中。placeStep と同じ位置）}。今の向きの size と位置を 1 回の変更で直す（元に戻すの 1 回分）。
   // 大きさは SWIM_SIZE_MIN より小さくしない。中身が変わらないとき・直せないときは false
   resizeStep(sysId, stepId, to = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const okLen = (v) => v == null || Number.isFinite(v);
     if (!y || !isObj(to) || !findStep(y, stepId) || !y.roles.some((r) => r.id === to.roleId) || !Number.isFinite(to.flow) || !Number.isFinite(to.cross)
       || !okLen(to.w) || !okLen(to.h) || (to.w == null && to.h == null)) return false;
     const orient = swimOrientOf(y);
     const L = swimlaneLayout(swimlaneModel(store.state, y), y);
     const before = JSON.stringify(y.swimlane);
-    mutateSystem(sysId, (yy) => {
+    mutateSwim(sysId, (yy) => {
       swimFreezePos(yy, L, orient); // 曲がり角はずらさない（MPD の大きさのドラッグと同じ。端の区間は線を引くときに新しい出入りの点へつなぐ）
       const w = findStep(yy, stepId);
       const cur = { ...(swimSizeOf(w, orient) || {}) };
@@ -5745,25 +5901,25 @@ const actions = {
       w.pos = { ...(isObj(w.pos) ? w.pos : {}), [orient]: { flow: swimRound(to.flow), cross: swimRound(to.cross), roleId: to.roleId, col: w.col } };
       swimRenumber(yy, orient, [stepId]);
     });
-    return JSON.stringify(findSystem(store.state, sysId).swimlane) !== before;
+    return JSON.stringify(findSwim(store.state, sysId).swimlane) !== before;
   },
   // 工程の大きさを自動に戻す（今の向きの size を消す。q151）。人が決めた大きさがないとき・直せないときは false
   resetStepSize(sysId, stepId) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const orient = y ? swimOrientOf(y) : null;
     if (!y || !findStep(y, stepId) || !swimSizeOf(findStep(y, stepId), orient)) return false;
-    return mutateSystem(sysId, (yy) => { swimDropOrient(findStep(yy, stepId), 'size', orient); });
+    return mutateSwim(sysId, (yy) => { swimDropOrient(findStep(yy, stepId), 'size', orient); });
   },
   // 工程を写して図の上の位置に足す（v1.03 段階 B。Ctrl＋ドラッグの複製・貼り付け）。items は [{ key（edges で指す名前）, step（写す工程。kind・text・memo・ref・見た目・groupId を使う）,
   // roleId, flow, cross }]、edges は写した工程どうしの矢印 [{ from, to（items の key）, label ほか }]。ref は、このシステムに入っている画面設計を指すときだけ写す。
   // 新しい id を付け、列は位置から付け直す。元に戻すの 1 回分。戻り値は足した工程の id の配列（items と同じ順。直せないときは null）
   addStepsAt(sysId, items = [], edges = []) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const ok = (it) => isObj(it) && isObj(it.step) && y.roles.some((r) => r.id === it.roleId) && Number.isFinite(it.flow) && Number.isFinite(it.cross);
     if (!y || !Array.isArray(items) || !items.length || !items.every(ok)) return null;
     const orient = swimOrientOf(y);
     const L = swimlaneLayout(swimlaneModel(store.state, y), y);
-    const inSys = new Set(designsOfSystem(store.state, y).map((d) => d.id));
+    const inSys = (roleId) => new Set(swimRefDesigns(store.state, y, roleId).map((d) => d.id)); // 指す先に選べる画面設計（アプリ相関図は、工程のレーンのアプリの画面設計。v2.0.0 #v2-4）
     const idOf = new Map();
     // 見た目は写す。グループは、同じグループの工程を 2 つ以上写すときだけ、新しいグループの id で写す（元のグループには入れない。v1.03 段階 D）
     const gCount = new Map();
@@ -5771,7 +5927,7 @@ const actions = {
     const gidOf = new Map([...gCount].filter(([, n]) => n >= 2).map(([g]) => [g, newId('g')]));
     const steps = items.map((it) => {
       const src = it.step;
-      const ref = isObj(src.ref) && inSys.has(src.ref.designId) ? clone(src.ref) : {};
+      const ref = isObj(src.ref) && inSys(it.roleId).has(src.ref.designId) ? clone(src.ref) : {};
       const look = Object.fromEntries(SWIM_STEP_LOOK.filter((k) => src[k] != null).map((k) => [k, src[k]]));
       const w = normalizeStep({ roleId: it.roleId, col: 0, kind: src.kind, text: src.text, memo: src.memo, ref, ...look, ...(gidOf.has(src.groupId) ? { groupId: gidOf.get(src.groupId) } : {}) });
       idOf.set(it.key, w.id);
@@ -5784,7 +5940,7 @@ const actions = {
         SWIM_ORIENTS.forEach((o) => { if (swimShapeOf(c, o)) swimEditShape(c, o, (sh) => { delete sh.orthoWps; }); });
         return c;
       });
-    mutateSystem(sysId, (yy) => {
+    mutateSwim(sysId, (yy) => {
       swimFreezePos(yy, L, orient);
       yy.swimlane.steps.push(...steps);
       yy.swimlane.edges.push(...newEdges);
@@ -5795,12 +5951,12 @@ const actions = {
   // 作業を図の上の位置に足す（v1.03。置き場からのドラッグ・置き場を押してから図を押す・何もない所のダブルクリック）。spec は { roleId, kind, flow, cross }（placeStep と同じ位置）。
   // 列は位置から付け直す。戻り値は作業の id（直せないときは null）
   addStepAt(sysId, spec = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !isObj(spec) || !y.roles.some((r) => r.id === spec.roleId) || !SWIM_KINDS.includes(spec.kind) || !Number.isFinite(spec.flow) || !Number.isFinite(spec.cross)) return null;
     const orient = swimOrientOf(y);
     const L = swimlaneLayout(swimlaneModel(store.state, y), y);
     const w = normalizeStep({ roleId: spec.roleId, col: 0, kind: spec.kind, text: '', memo: '', ref: {} });
-    mutateSystem(sysId, (yy) => {
+    mutateSwim(sysId, (yy) => {
       swimFreezePos(yy, L, orient);
       yy.swimlane.steps.push({ ...w, pos: { [orient]: { flow: swimRound(spec.flow), cross: swimRound(spec.cross), roleId: spec.roleId, col: 0 } } });
       swimRenumber(yy, orient, w.id);
@@ -5810,12 +5966,12 @@ const actions = {
   // ⊞ 整列（v1.03。MPD の autoLayout）: 今の向きの覚えた位置を全部消し、列から置き直す（swimlaneLayout。何度押しても同じ。元に戻す 1 回で戻る）。
   // ほかの向きの覚えた位置は残す。覚えた位置がないときは false
   arrangeSwimlane(sysId) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y) return false;
     const orient = swimOrientOf(y);
     const bent = (e) => { const sh = swimShapeOf(e, orient); return !!(sh && sh.orthoWps); };
     if (!y.swimlane.steps.some((w) => isObj(w.pos) && orient in w.pos) && !y.swimlane.edges.some(bent)) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       yy.swimlane.steps.forEach((w) => swimDropOrient(w, 'pos', orient));
       // 手で直した曲がり角は、並べ直した工程に合わなくなるので消す（MPD の autoLayout 17993。出入りの位置・文字の位置・大きさ・レーンの太さは残す）
       yy.swimlane.edges.forEach((e) => { if (bent(e)) swimEditShape(e, orient, (sh) => { delete sh.orthoWps; }); });
@@ -5827,42 +5983,42 @@ const actions = {
   },
   // いくつかの工程をまとめて消す（v1.03 段階 B）。つながる矢印も消す。元に戻すの 1 回分。ない工程は数えない（どれもなければ false）
   deleteSteps(sysId, ids = []) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const gone = new Set((Array.isArray(ids) ? ids : []).filter((id) => y && findStep(y, id)));
     if (!y || !gone.size) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       yy.swimlane.steps = yy.swimlane.steps.filter((w) => !gone.has(w.id));
       yy.swimlane.edges = yy.swimlane.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
     });
   },
   // 矢印を足す。同じ向きの同じ 2 つの作業の間に 2 本目は作らない（逆向きは作れる）・自分への矢印は作らない。戻り値は矢印の id
   addEdge(sysId, from, to, label = '') {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || from === to || !findStep(y, from) || !findStep(y, to) || y.swimlane.edges.some((e) => e.from === from && e.to === to)) return null;
     const e = { id: newId('e'), from, to, label: str(label).trim() };
-    mutateSystem(sysId, (yy) => { yy.swimlane.edges.push(e); });
+    mutateSwim(sysId, (yy) => { yy.swimlane.edges.push(e); });
     return e.id;
   },
   // 矢印の文（例: 差し戻し）を直す
   updateEdge(sysId, edgeId, label) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !y.swimlane.edges.some((e) => e.id === edgeId)) return false;
-    return mutateSystem(sysId, (yy) => { yy.swimlane.edges.find((e) => e.id === edgeId).label = str(label).trim(); });
+    return mutateSwim(sysId, (yy) => { yy.swimlane.edges.find((e) => e.id === edgeId).label = str(label).trim(); });
   },
   deleteEdge(sysId, edgeId) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !y.swimlane.edges.some((e) => e.id === edgeId)) return false;
-    return mutateSystem(sysId, (yy) => { yy.swimlane.edges = yy.swimlane.edges.filter((e) => e.id !== edgeId); });
+    return mutateSwim(sysId, (yy) => { yy.swimlane.edges = yy.swimlane.edges.filter((e) => e.id !== edgeId); });
   },
   // 矢印の端を付け替える（第 9 段階の T6b。選んだ矢印の端のオレンジの ○ のドラッグ）。to は { from, to } のどれか（このシステムの作業の id）。
   // 自分への矢印になるとき・同じ向きの矢印がほかにあるときは false（矢印の文字はそのまま）
   relinkEdge(sysId, edgeId, to = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const e = y && isObj(to) ? y.swimlane.edges.find((x) => x.id === edgeId) : null;
     if (!e) return false;
     const [from, dest] = ['from' in to ? to.from : e.from, 'to' in to ? to.to : e.to];
     if (from === dest || !findStep(y, from) || !findStep(y, dest) || y.swimlane.edges.some((x) => x.id !== edgeId && x.from === from && x.to === dest)) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const ee = yy.swimlane.edges.find((x) => x.id === edgeId);
       swimForgetEnds(ee, from, dest);
       Object.assign(ee, { from, to: dest });
@@ -5871,7 +6027,7 @@ const actions = {
   // 矢印の線の形を直す（v1.03 段階 C・q152・q156。今の向きの shape）。patch は { fromPin, toPin（{ side, frac }）, orthoWps（[{ x, y }]）, labelT, labelOff } のどれか。
   // null の欄は消す（自動に戻す）。形の違う値は入れない（normalizeEdgeShape）。元に戻すの 1 回分。中身が変わらないとき・直せないときは false
   setEdgeShape(sysId, edgeId, patch = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const e = y && isObj(patch) ? y.swimlane.edges.find((x) => x.id === edgeId) : null;
     const keys = ['fromPin', 'toPin', 'orthoWps', 'labelT', 'labelOff'];
     if (!e || !Object.keys(patch).some((k) => keys.includes(k))) return false;
@@ -5887,7 +6043,7 @@ const actions = {
     if (fixed) next.shape = fixed;
     else delete next.shape;
     if (JSON.stringify(next) === before) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const i = yy.swimlane.edges.findIndex((x) => x.id === edgeId);
       yy.swimlane.edges[i] = next;
     });
@@ -5899,12 +6055,12 @@ const actions = {
   // レーンの太さを決める（v1.03 段階 C・q153。境目のドラッグを放したとき・役割のパネルの欄）。w は数（SWIM_LANE_MIN より小さくしない）か null（自動に戻す）。
   // 今の向きの値だけ変える（q154）。元に戻すの 1 回分。中身が変わらないとき・直せないときは false
   setLaneWidth(sysId, roleId, w) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y || !y.roles.some((r) => r.id === roleId) || (w != null && !Number.isFinite(w))) return false;
     const orient = swimOrientOf(y);
     const next = w == null ? null : Math.max(SWIM_LANE_MIN, Math.round(w));
     if (swimLaneWOf(y.roles.find((r) => r.id === roleId), orient) === next) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const r = yy.roles.find((x) => x.id === roleId);
       if (next == null) swimDropOrient(r, 'laneW', orient);
       else r.laneW = { ...(isObj(r.laneW) ? r.laneW : {}), [orient]: next };
@@ -5914,7 +6070,7 @@ const actions = {
   // 工程の見た目を変える（q160。右のパネルの「見た目」）。ids は工程の id の配列、patch は { color, stroke, dashed, fontSize, textAlign } のどれか（null は欄を消す＝標準に戻す）。
   // 形の違う値は入れない。元に戻すの 1 回分。中身が変わらないとき・直せないときは false
   setStepLook(sysId, ids = [], patch = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const list = (Array.isArray(ids) ? ids : []).filter((id) => y && findStep(y, id));
     if (!y || !list.length || !isObj(patch) || !Object.keys(patch).some((k) => SWIM_STEP_LOOK.includes(k))) return false;
     const before = JSON.stringify(y.swimlane.steps);
@@ -5925,14 +6081,14 @@ const actions = {
       return fixSwimLook(o, SWIM_STEP_LOOK);
     });
     if (JSON.stringify(next) === before) return false;
-    return mutateSystem(sysId, (yy) => { yy.swimlane.steps = next.map((w) => clone(w)); });
+    return mutateSwim(sysId, (yy) => { yy.swimlane.steps = next.map((w) => clone(w)); });
   },
   // 矢印を点線にする・実線に戻す（q160。右のパネルの「線を点線にする」）。元に戻すの 1 回分。中身が変わらないとき・直せないときは false
   setEdgeDashed(sysId, edgeId, on) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const e = y ? y.swimlane.edges.find((x) => x.id === edgeId) : null;
     if (!e || !!e.dashed === !!on) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const ee = yy.swimlane.edges.find((x) => x.id === edgeId);
       if (on) ee.dashed = true;
       else delete ee.dashed;
@@ -5940,11 +6096,11 @@ const actions = {
   },
   // レーンの色を変える（MPD の showLaneColorMenu。役割のパネルの色の点）。c は { bg（帯）, hd（見出し）} か null（標準の白基調に戻す）
   setRoleColor(sysId, roleId, c) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const r = y ? y.roles.find((x) => x.id === roleId) : null;
     if (!r || (c != null && !(isObj(c) && SWIM_HEX.test(c.bg) && SWIM_HEX.test(c.hd)))) return false;
     if (c == null ? !r.bg && !r.hd : r.bg === c.bg.toLowerCase() && r.hd === c.hd.toLowerCase()) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const rr = yy.roles.find((x) => x.id === roleId);
       if (c == null) { delete rr.bg; delete rr.hd; } else { rr.bg = c.bg.toLowerCase(); rr.hd = c.hd.toLowerCase(); }
     });
@@ -5952,59 +6108,59 @@ const actions = {
   // 選んだ工程をグループにする（q159。MPD の groupSel: 選んだ工程が入っていたグループの工程もまとめて、1 つの新しいグループにする）。
   // 2 つ以上の工程が要る。戻り値はグループの id（直せないときは null）
   groupSteps(sysId, ids = []) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const all = y ? swimWithGroup(y, ids) : [];
     if (all.length < 2) return null;
     const gid = newId('g');
-    mutateSystem(sysId, (yy) => { all.forEach((id) => { findStep(yy, id).groupId = gid; }); });
+    mutateSwim(sysId, (yy) => { all.forEach((id) => { findStep(yy, id).groupId = gid; }); });
     return gid;
   },
   // 選んだ工程の入っているグループを解く（MPD の ungroupSel）。戻り値は解いた工程の数（0 は直していない）
   ungroupSteps(sysId, ids = []) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     if (!y) return 0;
     const gids = new Set((Array.isArray(ids) ? ids : []).map((id) => findStep(y, id)).filter((w) => w && w.groupId).map((w) => w.groupId));
     const hit = y.swimlane.steps.filter((w) => gids.has(w.groupId)).map((w) => w.id);
     if (!hit.length) return 0;
-    mutateSystem(sysId, (yy) => { hit.forEach((id) => { delete findStep(yy, id).groupId; }); });
+    mutateSwim(sysId, (yy) => { hit.forEach((id) => { delete findStep(yy, id).groupId; }); });
     return hit.length;
   },
   // グループ枠を描く（q159 案B。今の向きの位置 rect { x, y, w, h }）。戻り値は枠の id（直せないときは null）
   addFrame(sysId, rect, text = 'グループ') {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const r = y && isObj(rect) ? normalizeFrameRect({ [swimOrientOf(y)]: rect }) : null;
     if (!r) return null;
     const f = { id: newId('f'), text: str(text).trim() || 'グループ', rect: r };
-    mutateSystem(sysId, (yy) => { yy.swimlane.frames = [...(yy.swimlane.frames || []), f]; });
+    mutateSwim(sysId, (yy) => { yy.swimlane.frames = [...(yy.swimlane.frames || []), f]; });
     return f.id;
   },
   // グループ枠を動かす・大きさを変える（今の向きの rect）。中身が変わらないとき・直せないときは false
   setFrameRect(sysId, frameId, rect) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const f = y ? (y.swimlane.frames || []).find((x) => x.id === frameId) : null;
     const r = f && isObj(rect) ? normalizeFrameRect({ [swimOrientOf(y)]: rect }) : null;
     if (!r) return false;
     const orient = swimOrientOf(y);
     if (JSON.stringify(f.rect && f.rect[orient]) === JSON.stringify(r[orient])) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       const ff = yy.swimlane.frames.find((x) => x.id === frameId);
       ff.rect = { ...(isObj(ff.rect) ? ff.rect : {}), [orient]: r[orient] };
     });
   },
   // グループ枠の名前を変える（ダブルクリック）。空にはしない
   renameFrame(sysId, frameId, text) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const f = y ? (y.swimlane.frames || []).find((x) => x.id === frameId) : null;
     const t = str(text).trim();
     if (!f || !t || t === f.text) return false;
-    return mutateSystem(sysId, (yy) => { yy.swimlane.frames.find((x) => x.id === frameId).text = t; });
+    return mutateSwim(sysId, (yy) => { yy.swimlane.frames.find((x) => x.id === frameId).text = t; });
   },
   // グループ枠を消す（今の向きの位置だけでなく、枠ごと消す）
   deleteFrames(sysId, ids = []) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const gone = new Set((Array.isArray(ids) ? ids : []).filter((id) => y && (y.swimlane.frames || []).some((f) => f.id === id)));
     if (!gone.size) return false;
-    return mutateSystem(sysId, (yy) => {
+    return mutateSwim(sysId, (yy) => {
       yy.swimlane.frames = yy.swimlane.frames.filter((f) => !gone.has(f.id));
       if (!yy.swimlane.frames.length) delete yy.swimlane.frames;
     });
@@ -6014,7 +6170,7 @@ const actions = {
   // cross: at のあるレーンを gap 広げ（今の向きの laneW）、そのレーンの中の始まりが at より先の工程を押し出す。元に戻すの 1 回分。
   // 戻り値は { lane（広げたレーンの番号。flow は -1）} か null（直せない・動くものがない）
   insertSwimGap(sysId, spec = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const { axis, at, gap } = isObj(spec) ? spec : {};
     if (!y || !['flow', 'cross'].includes(axis) || !Number.isFinite(at) || !(gap > 0)) return null;
     const L = swimlaneLayout(swimlaneModel(store.state, y), y);
@@ -6022,16 +6178,16 @@ const actions = {
     if (axis === 'cross' && lane < 0) return null;
     const g = Math.round(gap);
     const before = JSON.stringify([y.swimlane, y.roles]);
-    mutateSystem(sysId, (yy) => {
+    mutateSwim(sysId, (yy) => {
       if (lane >= 0) { const r = yy.roles[lane]; r.laneW = { ...(isObj(r.laneW) ? r.laneW : {}), [L.orient]: Math.round(swimLaneLen(L, lane) + g) }; }
       swimRemapAxis(yy, L, axis, { d: (v) => (v >= at ? g : 0), dEnd: (v) => (v > at ? g : 0) }, lane);
     });
-    return JSON.stringify([findSystem(store.state, sysId).swimlane, findSystem(store.state, sysId).roles]) !== before ? { lane } : null;
+    return JSON.stringify([findSwim(store.state, sysId).swimlane, findSwim(store.state, sysId).roles]) !== before ? { lane } : null;
   },
   // スペースを調整する（q158 案A。MPD の commitGapAdjust）。at の両側でいちばん近い工程の外枠の間を、既定の間（swimGapEdge）にそろえる。
   // 詰めるときは B の手前の帯を潰し（MPD の collapseGap）、広げるときは B から先を押し出す。戻り値は swimGapAdjustOf の結果（直したかは changed）
   adjustSwimGap(sysId, spec = {}) {
-    const y = editableSystem(sysId);
+    const y = editableSwim(sysId);
     const { axis, at } = isObj(spec) ? spec : {};
     if (!y || !['flow', 'cross'].includes(axis) || !Number.isFinite(at)) return null;
     const r = swimGapAdjustOf(y, axis, at);
@@ -6040,11 +6196,35 @@ const actions = {
     const L = swimlaneLayout(swimlaneModel(store.state, y), y);
     const band = r.B.start - r.delta;
     const d = (v) => (v >= band ? -Math.min(r.delta, v - band) : 0);
-    mutateSystem(sysId, (yy) => {
+    mutateSwim(sysId, (yy) => {
       if (r.lane >= 0) { const ro = yy.roles[r.lane]; ro.laneW = { ...(isObj(ro.laneW) ? ro.laneW : {}), [L.orient]: Math.max(SWIM_LANE_MIN, Math.round(swimLaneLen(L, r.lane) - r.delta)) }; }
       swimRemapAxis(yy, L, axis, { d, dEnd: d, group: (s, e) => (s > r.A.end ? [-r.delta, -r.delta] : [0, d(e)]) }, r.lane);
     });
     return { ...r, changed: true };
+  },
+  // ── システムの説明とアプリ相関図の履歴（v2.0.0 #v2-4）──
+  // システムの説明（システムの画面の概要）。前後の空白と改行はそのまま入れる。変わらないとき・直せないときは false
+  setRelationDescription(target, text) {
+    const o = editableSwim(relationId(target));
+    if (!o || o.description === str(text)) return false;
+    return mutateSwim(o.id, (oo) => { oo.description = str(text); });
+  },
+  // アプリ相関図の履歴の行の中身（説明・レーンの並びと見た目・アプリ相関図）に戻す。今の中身を「戻す前の状態」の行に残してから置き換える
+  // （アプリの restoreSystemRevision と同じ。行は新しい方から 10 行まで）。行がない・写しがない・写しの中身が今と同じときは false
+  restoreRelationRevision(target, rowId) {
+    const o = editableSwim(relationId(target));
+    const rec = o ? relationRecord(store.state, target) : null;
+    const r = rec && rowId ? rec.revisions.find((x) => isObj(x) && x.id === rowId) : null;
+    if (!hasSnapshot(r) || sameAsRelationRevision(store.state, target, rec, r)) return false;
+    const title = systemRevisionTitle(r);
+    return mutateSwim(o.id, (oo, s) => {
+      const rr = relationRecord(s, target);
+      const from = relationFromSnapshot(r.snapshot, s);
+      rr.revisions.push(relationRevisionRow(rr, 'restore', { note: `「${title}（${revisionDay(r)}）」に戻す前の状態` }));
+      trimRevisionRows(rr, 'restore', SYSTEM_RESTORE_ROWS_MAX);
+      rr.lanes = from.lanes;
+      Object.assign(oo, { description: from.description, swimlane: from.swimlane, roles: relationRoles(from.lanes, relationApps(s, target)) });
+    });
   },
   // ── 資料（第 9 段階の後半。設計書の 5-3）──
   // 資料の行を足す。added は資料の窓口（materialsAPI の pick・addDropped）の返事の added [{ id, name, kind, size, file, legacy }]（ファイルは窓口が
@@ -8075,7 +8255,7 @@ function renderHome() {
         <p class="home-note">画面設計 1 つを、データベース 1 つ（ボックス）として描きます。ボックスを押すと、その画面設計を開きます。ドラッグで動かすと、その位置を覚えます。</p>
         ${mapLegendHtml()}
         <div class="map-canvas" id="home-map">${mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
-        <p class="home-note">システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
+        <p class="home-note">システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
         <div id="home-cards">${renderHomeGroups()}</div>
         <div class="trash" id="home-trash">${renderTrash()}</div>`}
       </section>
@@ -11477,10 +11657,15 @@ function homeEmptyHtml() {
 function sysListHtml(sections, cur) {
   const row = (g) => `<button class="sys-item${g.system ? '' : ' lone'}${g === cur ? ' on' : ''}" data-action="home-group" data-group="${esc(g.id)}"${g.system ? ` data-drop-sys="${esc(g.id)}"` : ''}
     aria-pressed="${g === cur}" title="${esc(g.system ? g.name : `${targetLabel(g.target)}の画面設計で、どのアプリにも入っていないもの`)}"><span class="nm">${esc(g.name)}</span><small>${g.designs.length} つ</small></button>`;
+  // 見出し: ▾ と、名前・件数の外を押すと畳む・開く。名前を押すと、そのシステムの画面（アプリ相関図）を開く（v2.0.0 #v2-4。「システムなし」の見出しは開かない）
   const sec = (s) => {
     const folded = !!ui.homeFold[s.target];
-    const head = `<button class="sys-sec" data-action="home-fold" data-target="${esc(s.target)}" aria-expanded="${!folded}" title="${esc(s.label)}のアプリの行を${folded ? '開きます' : '畳みます'}">`
-      + `<span class="fold" aria-hidden="true">${folded ? '▸' : '▾'}</span><span class="sys-tag">システム</span><span class="nm">${esc(s.label)}</span><small>アプリ ${s.appCount} 件</small></button>`;
+    const fold = `${esc(s.label)}のアプリの行を${folded ? '開きます' : '畳みます'}`;
+    const name = s.target ? `<button class="nm sys-open" data-action="open-target" data-target="${esc(s.target)}" title="「${esc(s.label)}」のシステムの画面（アプリ相関図）を開きます">${esc(s.label)}</button>`
+      : `<span class="nm">${esc(s.label)}</span>`;
+    const head = `<div class="sys-sec" data-action="home-fold" data-target="${esc(s.target)}" aria-expanded="${!folded}" title="${fold}">`
+      + `<button class="fold" data-action="home-fold" data-target="${esc(s.target)}" aria-expanded="${!folded}" aria-label="${fold}" title="${fold}">${folded ? '▸' : '▾'}</button>`
+      + `<span class="sys-tag">システム</span>${name}<small>アプリ ${s.appCount} 件</small></div>`;
     const body = folded ? '' : s.groups.length ? s.groups.map(row).join('') : '<p class="sys-none">アプリはまだありません。</p>';
     return `<div class="sys-sec-box" data-target="${esc(s.target)}">${head}${body}</div>`;
   };
@@ -11775,8 +11960,9 @@ function bindSystemKinds(m, blankHint) {
 }
 // 「＋ 新しいアプリ」。同じ名前のアプリがあっても作れる（画面設計と同じ）。作ったら、最初の画面の左の一覧でそのアプリを選ぶ
 // （探している文字と関連図は外し、そのアプリのシステムは開く。作ったアプリが見えるように）。CRM の見本は buildCrmSample で、1 回の変更で作る（第 17 段階）
-async function newSystemWithDialog() {
-  const r = await openSystemDialog({ title: '新しいアプリ', okLabel: 'アプリを作る', hint: 'アプリは、いくつかの画面設計をまとめる入れ物です。説明は後からでも書けます。', kinds: true, target: homeTarget() });
+// target は「システム」の欄の最初の値（システムの画面の「＋ アプリを追加する」は、そのシステム。v2.0.0 #v2-4）
+async function newSystemWithDialog(target = homeTarget()) {
+  const r = await openSystemDialog({ title: '新しいアプリ', okLabel: 'アプリを作る', hint: 'アプリは、いくつかの画面設計をまとめる入れ物です。説明は後からでも書けます。', kinds: true, target });
   if (!r) return;
   const crm = r.kind === 'crm';
   const id = crm ? buildCrmSample(r) : actions.createSystem(r);
@@ -12029,6 +12215,8 @@ async function onHomeAction(action, id, btn) {
     case 'home-group': Object.assign(ui, { homeGroup: btn.dataset.group, homeTarget: null, menuFor: null, sysMenu: null }); refreshCards(); return;
     // システムの見出しを押すと、中のアプリの行を畳む・開く（v2.0.0 #v2-2。保存しない）
     case 'home-fold': ui.homeFold = { ...ui.homeFold, [btn.dataset.target]: !ui.homeFold[btn.dataset.target] }; Object.assign(ui, { menuFor: null, sysMenu: null }); refreshCards(); return;
+    // システムの見出し名を押すと、システムの画面（アプリ相関図）を開く（v2.0.0 #v2-4）
+    case 'open-target': if (btn.dataset.target) openSystem(relationId(btn.dataset.target)); return;
   }
   if (SYSTEM_HOME_ACTIONS.includes(action)) {
     const y = findSystem(store.state, id);
@@ -12171,16 +12359,19 @@ async function onSystemAction(action, y) {
 const SYS_PANELS = ['overview', 'roles', 'swimlane', 'materials', 'notes', 'history'];
 // 資料の入口（第 9 段階の後半）は、資料の窓口（デスクトップ版の preload.js の materialsAPI）があるときだけ出す（ブラウザ・単体で開いた HTML では、
 // ファイルを入れられず読めないため）。窓口がないときに資料の入口を選んだら、スイムレーン図にする
-const shownSysPanel = (panel) => (panel === 'materials' && !window.materialsAPI ? 'swimlane' : panel);
+// システムの画面（id が 'rel:システム'。v2.0.0 #v2-4）の入口は REL_PANELS だけ。ほかの入口を選んだら、アプリ相関図（'swimlane'）にする
+const shownSysPanel = (panel, id = ui.systemId) => (isRelationId(id) ? (REL_PANELS.includes(panel) ? panel : 'swimlane')
+  : panel === 'materials' && !window.materialsAPI ? 'swimlane' : panel);
 // ui.view を 'system'、ui.systemId を開くシステムにする。画面設計を開くときと同じく、元に戻すの履歴を空にし、AI の知らせを片付ける
 // （AI の元に戻すの履歴の決め方〔q66〕は、この 2 つの値で決まる）。ごみ箱のシステムは開かない。
-// 入口は panel か、同じアプリの間にそのシステムで最後に開いた入口（ui.sysPanels。保存しない）。初めて開くシステムはスイムレーン図
+// 入口は panel か、同じアプリの間にそのシステムで最後に開いた入口（ui.sysPanels。保存しない）。初めて開くシステムはスイムレーン図。
+// id が 'rel:システム' のときは、システムの画面（アプリ相関図。v2.0.0 #v2-4）を開く。描き方は同じ関数で、持ち主（findSwim）で分ける
 function openSystem(id, { panel = null } = {}) {
   leaveViewing();
-  const y = findSystem(store.state, id);
+  const y = findSwim(store.state, id);
   if (!y || y.trashedAt) return;
   aiForgetView(ui.view === 'home');
-  const p = shownSysPanel(SYS_PANELS.includes(panel) ? panel : ui.sysPanels[id] || 'swimlane');
+  const p = shownSysPanel(SYS_PANELS.includes(panel) ? panel : ui.sysPanels[id] || 'swimlane', id);
   Object.assign(ui, {
     view: 'system', systemId: id, designId: null, screenId: null, menuFor: null, sysMenu: null, sysDesignMenu: null, stepSel: null, editorFrom: null,
     previewHeight: null, sel: [], panel: 'screen', itemId: null, addItemMenu: false, revMenu: false, foldMenu: null, sysPanel: p,
@@ -12239,11 +12430,12 @@ const SWIM_FIT_TITLES = {
 // モードの組（T6b・v1.03 段階 B）: ▶ 選択・→ 接続・✋ 手のひらツール（MPD と同じ 3 つのモード。キー v・c）
 function sysToolbarHtml() {
   const group = (label, body) => `<div class="rgroup"><div class="gbody">${body}</div><div class="glabel">${label}</div></div>`;
+  const lane = isRelationId(ui.systemId) ? 'アプリ' : '役割'; // レーンになるもの（システムの画面のアプリ相関図はアプリ。v2.0.0 #v2-4）
   return [
     // 「出力」は小さなメニュー（説明書（PDF）を出力…・MPD に出力…。デスクトップ版だけ。第 10 段階の後半の q76・第 11 段階の q82）。
     // data-id は、Esc でメニューを閉じたときにフォーカスを戻す先の見分け（SYS_MENU_OPENERS）
     group('ファイル', '<button class="bigbtn" data-action="home" title="システム・アプリ・画面設計の一覧へ戻ります"><span class="ico">←</span>一覧へ戻る</button>'
-      + (window.exportAPI ? `<button class="bigbtn" data-action="export" data-id="${esc(ui.systemId || '')}" aria-haspopup="menu" aria-expanded="false" title="このアプリを、アプリ設計書（PDF）か MPD に出力します"><span class="ico">⇪</span>アプリを<br>出力する</button>` : '')),
+      + (window.exportAPI && !isRelationId(ui.systemId) ? `<button class="bigbtn" data-action="export" data-id="${esc(ui.systemId || '')}" aria-haspopup="menu" aria-expanded="false" title="このアプリを、アプリ設計書（PDF）か MPD に出力します"><span class="ico">⇪</span>アプリを<br>出力する</button>` : '')),
     group('履歴', `<div class="stack">
       <button class="tbtn" data-action="undo" id="sys-undo" title="直前の操作を取り消します（Ctrl+Z）">↶ 元に戻す</button>
       <button class="tbtn" data-action="redo" id="sys-redo" title="取り消した操作をやり直します（Ctrl+Y）">↷ やり直す</button></div>`),
@@ -12262,8 +12454,8 @@ function sysToolbarHtml() {
       ].join(''), 'fold-list'),
     // 図の向き（q141）: 押している向きが青。向きはシステムに保存し、説明書（PDF）とAI の画像も同じ向きで描く
     group('図の向き', `
-      <button class="bigbtn" data-action="swim-horizontal" id="sys-orient-h" title="役割のレーンを上から下へ並べ、工程を左から右へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.horizontal}</span>横向き</button>
-      <button class="bigbtn" data-action="swim-vertical" id="sys-orient-v" title="役割のレーンを左から右へ並べ、工程を上から下へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.vertical}</span>縦向き</button>`),
+      <button class="bigbtn" data-action="swim-horizontal" id="sys-orient-h" title="${lane}のレーンを上から下へ並べ、工程を左から右へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.horizontal}</span>横向き</button>
+      <button class="bigbtn" data-action="swim-vertical" id="sys-orient-v" title="${lane}のレーンを左から右へ並べ、工程を上から下へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.vertical}</span>縦向き</button>`),
     // 配置（v1.03。MPD の「配置」の組の ⊞ 整列）: 今の向きの工程の位置を、順番（列）と役割から並べ直す
     group('配置', '<button class="bigbtn" data-action="swim-arrange" id="sys-arrange" title="工程の位置を、順番（列）と役割から並べ直します（Ctrl+Z で戻せます）"><span class="ico">⊞</span>工程を<br>整列する</button>'),
     // スペース（v1.03 段階 D・q157 案A・q158 案A。MPD のスペース挿入・スペース調整と向きの切り替え）。押している間は青。向きのボタンの文字は updateSysToolbar が決める
@@ -12302,7 +12494,7 @@ function updateSysToolbar() {
   $('#sys-copy').disabled = !zoomable || !ui.stepSels.length;
   $('#sys-paste').disabled = !zoomable || store.isViewing || !swimClip;
   $('#sys-paste').classList.toggle('on', zoomable && !!ui.swimPaste);
-  const y = zoomable ? findSystem(store.state, ui.systemId) : null;
+  const y = zoomable ? findSwim(store.state, ui.systemId) : null;
   $('#sys-zoom-fit').title = SWIM_FIT_TITLES[swimOrientOf(y)];
   $('#sys-arrange').disabled = !zoomable || store.isViewing;
   // 組「スペース」「グループ」（v1.03 段階 D）
@@ -12334,7 +12526,7 @@ function updateSysToolbar() {
 }
 // 拡大縮小できるとき（スイムレーン図を出していて、役割が 1 つ以上ある）
 function sysZoomable() {
-  const y = ui.view === 'system' ? findSystem(store.state, ui.systemId) : null;
+  const y = ui.view === 'system' ? findSwim(store.state, ui.systemId) : null;
   return !!y && ui.sysPanel === 'swimlane' && y.roles.length > 0;
 }
 
@@ -12342,12 +12534,12 @@ function sysZoomable() {
 // keepMain: 真ん中の欄の文字を書き換えたときは、真ん中を描き直さない（次に押した欄が作り直されて、文字が打てなくなるため。編集の画面の keepSide と同じ）。
 // keepSide: 右の欄の作業の設定の文字を書き換えたときは、右の欄を描き直さない（T6b。真ん中の図は描き直す）
 function renderSystem({ keepMain = false, keepSide = false } = {}) {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || y.trashedAt) { goHome(); return; }
   if (!$('#sys-body')) { mountSystem(); keepMain = false; keepSide = false; }
   const menuFocus = keepNoteMenuFocus();
   fixSwimState(y);
-  $('#sys-title').innerHTML = `${esc(y.name)}<small>（アプリ）</small>`;
+  $('#sys-title').innerHTML = `${esc(y.name)}<small>（${y.relation ? 'システム' : 'アプリ'}）</small>`;
   updateSysToolbar();
   refreshSysList();
   if (keepMain) document.querySelectorAll('#sys-view [data-sys-name]').forEach((el) => { el.textContent = y.name; });
@@ -12392,11 +12584,11 @@ function renderSysSide(y) {
 }
 // 左の一覧と、開いているメニューを描き直す
 function refreshSysList() {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const el = $('#sys-list');
   if (!y || !el) return;
   const keep = keepScroll(['#sys-list']);
-  el.innerHTML = sysScreenListHtml(y);
+  el.innerHTML = y.relation ? relListHtml(y) : sysScreenListHtml(y);
   keep();
   renderSysMenus();
 }
@@ -12445,8 +12637,8 @@ function sysDesignCardHtml(d) {
 function renderSysMenus() {
   const root = $('#sys-menu-root');
   if (!root) return;
-  const y = findSystem(store.state, ui.systemId);
-  const shown = y ? designsOfSystem(store.state, y) : [];
+  const y = findSwim(store.state, ui.systemId);
+  const shown = y && !y.relation ? designsOfSystem(store.state, y) : []; // システムの画面（v2.0.0 #v2-4）には画面設計のカードがない
   if (ui.sysDesignMenu && !shown.some((d) => d.id === ui.sysDesignMenu)) ui.sysDesignMenu = null;
   const stage = !!y && ui.sysMenu === `stage:${y.id}`;
   const stageBtn = $('#sys-view [data-action="sys-note-stage-menu"]');
@@ -12555,7 +12747,7 @@ function renderSysMain(y) {
   const focus = same ? keepSysFocus() : () => {};
   el.dataset.key = key;
   swimEditor = null; // 図の上の文字の欄は、描き直すと消える（AI が書いたときなど）
-  el.innerHTML = SYS_MAIN[ui.sysPanel](y);
+  el.innerHTML = (y.relation ? REL_MAIN : SYS_MAIN)[ui.sysPanel](y);
   markSwimState();
   keep();
   focus();
@@ -12722,7 +12914,7 @@ function markSwimState() {
   if (ui.swimLink && node(ui.swimLink.from)) node(ui.swimLink.from).classList.add('link-from');
   if (ui.edgeSel) box.querySelectorAll(SWIM_SEL_PARTS).forEach((n) => { if (n.getAttribute('data-edge') === ui.edgeSel) n.classList.add('sel'); });
   // グループの点線の外枠は、選んでいる工程のグループだけ青（段階 D・MPD の renderGroupOutlines）。選んだグループ枠（ui.frameSel）は青
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const selG = new Set(y ? ui.stepSels.map((id) => (findStep(y, id) || {}).groupId).filter(Boolean) : []);
   box.querySelectorAll('.sw-grp').forEach((n) => n.classList.toggle('sel', selG.has(n.getAttribute('data-group'))));
   box.querySelectorAll('.sw-frame').forEach((n) => n.classList.toggle('sel', n.getAttribute('data-frame') === ui.frameSel));
@@ -12768,7 +12960,7 @@ const toggleStepSel = (id) => setSwimSels(ui.stepSels.includes(id) ? ui.stepSels
 const toggleStepGroupSel = (id, grp) => setSwimSels(ui.stepSels.includes(id) ? ui.stepSels.filter((x) => !grp.includes(x)) : [...ui.stepSels, ...grp]);
 // Ctrl+A: スイムレーン図の工程をすべて選ぶ
 function selectAllSteps() {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || !y.swimlane.steps.length) return;
   exitSwimPaste();
   setSwimSels(y.swimlane.steps.map((w) => w.id));
@@ -12777,7 +12969,7 @@ const selectEdge = (id) => setSwimSel(null, id);
 // 図の印・右の欄・メニューバーを、今の ui に合わせる（中身は変わっていないとき）
 function refreshSwimMarks() {
   markSwimState();
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (y && $('#sys-side')) renderSysSide(y);
   if ($('#sys-undo')) updateSysToolbar();
 }
@@ -12790,7 +12982,7 @@ function zoomSwimlane(cmd) {
   const zoom = fit != null ? fit : cmd === 'zoomReset' ? 1 : nextZoom(cmd === 'zoomIn' ? 1 : -1, before);
   if (zoom === before) return;
   ui.sysZoom = zoom;
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (box && y) {
     const cx = (box.scrollLeft + box.clientWidth / 2) / before;
     const cy = (box.scrollTop + box.clientHeight / 2) / before;
@@ -12834,7 +13026,7 @@ const swimFitNow = (box) => swimFitZoom(swimDrawn.w, box ? box.clientWidth - 2 :
 // メニューバーの「横向き」「縦向き」（q141）。向きを変えたら、そのシステムを初めて出すときと同じ倍率に合わせ直し、図の左上を出す
 // （横向きで合わせた倍率のままだと、縦向きの図が大きすぎたり小さすぎたりするため）。今と同じ向きなら何もしない
 function setSwimOrientView(orient) {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y || swimOrientOf(y) === orient) return;
   refitSwimAfterOrient(y.id);
   if (!actions.setSwimOrient(y.id, orient)) return;
@@ -12843,7 +13035,7 @@ function setSwimOrientView(orient) {
 }
 // メニューバーの「⊞ 工程を整列する」（v1.03。MPD の autoLayout と同じお知らせ）。覚えた位置がない（もう整列している）ときは、そう知らせる
 function arrangeSwimView() {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   toast(actions.arrangeSwimlane(y.id) ? 'レーンを保ったまま工程順に並べました（Ctrl+Z で戻せます）' : '工程は、もう順番どおりに並んでいます');
 }
@@ -12854,7 +13046,7 @@ function arrangeSwimView() {
 const SWIM_GAP_DEFAULT = 80;
 const swimGapName = (op) => (op === 'adjust' ? 'スペース調整' : 'スペース挿入');
 function toggleSwimGap(op) {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   if (ui.swimGap) {
     const same = ui.swimGap.op === op;
@@ -12924,7 +13116,7 @@ function drawSwimGapPreview() {
     if (l) out.push(Y ? band(l.y, l.y + l.h, '#2563eb', '.06') : band(l.x, l.x + l.w, '#2563eb', '.06'));
   }
   if (g.op === 'adjust') {
-    const y = findSystem(store.state, ui.systemId);
+    const y = findSwim(store.state, ui.systemId);
     const r = y ? swimGapAdjustOf(y, g.axis, to) : null;
     if (r && r.A && r.B) {
       const [a, b] = [r.A.end, r.B.start];
@@ -12957,7 +13149,7 @@ function dragSwimGap(ev) {
 }
 function endSwimGapDrag() {
   const g = ui.swimGap;
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!g || g.from == null) return;
   const from = g.from;
   g.from = null;
@@ -12985,7 +13177,7 @@ function commitSwimGapAdjust(y) {
 
 // ── グループ化（v1.03 段階 D・q159。MPD の groupSel・ungroupSel）──
 function groupSwimSelection() {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   const all = swimWithGroup(y, ui.stepSels);
   if (all.length < 2) { toast('グループにする工程を 2 つ以上選んでください'); return; }
@@ -12994,7 +13186,7 @@ function groupSwimSelection() {
   toast(`${all.length} 個の工程をグループにしました（Ctrl+Shift+G で解除）`);
 }
 function ungroupSwimSelection() {
-  if (!editableSystem(ui.systemId)) return;
+  if (!editableSwim(ui.systemId)) return;
   const n = actions.ungroupSteps(ui.systemId, ui.stepSels);
   toast(n ? `グループを解除しました（${n} 個の工程）` : 'グループに入っている工程を選んでください');
 }
@@ -13003,7 +13195,7 @@ function ungroupSwimSelection() {
 // 見出しの帯か枠の線を押すと選び、ドラッグで動かす。選んだ枠の 8 つの四角で大きさを変える（80 × 44 より小さくしない。どれも図の範囲の中に収める）。見出しのダブルクリックで名前、
 // Delete・右クリックで消す。枠は今の向きの位置だけを持つ（ほかの向きでは描かない）。動かしても中の工程は動かない（MPD と同じ）──
 function toggleSwimFrameDraw() {
-  if (!editableSystem(ui.systemId)) return;
+  if (!editableSwim(ui.systemId)) return;
   if (ui.swimFrameDraw) { exitSwimFrameDraw(); toast('グループ枠を描くのをやめました'); return; }
   if (ui.swimGap) exitSwimGap();
   hideSwimPlus();
@@ -13051,7 +13243,7 @@ function dragSwimFrameDraw(ev) {
 function endSwimFrameDraw(done) {
   const el = $('#swim-band');
   if (el) el.remove();
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   if (!done.moved || !done.r) { toast('図をドラッグして、グループ枠の大きさを決めてください（Esc でやめる）'); return; }
   ui.swimFrameDraw = false;
@@ -13068,7 +13260,7 @@ function startSwimFrameEdit(e, id, handle) {
 }
 function dragSwimFrame(ev) {
   if (!drag.moved && Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) < 4) return;
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y) return;
   if (!drag.moved) { drag.moved = true; swimDragging(true); }
   const p = swimPoint(ev);
@@ -13089,7 +13281,7 @@ function dragSwimFrame(ev) {
 }
 function endSwimFrame(done) {
   swimDragging(false);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || !done.moved) return;
   if (!actions.setFrameRect(y.id, done.id, done.r)) redrawSwimlane(y);
 }
@@ -13130,6 +13322,95 @@ async function restoreSystemRevisionWithConfirm(sysId, rowId) {
       + (lost ? `<p style="margin-top:8px">その時点の中身にある画面設計のうち ${lost} つは、もうないので入りません。</p>` : ''),
   });
   if (ok && actions.restoreSystemRevision(sysId, rowId)) toast(`「${title}」の中身に戻しました。`);
+}
+
+// ── システムの画面とアプリ相関図（v2.0.0 #v2-4。たたき台 2）──
+// 最初の画面の左の一覧のシステムの見出し名を押すと開く（ui.systemId が 'rel:システム'。openSystem・renderSystem はアプリの画面と同じ関数）。
+// 題名は「<システムの名前>（システム）」。左の一覧は 概要・アプリ相関図・履歴 と、そのシステムのアプリの行（押すとアプリの画面）・「＋ アプリを追加する」。
+// アプリ相関図の描き方と操作（工程を追加する・接続する・整列する操作と、スペース・グループ・向き・拡大縮小）は、アプリのスイムレーン図と同じ関数（図の持ち主は relationOwner）。
+// 設計ノートは置かない（設計ノートは、資料からアプリを作るときの段階の記録で、アプリごとに持つため。Claude が決めた）
+const REL_PANELS = ['overview', 'swimlane', 'history'];
+const REL_MAIN = { overview: relOverviewHtml, swimlane: relSwimlaneHtml, history: relHistoryHtml };
+// アプリ相関図の中身の数の文「工程 9 つ・矢印 8 本」（概要・履歴の行・戻す前の確認のウィンドウ）
+const relContentCounts = (c) => [sysCount(c.swimlane.steps.length, '工程', 'つ'), sysCount(c.swimlane.edges.length, '矢印', '本')].join('・');
+// 左の一覧: 入口 3 つ（アプリの画面の入口と同じ形）と、レーンの順のアプリの行（名前と画面設計の数）と「＋ アプリを追加する」
+function relListHtml(y) {
+  const entry = (panel, ic, label, note, title) => `<button class="db-entry sys-entry${ui.sysPanel === panel ? ' active' : ''}" data-action="sys-panel" data-panel="${panel}" aria-pressed="${ui.sysPanel === panel}" title="${title}">
+      <span class="ic">${ic}</span><span><b>${label}</b><small>${esc(note)}</small></span></button>`;
+  const steps = swimShownOwner(y).swimlane.steps.length;
+  const apps = y.roles.map((r) => findSystem(store.state, r.id)).filter(Boolean);
+  const row = (a) => `<button class="rel-app" data-action="sys-open-app" data-id="${esc(a.id)}" title="「${esc(a.name)}」のアプリの画面を開きます">
+      <b>${esc(a.name)}</b><small>画面設計 ${designsOfSystem(store.state, a).length} つ</small></button>`;
+  return entry('overview', '✎', '概要', '名前と説明', 'システムの名前と説明を開きます')
+    + entry('swimlane', '⇶', 'アプリ相関図', steps ? `工程 ${steps} つ` : '工程なし', 'アプリごとのレーンに、アプリどうしの受け渡しを並べた図を開きます')
+    + entry('history', '◷', '履歴', sysHistoryNote(y), 'AI がアプリ相関図を変更する前の中身（自動で記録した行）を開きます')
+    + `<div class="sl-sep"></div><div class="panel-title sys-dhead">${apps.length ? `アプリ ${apps.length} つ` : 'アプリ'}</div>`
+    + (apps.length ? apps.map(row).join('') : '<p class="sys-dempty">まだアプリがありません。</p>')
+    + '<button class="btn small sys-add" data-action="sys-app-add" title="このシステムに、新しいアプリを作ります">＋ アプリを追加する</button>';
+}
+// 概要: 名前（変更できない）と説明の欄と、数の要約。説明は欄を離れたとき（change）に保存する（onSystemFieldChange の desc）
+function relOverviewHtml(y) {
+  const o = swimShownOwner(y);
+  const sum = [sysCount(y.roles.length, 'アプリ', 'つ'), relContentCounts(o)].join('・');
+  return `<div class="itable" style="max-width:760px">${sysHead('概要', y)}
+    <p class="map-note">システムの説明（このシステムで動かすアプリと、アプリどうしの受け渡しの概要など）を書きます。欄を離れると保存します。</p>
+    <div class="field"><span>名前</span><p class="rel-name">${esc(y.name)}</p></div>
+    <label class="field"><span>説明</span><textarea data-sy="desc" style="height:160px" placeholder="例: 申請・承認・台帳のアプリで、申請番号を受け渡す">${esc(y.description)}</textarea></label>
+    <p class="sys-sum">${esc(sum)}</p></div>`;
+}
+// アプリ相関図（たたき台 2）。アプリがないときは案内と「アプリを追加する」
+function relSwimlaneHtml(y) {
+  if (!y.roles.length) {
+    return `<div class="itable" style="max-width:760px">${sysHead('アプリ相関図', y)}
+      <p class="sys-empty">このシステムには、まだアプリがありません。アプリを追加すると、アプリごとのレーンができます。</p>
+      <button class="btn small primary" data-action="sys-app-add" title="このシステムに、新しいアプリを作ります">アプリを追加する</button></div>`;
+  }
+  return `<div class="itable wide">${sysHead('アプリ相関図', y)}
+    <p class="map-note">アプリごとのレーンに、アプリで行う登録や受け渡しの工程を並べ、矢印で接続した図です。矢印の文字には、受け渡すデータを書きます。工程を押すと、右のパネルでリンク先（画面設計・画面）を選び、「リンク先を開く」で開けます。工程を追加する・接続する・整列する操作と、スペース・グループの操作は、アプリのスイムレーン図と同じです。</p>
+    <div class="map-head">${VIEW_LEGENDS.swimlane}</div>
+    <div class="map-canvas sys-swim" id="sys-swim">${swimInnerHtml(y)}</div></div>`;
+}
+// 履歴（アプリの履歴と同じ形）: AI が変更する前の状態・戻す前の状態の行（新しい行が上）と「この状態に戻す…」
+function relHistoryHtml(y) {
+  const rows = y.revisions.filter(isObj).slice().reverse();
+  const row = (r) => {
+    const ai = r.kind === 'ai';
+    const snap = hasSnapshot(r);
+    return `<tr data-id="${esc(r.id)}"><td>${esc(fmtDateTime(r.date))}</td>
+      <td><span class="${ai ? 'h-ai' : 'h-auto'}"${!ai && r.note ? ` title="${esc(r.note)}"` : ''}>${esc(systemRevisionTitle(r))}</span></td>
+      <td>${snap ? esc(relContentCounts(r.snapshot)) : '（この行には中身が残っていません）'}</td>
+      <td><button class="btn small" data-action="sys-rev-restore" data-id="${esc(r.id)}"${snap ? '' : ' disabled'}>この状態に戻す…</button></td></tr>`;
+  };
+  const table = rows.length
+    ? `<table><thead><tr><th>日時</th><th>行</th><th>そのときの中身</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>`
+    : '<p class="sys-empty">まだ履歴はありません。AI がアプリ相関図を変更すると、変更する前の中身がここに残ります。</p>';
+  return `<div class="itable sys-hist" style="max-width:980px">${sysHead('履歴', y)}
+    <p class="map-note">AI がこのシステムの説明とアプリ相関図を変更する前の中身を、自動で記録しています（新しい方から ${AI_ROWS_MAX} 行まで）。「この状態に戻す…」で戻したときは、戻す前の中身を「戻す前の状態」の行に残します（これも新しい方から ${SYSTEM_RESTORE_ROWS_MAX} 行まで）。アプリの履歴は、それぞれのアプリの画面の「履歴」にあります。</p>
+    ${table}</div>`;
+}
+// 履歴の行の中身に戻す（確認のウィンドウ。最初はキャンセル。アプリの restoreSystemRevisionWithConfirm と同じ）
+async function restoreRelationRevisionWithConfirm(target, rowId) {
+  const rec = relationRecord(store.state, target);
+  const r = rec && rec.revisions.find((x) => isObj(x) && x.id === rowId);
+  if (!hasSnapshot(r)) return;
+  if (sameAsRelationRevision(store.state, target, rec, r)) { toast('今の中身と同じなので、戻すことはありません。'); return; }
+  const title = `${fmtDateTime(r.date)} の ${systemRevisionTitle(r)}`;
+  const ok = await showDialog({
+    title: `「${title}」に戻しますか？`,
+    okLabel: 'この状態に戻す',
+    okClass: 'danger',
+    body: `<p>今の中身（${esc(relContentCounts(rec))}）は「戻す前の状態」として履歴に残ります。元に戻す（Ctrl+Z）でも戻せます。</p>`,
+  });
+  if (ok && actions.restoreRelationRevision(target, rowId)) toast(`「${title}」の中身に戻しました。`);
+}
+// 工程のリンク先（画面設計。画面を指していれば、その画面）を開く。ごみ箱の画面設計・もうない画面設計は開かない
+function openSwimRef(y, stepId) {
+  const w = findStep(y, stepId);
+  const d = w && w.ref.designId ? findDesign(store.state, w.ref.designId) : null;
+  if (!d || d.trashedAt) return;
+  const sc = w.ref.screenId ? d.screens.find((s) => s.id === w.ref.screenId) : null;
+  openDesign(d.id);
+  if (sc) openScreen(sc.id);
 }
 
 // ── 資料（第 9 段階の後半。画像 q67 の案A「表」・q67_3・q67_4。設計書の 5-3）──
@@ -13200,7 +13481,7 @@ function sysMaterialOpsHtml(m) {
 // 待ち始め・終わりに、その資料の行の操作の欄だけを描き直す（行を丸ごと描き直すと、メモの欄の打ちかけの文字とフォーカスが消えるため）。
 // 資料の表が見えていないとき（ほかの画面・ほかの入口）は何もしない（表を開いたときに sysMaterialRowHtml が印を描く）
 function refreshMaterialOps(matId) {
-  const y = ui.view === 'system' ? findSystem(store.state, ui.systemId) : null;
+  const y = ui.view === 'system' ? findSwim(store.state, ui.systemId) : null;
   const m = y && y.materials.find((x) => x.id === matId);
   const tr = m && [...document.querySelectorAll('#sys-view .mat-tbl tbody tr')].find((x) => x.dataset.id === matId);
   const ops = tr && tr.querySelector('.mat-ops');
@@ -13737,6 +14018,7 @@ const NOTE_FIELD_SAVERS = {
 // 右の欄の下: 入口ごとの案内の文。スイムレーン図では、選んだ作業の設定・選んだ矢印の設定、何も選んでいないときは足し方とつなぎ方の案内（T6b。画像 q63）
 function sysSideHtml(y) {
   const hint = (t) => `<p class="hint">${t}</p>`;
+  if (y.relation && ui.sysPanel === 'overview') return hint('説明は、欄を離れると保存します。システムの名前は、最初の画面の左の一覧の見出しです。'); // システムの画面（v2.0.0 #v2-4）
   switch (ui.sysPanel) {
     case 'overview': return hint('名前と説明は、欄を離れると保存します。名前は、最初の画面の左の一覧にも表示されます。');
     case 'roles': return hint('役割を変更すると、スイムレーン図のレーンがすぐ変わります。')
@@ -13756,7 +14038,7 @@ function sysSideHtml(y) {
       + hint('まだ決まっていないことに答えを書くと「決まった」になり、表の下へ移ります。')
       + hint('決めたことと理由と、まだ決まっていないこと（答えのある行も）は、アプリ設計書（PDF）の最後のページに入ります（⑤ の行は入りません）。');
   }
-  if (!y.roles.length) return `<div class="panel-title">工程の設定</div>${hint('役割を追加すると、スイムレーン図に工程を置けます。')}`;
+  if (!y.roles.length) return `<div class="panel-title">工程の設定</div>${hint(y.relation ? 'アプリを追加すると、アプリ相関図に工程を置けます。' : '役割を追加すると、スイムレーン図に工程を置けます。')}`;
   if (ui.stepSels.length > 1) return sysMultiStepsHtml(ui.stepSels.length, findStep(y, ui.stepSels[0]));
   const w = ui.stepSel ? findStep(y, ui.stepSel) : null;
   if (w) return sysStepSettingsHtml(y, w);
@@ -13856,7 +14138,7 @@ function sysStepSettingsHtml(y, w) {
     <label class="field"><span>文字</span><input type="text" data-sw="text" data-step="${id}" value="${esc(w.text)}" placeholder="例: 出張申請を入力する"></label>
     <div class="field"><span>種類</span><div class="sw-kinds">${kinds}</div></div>
     ${sysStepLookHtml(w)}
-    <label class="field"><span>役割（レーン）</span><select data-sw="role" data-step="${id}">${roles}</select></label>
+    <label class="field"><span>${y.relation ? 'アプリ（レーン）' : '役割（レーン）'}</span><select data-sw="role" data-step="${id}">${roles}</select></label>
     ${sysStepRefHtml(y, w)}
     <div class="field"><span>次の工程（矢印）</span>${next || '<p class="hint">まだ接続していません。</p>'}
       <select data-sw="link-to" data-step="${id}" class="sw-link" aria-label="次の工程を接続する"${cands.length ? '' : ' disabled'}><option value="">＋ 次の工程を接続する ▾</option>
@@ -13872,7 +14154,7 @@ function sysStepRefHtml(y, w) {
   const id = esc(w.id);
   const ref = w.ref;
   const d = ref.designId ? findDesign(store.state, ref.designId) : null;
-  const designs = designsOfSystem(store.state, y);
+  const designs = swimRefDesigns(store.state, y, w.roleId); // アプリ相関図は、工程のレーンのアプリの画面設計（v2.0.0 #v2-4）
   const dOpts = [['', '（なし）'], ...designs.map((x) => [x.id, x.name])];
   if (ref.designId && !designs.some((x) => x.id === ref.designId)) {
     dOpts.push([ref.designId, !d ? '（ない画面設計）' : `${d.name}（${d.trashedAt ? 'ごみ箱' : 'このアプリに入っていない'}）`]);
@@ -13884,10 +14166,13 @@ function sysStepRefHtml(y, w) {
   if (ref.stateId && !tOpts.some(([v]) => v === ref.stateId)) tOpts.push([ref.stateId, '（ないステータス）']);
   const select = (k, label, opts, cur, off) => `<label class="field"><span>${label}</span><select data-sw="${k}" data-step="${id}"${off ? ' disabled' : ''}>
     ${opts.map(([v, n]) => `<option value="${esc(v)}"${v === (cur || '') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
-  return `<div class="sw-ref"><div class="sw-ref-title">この工程で使う画面とステータス</div>
+  // アプリ相関図（v2.0.0 #v2-4）は見出しを「リンク先」にし、［リンク先を開く］で指す画面設計（画面を指していれば、その画面）を開く
+  const open = y.relation ? `<button class="btn small" data-action="sys-ref-open" data-id="${id}"${d && !d.trashedAt ? '' : ' disabled'}
+    title="リンク先の画面設計を開きます（ツールバーの「システムへ戻る」で、この画面へ戻ります）">リンク先を開く</button>` : '';
+  return `<div class="sw-ref"><div class="sw-ref-title">${y.relation ? 'リンク先（この工程で使う画面とステータス）' : 'この工程で使う画面とステータス'}</div>
     ${select('ref-design', '画面設計', dOpts, ref.designId, false)}
     ${select('ref-screen', '画面', sOpts, ref.screenId, !d)}
-    ${select('ref-state', 'ステータス', tOpts, ref.stateId, tOpts.length < 2)}</div>`;
+    ${select('ref-state', 'ステータス', tOpts, ref.stateId, tOpts.length < 2)}${open}</div>`;
 }
 // 矢印の設定: 「元 → 先」・文字・この矢印を消す
 // 「線の形」（v1.03 段階 C・q152 案A）: 両端の出入りの位置と、区間をずらした形を、今の向きについて自動に戻すボタン（手直しがないときは押せない。文字の位置は残す）
@@ -13923,7 +14208,7 @@ function keepSysSideFocus() {
 // 真ん中の欄の変更（data-sy。文字は、欄を離れたときか Enter を押したときに保存する。真ん中は描き直さない）。
 // 名前は空にしない。役割の名前は空にしない・同じシステムの中で同じ名前にしない（欄を元に戻して知らせる。ステータスの並びと同じ）
 function onSystemFieldChange(el) {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   const k = el.dataset.sy;
   if (k === 'name') {
@@ -13933,7 +14218,8 @@ function onSystemFieldChange(el) {
     return;
   }
   if (k === 'desc') {
-    if (el.value !== y.description) commitKeepSide(() => actions.updateSystem(y.id, { description: el.value }));
+    // システムの画面（v2.0.0 #v2-4）は、システムの説明
+    if (el.value !== y.description) commitKeepSide(() => (y.relation ? actions.setRelationDescription(y.target, el.value) : actions.updateSystem(y.id, { description: el.value })));
     return;
   }
   // 資料のメモ（第 9 段階の後半。data-mat は資料の id）。前後の空白を取って比べる（setMaterialMemo と同じ）
@@ -13956,7 +14242,7 @@ function onSystemFieldChange(el) {
     const t = el.value.trim();
     const w = t === '' ? null : Math.round(Number(t));
     if (t === '' || Number.isFinite(w)) commitKeepSide(() => actions.setLaneWidth(y.id, r.id, w));
-    el.value = swimLaneSize(findSystem(store.state, y.id), r.id);
+    el.value = swimLaneSize(findSwim(store.state, y.id), r.id);
     return;
   }
   if (k !== 'role-name') return;
@@ -13976,7 +14262,7 @@ function commitKeepSysSide(fn) {
   try { fn(); } finally { keepSysSideOnNotify = false; }
 }
 function onStepFieldChange(el) {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   const k = el.dataset.sw;
   // 見た目（v1.03 段階 D）: 選んでいる工程の全部を変える。矢印の点線
@@ -13985,7 +14271,7 @@ function onStepFieldChange(el) {
     const v = Math.round(Number(el.value));
     if (el.value.trim() === '' || !Number.isFinite(v)) { renderSysSide(y); return; }
     actions.setStepLook(y.id, ui.stepSels, { fontSize: v === SWIM_FS ? null : v });
-    renderSysSide(findSystem(store.state, y.id)); // 範囲の外（6〜48）を直した値を欄に出す
+    renderSysSide(findSwim(store.state, y.id)); // 範囲の外（6〜48）を直した値を欄に出す
     return;
   }
   if (k === 'look-dashed') { actions.setStepLook(y.id, ui.stepSels, { dashed: el.checked || null }); return; }
@@ -14016,7 +14302,7 @@ function onStepFieldChange(el) {
 function onSystemScreenClick(action, btn) {
   if (!action.startsWith('sys-') || ['sys-add-menu', 'sys-add-new', 'sys-add-same', 'sys-add-copy'].includes(action)) return false;
   flushSideField(); // 真ん中の欄の打ちかけの文字を先に保存する
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y) return true;
   const id = btn.dataset.id;
   switch (action) {
@@ -14038,7 +14324,11 @@ function onSystemScreenClick(action, btn) {
       return true;
     }
     case 'sys-role-del': deleteRoleWithConfirm(y.id, id).catch(reportPageError); return true;
-    case 'sys-rev-restore': restoreSystemRevisionWithConfirm(y.id, id).catch(reportPageError); return true;
+    case 'sys-rev-restore': (y.relation ? restoreRelationRevisionWithConfirm(y.target, id) : restoreSystemRevisionWithConfirm(y.id, id)).catch(reportPageError); return true;
+    // システムの画面（v2.0.0 #v2-4）: アプリの行（そのアプリの画面を開く）・＋ アプリを追加する・工程のリンク先を開く
+    case 'sys-open-app': if (findSystem(store.state, id)) openSystem(id); return true;
+    case 'sys-app-add': newSystemWithDialog(y.relation ? y.target : homeTarget()).catch(reportPageError); return true;
+    case 'sys-ref-open': openSwimRef(y, id); return true;
     // スイムレーン図（T6b）: 置き場の種類を押す（同じ種類をもう一度押すとやめる）・右の欄の ✕・＋ 作業を足す・この作業を消す・この矢印を消す
     case 'sys-swim-pal':
       if (Date.now() - swimPlaceEndedAt < 400) return true; // 置き場からドラッグして、同じボタンの上で放した直後の click
@@ -14190,7 +14480,7 @@ function swimPress(e, hit, canDrag) {
   commitSwimEditor();
   flushSideField(); // 右の欄の打ちかけの文字を、選んでいた作業へ先に保存する
   blurSideField();
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y || !y.roles.length) return;
   if (ui.swimGap) { swimGapPress(y, e, canDrag); return; } // スペース挿入・調整のモード（v1.03 段階 D）: どこを押しても、押した所の点線で
   if (ui.swimFrameDraw) { if (canDrag) startSwimFrameDraw(e); return; } // グループ枠を描くモード: どこからでもドラッグで描く
@@ -14257,7 +14547,7 @@ function onSwimDblClick(e) {
   const hit = swimHitOf(e.target);
   if (!hit || hit.kind === 'edit' || hit.kind === 'plus' || ui.swimPal || ui.swimPaste || ui.swimGap || ui.swimFrameDraw || swimChordSuppress) return;
   if (hit.kind === 'empty' && e.target.closest('.swim-stick')) return; // 端に残したレーンの見出しの上では足さない
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y || !y.roles.length) return;
   // v1.03 段階 C: 見出しは名前の欄（q156）。区間の □・端の ○・8 つの四角・レーンの境目は、人が決めた形を自動に戻す（○・□ は MPD と同じ）
   if (hit.kind === 'lane') { cancelSwimLink(); openSwimEditor('role', hit.id); return; }
@@ -14589,13 +14879,13 @@ function endSwimMove(done) {
   if (done.frame) cancelAnimationFrame(done.frame);
   clearSwimDropMarks();
   if (!done.moved) {
-    const y0 = findSystem(store.state, ui.systemId);
+    const y0 = findSwim(store.state, ui.systemId);
     const grp = y0 ? swimWithGroup(y0, [done.id]) : [done.id];
     if (done.mod) toggleStepGroupSel(done.id, grp);
     else setSwimSels(grp); // いくつか選んでいたら、押した工程（グループに入っていればグループ）だけを選ぶ
     return;
   }
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const moves = y && done.ats ? done.ids.map((id) => {
     const a = done.ats['w:' + id];
     return a && findStep(y, id) ? { id, roleId: a.roleId, flow: a.flow, cross: a.cross } : null;
@@ -14615,7 +14905,7 @@ function endSwimMove(done) {
 // 矢印キー（v1.03 段階 B。MPD の nudgeSel と同じ）: 選んだ工程を dx・dy（図の中のドット）だけ動かす。吸着せず、レーンの中に収め、真ん中の入ったレーンの役割にする。
 // 1 回押す＝元に戻すの 1 回分（MPD と同じ）
 function nudgeSwimSteps(dx, dy) {
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y || !swimDrawn || !ui.stepSels.length || !(dx || dy)) return;
   const { D } = swimDrawn;
   const moves = ui.stepSels.map((id) => {
@@ -14652,7 +14942,7 @@ function dragSwimBand(ev) {
   }
   Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
   // 囲んでいる間も、選ぶ工程の印を付ける（右のパネルは放したときに描き直す）
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const inRect = swimStepsInRect(r);
   ui.stepSels = [...new Set([...drag.base, ...(y ? swimWithGroup(y, inRect) : inRect)])]; // グループの工程は全部（v1.03 段階 D）
   ui.edgeSel = null;
@@ -14712,7 +15002,7 @@ function cancelSwimDrag() {
   if (d.kind === 'swim-band') ui.stepSels = d.base;
   if (d.kind === 'swim-gap' && ui.swimGap) ui.swimGap.from = null;
   if (d.kind === 'swim-frame') swimDragging(false);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (y && $('#sys-swim')) redrawSwimlane(y);
   refreshSwimMarks();
 }
@@ -14774,7 +15064,7 @@ const swimAutoScroll = (() => {
 let swimClip = null;
 let swimMouse = null; // 最後のマウスの位置（貼り付けの薄い形を、マウスを動かす前から出すため）
 function swimClipOf(ids) {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || !swimDrawn) return null;
   const steps = ids.map((id) => {
     const w = findStep(y, id);
@@ -14794,7 +15084,7 @@ function copySwimSelection() {
 }
 // 貼り付けモードにする（clip を、図の押した所に貼る）。clip がないときはお知らせだけ
 function startSwimPaste(clip, { empty = '貼り付ける工程がありません。先に工程を選んで、Ctrl+C でコピーしてください' } = {}) {
-  if (store.isViewing || !editableSystem(ui.systemId)) return;
+  if (store.isViewing || !editableSwim(ui.systemId)) return;
   if (!clip) { toast(empty); return; }
   hideSwimPlus();
   clearSwimGuide();
@@ -14866,7 +15156,7 @@ function onSwimWheel(ev) {
 }
 function zoomSwimAt(ev, dir) {
   const box = $('#sys-swim');
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const before = ui.sysZoom;
   const zoom = nextZoom(dir, before);
   if (!box || !y || zoom === before) return;
@@ -14936,7 +15226,7 @@ function clearSwimGuides() {
 function startSwimRelink(e, hit) {
   const g = [...document.querySelectorAll('#sys-swim .sw-ends')].find((x) => x.getAttribute('data-edge') === hit.id);
   const fixed = g && g.querySelector(`.sw-end[data-end="${hit.end === 'from' ? 'to' : 'from'}"]`);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const ed = y && y.swimlane.edges.find((x) => x.id === hit.id);
   const r = swimDrawn && swimDrawn.D.routes[hit.id];
   if (!fixed || !ed || !r) return;
@@ -14980,7 +15270,7 @@ function swimPinAt(d, p, alt) {
     if (Math.abs(cur - c) < bd) { bd = Math.abs(cur - c); tgt = c; }
   }
   // その辺の既定の位置（線の本数 n。この線がまだその辺にないときは 1 本足す）
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const routes = swimDrawn.D.routes;
   let n = (y ? y.swimlane.edges : []).filter((e) => routes[e.id] && ((e.from === d.own && routes[e.id].exitSide === pin.side) || (e.to === d.own && routes[e.id].entrySide === pin.side))).length;
   if (d.ownSide !== pin.side) n += 1;
@@ -15035,7 +15325,7 @@ function endSwimRelink(done, ev) {
   clearSwimGuide();
   clearRelinkMark();
   const node = swimNodeOf(ev.target);
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   const e = y && y.swimlane.edges.find((x) => x.id === done.id);
   if (done.moved && done.pin && e) { // 出入りの位置を決める（線の形の手直しはそのまま。MPD と同じ）
     actions.setEdgeShape(y.id, e.id, { [done.end === 'from' ? 'fromPin' : 'toPin']: { side: done.pin.side, frac: Math.round(done.pin.frac * 1e4) / 1e4 } });
@@ -15087,7 +15377,7 @@ function dragSwimResize(ev) {
 function endSwimResize(done) {
   swimDragging(false);
   if (done.frame) cancelAnimationFrame(done.frame);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const { r, b } = done;
   if (!y || !done.moved || !r) return;
   const L = done.D.L;
@@ -15101,7 +15391,7 @@ function endSwimResize(done) {
 // 区間を平行にずらす（q152。MPD の startSegDrag: 端の区間を掴んだときは、箱の側に 16 の出しろを残して分けてから動かす。隣の平行の区間に 10 以内で吸い付き、
 // 箱の辺から 8 より内へは入れない）
 function startSwimSeg(e, hit) {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const ed = y && y.swimlane.edges.find((x) => x.id === hit.id);
   const r = swimDrawn && swimDrawn.D.routes[hit.id];
   if (!ed || !r || !(hit.i >= 0 && hit.i < r.wps.length - 1)) return;
@@ -15142,7 +15432,7 @@ function dragSwimSeg(ev) {
 function endSwimSeg(done) {
   swimDragging(false);
   if (done.frame) cancelAnimationFrame(done.frame);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || !done.moved) return;
   const wps = swimRoutes.dedupe(done.pts).slice(1, -1).map((q) => ({ x: swimRound(q[0]), y: swimRound(q[1]) }));
   if (!actions.setEdgeShape(y.id, done.id, { orthoWps: wps.length ? wps : null })) redrawSwimlane(y);
@@ -15150,7 +15440,7 @@ function endSwimSeg(done) {
 // レーンの太さ（q153。MPD の startLaneResize: 20 刻みに吸い付き〔Alt で切る〕、100 より細くしない）。動かしている間は、その太さで図を描き直し、
 // 境目に青い線と「申請者 の高さ: 170」の札を出す（縦向きは「幅」）
 function startSwimLaneW(e, roleId) {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const i = y ? y.roles.findIndex((r) => r.id === roleId) : -1;
   const l = swimDrawn && swimDrawn.lanes[i];
   if (!l) return;
@@ -15160,7 +15450,7 @@ function startSwimLaneW(e, roleId) {
 }
 function dragSwimLaneW(ev) {
   if (!drag.moved && Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) < 2) return;
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y) return;
   const p = swimPoint(ev);
   let w = drag.w0 + ((drag.V ? p.x : p.y) - drag.start);
@@ -15185,7 +15475,7 @@ function dragSwimLaneW(ev) {
 }
 function endSwimLaneW(done) {
   swimDragging(false);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || !done.moved) return;
   if (done.w === done.w0 || !actions.setLaneWidth(y.id, done.id, done.w)) redrawSwimlane(y);
 }
@@ -15228,7 +15518,7 @@ function endSwimLaneMove(done) {
   document.querySelectorAll('#sys-swim .lane-grab').forEach((n) => n.classList.remove('lane-grab'));
   const old = $('#swim-lanedrop');
   if (old) old.remove();
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y || !done.moved || done.to == null) return;
   const from = y.roles.findIndex((r) => r.id === done.id);
   const to = done.to > from ? done.to - 1 : done.to;
@@ -15237,7 +15527,7 @@ function endSwimLaneMove(done) {
 // 矢印の文字（q156。MPD の labelDragState・setLabelAnchor: 線に沿った位置 labelT と、線からの離れ方 labelOff で持つ。線から 10 以内なら線の上に吸い付き〔Alt で切る〕、
 // 吸い付いている間は文字の前後の線にピンクの帯を出す）。3 より動かしたらドラッグ（押しただけなら、ダブルクリックで文字の欄を出せる）
 function startSwimLabel(e, edgeId) {
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const ed = y && y.swimlane.edges.find((x) => x.id === edgeId);
   const r = swimDrawn && swimDrawn.D.routes[edgeId];
   const g = [...document.querySelectorAll('#sys-swim .sw-edge')].find((x) => x.getAttribute('data-edge') === edgeId);
@@ -15282,7 +15572,7 @@ function endSwimLabel(done) {
   swimDragging(false);
   if (done.frame) cancelAnimationFrame(done.frame);
   drawSwimLabelSnap(null);
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   if (!y || !done.moved || done.t == null) return;
   if (!actions.setEdgeShape(y.id, done.id, { labelT: done.t, labelOff: done.off })) redrawSwimlane(y);
 }
@@ -15308,7 +15598,7 @@ function dragSwimPlace(ev) {
   ghost.style.left = ev.clientX - 32 + 'px';
   ghost.style.top = ev.clientY - 18 + 'px';
   clearSwimDropMarks();
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const hit = swimHitOf(ev.target);
   if (!y || !hit || hit.kind === 'edit' || !swimDrawn) return;
   const node = hit.kind === 'node' ? swimNodeOf(ev.target) : null;
@@ -15325,7 +15615,7 @@ function endSwimPlace(done, ev) {
   if (!done.moved) return; // 押しただけなら、click で押してから置くにする
   if (ev.target && ev.target.closest && ev.target.closest('#sys-box')) { swimPlaceEndedAt = Date.now(); return; } // 置き場の上で放した（この後の click で押してから置くにしない）
   const hit = swimHitOf(ev.target);
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!hit || hit.kind === 'edit' || !y || !y.roles.length) return;
   placeSwimStep(y, done.swimKind, swimPoint(ev), hit.kind === 'node' ? hit.id : null, { alt: ev.altKey });
 }
@@ -15333,7 +15623,7 @@ function endSwimPlace(done, ev) {
 // ── 図の上の文字の欄（ダブルクリック。BDM の editText・edgeLabel と同じく、箱・矢印の上に出す）。Enter で確定・Esc で取りやめ・欄を離れると確定 ──
 function openSwimEditor(kind, id) {
   commitSwimEditor();
-  const y = findSystem(store.state, ui.systemId);
+  const y = findSwim(store.state, ui.systemId);
   const inner = $('#sys-swim .swim-inner');
   if (!y || !inner || !swimDrawn) return;
   let at = null;
@@ -15394,14 +15684,15 @@ function commitSwimEditor() {
   swimEditor = null;
   const v = ed.input.value;
   ed.input.remove();
-  const y = editableSystem(ui.systemId);
+  const y = editableSwim(ui.systemId);
   if (!y) return;
   if (ed.kind === 'role') { // 役割の名前（右のパネルの役割の名前の欄と同じ決まり: 空と、ほかの役割と同じ名前にはしない）
     const r = y.roles.find((x) => x.id === ed.id);
     const n = cleanName(v);
     if (!r || n === r.name) return;
-    if (!n) { toast('役割の名前を空にはできません。'); return; }
-    if (y.roles.some((x) => x.name === n && x.id !== r.id)) { toast(`「${n}」という役割がもうあります。`); return; }
+    const lane = y.relation ? 'アプリ' : '役割'; // アプリ相関図（v2.0.0 #v2-4）のレーンの名前は、アプリの名前
+    if (!n) { toast(`${lane}の名前を空にはできません。`); return; }
+    if (y.roles.some((x) => x.name === n && x.id !== r.id)) { toast(`「${n}」という${lane}がもうあります。`); return; }
     actions.renameRole(y.id, r.id, n);
     return;
   }
@@ -15418,14 +15709,14 @@ function commitSwimEditor() {
     const save = () => actions.updateStep(y.id, w.id, { text: v });
     if (ui.stepSel !== w.id) { save(); return; }
     commitKeepSysSide(save);
-    syncSwimSideField('text', 'step', w.id, (findStep(findSystem(store.state, y.id), w.id) || w).text);
+    syncSwimSideField('text', 'step', w.id, (findStep(findSwim(store.state, y.id), w.id) || w).text);
     return;
   }
   // 矢印の文字は、右の欄では矢印の文字の欄（矢印の設定・元の作業の「次の作業」）にだけ出るので、いつも右の欄を作り直さない
   const e = y.swimlane.edges.find((x) => x.id === ed.id);
   if (!e || v.trim() === e.label) return;
   commitKeepSysSide(() => actions.updateEdge(y.id, e.id, v));
-  const now = findSystem(store.state, y.id).swimlane.edges.find((x) => x.id === e.id);
+  const now = findSwim(store.state, y.id).swimlane.edges.find((x) => x.id === e.id);
   syncSwimSideField('edge-label', 'edge', e.id, (now || e).label);
 }
 // 右の欄の文字の欄（data-sw が sw で、data-step か data-edge が id のもの）の値を value にする（右の欄は作り直さない）
@@ -15443,7 +15734,7 @@ function cancelSwimEditor() {
 
 // 編集の画面の「← システムへ」で戻るシステム（ごみ箱に入った・消えたときは null。そのときは最初の画面へ戻る）
 function editorBackSystem() {
-  const y = ui.editorFrom ? findSystem(store.state, ui.editorFrom) : null;
+  const y = ui.editorFrom ? findSwim(store.state, ui.editorFrom) : null;
   return y && !y.trashedAt ? y : null;
 }
 
@@ -15681,7 +15972,7 @@ function updateHomeButton() {
   const label = $('#tb-home-label');
   if (!label) return; // 単体で開いた HTML には「一覧へ」がない
   const back = editorBackSystem();
-  const text = back ? 'アプリへ戻る' : '一覧へ戻る';
+  const text = !back ? '一覧へ戻る' : back.relation ? 'システムへ戻る' : 'アプリへ戻る'; // システムの画面（v2.0.0 #v2-4）から開いたときは「システムへ戻る」
   if (label.textContent !== text) label.textContent = text;
   $('#tb-home').dataset.action = back ? 'back-system' : 'home';
   $('#tb-home').title = back ? `${back.name}の画面へ戻ります` : '画面設計の一覧へ戻ります';
@@ -20261,7 +20552,7 @@ const VIEW_IMAGE_MIN_W = { map: 560, process: 720 };
 function swimlaneImageDoc(state, sys, area = null) {
   const model = swimlaneModel(state, sys);
   const html = swimlaneHtml(state, sys, { idPrefix: 'xi-swim', bare: true });
-  return diagramImageDoc(`${sys.name} ／ ${VIEW_TITLES.swimlane}`, VIEW_LEGENDS.swimlane, html, { boxes: model.nodes.length, arrows: model.edges.length }, 880, { area, idp: 'xi-swim' });
+  return diagramImageDoc(`${sys.name} ／ ${sys.relation ? 'アプリ相関図' : VIEW_TITLES.swimlane}`, VIEW_LEGENDS.swimlane, html, { boxes: model.nodes.length, arrows: model.edges.length }, 880, { area, idp: 'xi-swim' });
 }
 // 図の画像の文書の骨組み（ページの枠なし・縮めない・上に凡例・まわりに白の余白）。図の HTML の箱のある所（diagramCrop）を切り出す。
 // 箱がなければ（案内の文だけのとき）480 × 120 を切り出す。minW は図の部分の幅の下限。counts（{ boxes, arrows }）は戻り値にそのまま入れる
@@ -21242,7 +21533,7 @@ function runCommand(cmd, arg) {
     // 新しいシステム（newTarget。v2.0.0 #v2-2）も同じく、一覧へ戻ってからウィンドウを出す
     case 'newDesign': case 'newSystem': case 'newTarget': {
       if (standalone) return true;
-      const from = ui.view === 'system' ? ui.systemId : undefined;
+      const from = ui.view === 'system' && !isRelationId(ui.systemId) ? ui.systemId : undefined; // システムの画面（v2.0.0 #v2-4）からは、追加先のアプリを決めない
       if (ui.view !== 'home') goHome();
       const open = { newDesign: () => newDesignWithDialog(from), newSystem: () => newSystemWithDialog(), newTarget: () => newTargetWithDialog() }[cmd];
       open().catch(reportPageError);
@@ -21258,6 +21549,7 @@ function runCommand(cmd, arg) {
         return true;
       }
       if (ui.view === 'editor') openExportDialog(ui.designId).catch(reportPageError);
+      else if (ui.view === 'system' && isRelationId(ui.systemId)) toast('システムの画面には出力するものがありません。出力するアプリを開いてください。'); // v2.0.0 #v2-4
       else if (ui.view === 'system' && window.exportAPI) {
         flushSideField(); // メニューの項目へフォーカスが移る前に、打ちかけの文字を保存する
         toggleSysMenu('export', ui.systemId);
@@ -22419,6 +22711,14 @@ function aiTextEntries(state) {
       put(`step/${y.id}/${w.id}/memo`, 'stepMemo', `スイムレーン図の工程「${w.text}」のメモ`, w.memo);
     });
   });
+  // システムの説明とアプリ相関図の工程（v2.0.0 #v2-4）
+  Object.entries(relationRecords(state)).filter(([, r]) => isObj(r)).forEach(([t, r]) => {
+    put(`relation/${t}`, 'description', `システム「${targetLabel(t)}」の説明`, r.description);
+    r.swimlane.steps.forEach((w) => {
+      put(`relstep/${t}/${w.id}/text`, 'step', `アプリ相関図の工程「${w.text}」`, w.text);
+      put(`relstep/${t}/${w.id}/memo`, 'stepMemo', `アプリ相関図の工程「${w.text}」のメモ`, w.memo);
+    });
+  });
   return out;
 }
 // 1 つの説明文について、修正を促すメッセージを返す（ルールに合っていれば空文字列）
@@ -22573,6 +22873,7 @@ function aiAddSystemBeforeRows(tx, beforeSys) {
 // 画面設計の道具で、作業の指す先が外れてシステムも変わったときは、人の操作（画面・ステータスを消す）と同じく、画面設計の変更に含める。
 // システムの道具は aiSystemHistoryMode で決める（q66）
 function aiHistoryMode(tx, beforeMap, beforeSys) {
+  if (tx.relation != null) return aiRelationHistoryMode(tx, beforeMap, beforeSys); // アプリ相関図（v2.0.0 #v2-4）
   if (tx.system || tx.createdSystem) return aiSystemHistoryMode(tx, beforeMap, beforeSys);
   const open = ui.view === 'editor' ? ui.designId : null;
   if (!open || !tx.design || tx.design.id !== open || tx.createdDesign) return 'clear';
@@ -24236,6 +24537,105 @@ function aiKeptSwimEdges(tx, y, specs) {
   if (dropped) tx.warnings.push(`edges を省いたので、今の矢印を残しました。両端の工程がなくなった矢印 ${dropped} 本は外しました。`);
   return kept;
 }
+
+// ── アプリ相関図（v2.0.0 #v2-4。get_app_relation・set_app_relation・get_view_image の target）──
+// システムは target（"kintone"・"Salesforce"・"Claude で作るアプリ"・追加したシステムの名前。組み込みの名前は大文字と小文字を区別しない）で指す。
+// レーンは、そのシステムのアプリ（ごみ箱にないもの）。工程の role はアプリの名前か id（roleId はアプリの id）、ref はそのレーンのアプリに入っている画面設計を指す。
+// 描くレーンのないアプリ（ごみ箱・ほかのシステムへ移したアプリ）の工程は、読む返事に出さず、書くときはそのまま残す（hiddenSteps に数）
+const aiSwimWhat = (y) => (y.relation ? `「${y.name}」のアプリ相関図` : `「${y.name}」のスイムレーン`);
+// 指せるシステム（最初の画面の左の一覧の見出しと同じ並び: 組み込み・追加したシステム・アプリと画面設計の target）
+function aiKnownTargets(S) {
+  const out = [...BUILTIN_TARGETS.map((t) => t.id), ...S.settings.customTargets];
+  [...S.systems.map((y) => y.target), ...S.designs.map((d) => d.target)].forEach((t) => { if (typeof t === 'string' && t.trim() && !out.includes(t)) out.push(t); });
+  return out;
+}
+function aiResolveTarget(S, v) {
+  const key = v == null ? '' : resolveTargetName(aiStrVal(v, 'target（システム）'));
+  if (!key) throw aiBad('target（システムの名前。"kintone"・"Salesforce" など）を書いてください。');
+  const known = aiKnownTargets(S);
+  const hit = known.find((t) => t === key) || known.find((t) => t.toLowerCase() === key.toLowerCase());
+  if (!hit) throw new AiRefusal('not_found', `「${key}」というシステムは見つかりません（今のシステム: ${known.map(targetLabel).join('・')}）。`, { candidates: known.map((t) => ({ target: targetLabel(t) })) });
+  return hit;
+}
+// アプリ相関図の中身。多いときは、レーン・工程・矢印 の順に分ける（説明は最初のページだけ）。工程と矢印は、そのまま set_app_relation に渡せる形
+function aiGetAppRelation(args) {
+  const S = aiState();
+  const target = aiResolveTarget(S, args.target);
+  const full = relationOwner(S, target);
+  const o = swimShownOwner(full);
+  const laneOf = new Map(o.roles.map((r) => [r.id, r]));
+  const lanes = o.roles.map((r) => ({ id: r.id, name: r.name, steps: o.swimlane.steps.filter((w) => w.roleId === r.id).length, designs: designsOfSystem(S, r.id).length, ...(r.bg ? { color: { bg: r.bg, hd: r.hd } } : {}) }));
+  const steps = o.swimlane.steps.map((w) => ({ id: w.id, role: laneOf.get(w.roleId).name, roleId: w.roleId, col: w.col, kind: w.kind, text: w.text, memo: w.memo, ref: aiStepRef(S, w.ref), ...aiStepLook(w) }));
+  const edges = o.swimlane.edges.map((e) => ({ id: e.id, from: e.from, to: e.to, label: e.label, ...(e.dashed ? { dashed: true } : {}) }));
+  const hidden = full.swimlane.steps.length - steps.length;
+  const out = {
+    target: targetLabel(target), ...(args.cursor ? {} : { description: o.description }), updatedAt: o.updatedAt, orientation: swimOrientOf(o),
+    lanes: [], lanesTotal: lanes.length, steps: [], stepsTotal: steps.length, edges: [], edgesTotal: edges.length, ...(hidden ? { hiddenSteps: hidden } : {}),
+    revisions: o.revisions.filter(isObj).map((r) => ({ id: r.id, kind: r.kind, title: revisionTitle(r), date: r.date ? revisionDay(r) : null, note: str(r.note) })),
+    nextCursor: null,
+  };
+  return aiPageInto(out, [['lanes', lanes], ['steps', steps], ['edges', edges]], args.cursor);
+}
+// アプリ相関図をまとめて置き換える（set_swimlane と同じ形。orientation と、システムの説明 description も書ける）。
+// 変わったときは、その接続で最初の 1 回だけ、履歴に「AI が変更する前の状態」の行を残す
+async function aiSetAppRelation(args, ctx) {
+  const target = aiResolveTarget(store.state, args.target);
+  const rid = relationId(target);
+  return aiWrite(ctx, {}, (tx) => {
+    tx.relation = target;
+    const full = relationOwner(store.state, target);
+    aiCheckExpect(full, args.expect);
+    if (args.orientation != null && !SWIM_ORIENTS.includes(args.orientation)) {
+      throw aiBad(`orientation（図の向き）は ${SWIM_ORIENTS.map((k) => `"${k}"（${SWIM_ORIENT_NAMES[k]}）`).join('・')} です。省くと今の向きのままです。`);
+    }
+    if (!full.roles.length && aiArr(args.steps, 'steps').length) throw new AiRefusal('bad_request', `「${full.name}」には、まだアプリがありません。先に create_system（target "${full.name}"）でアプリを作ってください。`);
+    const rec0 = relationRecord(store.state, target);
+    const before = clone(relationContentOf(rec0 || normalizeRelationRecord({})));
+    const y = swimShownOwner(full);
+    const specs = aiArr(args.steps, 'steps').map((w, i) => aiAt(`steps[${i}]`, () => aiSwimStep(y, w, i)));
+    aiCheckSwimSpecs(specs);
+    const edges = args.edges == null ? aiKeptSwimEdges(tx, y, specs) : aiSwimEdges(y, specs, aiArr(args.edges, 'edges'));
+    const shown = new Set(y.swimlane.steps.map((w) => w.id));
+    const hidden = full.swimlane.steps.filter((w) => !shown.has(w.id));
+    const hiddenIds = new Set(hidden.map((w) => w.id));
+    actions.setSwimlane(rid, {
+      steps: [...swimAutoCols(specs.map((s) => s.step), edges), ...hidden],
+      edges: [...edges, ...full.swimlane.edges.filter((e) => hiddenIds.has(e.from) && hiddenIds.has(e.to))],
+    });
+    if (args.orientation != null) actions.setSwimOrient(rid, args.orientation);
+    if (args.description !== undefined) actions.setRelationDescription(target, args.description == null ? '' : aiStrVal(args.description, 'description'));
+    aiAddRelationBeforeRow(ctx, target, before);
+    const after = relationOwner(store.state, target);
+    return {
+      target: targetLabel(target), orientation: swimOrientOf(after),
+      steps: specs.map((s, i) => ({ key: s.key, id: s.step.id, col: after.swimlane.steps[i].col })), edgesTotal: swimShownOwner(after).swimlane.edges.length,
+    };
+  });
+}
+// 「AI が変更する前の状態」の行（アプリの aiAddSystemBeforeRows と同じ。その接続で最初の 1 回だけ。新しい方から 10 行まで）
+function aiAddRelationBeforeRow(ctx, target, before) {
+  const rec = relationRecord(store.state, target);
+  if (!rec || relationContentJson(store.state, target, rec) === relationContentJson(store.state, target, before) || aiHasBeforeRow(rec, ctx.session)) return;
+  store.commit((s) => {
+    const rr = relationRecord(s, target);
+    rr.revisions.push(Object.assign(relationRevisionRow(rr, 'ai', { note: `${aiClientLabel(ctx.client)} が変更する前の状態`, content: before }), { aiSession: ctx.session }));
+    trimAiRows(rr);
+  });
+}
+// 元に戻すの履歴（アプリの aiSystemHistoryMode と同じ）。人がそのシステムの画面を開いていて、変わったのがそのアプリ相関図だけなら、元に戻すの 1 回分として積む
+function aiRelationHistoryMode(tx, beforeMap, beforeSys) {
+  if (!(ui.view === 'system' && ui.systemId === relationId(tx.relation))) return 'clear';
+  const S = store.state;
+  const designsSame = S.designs.length === beforeMap.size && S.designs.every((x) => beforeMap.get(x.id) === tx.afterMap.get(x.id));
+  const appsSame = S.systems.length === beforeSys.size && S.systems.every((y) => beforeSys.get(y.id) === tx.afterSys.get(y.id));
+  return designsSame && appsSame ? true : 'clear';
+}
+// AI がアプリ相関図を変更した後のお知らせ。元に戻すの履歴を消したときは、履歴から戻せることも書く
+function aiNoteRelationEdited(tx, mode, hadHistory) {
+  if (mode === 'clear' && aiView.band && (aiView.band.kind === 'edited' || aiView.band.kind === 'system')) aiView.band.undoable = false;
+  const cleared = mode === 'clear' && hadHistory ? '元に戻す（Ctrl+Z）の履歴を消しました。戻すときは、システムの画面の「履歴」から戻せます。' : '';
+  toast(`${aiClientLabel(tx.ctx.client)} が「${targetLabel(tx.relation)}」のアプリ相関図を変更しました。${cleared}`);
+}
 // 書いた矢印の並び。id（今ある矢印の id）を書いた矢印は、その矢印の id と知らない欄を残す。id を書かない矢印は、今のスイムレーンに
 // 同じ「元 → 先」の矢印があれば、その id と知らない欄を使い回す（同じ中身を送り直しても、矢印の id が変わらないように）
 function aiSwimEdges(y, specs, list) {
@@ -24276,7 +24676,7 @@ function aiAt(at, fn) {
 function aiSwimStep(y, w, index) {
   if (!isObj(w)) throw aiBad('工程は { role, text, … } の形で書いてください。');
   const old = w.id == null ? null : findStep(y, aiKey(w.id));
-  if (w.id != null && !old) throw new AiRefusal('not_found', `「${aiKey(w.id)}」という工程は「${y.name}」のスイムレーンにありません（id には今ある工程の id だけを書けます。新しい工程は id を書きません）。`);
+  if (w.id != null && !old) throw new AiRefusal('not_found', `「${aiKey(w.id)}」という工程は${aiSwimWhat(y)}にありません（id には今ある工程の id だけを書けます。新しい工程は id を書きません）。`);
   const role = aiSwimStepRole(y, w);
   const kind = w.kind == null ? (old ? old.kind : 'task') : str(w.kind);
   if (!SWIM_KINDS.includes(kind)) throw aiBad(`kind（工程の種類）は ${SWIM_KINDS.map((k) => `"${k}"（${SWIM_KIND_NAMES[k]}）`).join('・')} です。`);
@@ -24284,30 +24684,33 @@ function aiSwimStep(y, w, index) {
   if (w.col != null && !isSwimCol(w.col)) throw aiBad('col（列）は 0 以上の整数で書いてください（0 が流れの最初。横向きの図はいちばん左、縦向きの図はいちばん上）。省くと、今ある工程は今の列のまま、新しい工程は矢印の順からモックイメージメーカーが付けます。');
   const memo = w.memo !== undefined ? (w.memo == null ? '' : aiStrVal(w.memo, 'memo')) : old ? old.memo : '';
   const keepRef = w.ref === undefined || (old && aiSameStepRef(old.ref, w.ref));
-  const ref = keepRef ? (old ? clone(old.ref) : aiSwimRef(y, null)) : aiSwimRef(y, w.ref);
+  const ref = keepRef ? (old ? clone(old.ref) : aiSwimRef(y, null)) : aiSwimRef(y, w.ref, role.id);
   const col = w.col == null ? (old ? old.col : null) : w.col;
   const step = aiSwimLook(w, { ...(old ? clone(old) : {}), id: old ? old.id : newId('w'), roleId: role.id, col, kind, text: w.text.trim(), memo, ref });
   return { key: w.key == null ? step.text : aiKey(w.key), explicitKey: w.key != null, step, index, isNew: !old };
 }
 // 作業の役割。role（名前か id）か roleId（get_system の steps[].roleId）で指す。両方を書いたときは同じ役割を指すこと
 function aiSwimStepRole(y, w) {
+  const lane = y.relation ? 'アプリ' : '役割'; // アプリ相関図（v2.0.0 #v2-4）のレーンはアプリ
   const byId = w.roleId == null ? null : y.roles.find((r) => r.id === aiKey(w.roleId)) || null;
   if (w.roleId != null && !byId) {
-    throw new AiRefusal('not_found', `roleId の「${aiKey(w.roleId)}」という役割は「${y.name}」にありません（今の役割: ${y.roles.map((r) => `${r.name}〔${r.id}〕`).join('・') || 'なし'}）。`);
+    throw new AiRefusal('not_found', `roleId の「${aiKey(w.roleId)}」という${lane}は「${y.name}」にありません（今の${lane}: ${y.roles.map((r) => `${r.name}〔${r.id}〕`).join('・') || 'なし'}）。`);
   }
   if (w.role == null) {
-    if (!byId) throw aiBad('role（役割の名前か id）か roleId を書いてください。');
+    if (!byId) throw aiBad(`role（${lane}の名前か id）か roleId を書いてください。`);
     return byId;
   }
   const r = aiSwimRole(y, w.role);
-  if (byId && byId.id !== r.id) throw aiBad(`role（「${r.name}」）と roleId（「${byId.name}」）が別の役割を指しています。どちらか 1 つにしてください。`);
+  if (byId && byId.id !== r.id) throw aiBad(`role（「${r.name}」）と roleId（「${byId.name}」）が別の${lane}を指しています。どちらか 1 つにしてください。`);
   return r;
 }
 function aiSwimRole(y, ref) {
   try {
-    return aiPick(y.roles, ref, `「${y.name}」の役割`);
+    return aiPick(y.roles, ref, `「${y.name}」の${y.relation ? 'アプリ' : '役割'}`);
   } catch (e) {
-    if (e instanceof AiRefusal && e.code === 'not_found') e.message += `役割は、先に update_system の ops の add で追加してください（今の役割: ${y.roles.map((r) => r.name).join('・') || 'なし'}）。`;
+    // アプリ相関図（v2.0.0 #v2-4）のレーンは、そのシステムのアプリ
+    if (e instanceof AiRefusal && e.code === 'not_found' && y.relation) e.message += `アプリ相関図のレーンは、このシステムのアプリです（今のアプリ: ${y.roles.map((r) => r.name).join('・') || 'なし'}）。アプリは create_system で作ります。`;
+    else if (e instanceof AiRefusal && e.code === 'not_found') e.message += `役割は、先に update_system の ops の add で追加してください（今の役割: ${y.roles.map((r) => r.name).join('・') || 'なし'}）。`;
     throw e;
   }
 }
@@ -24324,8 +24727,8 @@ function aiSameStepRef(cur, v) {
   return id(v.design) === cur.designId && id(v.screen) === cur.screenId && id(v.state) === cur.stateId;
 }
 // 作業の指す先。design はこのシステムに入っている画面設計、screen・state はその画面設計の中で引く。null は指す先なし。
-// 欄は id か名前か、get_system の返事の形（{ id, name }）で書ける
-function aiSwimRef(y, v) {
+// 欄は id か名前か、get_system の返事の形（{ id, name }）で書ける。アプリ相関図（v2.0.0 #v2-4）は、工程のレーン（roleId）のアプリに入っている画面設計
+function aiSwimRef(y, v, roleId = null) {
   const none = { designId: null, screenId: null, stateId: null };
   if (v === null) return none;
   if (!isObj(v)) throw aiBad('ref は { design, screen, state } の形か null で書いてください。');
@@ -24334,7 +24737,8 @@ function aiSwimRef(y, v) {
     if (screenRef != null || stateRef != null) throw aiBad('ref の screen・state は、design（このアプリに入っている画面設計）と一緒に書いてください。');
     return none;
   }
-  const d = aiPickOrList(designsOfSystem(store.state, y), design, `「${y.name}」に入っている画面設計`, '。このアプリに入っていない画面設計は、先に add_to_system でこのアプリに追加してください');
+  const app = y.relation ? findSystem(store.state, roleId) : y;
+  const d = aiPickOrList(swimRefDesigns(store.state, y, roleId), design, `「${app.name}」に入っている画面設計`, '。このアプリに入っていない画面設計は、先に add_to_system でこのアプリに追加してください');
   const screen = screenRef == null ? null : aiPickOrList(d.screens, screenRef, `「${d.name}」の画面`);
   const it = aiStatusItem(d);
   if (stateRef != null && !it) throw aiBad(`「${d.name}」にはステータスの項目がないので、ref の state は書けません。`);
@@ -24363,7 +24767,7 @@ function aiCheckSwimSpecs(specs) {
 function aiSwimEdgeEnds(y, specs, e) {
   if (!isObj(e)) throw aiBad('矢印は { from, to, label } の形で書いてください。');
   const old = e.id == null ? null : y.swimlane.edges.find((x) => x.id === aiKey(e.id)) || null;
-  if (e.id != null && !old) throw new AiRefusal('not_found', `「${aiKey(e.id)}」という矢印は「${y.name}」のスイムレーンにありません（id には今ある矢印の id だけを書けます。新しい矢印は id を書きません）。`);
+  if (e.id != null && !old) throw new AiRefusal('not_found', `「${aiKey(e.id)}」という矢印は${aiSwimWhat(y)}にありません（id には今ある矢印の id だけを書けます。新しい矢印は id を書きません）。`);
   const from = aiSwimEnd(specs, e.from, 'from');
   const to = aiSwimEnd(specs, e.to, 'to');
   if (from === to) throw aiBad(`工程「${from.step.text}」から自分への矢印は作れません。`);
@@ -24678,8 +25082,8 @@ async function aiGetViewImage(args) {
   const key = str(args.view);
   if (key === 'swimlane') return aiSwimlaneImage(S, args);
   if (!own(AI_VIEWS, key)) throw aiBad(`view は ${[...Object.keys(AI_VIEWS), 'swimlane'].map((x) => `"${x}"`).join('・')} です。`);
-  if (args.design == null || args.system != null) {
-    throw aiBad(`view "${key}" は画面設計の図なので、design（画面設計の id か名前）を書き、system は書かないでください（system を書くのは view "swimlane" のときだけです）。`);
+  if (args.design == null || args.system != null || args.target != null) {
+    throw aiBad(`view "${key}" は画面設計の図なので、design（画面設計の id か名前）を書き、system と target は書かないでください（system・target を書くのは view "swimlane" のときだけです）。`);
   }
   const d = aiResolveDesign(S, args.design);
   const view = AI_VIEWS[key];
@@ -24707,6 +25111,7 @@ function aiViewArea(args, areas, t = AI_AREA_VIEW) {
 const aiAreaFields = (doc, area) => (area == null ? (doc.areas ? { areas: doc.areas } : {}) : { areas: doc.areas || 1, area });
 // スイムレーン図の画像（第 9 段階）。ごみ箱のシステムも描ける
 function aiSwimlaneImage(S, args) {
+  if (args.target != null) return aiRelationImage(S, args); // アプリ相関図（v2.0.0 #v2-4）
   if (args.system == null || args.design != null) {
     throw aiBad('view "swimlane"（スイムレーン図）はアプリの図なので、system（アプリの id か名前）を書き、design は書かないでください。');
   }
@@ -24715,6 +25120,20 @@ function aiSwimlaneImage(S, args) {
   const doc = swimlaneImageDoc(S, y, area);
   return new AiRendered(
     { system: aiSystemBrief(y), view: 'swimlane', boxes: doc.boxes, arrows: doc.arrows, ...aiAreaFields(doc, area) },
+    { kind: 'image', html: doc.html, width: doc.width, height: doc.height },
+  );
+}
+// アプリ相関図の画像（view "swimlane" の target。v2.0.0 #v2-4）。描くのはアプリのスイムレーン図と同じ関数
+function aiRelationImage(S, args) {
+  if (args.system != null || args.design != null) {
+    throw aiBad('target（システム）を書いたときは、system と design は書かないでください（view "swimlane" の target は、そのシステムのアプリ相関図です）。');
+  }
+  const target = aiResolveTarget(S, args.target);
+  const o = relationOwner(S, target);
+  const area = aiViewArea(args, swimlaneImageDoc(S, o).areas);
+  const doc = swimlaneImageDoc(S, o, area);
+  return new AiRendered(
+    { target: targetLabel(target), updatedAt: o.updatedAt, view: 'swimlane', boxes: doc.boxes, arrows: doc.arrows, ...aiAreaFields(doc, area) },
     { kind: 'image', html: doc.html, width: doc.width, height: doc.height },
   );
 }
@@ -24833,6 +25252,8 @@ const AI_TOOLS = {
   add_to_system: { write: true, run: aiAddToSystem },
   remove_from_system: { write: true, run: aiRemoveFromSystem },
   set_swimlane: { write: true, run: aiSetSwimlane },
+  get_app_relation: { write: false, run: aiGetAppRelation },
+  set_app_relation: { write: true, run: aiSetAppRelation },
   list_materials: { write: false, run: aiListMaterials },
   read_material: { write: false, run: aiReadMaterial },
   swimlane_from_bdm: { write: true, run: aiSwimlaneFromBdm },
@@ -24914,7 +25335,7 @@ function aiBandHtml() {
   } else if (b.kind === 'system') {
     // システム（第 9 段階）は、光らせる部品がないので、帯の文と件数と「開く」（そのシステムの画面。もう開いていれば出さない）
     const here = ui.view === 'system' && ui.systemId === b.systemId;
-    const open = ui.view === 'editor' ? currentDesign() : ui.view === 'system' && !here ? findSystem(store.state, ui.systemId) : null;
+    const open = ui.view === 'editor' ? currentDesign() : ui.view === 'system' && !here ? findSwim(store.state, ui.systemId) : null;
     text = `${who} が「${esc(b.name)}」を${b.created ? '作りました' : `変更しました（変更点 ${b.count} 件）`}。${open ? `開いている「${esc(open.name)}」は変わっていません。` : ''}`;
     // 設計ノートだけを直したときの「開く」は、設計ノートの入口で開く（第 10 段階。オレンジの帯の「設計ノートを開く」とそろえる）
     const act = b.notesOnly ? 'ai-open-system-notes' : 'ai-open-system';
@@ -24930,7 +25351,7 @@ function aiWarnHtml() {
   const w = aiView.warn;
   if (!w) return '';
   // 開いている画面設計か、開いているシステム（システムの画面。第 9 段階）
-  const open = ui.view === 'editor' ? currentDesign() : ui.view === 'system' ? findSystem(store.state, ui.systemId) : null;
+  const open = ui.view === 'editor' ? currentDesign() : ui.view === 'system' ? findSwim(store.state, ui.systemId) : null;
   let text = `<b>${esc(w.label)}</b> が「${esc(w.name)}」を${w.created ? '作った' : '変更した'}ので、元に戻す（Ctrl+Z）の履歴を消しました。`;
   if (open && !w.openChanged && !(ui.view === 'system' && open.id === w.systemId)) text += `開いている「${esc(open.name)}」は変わっていません。`;
   if (w.sysNote) text += esc(w.sysNote); // 画面設計の道具が、開いているシステムも変えたとき
@@ -25011,6 +25432,7 @@ function aiViewBefore(S, systems = new Map(), sys = null) {
 // AI が直した後の知らせ（aiWrite で、中身が変わったときに呼ぶ。描き直しは呼ぶ側）。mode は元に戻すの履歴の扱い（true か 'clear'）。
 // システムの道具（tx.system・tx.createdSystem）は、知らせの名前をシステムの名前にする（第 9 段階）
 function aiAfterWrite(tx, mode, hadHistory, beforeMap, seen) {
+  if (tx.relation != null) { aiNoteRelationEdited(tx, mode, hadHistory); return; } // アプリ相関図（v2.0.0 #v2-4）
   const S = store.state;
   const label = aiClientLabel(tx.ctx.client);
   const sys = tx.system || tx.createdSystem ? findSystem(S, tx.createdSystem || tx.system.id) : null;
@@ -25642,6 +26064,7 @@ function exposeForTest() {
     SWIM_HDR, SWIM_LANE, SWIM_STEP, SWIM_SHAPES, SWIM_W_MAX, swimBoxSize, swimTextW, swimStoredPos, swimDrawing, swimRoutes,
     SWIM_LANE_MIN, SWIM_SIZE_MIN, swimSizeOf, swimShapeOf, swimLaneWOf, swimLabelCenter, polyAt, polyProject, swimSnap, swimPlaceSnap, swimLaneAt, swimPartnerTargets, swimGapAdjustOf, swimGapEdge, swimWithGroup, swimFramesOf, SWIM_FRAME_MIN, SWIM_HEX,
     arrangeSwimView, swimDrawn: () => swimDrawn,
+    relationId, isRelationId, relationOwner, relationRecord, findSwim, swimShownOwner, RELATION_CONTENT_KEYS, REL_PANELS, newSystemWithDialog,
     mapWires, mapWireEnds, mapWireLayout, mapWireRoute, mapEdgesSvg, WIRE_PITCH,
     FLOW_THUMB_W, FLOW_THUMB_H, flowBoxH, withoutFlowThumbs,
     SYSTEM_CONTENT_KEYS, systemContentOf, systemContent, systemContentFrom, normalizeSystemRevision, systemRevisionRow, systemFromSnapshot, systemChangeCount, notesChangeCount, aiOnlyNotesChanged,
