@@ -19774,7 +19774,8 @@ const COVER_MORE_H = 26; // 表の下の断り書きの 1 行の高さ（.cv-des
 function systemCoverHtml(y, state, P, rows, total, exportedAt, { descCut = false, roleMax = null } = {}) {
   const counts = `役割 ${y.roles.length} つ・画面設計 ${designsOfSystem(state, y).length} つ・工程 ${swimlaneModel(state, y).nodes.length} つ`;
   const updated = y.updatedAt ? `<span>最終更新 ${esc(fmtDateTime(y.updatedAt))}</span>` : ''; // 読み込んだデータで日時がないとき（new Date(null) は 1970 年になる）は出さない
-  const meta = `<span>出力した日 <b>${esc(fmtDateTime(exportedAt).slice(0, 10))}</b></span>${updated}<span>${counts}</span>`;
+  // 頭にアプリのシステムの札（画面設計書の表紙と同じ形。v2.0.0 #v2-2）
+  const meta = `${targetChip(y.target)}<span>出力した日 <b>${esc(fmtDateTime(exportedAt).slice(0, 10))}</b></span>${updated}<span>${counts}</span>`;
   return coverShell(P, { kicker: 'アプリ設計書', title: y.name, meta, desc: coverDescHtml(P, y.description, descCut, 'モックイメージメーカーのアプリの画面の「概要」で'),
     list: ['画面設計の一覧', systemListTable(rows)], side: ['役割', systemRoleTable(y, roleMax)], total });
 }

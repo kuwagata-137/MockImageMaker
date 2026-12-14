@@ -226,6 +226,20 @@ test('［＋ 新しいアプリ］のウィンドウ: 「システム」の欄�
   assert.deepEqual(list().slice(4, 8), [['見出し', 'Salesforce', 'アプリ 2 件', true], ['顧客管理', '2 つ', false], ['問い合わせ管理', '0 つ', true], ['（アプリ未登録）', '1 つ', false]]);
 });
 
+test('アプリ設計書（PDF）の表紙: 小見出し「アプリ設計書」・名前の下の行の頭にアプリのシステムの札・画面設計の一覧の列の見出し「システム」', async (t) => {
+  const { app, api, sys } = await boot(t);
+  const opts = { paper: 'A4', orient: 'landscape', systemCover: true, swimlane: true, notes: true, cover: true, map: true, items: true, process: true, flow: true };
+  const doc = api.exportSystemDocument(api.store.state.systems.find((y) => y.id === 'y-cust'), api.store.state, opts, '2026-12-14T00:00:00.000Z');
+  const box = app.document.createElement('div');
+  box.innerHTML = doc.html.replace(/^[\s\S]*<body[^>]*>|<\/body>[\s\S]*$/g, '');
+  const cover = box.querySelector('.pg');
+  assert.equal(cover.querySelector('.cv-kicker').textContent, 'アプリ設計書');
+  assert.equal(cover.querySelector('.cv-meta .chip').textContent, 'Salesforce');
+  assert.equal(sys('y-cust').target, 'salesforce');
+  assert.deepEqual([...cover.querySelectorAll('.cv-table th')].slice(0, 3).map((e) => e.textContent), ['画面設計', 'システム', 'ページ']);
+  assert.match(doc.html, /<title>顧客管理_アプリ設計書<\/title>/);
+});
+
 test('メニューの命令: 「新しいアプリ…」（newSystem）と「新しいシステム…」（newTarget）。編集の画面からは一覧へ戻ってからウィンドウを開く', async (t) => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /commandItem\('新しい画面設計…', 'newDesign'\),\s*commandItem\('新しいアプリ…', 'newSystem'\),\s*commandItem\('新しいシステム…', 'newTarget'\),/);
