@@ -71,7 +71,7 @@ test('通し: 送信すると、身代わりの Claude Code に開いている�
   assert.equal(text($('#ais-log .ais-done')), '✓ 完了しました（画面設計は変わっていません）', '身代わりは画面設計を変えない');
   assert.equal($('#ais-log .ais-run'), null);
   const got = JSON.parse(fs.readFileSync(log, 'utf8'));
-  assert.match(got.input, /開いている画面設計: 「顧客管理」（id: d1）\n開いている画面: 「新規登録」（id: s1）/);
+  assert.match(got.input, /開いている画面設計: 名前 "顧客管理"・id "d1"\n開いている画面: 名前 "新規登録"・id "s1"/);
   assert.match(got.input, /指示:\nこの画面に、項目「電話番号」を追加して$/);
   assert.equal(got.args.includes('--strict-mcp-config'), true);
   assert.equal(got.args.includes('--resume'), false);
