@@ -265,6 +265,22 @@ function seedPage(o) {
     available: true, pick: canceled, addDropped: canceled, read: canceled, bdmPlan: canceled, bdmExport: canceled,
     sweep: async () => ({ ok: true, removedFiles: 0, removedDirs: 0 }), removeSystem: async () => ({ ok: true, removed: 0 }),
   };
+  // 業務フロー図（第 8 章。v2.0.0 #v2-5）の MPD の窓口の身代わり。o.bizPlans があるときだけ置く（ファイルは読まない・書かない）。
+  // pick は window.__mpdQueue の先頭の名前の MPD を写した返事（n 回目は m-n.html）、bdmPlan はその MPD の案（node で本物の bdm-swimlane.js から作った案）
+  if (o.bizPlans) {
+    window.__mpdQueue = [];
+    let n = 0;
+    Object.assign(window.materialsAPI, {
+      pick: async () => {
+        const name = window.__mpdQueue.shift();
+        if (!name) return { ok: false, canceled: true };
+        n += 1;
+        return { ok: true, added: [{ id: 'm-' + n, name, kind: 'bdm', size: 48213, file: 'm-' + n + '.html' }], skipped: [] };
+      },
+      bdmPlan: async (req) => ({ ok: true, plan: o.bizPlans[req.file] }),
+      bdmExport: async (req) => ({ ok: true, path: docs + req.name, warnings: [], counts: {} }),
+    });
+  }
 }
 
 // 新しいページでアプリを開き直す（章ごとに開き直し、前の章の操作と、前に置いた読み込み前の処理が残らないようにする）
@@ -279,7 +295,7 @@ async function open(opts = {}) {
   const { connectInfo } = require(path.join(ROOT, 'automation-connect.js'));
   const where = 'C:\\Users\\user\\AppData\\Local\\Programs\\MockImageMaker';
   const info = connectInfo({ packaged: true, execPath: where + '\\MockImageMaker.exe', resourcesPath: where + '\\resources', root: ROOT });
-  await B.initScript(seedPage, { schemaVersion, desk: opts.desk !== false, connectInfo: info, aiSide: !!opts.aiSide });
+  await B.initScript(seedPage, { schemaVersion, desk: opts.desk !== false, connectInfo: info, aiSide: !!opts.aiSide, bizPlans: opts.bizPlans || null });
   await page.goto(pathToFileURL(path.join(ROOT, HTML_NAME)).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__test__ && window.__test__.ready);
   await ev(pageHelpers);
@@ -708,6 +724,63 @@ async function relationSample() {
   await sleep(150);
 }
 
+// 第 8 章 業務フロー図（v2.0.0 #v2-5）の MPD の見本。架空の業務「出張の申請から精算まで」（試験の見本 test/fixtures/materials/bdm-trip-state.json。読むだけ）。
+// 第 2 版は、取り込み直しの確認のウィンドウの数が出るように、工程の名前の変更（出張を申請する → 出張の申請書を書く）・削除（出張精算書）・追加（旅費を振り込む）をした物
+// （tools/shoot-business-flow.js と同じ変更）。案は本物の bdm-swimlane.js で作り、資料の窓口の身代わり（seedPage の o.bizPlans）に渡す
+function bizPlans() {
+  const { bdmPlan } = require(path.join(ROOT, 'bdm-swimlane.js'));
+  const trip = JSON.parse(fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'materials', 'bdm-trip-state.json'), 'utf8'));
+  const v1 = { ...trip, diagramName: '出張の申請から精算まで' };
+  const v2 = JSON.parse(JSON.stringify(v1));
+  v2.nodes.find((x) => x.id === 'e5').text = '出張の申請書を書く';
+  v2.nodes = v2.nodes.filter((x) => x.id !== 'e10');
+  v2.edges = v2.edges.filter((e) => e.to !== 'e10');
+  v2.nodes.push({ id: 'e30', type: 'rect', lid: 'e3', x: 500, y: 540, w: 120, h: 37, text: '旅費を振り込む' });
+  v2.edges.push({ id: 'e31', from: 'e9', to: 'e30', label: '' });
+  v2.uid = 31;
+  return { 'm-1.html': bdmPlan(v1), 'm-2.html': bdmPlan(v2) };
+}
+// 業務フロー図の見本: 見本（sampleAll）に、Salesforce のアプリ「経費管理」（画面設計「支払」）を追加し、
+// 最初の画面の「＋ MPD から業務フロー図を追加する」で業務フロー図を作り、工程のリンク先を AI のツールで付ける（人が右のパネルで選ぶのと同じ中身）。
+// kintone の出張管理と Salesforce の経費管理にまたがる業務の流れにする。ほかの章の画像を変えないよう、見本ではなく、この場面だけで足す
+async function bizSample() {
+  await sampleAll({ notes: false, materials: false });
+  await call('create_system', { name: '経費管理', target: 'Salesforce', description: '経理が、社員への支払を登録するアプリ。' });
+  await call('create_design', { name: '支払', target: 'Salesforce', look: 'standard', description: '社員への支払', system: '経費管理' });
+  await call('edit_screen', { design: '支払', ops: [{ op: 'update', screen: '画面 1', name: '支払の登録' }] });
+  await call('layout_screen', { design: '支払', screen: '支払の登録', layout: { columns: 2, rows: [
+    [{ item: '支払先', type: 'text1' }, { item: '金額', type: 'number' }], [{ item: '支払日', type: 'date' }],
+  ] } });
+  await clearAiMarks();
+  await T(() => { window.__mpdQueue.push('出張の申請から精算まで.html'); });
+  await click('.sys-list [data-action="add-biz"]');
+  await page.waitForFunction(() => window.__test__.ui.view === 'system');
+  const flow = await T(() => window.__test__.ui.systemId);
+  await call('set_business_flow', { flow, links: [
+    { step: '出張を申請する', ref: { app: SYS, design: '出張申請', screen: '新規申請', state: '申請' } },
+    { step: '出張申請システムに入力', ref: { app: SYS, design: '出張申請', screen: '一覧' } },
+    { step: '上長が承認する', ref: { app: SYS, design: '出張申請', screen: '承認', state: '承認待ち' } },
+    { step: '概算払いを処理する', ref: { app: '経費管理', design: '支払', screen: '支払の登録' } },
+    { step: '出張精算書', ref: { app: SYS, design: '旅費精算' } },
+  ] });
+  // AI のツールで付けた跡（紫のバー・履歴の「AI が変更する前の状態」の行）を写さない
+  await T((id) => {
+    const t = window.__test__;
+    t.store.commit((s) => { const f = s.bizFlows.find((x) => x.id === id); f.revisions = f.revisions.filter((r) => r.kind !== 'ai'); });
+    t.store.clearHistory();
+    t.aiView.band = null; t.aiView.warn = null;
+  }, flow);
+  await clearAiMarks();
+  await hideToast();
+  return flow;
+}
+// 業務フロー図の工程を、文字で探して選ぶ
+const selectBizStep = (text) => T((tx) => {
+  const t = window.__test__;
+  const f = t.findBizFlow(t.store.state, t.ui.systemId);
+  t.selectStep(f.swimlane.steps.find((w) => w.text === tx).id);
+}, text);
+
 // ============================================================
 //  章ごとの撮影
 // ============================================================
@@ -725,14 +798,17 @@ const CHAPTERS = {
       { box: '.sys-block .sys-head', n: 4 },
       { box: { sel: '.sys-block .card', i: 0 }, n: 5 },
     ] });
-    // 2.2 左の一覧: システムの見出し・システムの名前（押すとシステムの画面。v2.0.0 #v2-4）・アプリの行・（アプリ未登録）の行・一覧の下の 2 つのボタン。
+    // 2.2 左の一覧: システムの見出し・システムの名前（押すとシステムの画面。v2.0.0 #v2-4）・アプリの行・（アプリ未登録）の行・一覧の下の 2 つのボタンと、
+    // ［＋ MPD から業務フロー図を追加する］（v2.0.0 #v2-5。業務フロー図の段は、業務フロー図がないので出ない。段は第 8 章の bf_home で撮る）。
     // 番号は行の右の外に置く（行の数の字に重ねない）。システムの名前の番号は、名前の右（「アプリ 1 件」の字との間の空き）に置く
     await shot('home_list', { clip: '.sys-list', pad: 8, anno: [
       { box: { sel: '.sys-list .sys-sec', i: 0 }, n: 1, pad: 0, at: 'r', bdx: 18 },
       { box: { sel: '.sys-list .sys-sec button.nm', i: 0 }, n: 2, pad: 2, at: 'r', bdx: 14 },
       { box: { sel: '.sys-list .sys-item:not(.lone)', i: 0 }, n: 3, pad: 0, at: 'r', bdx: 18 },
       { box: { sel: '.sys-list .sys-item.lone', i: 0 }, n: 4, pad: 0, at: 'r', bdx: 18 },
-      { box: '.sys-list .sys-new', n: 5, pad: 2, at: 'r', bdx: 18 },
+      // 5 と 6 のボタンは隙間なく並ぶので、枠が重ならないよう内側に寄せる
+      { box: ['.sys-list [data-action="new-target"]', '.sys-list [data-action="new-system"]'], n: 5, pad: -2, at: 'r', bdx: 18 },
+      { box: '.sys-list [data-action="add-biz"]', n: 6, pad: -2, at: 'r', bdx: 18 },
     ] });
     await shot('home_card', { clip: { sel: '.sys-block .card', i: 0 }, anno: [{ box: { sel: '.sys-block .card .card-more', i: 0 }, n: 1, at: 'tr', pad: 2 }] });
     // カードの「…」のメニュー
@@ -1420,6 +1496,84 @@ const CHAPTERS = {
     await rest();
     // 番号は枠の中の左上の空いた所に置く（枠の角に置くと、切り抜きにウィンドウの題名の字が半分だけ入り、下の辺に置くと「戻る」の字に重なる）
     await shot('rel_back', { clip: { sel: '#toolbar .rgroup', text: 'システムへ戻る' }, pad: 6, anno: [{ box: '#tb-home', n: 1, pad: 2, at: 'tl', bdx: 14, bdy: 14 }] });
+  },
+
+  // 8 章 業務フロー図（v2.0.0 #v2-5）。MPD の窓口の身代わりを置いて撮る（ファイルは読まない・書かない）
+  async bizflow() {
+    await open({ bizPlans: bizPlans() });
+    await bizSample();
+    // 8.1 最初の画面の左の一覧の「業務」の段と［＋ MPD から業務フロー図を追加する］
+    await T(() => window.__test__.goHome());
+    await sleep(300);
+    await hideToast();
+    await rest();
+    await shot('bf_home', { clip: '.sys-list', pad: 8, anno: [
+      { box: '.sys-list .sys-sec-box.biz .sys-sec', n: 1, pad: 0, at: 'r', bdx: 18 },
+      { box: '.sys-list .sys-item.biz', n: 2, pad: 0, at: 'r', bdx: 18 },
+      { box: '.sys-list [data-action="add-biz"]', n: 3, pad: 2, at: 'r', bdx: 18 },
+    ] });
+    // 8.2 業務フロー図の画面（図全体が写るように「全体を表示」を押す）
+    await click('.sys-list .sys-item.biz');
+    await page.waitForFunction(() => window.__test__.ui.view === 'system');
+    await sleep(400);
+    await run('zoomFit');
+    await sleep(300);
+    await hideToast();
+    await rest();
+    await shot('bf_overview', { anno: [
+      { box: '#toolbar .rgroup:has(#sys-biz-reimport)', n: 1, pad: -2, at: 'tr', bdx: -10, bdy: 10 },
+      { box: ['#sys-list .sys-entry[data-panel="overview"]', '#sys-list .sys-entry[data-panel="history"]'], n: 2, pad: 2, at: 'tr', bdx: -10 },
+      { box: ['#sys-list .sys-dhead', '#sys-list .biz-link'], n: 3, pad: 4, at: 'tr', bdx: -10 },
+      { box: '#sys-swim', n: 4, pad: 2 },
+      { box: '#sys-side', n: 5, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+    ] });
+    // 8.3 工程のリンク先（Salesforce の画面設計をリンク先にした工程を選び、右のパネルのリンク先と元にした MPD の工程が全部見えるところまで送る）
+    await selectBizStep('概算払いを処理する');
+    await sleep(300);
+    await T(() => { const r = document.querySelector('#sys-side .biz-src'); r.scrollIntoView({ block: 'end' }); document.querySelector('#sys-side').scrollTop += 16; document.documentElement.scrollTop = 0; });
+    await sleep(200);
+    await hideToast();
+    await rest();
+    // 番号は、欄の見出しとボタンの字に重ならないよう、選択欄の枠は右上、2 つのボタンは外側の横、元にした MPD の工程は右上に置く
+    await shot('bf_link', { anno: [
+      { box: '#sys-swim #swim-rs', n: 1, pad: 4, at: 'tl' },
+      { box: '#sys-side .biz-ref .field', n: 2, pad: 2, at: 'tr', bdx: -10 },
+      { box: '#sys-side [data-action="sys-ref-open"]', n: 3, pad: 3, at: 'l', bdx: -6 },
+      { box: '#sys-side [data-action="sys-biz-walk"]', n: 4, pad: 3, at: 'r', bdx: 10 },
+      { box: '#sys-side .biz-src', n: 5, pad: 2, at: 'tr', bdx: -10 },
+    ] });
+    // 8.4 画面設計の側の「業務フロー図の工程」（工程「出張を申請する」のリンク先〔出張申請の新規申請〕を開き、右のパネルを送る）
+    await selectBizStep('出張を申請する');
+    await sleep(300);
+    await click('#sys-side [data-action="sys-ref-open"]');
+    await page.waitForFunction(() => window.__test__.ui.view === 'editor');
+    await sleep(500);
+    await scrollCanvasToAll(['#stage .screen', '#stage .callout'], 16);
+    await T(() => { const el = document.querySelector('#side-settings .biz-uses'); el.scrollIntoView({ block: 'end' }); document.querySelector('#side-settings').scrollTop += 16; document.documentElement.scrollTop = 0; });
+    await sleep(200);
+    await hideToast();
+    await rest();
+    await shot('bf_uses', { anno: [
+      { box: '#tb-home', n: 1, pad: 2, at: 'tr', bdx: -8, bdy: 8 },
+      { box: '#side-settings .biz-uses', n: 2, pad: 2, at: 'tl', bdx: -4 },
+    ] });
+    // 8.5 元にした MPD（業務フロー図へ戻ってから開く）
+    await click('#tb-home');
+    await page.waitForFunction(() => window.__test__.ui.view === 'system');
+    await sleep(300);
+    await T(() => window.__test__.selectStep(null));
+    await click('#sys-list .sys-entry[data-panel="source"]');
+    await sleep(300);
+    await hideToast();
+    await rest();
+    await shot('bf_source', { clip: '#sys-view > *', pad: 12 });
+    // 8.5 取り込み直しの確認のウィンドウ（第 2 版の MPD を選んだところ）
+    await T(() => { window.__mpdQueue.push('出張の申請から精算まで_第2版.html'); });
+    await click('#toolbar [data-action="sys-biz-reimport"]');
+    await page.waitForSelector('#dialog-root .modal');
+    await sleep(300);
+    await rest();
+    await shot('bf_reimport', { clip: '.modal', pad: 12 });
   },
 
   // 8 章 AI とつなぐ
