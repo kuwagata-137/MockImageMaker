@@ -5148,6 +5148,8 @@ function bizFromSnapshot(snap, state) {
   return bizContentOf(c);
 }
 const sameAsBizRevision = (state, f, r) => canonicalJson(bizFromSnapshot(r.snapshot, state)) === bizContent(f);
+// 取り込み直す前と後で、中身が変わったかを比べる JSON（工程の src の資料の行の id は、取り込み直すたびに変わるので比べない）
+const bizImportJson = (f) => canonicalJson({ ...bizContentOf(f), swimlane: { ...f.swimlane, steps: f.swimlane.steps.map((w) => (isObj(w.src) ? { ...w, src: { ...w.src, material: null } } : w)) } });
 const bizRevisionTitle = (r) => (r.kind === 'import' ? 'MPD を取り込み直す前の状態' : systemRevisionTitle(r));
 const BIZ_IMPORT_ROWS_MAX = 10; // 「MPD を取り込み直す前の状態」の行は、業務フロー図ごとに新しい方から 10 行まで（Claude が決めた。「戻す前の状態」と同じ数）
 // 工程がリンク先を指しているか（システム・アプリ・画面設計のどれか）
@@ -6528,12 +6530,12 @@ const actions = {
     if (!f || !isObj(plan) || !Array.isArray(plan.steps) || !isObj(material) || !str(material.file)) return null;
     const source = bizSourceRow(material);
     const r = bizReimport(f, plan, source.id);
-    const before = bizContent(f);
+    const before = bizImportJson(f);
     let changed = false;
     mutateBizFlow(id, (ff) => {
       const row = bizRevisionRow(ff, 'import', { note: ff.source ? `「${ff.source.name}」から取り込んだ中身` : '' });
       Object.assign(ff, { roles: r.roles, swimlane: r.swimlane, source: { ...source, keys: r.keys } });
-      changed = bizContent(ff) !== before;
+      changed = bizImportJson(ff) !== before;
       if (!changed) return;
       ff.revisions.push(row);
       trimRevisionRows(ff, 'import', BIZ_IMPORT_ROWS_MAX);

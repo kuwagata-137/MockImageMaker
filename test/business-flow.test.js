@@ -298,3 +298,230 @@ test('［▶ 操作確認］: リンク先の画面から操作確認モード�
   b.api.endWalkthrough();
   assert.deepEqual([b.api.ui.view, b.api.ui.designId, b.api.ui.editorFrom], ['editor', 'd-trip', id]);
 });
+
+// ── MPD の取り込み直し ──
+// 業務フロー図を作り、工程 2 つにリンク先を付け、業務フロー図で工程を 1 つ追加して、概算払いを処理する → その工程 の矢印を付ける
+async function linkedFlow(b) {
+  const id = await addFlow(b);
+  const S = () => b.api.store.state;
+  const w5 = b.stepOf(id, 'e5');
+  const w10 = b.stepOf(id, 'e10');
+  b.api.actions.updateStep(id, w5.id, { ref: { target: 'kintone', appId: 'y-trip', designId: 'd-trip', screenId: 's-in' } });
+  b.api.actions.updateStep(id, w10.id, { ref: { appId: 'y-pay', target: 'salesforce' } });
+  const f = b.api.findBizFlow(S(), id);
+  const mine = b.api.actions.addStep(id, { roleId: f.roles[2].id, kind: 'task', text: '旅費規程を見る' });
+  b.api.actions.addEdge(id, b.stepOf(id, 'e9').id, mine);
+  return { id, w5, w10, mine };
+}
+// 新しい版の MPD（mpdV2 に、申請者のレーンの 2 つの工程の並べ替えも足した物）
+function mpdV2Reordered() {
+  const s = mpdV2();
+  const [a, c] = [s.nodes.find((n) => n.id === 'e5'), s.nodes.find((n) => n.id === 'e6')];
+  [a.y, c.y] = [c.y, a.y];
+  return s;
+}
+
+test('取り込み直し: 工程の追加・削除・名前の変更・並べ替えがあっても、工程の src で照合して、工程の id とリンク先を保つ。確認のウィンドウに照合の数。履歴に「MPD を取り込み直す前の状態」', async (t) => {
+  const b = await boot(t);
+  const { id, w5, w10, mine } = await linkedFlow(b);
+  const before = b.flow(id);
+  const ids0 = new Map(before.swimlane.steps.filter((w) => w.src).map((w) => [w.src.id, w.id]));
+  b.materials.queue.push({ name: '出張申請の流れ（第 2 版）.html', state: mpdV2Reordered() });
+  click(b.$('#toolbar [data-action="sys-biz-reimport"]'));
+  await waitFor(() => b.dialog(), { label: '確認のウィンドウ' });
+  assert.deepEqual(b.materials.calls.pick, [id, id], '同じ業務フロー図のフォルダに写す');
+  assert.equal(b.$('#dialog-root .modal-title, #dialog-root h2').textContent, 'MPD を取り込み直しますか？');
+  assert.deepEqual(b.$$('#dialog-root .biz-stats tr').map((tr) => tr.textContent.replace(/\s+/g, '')), [
+    '照合できた工程（リンク先を残す）7つ', 'MPDで追加された工程（追加する）1つ', 'MPDにない工程（削除する）1つ（そのうちリンク先のある工程1つ）', 'この業務フロー図で追加した工程（残す）1つ',
+  ]);
+  assert.ok(b.$('#dialog-root [data-dlg="ok"]').classList.contains('danger'), 'リンク先のある工程が消えるときは危ない操作の色');
+  b.ok();
+  await waitFor(() => /取り込み直しました/.test(b.toast()), { label: 'お知らせ' });
+  const f = b.flow(id);
+  for (const box of ['e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e11']) assert.equal(b.stepOf(id, box).id, ids0.get(box), `${box} の工程の id を保つ`);
+  assert.equal(b.stepOf(id, 'e5').text, '出張の申請書を書く', 'MPD で変えた名前');
+  assert.deepEqual(b.stepOf(id, 'e5').ref, { target: 'kintone', appId: 'y-trip', designId: 'd-trip', screenId: 's-in', stateId: null }, 'リンク先を保つ');
+  assert.ok(b.stepOf(id, 'e6').col < b.stepOf(id, 'e5').col, '並べ替えた順（列）は MPD のもの');
+  assert.equal(f.swimlane.steps.some((w) => w.id === w10.id), false, 'MPD で削除した工程は削除する');
+  assert.equal(b.stepOf(id, 'e30').text, '旅費を振り込む', 'MPD で追加した工程を追加する');
+  assert.equal(f.swimlane.steps.find((w) => w.id === mine).text, '旅費規程を見る', '業務フロー図で追加した工程は残す');
+  assert.ok(f.swimlane.edges.some((e) => e.from === b.stepOf(id, 'e9').id && e.to === mine), '業務フロー図で追加した工程の矢印も残す');
+  assert.deepEqual(f.source.keys, ['e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e11', 'e30']);
+  assert.equal(f.source.name, '出張申請の流れ（第 2 版）.html');
+  assert.equal(b.stepOf(id, 'e5').src.material, f.source.id, 'src の資料の行は新しい MPD');
+  assert.deepEqual(f.revisions.map((r) => [r.kind, r.note]), [['import', '「出張申請の流れ.html」から取り込んだ中身']]);
+  assert.equal(f.revisions[0].snapshot.swimlane.steps.length, 9);
+  assert.match(b.toast(), /照合 7・追加 1・削除 1・残した工程 1/);
+  b.api.openSystemPanel('history');
+  assert.match(b.$('#sys-view').textContent, /MPD を取り込み直す前の状態/);
+  assert.match(b.list(), /履歴1件/);
+  // 元に戻す（Ctrl+Z）1 回で、中身と元にした MPD が戻る
+  b.api.runCommand('undo');
+  assert.deepEqual(b.flow(id), before);
+});
+
+test('取り込み直し: 確認のウィンドウでキャンセルすると変えない。同じ中身の MPD は、元にした MPD だけを置き換える。文字も役割も変わった箱は、別の工程として扱う', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const before = b.flow(id);
+  b.materials.queue.push({ name: '第 2 版.html', state: mpdV2() });
+  click(b.$('#toolbar [data-action="sys-biz-reimport"]'));
+  await waitFor(() => b.dialog(), { label: '確認のウィンドウ' });
+  b.cancel();
+  await ticks();
+  assert.deepEqual(b.flow(id), before, 'キャンセルでは変わらない');
+  b.materials.queue.push({ name: '同じ図.html', state: MPD_V1 });
+  click(b.$('#toolbar [data-action="sys-biz-reimport"]'));
+  await waitFor(() => b.dialog(), { label: '確認のウィンドウ' });
+  assert.equal(b.$('#dialog-root [data-dlg="ok"]').classList.contains('danger'), false);
+  b.ok();
+  await waitFor(() => /同じ中身/.test(b.toast()), { label: 'お知らせ' });
+  const noMat = (f) => f.swimlane.steps.map((w) => ({ ...w, src: { ...w.src, material: null } }));
+  assert.deepEqual(noMat(b.flow(id)), noMat(before), '工程は変わらない（src の資料の行だけ新しい MPD）');
+  assert.equal(b.flow(id).source.name, '同じ図.html');
+  assert.equal(b.flow(id).revisions.length, 0, '中身が変わらないときは履歴の行を残さない');
+  // 別の図（同じ箱の id で、文字も役割も違う）
+  const other = JSON.parse(JSON.stringify(MPD_V1));
+  other.nodes.find((n) => n.id === 'e7').text = '経理が確かめる';
+  other.nodes.find((n) => n.id === 'e7').lid = 'e3';
+  other.nodes.find((n) => n.id === 'e7').x = 520;
+  const w7 = b.stepOf(id, 'e7').id;
+  const st = b.api.bizReimport(b.api.findBizFlow(b.S(), id), bdmPlan(other), 'm-x').stats;
+  assert.deepEqual(plain(st), { matched: 7, added: 1, removed: 1, removedLinked: 0, kept: 0 });
+  b.materials.queue.push({ name: '別の図.html', state: other });
+  click(b.$('#toolbar [data-action="sys-biz-reimport"]'));
+  await waitFor(() => b.dialog(), { label: '確認のウィンドウ' });
+  b.ok();
+  await waitFor(() => /取り込み直しました/.test(b.toast()), { label: 'お知らせ' });
+  assert.notEqual(b.stepOf(id, 'e7').id, w7, '文字も役割も違う箱は、新しい工程');
+});
+
+// ── MPD への出力 ──
+test('MPD に出力: 元にした MPD を元にし、対応しないシェイプ・グループ枠・補足を残し、業務フロー図で削除した工程のシェイプは外す。追加した工程は新しいシェイプ', async (t) => {
+  const b = await boot(t);
+  const { id, w10 } = await linkedFlow(b);
+  b.api.actions.deleteStep(id, w10.id);
+  click(b.$('#toolbar [data-action="sys-biz-export"]'));
+  await waitFor(() => /MPD に出力しました/.test(b.toast()), { label: 'お知らせ' });
+  assert.equal(b.toast(), 'MPD に出力しました（C:\\出力\\出張申請の流れ.html）。');
+  const req = b.materials.calls.export[0];
+  assert.equal(req.systemId, id);
+  assert.equal(req.file, 'm-1.html');
+  assert.equal(req.name, '出張申請の流れ.html');
+  assert.equal(req.plan.keepOriginal, true);
+  assert.deepEqual(req.plan.dropBoxes, ['e10'], '業務フロー図で削除した工程のシェイプ');
+  assert.deepEqual(req.plan.steps.map((s) => s.box), ['e4', 'e5', 'e6', 'e7', 'e8', 'e9', 'e11', null]);
+  const st = extractBdmState(b.materials.calls.lastHtml);
+  const ids = st.nodes.map((n) => n.id);
+  for (const keep of ['e20', 'e21']) assert.ok(ids.includes(keep), `${keep}（グループ枠・補足）は残す`);
+  assert.equal(ids.includes('e10'), false, '削除した工程のシェイプは外す');
+  assert.ok(st.edges.some((e) => e.id === 'e22'), '補足の矢印も残す');
+  assert.ok(st.nodes.some((n) => n.text === '旅費規程を見る'), '業務フロー図で追加した工程');
+  assert.equal(st.diagramName, '出張申請の流れ');
+  // 元にした MPD がない・資料の窓口に出力がないときは出力しない
+  const s2 = b.api.findBizFlow(b.S(), id);
+  b.api.store.commit(() => { s2.source = null; });
+  await b.api.exportBizFlowToMpd(id);
+  assert.equal(b.toast(), '元にした MPD がないので、MPD に出力できません。');
+  assert.equal(b.materials.calls.export.length, 1);
+});
+
+// ── 画面設計の側の一覧 ──
+test('編集の画面: 右のパネルの「業務フロー図の工程」に、その画面設計をリンク先にしている工程を出す（開いている画面の工程は太い枠）。押すと業務フロー図のその工程を開く', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const [w6, w9] = [b.stepOf(id, 'e6'), b.stepOf(id, 'e9')];
+  b.api.actions.updateStep(id, w6.id, { ref: { designId: 'd-trip', screenId: 's-in' } });
+  b.api.actions.updateStep(id, w9.id, { ref: { designId: 'd-trip' } });
+  b.api.openDesign('d-pay');
+  assert.equal(b.$('#side-settings .biz-uses'), null, 'リンク先にしている工程がない画面設計には出さない');
+  b.api.openDesign('d-trip');
+  b.api.openScreen('s-in');
+  assert.equal(b.$('#side-settings .biz-uses .panel-title').textContent, '業務フロー図の工程 2 つ');
+  assert.deepEqual(b.$$('#side-settings .biz-use').map((e) => [e.querySelector('b').textContent, e.querySelector('small').textContent, e.classList.contains('here')]), [
+    ['出張申請システムに入力', '出張申請の流れ › 申請の入力', true], ['概算払いを処理する', '出張申請の流れ', false],
+  ]);
+  click(b.$$('#side-settings .biz-use')[1]);
+  assert.deepEqual([b.api.ui.view, b.api.ui.systemId, b.api.ui.sysPanel], ['system', id, 'swimlane']);
+  assert.deepEqual(plain(b.api.ui.stepSels), [w9.id], 'その工程を選ぶ');
+  assert.ok(b.node(w9.id).classList.contains('sel'));
+});
+
+// ── 保存と読み直し・データの形 ──
+test('保存と読み直し: state.bizFlows に保存し、読み直しても同じ（データの形の版は 4 のまま）。知らない欄は残し、形の違う欄は直す。起動時の掃除で元にした MPD を残す', async (t) => {
+  const b = await boot(t);
+  const { id } = await linkedFlow(b);
+  const saved = JSON.parse(b.app.window.localStorage.getItem(KEY));
+  assert.equal(saved.schemaVersion, 4);
+  assert.equal(saved.bizFlows.length, 1);
+  saved.bizFlows[0].futureField = { x: 1 };
+  saved.bizFlows.push({ id: 'oops', name: '  ', source: { name: 'a.html' }, swimlane: { steps: [{ id: 'w-x', roleId: 'l-x', kind: 'odd', text: 'x', ref: { target: '', appId: 3 } }] } });
+  const b2 = await boot(t, { state: saved });
+  const flows = b2.flows();
+  assert.deepEqual({ ...flows[0], futureField: undefined }, { ...b.flow(id), futureField: undefined }, '読み直しても同じ');
+  assert.deepEqual(flows[0].futureField, { x: 1 }, '知らない欄は残す');
+  assert.match(flows[1].id, /^bf-/, 'bf- でない id は新しい id');
+  assert.equal(flows[1].name, '名前なし');
+  assert.equal(flows[1].source, null, 'ファイルの名前のない元にした MPD は null');
+  assert.deepEqual(flows[1].swimlane.steps[0].ref, { designId: null, screenId: null, stateId: null }, '空のシステム・文字でないアプリは欄を外す');
+  assert.equal(flows[1].swimlane.steps[0].kind, 'task');
+  await waitFor(() => b2.materials.calls.sweep.length, { label: '起動時の掃除' });
+  assert.deepEqual(b2.materials.calls.sweep[0][id], ['m-1.html'], '元にした MPD のファイルは残す');
+  assert.deepEqual(b2.materials.calls.sweep[0][flows[1].id], []);
+  // 業務フロー図のない保存データは、欄を付けないまま
+  const b3 = await boot(t);
+  assert.equal('bizFlows' in b3.S(), false);
+});
+
+test('画面設計とアプリを完全に削除すると、業務フロー図の工程のリンク先から外す（工程は残す）。画面を削除すると、その画面だけ外す', async (t) => {
+  const b = await boot(t);
+  const { id, w5, w10 } = await linkedFlow(b);
+  b.api.actions.deleteScreen('d-trip', 's-in');
+  assert.deepEqual(b.stepOf(id, 'e5').ref, { target: 'kintone', appId: 'y-trip', designId: 'd-trip', screenId: null, stateId: null });
+  b.api.actions.trashDesign('d-trip');
+  b.api.actions.deleteDesignForever('d-trip');
+  assert.deepEqual(b.stepOf(id, 'e5').ref, { target: 'kintone', appId: 'y-trip', designId: null, screenId: null, stateId: null });
+  b.api.actions.trashSystem('y-pay');
+  b.api.actions.deleteSystemForever('y-pay');
+  assert.deepEqual(b.flow(id).swimlane.steps.find((w) => w.id === w10.id).ref, { target: 'salesforce', designId: null, screenId: null, stateId: null });
+  assert.equal(b.flow(id).swimlane.steps.find((w) => w.id === w5.id).text, '出張を申請する', '工程は残す');
+});
+
+// ── ごみ箱 ──
+test('ごみ箱: 概要の「この業務フロー図を削除する（ごみ箱へ移す）」で最初の画面へ。ごみ箱の「業務フロー図」から戻す・完全に削除する（元にした MPD のコピーも消す）', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  b.api.openSystemPanel('overview');
+  click(b.$('#sys-view [data-action="sys-biz-trash"]'));
+  assert.equal(b.api.ui.view, 'home');
+  assert.equal(b.$$('.sys-list .sys-item.biz').length, 0);
+  assert.match(b.toast(), /「出張申請の流れ」をごみ箱へ移しました/);
+  click(b.$('#home-trash [data-action="toggle-trash"]'));
+  assert.equal(b.$('#home-trash .trash-toggle').textContent, '▾ ごみ箱（1）');
+  assert.deepEqual(b.$$('#home-trash .trash-sub').map((e) => e.textContent), ['業務フロー図', '画面設計']);
+  click(b.$('#home-trash [data-action="restore-biz"]'));
+  assert.equal(b.flow(id).trashedAt, null);
+  assert.equal(b.$$('.sys-list .sys-item.biz').length, 1);
+  b.api.actions.trashBizFlow(id);
+  click(b.$('#home-trash [data-action="delete-biz-forever"]'));
+  await waitFor(() => b.dialog(), { label: '確認のウィンドウ' });
+  assert.match(b.dialog().textContent, /元にした MPD のコピーも消えます（元のファイルは消えません）/);
+  b.ok();
+  await waitFor(() => b.materials.calls.remove.length, { label: 'コピーを消す' });
+  assert.deepEqual(b.materials.calls.remove, [id]);
+  assert.deepEqual(b.flows(), []);
+  assert.equal(b.api.store.canUndo(), false, '完全な削除は元に戻せない');
+});
+
+test('名前で探す: 名前の当たる業務フロー図だけを出す。アプリにも当たらないときも、業務フロー図が当たれば段を出す', async (t) => {
+  const b = await boot(t);
+  await addFlow(b);
+  b.api.goHome();
+  const search = b.$('#home-search');
+  setValue(search, '出張申請の流れ', 'input');
+  await ticks();
+  assert.deepEqual(b.$$('.sys-list .sys-item.biz').map((e) => e.querySelector('.nm').textContent), ['出張申請の流れ']);
+  setValue(b.$('#home-search'), '在庫', 'input');
+  await ticks();
+  assert.equal(b.$$('.sys-list .sys-item.biz').length, 0);
+});
