@@ -1436,6 +1436,52 @@ body.swim-dragging .swim-over{display:none}
 .aic-rules-saved{margin-left:8px;color:#15803d;font-weight:600}
 .aic-notes{margin:12px 0 0;font-size:12.5px;color:#334155;line-height:1.7;padding-left:18px}
 .aic-dev{margin-top:10px;font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;padding:6px 10px}
+/* AI サイドバー（v2.0.0 #v2-6。編集の画面の右端の「AI に指示する」欄。見本はたたき台 4）。見出し・送信のボタン・開くボタンは AI の紫 */
+.ais-toggle{display:inline-flex;align-items:center;gap:5px;border:1px solid #c4b5fd;background:#fff;color:#5b21b6;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit}
+.ais-toggle:hover{background:#f5f3ff}
+.ais-toggle.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.ais-toggle .ic{font-size:13px}
+.ais{width:288px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;background:#fcfaff;border-left:1px solid #ddd6fe}
+.ais-head{flex:none;display:flex;align-items:center;gap:8px;background:#7c3aed;color:#fff;padding:8px 8px 8px 14px;font-size:13.5px;font-weight:700}
+.ais-title{flex:1}
+.ais-x{border:none;background:none;color:#fff;font-size:14px;cursor:pointer;padding:2px 6px;border-radius:5px;font-family:inherit}
+.ais-x:hover{background:rgba(255,255,255,.2)}
+.ais-state{flex:none;padding:10px 12px;border-bottom:1px solid #ede9fe}
+.ais-chip{cursor:default}
+.ais-chip.wait .dot{background:#a78bfa}
+.ais-chip.none{display:inline-flex;align-items:center;border:1px solid #fdba74;background:#fff7ed;color:#9a3412;border-radius:999px;padding:2px 11px;font-size:12px;font-weight:600;white-space:nowrap}
+.ais-desc{margin:8px 0 0;font-size:12.5px;color:#475569;line-height:1.7}
+.ais-state .btn{margin-top:8px}
+.ais-log{flex:1 1 auto;min-height:0;overflow-y:auto;padding:10px 12px}
+.ais-label{font-size:11.5px;font-weight:700;color:#334155;margin:12px 0 4px}
+.ais-label:first-child{margin-top:0}
+.ais-label.ai{color:#6d28d9}
+.ais-msg{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:7px 9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#0f172a}
+.ais-msg.ai{background:#f5f3ff;border-color:#ddd6fe}
+.ais-msg.err{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}
+.ais-login{display:block;font-weight:600;color:#7f1d1d} /* ログインし直す手順（英文の前） */
+.ais-done{margin-top:6px;font-size:12px;color:#15803d;font-weight:600}
+.ais-sys{margin-top:10px;font-size:12px;line-height:1.6;color:#475569;background:#f1f5f9;border-radius:6px;padding:6px 9px}
+.ais-sys.err{background:#fef2f2;color:#991b1b}
+.ais-run{margin-top:10px;border:1px solid #ddd6fe;background:#fff;border-radius:8px;padding:8px 10px}
+.ais-run-head{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#5b21b6}
+.ais-run-other{margin-top:4px;font-size:12px;color:#475569}
+.ais-steps{margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.6;color:#334155}
+.ais-steps li{word-break:break-word}
+.ais-stop{margin-top:8px}
+@keyframes ais-spin{to{transform:rotate(360deg)}}
+.ais-spin{width:12px;height:12px;border:2px solid #ddd6fe;border-top-color:#7c3aed;border-radius:50%;animation:ais-spin .9s linear infinite;flex-shrink:0}
+.ais-form{flex:none;margin-top:auto;border-top:1px solid #ede9fe;padding:10px 12px 12px;background:#fff} /* 会話がない時も、指示の欄は下に置く */
+.ais-target{font-size:12px;color:#475569;margin-bottom:6px;word-break:break-word}
+.ais-note{font-size:12px;line-height:1.6;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;margin-bottom:6px}
+.ais-form textarea{display:block;width:100%;box-sizing:border-box;min-height:84px;max-height:220px;resize:vertical;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font:inherit;font-size:13px;line-height:1.6}
+.ais-form textarea:focus{outline:2px solid #7c3aed;outline-offset:-1px;border-color:#7c3aed}
+.ais-form textarea:disabled{background:#f8fafc;color:#94a3b8}
+.ais-send-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ais-key{flex:1;font-size:11px;color:#94a3b8}
+.ais-send{border:none;background:#7c3aed;color:#fff;border-radius:7px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
+.ais-send:hover:not(:disabled){background:#6d28d9}
+.ais-send:disabled{background:#c4b5fd;cursor:default}
 .rv-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:12px;color:#64748b}
 .rv-list{max-height:min(560px,calc(100vh - 230px));overflow:auto;border:1px solid #cbd5e1;border-radius:8px}
 .rv-list table{border-collapse:collapse;width:100%;font-size:13px}
@@ -1636,6 +1682,7 @@ body.xp-doc .pg+.pg{break-before:page}
 //   9. 命令（runCommand）    … ボタン・キー・アプリのメニューからの命令を 1 か所で受ける
 //  10. AI の窓口            … AI（Claude Code など）の頼みを受けて実行する（第 7 段階。AI設計基盤_設計書.md の 8・9 章）
 //  10-2. CRM の見本         … 「＋ 新しいシステム」で選ぶ CRM の見本のシステムを組む（第 17 段階。AI の窓口の中身を使い回す）
+//  10-3. AI サイドバー      … 編集の画面の右端の「AI に指示する」欄。main が使う人の Claude Code を起動する（v2.0.0 #v2-6）
 //  11. 起動
 //  12. テスト用の窓口（window.__test__。テストのときだけ埋まる）
 // 手本: 保存と元に戻すと一覧の画面は CheckListMaker の index.html、
@@ -16209,7 +16256,7 @@ function goHome() {
 
 function mountEditor() {
   appEl().innerHTML = `
-    <header class="brandbar"><span class="brand">モックイメージメーカー</span><span class="brand-design" id="ed-title"></span>${aiChipSlotHtml()}</header>
+    <header class="brandbar"><span class="brand">モックイメージメーカー</span><span class="brand-design" id="ed-title"></span>${aiChipSlotHtml()}${aiSideToggleHtml()}</header>
     ${standalone ? standaloneBarHtml() : ''}
     <div id="toolbar">${toolbarHtml()}</div>
     <div class="rv-band" id="rv-band" hidden></div>
@@ -16227,6 +16274,7 @@ function mountEditor() {
         <div class="side-box" id="side-box"></div>
         <div class="side-settings" id="side-settings"></div>
       </aside>
+      ${aiSideSlotHtml()}
     </div>`;
   initCanvasEvents($('#canvas-wrap'));
   updateEditor();
@@ -16337,6 +16385,7 @@ function updateEditor({ keepSide = false } = {}) {
   if (!keepSide) renderSettings(d);
   renderViewBand();
   renderAiChrome();
+  refreshAiSide(); // AI サイドバー（v2.0.0 #v2-6。対象の画面・送信できない理由）
   renderRevMenu();
   if (store.isViewing) lockForViewing();
 }
@@ -21939,6 +21988,8 @@ function runCommand(cmd, arg) {
   closeRevMenu();
   closeFoldMenu();
   closeSysDesignMenu();
+  // AI サイドバー（v2.0.0 #v2-6）。前の版を見ている間も、開く・閉じる・中止はできる（送信は、サイドバーに理由を表示して送らない）
+  if (own(AI_SIDE_COMMANDS, cmd)) return AI_SIDE_COMMANDS[cmd]();
   if (store.isViewing && !VIEW_OK_COMMANDS.includes(cmd)) {
     toast('前の版を見ている間は、変更できません。上の黄色いバーの「前の版を見るのをやめる」で、今の中身に戻ってください。');
     return true;
@@ -22105,6 +22156,7 @@ const ACTION_COMMANDS = {
   undo: 'undo', redo: 'redo', home: 'goHome', 'back-system': 'backToSystem', export: 'exportDialog', 'import-html': 'importHtml', 'save-html': 'saveHtml', 'zoom-in': 'zoomIn', 'zoom-out': 'zoomOut',
   'zoom-reset': 'zoomReset', 'mode-select': 'modeSelect', 'mode-hand': 'modeHand', 'prev-screen': 'prevScreen', 'next-screen': 'nextScreen', 'move-targets': 'toggleMoveTargets',
   walkthrough: 'startWalkthrough', // ツールバーの［▶ 操作確認］（v2.0.0 #v2-1）
+  'ai-side-toggle': 'toggleAiSidebar', 'ai-side-send': 'aiSideSend', 'ai-side-stop': 'aiSideStop', 'ai-side-recheck': 'aiSideRecheck', // AI サイドバー（v2.0.0 #v2-6）
   'zoom-fit': 'zoomFit', 'swim-select': 'swimSelect', 'swim-connect': 'swimConnect', 'swim-delete': 'swimDelete', // システムの画面のスイムレーン図（第 9 段階の T6b）
   'swim-hand': 'swimHand', 'swim-copy': 'copyPart', 'swim-paste': 'pastePart', // 手のひらツール・コピー・貼り付け（v1.03 段階 B）
   'swim-horizontal': 'swimHorizontal', 'swim-vertical': 'swimVertical', 'swim-arrange': 'swimArrange', // スイムレーン図の向き（q141）と整列（v1.03）
@@ -26339,6 +26391,282 @@ function crmSampleSwimlane(sysId, ids) {
   actions.setSwimlane(sysId, { steps: swimAutoCols(specs.map((s) => s.step), swimEdges), edges: swimEdges });
 }
 
+// ── 10-3. AI サイドバー（v2.0.0 #v2-6。編集の画面の右端の「AI に指示する」欄。見本はたたき台 4）──────────
+// 質問 q206 の案A: main（ai-sidebar-main.js）が、使う人の Claude Code を子プロセスとして起動し、指示を渡す。
+// Claude Code は、このアプリの MCP の入口だけを使う。変更は今までどおり AI の窓口（aiWrite）を通る（紫の強調・改訂履歴の
+// 「AI が変更する前の状態」・書き込みを断る条件はそのまま）。サイドバーから store を直接書き換えない。
+// デスクトップ版（preload の aiSidebarAPI がある時）の編集の画面だけに表示する（出力した HTML と、ブラウザで開いた時は表示しない）。
+// 開閉と会話の履歴は保存しない（アプリを閉じるまで覚える）。会話は画面設計ごとに分け、続けて指示すると、同じ会話の続きとして渡す（--resume）
+const AI_SIDE_TEXT_MAX = 4000; // 指示の字数の上限（ai-sidebar-main.js の TEXT_MAX と同じ）
+const AI_SIDE_STEPS_MAX = 6; // 進み具合に並べる行の数
+const AI_SIDE_TURNS_MAX = 40; // 画面設計ごとに覚える会話の数
+const AI_SIDE_DESC = '開いている画面について、変更したい内容を入力します。AI が、モックイメージメーカーのツールで画面設計を直接変更します。変更する前の状態は、改訂履歴に残ります。';
+const AI_SIDE_SETUP = 'AI に指示するには、このパソコンに Claude Code をインストールし、ご自分のアカウントでログインしてください。'
+  + 'インストールの手順は、Claude Code の公式ドキュメント「Set up Claude Code」にあります。';
+// open: 開いているか。claude: main の返事 { found, version }（null は確認中）。convs: 画面設計の id → { sessionId, turns }。
+// run: 動いている指示 { runId, designId, designName, startedAt, steps, stopping, before }。draft: 指示の欄の文字。notice: 送信できなかった理由
+const aiSide = { open: true, claude: null, checking: false, bound: false, convs: new Map(), run: null, draft: '', notice: '', tick: null };
+let aiSideSeq = 0;
+const aiSideAvailable = () => !!(window.aiSidebarAPI && !standalone);
+
+// いちばん上の帯の右端の［✦ AI に指示する］（押すたびに開く・閉じるを切り替える）と、サイドバーの置き場（mountEditor）
+function aiSideToggleHtml() {
+  if (!aiSideAvailable()) return '';
+  return `<button class="ais-toggle${aiSide.open ? ' on' : ''}" id="ais-toggle" data-action="ai-side-toggle" aria-pressed="${aiSide.open}" `
+    + 'title="右端の「AI に指示する」欄を開きます（もう一度押すと閉じます）"><span class="ic">✦</span>AI に指示する</button>';
+}
+const aiSideSlotHtml = () => (aiSideAvailable() ? `<aside class="ais" id="ai-side" aria-label="AI に指示する"${aiSide.open ? '' : ' hidden'}></aside>` : '');
+function aiSideSkeletonHtml() {
+  return `<div class="ais-head"><span class="ais-title">AI に指示する</span>
+      <button class="ais-x" data-action="ai-side-toggle" title="「AI に指示する」欄を閉じます" aria-label="「AI に指示する」欄を閉じる">✕</button></div>
+    <div class="ais-state" id="ais-state"></div>
+    <div class="ais-log" id="ais-log" aria-live="polite"></div>
+    <div class="ais-form" id="ais-form">
+      <div class="ais-target" id="ais-target"></div>
+      <div class="ais-note" id="ais-note" role="status" hidden></div>
+      <textarea id="ais-text" rows="4" maxlength="${AI_SIDE_TEXT_MAX}" aria-label="AI への指示" placeholder="例: この画面に、項目「電話番号」を追加して"></textarea>
+      <div class="ais-send-row"><span class="ais-key">Ctrl+Enter でも送信できます</span><button class="ais-send" id="ais-send" data-action="ai-side-send">指示を送信する</button></div>
+    </div>`;
+}
+
+const aiSideConvOf = (designId) => aiSide.convs.get(designId) || null;
+function aiSideConv(designId) {
+  if (!aiSide.convs.has(designId)) aiSide.convs.set(designId, { sessionId: null, turns: [] });
+  return aiSide.convs.get(designId);
+}
+function aiSidePush(conv, turn) {
+  conv.turns.push(turn);
+  if (conv.turns.length > AI_SIDE_TURNS_MAX) conv.turns.splice(0, conv.turns.length - AI_SIDE_TURNS_MAX);
+}
+// 画面設計とアプリの更新日時の並び（指示の前と後で比べ、AI が変更したかを知る）
+const aiSideStamp = () => {
+  const S = store.realState || store.state;
+  return JSON.stringify([S.designs.map((x) => [x.id, x.updatedAt]), S.systems.map((x) => [x.id, x.updatedAt])]);
+};
+const aiSideElapsed = (r) => Math.max(0, Math.floor((Date.now() - r.startedAt) / 1000));
+
+// 送信できない理由（送信できる時は空文字列）
+function aiSideBlockReason() {
+  if (!aiSide.claude || !aiSide.claude.found) return 'Claude Code が見つからないため、指示を送信できません。';
+  if (aiSide.run) return 'AI が作業しています。終わるまで待つか、［作業を中止する］を押してください。';
+  if (walk) return '操作確認モードの間は、指示を送信できません。［操作確認を終了する］で編集の画面に戻ってから送信してください。';
+  if (store.isViewing) return '前の版を見ている間は、指示を送信できません。上の黄色いバーの「前の版を見るのをやめる」で、今の中身に戻ってから送信してください。';
+  if (store.blockReason) return '保存を止めているため、指示を送信できません。上の赤いバーの案内を確認してください。';
+  return '';
+}
+
+// 描き直す（updateEditor の最後と、知らせを受けた時）。指示の欄は作り直さない（打ちかけの文字とカーソルを残すため）
+function refreshAiSide() {
+  const el = $('#ai-side');
+  if (!el) return;
+  el.hidden = !aiSide.open;
+  const tg = $('#ais-toggle');
+  if (tg) {
+    tg.classList.toggle('on', aiSide.open);
+    tg.setAttribute('aria-pressed', String(aiSide.open));
+  }
+  if (!aiSide.open) return;
+  if (!el.firstElementChild) mountAiSide(el);
+  if (!aiSide.claude && !aiSide.checking) aiSideCheck(false);
+  $('#ais-state').innerHTML = aiSideStateHtml();
+  refreshAiSideLog();
+  refreshAiSideForm();
+}
+function mountAiSide(el) {
+  el.innerHTML = aiSideSkeletonHtml();
+  const area = $('#ais-text', el);
+  area.value = aiSide.draft;
+  area.addEventListener('input', () => {
+    aiSide.draft = area.value;
+    if (!aiSide.notice) return;
+    aiSide.notice = '';
+    refreshAiSideForm();
+  });
+  area.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+    e.preventDefault();
+    runCommand('aiSideSend');
+  });
+  if (!aiSide.bound) {
+    aiSide.bound = true;
+    window.aiSidebarAPI.onEvent(onAiSideEvent);
+  }
+}
+function aiSideStateHtml() {
+  const c = aiSide.claude;
+  if (!c) return '<span class="ai-chip ais-chip wait"><span class="dot"></span>Claude Code を確認しています…</span>';
+  if (!c.found) {
+    return `<span class="ais-chip none">Claude Code が見つかりません</span><p class="ais-desc">${esc(AI_SIDE_SETUP)}</p>`
+      + '<button class="btn small" data-action="ai-side-recheck" title="このパソコンに Claude Code があるかを、もう一度確認します">Claude Code を再確認する</button>';
+  }
+  const conv = aiSideConvOf(ui.designId);
+  return `<span class="ai-chip ais-chip" title="${esc(`Claude Code ${c.version || ''} を使用します`)}"><span class="dot"></span>Claude Code を使用できます</span>`
+    + (conv && conv.turns.length ? '' : `<p class="ais-desc">${esc(AI_SIDE_DESC)}</p>`);
+}
+function refreshAiSideLog() {
+  const log = $('#ais-log');
+  if (!log) return;
+  const conv = aiSideConvOf(ui.designId);
+  const turns = conv ? conv.turns : [];
+  log.innerHTML = turns.map(aiSideTurnHtml).join('') + aiSideRunHtml();
+  log.hidden = !turns.length && !aiSide.run;
+  log.scrollTop = log.scrollHeight;
+}
+// Claude Code の返答とエラーメッセージに、ログイン・認証の失敗を表す語がある時は、英文の前に、ログインし直す手順を日本語で表示する（検査の後の直し）。
+// 例: ログインの期限が切れた時の「Failed to authenticate: OAuth session expired and could not be refreshed」・ログインしていない時の「Invalid API key · Please run /login」
+const AI_SIDE_LOGIN_RE = /authenticat|\blog ?in\b|\/login|oauth|\b401\b|unauthori[sz]ed|invalid api key|credential/i;
+const AI_SIDE_LOGIN_HELP = 'Claude Code のログインが期限切れになっているか、ログインしていません。PowerShell などの端末で claude を起動し、/login でログインし直してから、もう一度送信してください。';
+const aiSideLoginHelpHtml = (s) => (AI_SIDE_LOGIN_RE.test(str(s)) ? `<span class="ais-login">${esc(AI_SIDE_LOGIN_HELP)}</span>` : '');
+function aiSideTurnHtml(t) {
+  if (t.role === 'user') return `<div class="ais-label">指示</div><div class="ais-msg user">${esc(t.text)}</div>`;
+  if (t.role !== 'ai') return `<div class="ais-sys${t.role === 'error' ? ' err' : ''}">${t.role === 'error' ? aiSideLoginHelpHtml(t.text) : ''}${esc(t.text)}</div>`;
+  const head = t.ok ? '' : `<b>Claude Code からエラーが返りました。</b>${aiSideLoginHelpHtml(t.text) || '\n'}`; // 案内はブロック要素のため、英文は次の行から始まる
+  const done = t.ok ? `<div class="ais-done">✓ ${t.changed ? '変更が完了しました' : '完了しました（画面設計は変わっていません）'}</div>` : '';
+  return `<div class="ais-label ai">AI（Claude Code）</div><div class="ais-msg ai${t.ok ? '' : ' err'}">${head}${esc(t.text || '（返答はありません）')}</div>${done}`;
+}
+function aiSideRunHtml() {
+  const r = aiSide.run;
+  if (!r) return '';
+  const other = r.designId === ui.designId ? '' : `<div class="ais-run-other">画面設計「${esc(r.designName)}」への指示を実行しています。</div>`;
+  const steps = r.steps.length ? `<ul class="ais-steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : '';
+  return `<div class="ais-run" role="status"><div class="ais-run-head"><span class="ais-spin" aria-hidden="true"></span>AI が作業しています（<span id="ais-sec">${aiSideElapsed(r)}</span> 秒）</div>`
+    + `${other}${steps}<button class="btn small ais-stop" data-action="ai-side-stop" title="AI の作業を中止します。中止する前に AI が変更した内容は、画面設計に残ります"${r.stopping ? ' disabled' : ''}>`
+    + `${r.stopping ? '作業を中止しています…' : '作業を中止する'}</button></div>`;
+}
+function refreshAiSideForm() {
+  const form = $('#ais-form');
+  if (!form) return;
+  form.hidden = !(aiSide.claude && aiSide.claude.found);
+  const d = currentDesign();
+  const s = ui.panel === 'screen' ? currentScreen() : null;
+  $('#ais-target').textContent = !d ? '' : s ? `対象: 開いている画面「${s.name}」` : `対象: 開いている画面設計「${d.name}」`;
+  const reason = aiSideBlockReason();
+  const text = aiSide.run ? '' : reason || aiSide.notice; // AI の作業中は、進み具合の欄に表示する
+  const note = $('#ais-note');
+  note.hidden = !text;
+  note.textContent = text;
+  $('#ais-send').disabled = !!reason;
+  // AI の作業中は入力できない（日本語の変換中は AI の変更を待たせる決まり〔aiWaitIdle〕のため、作業中に入力すると AI の変更が断られる）
+  $('#ais-text').disabled = !!aiSide.run;
+}
+
+// Claude Code があるかを main に聞く（refresh: true で探し直す）。結果は aiSide.claude に置き、描き直す
+function aiSideCheck(refresh) {
+  if (!aiSideAvailable() || aiSide.checking) return;
+  aiSide.checking = true;
+  aiSide.claude = null;
+  Promise.resolve()
+    .then(() => window.aiSidebarAPI.status({ refresh }))
+    .then((res) => { aiSide.claude = res && res.found ? { found: true, version: str(res.version) } : { found: false }; })
+    .catch(() => { aiSide.claude = { found: false }; })
+    .finally(() => {
+      aiSide.checking = false;
+      refreshAiSide();
+    });
+}
+
+// 開く・閉じる（いちばん上の帯の［✦ AI に指示する］・サイドバーの ✕。命令 toggleAiSidebar）
+function toggleAiSidebar() {
+  if (!aiSideAvailable() || ui.view !== 'editor') return;
+  aiSide.open = !aiSide.open;
+  refreshAiSide();
+  if (ui.panel === 'screen') syncZoomSpacer(); // 真ん中の欄の幅が変わったので、画面を真ん中に置き直す
+  const area = $('#ais-text');
+  if (aiSide.open && area && !area.disabled && !$('#ais-form').hidden) area.focus();
+  else if (!aiSide.open && $('#ais-toggle')) $('#ais-toggle').focus();
+}
+
+// 指示を送信する（［指示を送信する］・Ctrl+Enter。命令 aiSideSend）。開いている画面設計と画面を添えて main に渡す
+async function aiSideSend() {
+  if (!aiSideAvailable() || ui.view !== 'editor') return;
+  const area = $('#ais-text');
+  if (area) aiSide.draft = area.value;
+  const text = aiSide.draft.trim().slice(0, AI_SIDE_TEXT_MAX);
+  const reason = aiSideBlockReason();
+  if (reason || !text) {
+    aiSide.notice = reason ? '' : '指示を入力してください。'; // 送信できない理由は、理由がある間だけ表示する（refreshAiSideForm）
+    refreshAiSideForm();
+    return;
+  }
+  const d = currentDesign();
+  const s = ui.panel === 'screen' ? currentScreen() : null;
+  const conv = aiSideConv(d.id);
+  const runId = `r${Date.now().toString(36)}${++aiSideSeq}`;
+  aiSide.run = { runId, designId: d.id, designName: d.name, startedAt: Date.now(), steps: [], stopping: false, before: aiSideStamp() };
+  aiSidePush(conv, { role: 'user', text });
+  aiSide.draft = '';
+  aiSide.notice = '';
+  if (area) area.value = '';
+  clearInterval(aiSide.tick);
+  aiSide.tick = setInterval(() => {
+    const sec = $('#ais-sec');
+    if (sec && aiSide.run) sec.textContent = String(aiSideElapsed(aiSide.run));
+  }, 1000);
+  refreshAiSide();
+  let res;
+  try {
+    res = await window.aiSidebarAPI.send({ runId, text, design: { id: d.id, name: d.name }, screen: s ? { id: s.id, name: s.name } : null, sessionId: conv.sessionId });
+  } catch (e) {
+    res = { ok: false, error: { message: (e && e.message) || String(e) } };
+  }
+  if (res && res.ok) return;
+  const err = (res && res.error) || {};
+  if (!aiSide.draft) aiSide.draft = text; // 送信できなかった指示は、指示の欄に戻す
+  if (err.code === 'not_found') aiSide.claude = { found: false };
+  aiSideFinish({ runId, type: 'error', message: `指示を送信できませんでした（${str(err.message) || '理由は分かりません'}）。` });
+  const back = $('#ais-text');
+  if (back && !back.value) back.value = aiSide.draft;
+}
+
+// 中止する（［作業を中止する］。命令 aiSideStop）。main が Claude Code を子プロセスごと止め、通知 stopped が届く
+function aiSideStop() {
+  const r = aiSide.run;
+  if (!r || r.stopping) return;
+  r.stopping = true;
+  refreshAiSideLog();
+  Promise.resolve().then(() => window.aiSidebarAPI.stop(r.runId)).catch(reportPageError);
+}
+
+// main からの知らせ（progress・done・stopped・error）
+function onAiSideEvent(ev) {
+  const r = aiSide.run;
+  if (!r || !ev || ev.runId !== r.runId) return;
+  if (ev.type === 'progress') {
+    r.steps.push(str(ev.text));
+    if (r.steps.length > AI_SIDE_STEPS_MAX) r.steps.splice(0, r.steps.length - AI_SIDE_STEPS_MAX);
+    refreshAiSideLog();
+    return;
+  }
+  if (ev.type === 'done' || ev.type === 'stopped' || ev.type === 'error') aiSideFinish(ev);
+}
+function aiSideFinish(ev) {
+  const r = aiSide.run;
+  if (!r || ev.runId !== r.runId) return;
+  aiSide.run = null;
+  clearInterval(aiSide.tick);
+  aiSide.tick = null;
+  const conv = aiSideConv(r.designId);
+  const changed = aiSideStamp() !== r.before;
+  if (ev.type === 'done') {
+    if (str(ev.sessionId)) conv.sessionId = ev.sessionId;
+    aiSidePush(conv, { role: 'ai', ok: !!ev.ok, text: str(ev.text).trim(), changed });
+  } else if (ev.type === 'stopped') {
+    aiSidePush(conv, { role: 'note', text: changed ? '中止しました。中止する前に AI が変更した内容は、画面設計に残っています。' : '中止しました。画面設計は変わっていません。' });
+  } else aiSidePush(conv, { role: 'error', text: str(ev.message) || 'Claude Code の処理に失敗しました。' });
+  refreshAiSide();
+}
+
+// 命令（runCommand から呼ぶ。前の版を見ている間も、開く・閉じる・中止はできる。送信は、サイドバーに理由を表示して送らない）
+const AI_SIDE_COMMANDS = {
+  toggleAiSidebar: () => { toggleAiSidebar(); return true; },
+  aiSideSend: () => { aiSideSend().catch(reportPageError); return true; },
+  aiSideStop: () => { aiSideStop(); return true; },
+  aiSideRecheck: () => { aiSideCheck(true); refreshAiSide(); return true; },
+};
+function exposeAiSideForTest() {
+  Object.assign(window.__test__, { aiSide, aiSideAvailable, aiSideBlockReason, aiSideSend, aiSideStop, onAiSideEvent, refreshAiSide, toggleAiSidebar, AI_SIDE_TEXT_MAX, AI_SIDE_DESC });
+}
+
 // ── 11. 起動 ──────────────────────────────────────────────────────────────────
 // 編集の画面で、押した時点で切り替えるもの（部品・画面・項目を選ぶ、左の一覧のいちばん上の入口）。前の版を見ている間も押せる
 const EDITOR_PICK_ACTIONS = ['select-part', 'select-screen', 'select-item', 'open-items', 'open-map', 'open-process', 'open-flow'].map((a) => `[data-action="${a}"]`).join(', ');
@@ -26499,6 +26827,7 @@ function sweepMaterialFiles(created) {
 // テストの土台（test/harness.js）が起動の前に window.__test__ を置いたときだけ埋める
 function exposeForTest() {
   if (!window.__test__) return;
+  exposeAiSideForTest(); // AI サイドバー（v2.0.0 #v2-6。区画 10-3）
   Object.assign(window.__test__, {
     store, ui, actions, runCommand, openDesign, goHome, migrate, normalizeState, snapHeight, changeDevice, isDiagramPanel,
     visibleDesigns, trashedDesigns, resolveTargetName, DEVICES, SCHEMA_VERSION, STORAGE_KEY, APP_VERSION,
