@@ -57,6 +57,7 @@
       "mcp-schemas.js",
       "mcp-guide.js",
       "mcp-writing-rules.js",
+      "ai-sidebar-*.js",
       "material-*.js",
       "materials-main.js",
       "bdm-*.js",

@@ -50,10 +50,11 @@ function createMainStorage() {
 //   aiAPI        … AI の窓口（preload.js の aiAPI）の身代わり。{ onRequest(cb), ready() }（第 7 段階）
 //   materialsAPI … 資料の窓口（preload.js の materialsAPI）の身代わり。{ available, pick, addDropped, read, bdmPlan, sweep, removeSystem }
 //                  （どれも Promise を返す。第 9 段階の後半）。渡すとデスクトップ版として資料の置き場が使える
+//   aiSidebarAPI … AI サイドバーの窓口（preload.js の aiSidebarAPI）の身代わり。{ status, send, stop, onEvent }（v2.0.0 #v2-6）
 // 戻り値の api() は、起動が終わって window.__test__ が埋まるのを待ってから返す。
 // ページの中で起きた例外と console.error は errors に集め、close() のときに 1 件でもあれば失敗にする
 // （クリックの処理の中の例外を見落とさないため）。
-function bootApp({ storage = null, localStorage = null, url = 'https://localhost/app/' + HTML_NAME, html = null, exportAPI = null, aiAPI = null, materialsAPI = null } = {}) {
+function bootApp({ storage = null, localStorage = null, url = 'https://localhost/app/' + HTML_NAME, html = null, exportAPI = null, aiAPI = null, materialsAPI = null, aiSidebarAPI = null } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('error', (...args) => errors.push('console.error: ' + args.map(String).join(' ')));
@@ -71,6 +72,7 @@ function bootApp({ storage = null, localStorage = null, url = 'https://localhost
       if (exportAPI) window.exportAPI = exportAPI;
       if (aiAPI) window.aiAPI = aiAPI;
       if (materialsAPI) window.materialsAPI = materialsAPI;
+      if (aiSidebarAPI) window.aiSidebarAPI = aiSidebarAPI;
       if (localStorage) {
         for (const [k, v] of Object.entries(localStorage)) window.localStorage.setItem(k, v);
       }

@@ -10,6 +10,7 @@
 //  - AI（Claude Code など）の頼みの受け口（automation-main.js。第 7 段階）。--background の起動では窓を出さずに動き、
 //    AI がつながっている間の窓の × は、終わらずに窓を隠す。タスクトレイのアイコン（automation-tray.js）とアプリのメニューの「ヘルプ > AI とつなぐ…」
 //  - 使い方の窓（「ヘルプ > 使い方」。manual/manual.html を別の窓で開く。中身は manual/作成ツール/build.js が作る）
+//  - 編集の画面の「AI に指示する」欄（AI サイドバー。v2.0.0 #v2-6）が、使う人の Claude Code を起動する（ai-sidebar-main.js）
 // CheckListMaker の録画・ガジェット・Word・Excel の出力は写していない。
 'use strict';
 
@@ -21,6 +22,7 @@ const { initExport, createPageRenderer } = require('./export');
 const { initMaterials, createReadingParts } = require('./materials-main');
 const { initAutomation } = require('./automation-main');
 const { initTray } = require('./automation-tray');
+const { initAiSidebar } = require('./ai-sidebar-main');
 
 const APP_HTML = 'mock_v2.0.0.html';
 const APP_TITLE = 'モックイメージメーカー';
@@ -294,6 +296,8 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
     // 資料を読む部品と MPD を読む・出力する部品をつなぐ（読む部品は最初の頼みで読み込む）。MPD に出力するときは、出力の窓と同じ保存の窓を使う
     materials = initMaterials({ app, ipcMain, storage, headless: HEADLESS, askSavePath: exporter.askSavePath, ...createReadingParts() });
     automation = initAutomation({ app, ipcMain, getWindow: () => mainWin, background: BACKGROUND, headless: HEADLESS, appVersion: APP_VERSION, renderer, materials });
+    // 編集の画面の「AI に指示する」欄（v2.0.0 #v2-6）。使う人の Claude Code を起動して、このアプリの MCP の入口だけを使わせる
+    initAiSidebar({ app, ipcMain, headless: HEADLESS, where: { packaged: app.isPackaged, execPath: process.execPath, resourcesPath: process.resourcesPath, root: __dirname } });
     ipcMain.handle('manual:open', () => {
       openManualWindow();
       return true;
