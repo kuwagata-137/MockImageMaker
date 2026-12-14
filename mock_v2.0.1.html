@@ -1062,7 +1062,7 @@ body.sorting,body.sorting *{cursor:grabbing!important}
 /* スイムレーン図（第 9 段階。画像 q62・q63。v1.03 で箱を MPD の大きさにした〔q144〕）: 左に役割の名前の列（縦向きは上の行）。作業の箱は、swimBoxSize が
    折り返した文字の行（字 12・行の高さ 15）を真ん中に書き、画面の札は 2 行目（字 10・高さ 14）。箱の形は種類で変える
    （始まり・終わり＝両端の丸い箱、システムへの入力＝左右が二重線、判断＝ひし形、書類＝下が波）。色は v1.02 までのまま（q144 の答え「白基調」） */
-.swim-lab{position:absolute;left:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 10px;font-weight:700;font-size:13px;line-height:1.4;color:#0f172a;overflow:hidden}
+.swim-lab{position:absolute;left:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 10px;font-weight:700;font-size:13px;line-height:1.4;color:#0f172a;overflow:hidden;white-space:nowrap} /* 行は swimLaneLabel で分ける（v2.0.1） */
 .mnode.sw{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:0;border-radius:6px}
 .mnode.sw b{display:block;max-width:100%;font-size:12px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .mnode.sw .ref{display:block;max-width:calc(100% - 8px);height:14px;font-size:10px;line-height:12px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:3px;padding:0 5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1709,7 +1709,7 @@ body.xp-doc .pg+.pg{break-before:page}
 // =============================================================================
 
 // ── 1. 版 ─────────────────────────────────────────────────────────────────────
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 // 出力する HTML（単体で開いて編集できる HTML）の材料にする、このアプリの script の文字。
 // document.currentScript は script を実行している間しか取れないので、いちばん初めに取っておく（style の文字は起動のときに取る）
 const APP_SCRIPT = document.currentScript ? document.currentScript.textContent : '';
@@ -11581,6 +11581,71 @@ function swimWrap(text, maxW, fs = SWIM_FS, bold = true) {
   });
   return lines;
 }
+// レーンの見出しの行と字の大きさ（v2.0.1。CLAUDE.md の「ボタン・札の文字は、言葉の途中で改行させない」）。
+// 言葉の区切り（・→、などの後・かっこの前・空白・文字の種類の変わり目〔漢字かひらがな → カタカナ、カタカナ → 漢字、助詞か 2 字以上のひらがな → 漢字、英数字と日本語の間〕）でだけ折り返す。
+// 漢字 → ひらがなは送り仮名があるので区切らない。区切りの間が見出しの幅に収まらない時と、行が見出しの高さに収まらない時は、字を 13 から 9 まで小さくする。
+// 9 でも収まらない区切りの間だけは、字の幅で折り返す
+const SWIM_LANE_FS = 13; // .swim-lab の字の大きさ
+const SWIM_LANE_FS_MIN = 9;
+const SWIM_LANE_PAD = 22; // .swim-lab の左右の余白 10 ずつと、測り方の差の 2
+// 折り返してよい記号（この後で分ける・この前で分ける）。記号の文字の種類は「その他」にする（・〔U+30FB〕はカタカナの範囲にあるため）
+const SWIM_BREAK_AFTER = /[・→、，,／/）)」』：:;；]/;
+const SWIM_BREAK_BEFORE = /[（(「『]/;
+const swimCharKind = (ch) => (/\s/.test(ch) ? 'sp' : SWIM_BREAK_AFTER.test(ch) || SWIM_BREAK_BEFORE.test(ch) ? 'other' : /[゠-ヿㇰ-ㇿｦ-ﾟ]/.test(ch) ? 'kata' : /[぀-ゟ]/.test(ch) ? 'hira'
+  : /[㐀-䶿一-鿿豈-﫿々〆ヶ]/.test(ch) ? 'kanji' : /[A-Za-z0-9０-９Ａ-Ｚａ-ｚ]/.test(ch) ? 'alnum' : 'other');
+const SWIM_KIND_BREAK = new Set(['kanji>kata', 'hira>kata', 'kata>kanji', 'alnum>kanji', 'alnum>hira', 'alnum>kata', 'kanji>alnum', 'hira>alnum', 'kata>alnum']);
+// 名前（空白を含まない 1 つの塊）を、折り返してよい所で分けた言葉の並び
+function swimLaneWords(part) {
+  const words = [];
+  let cur = '';
+  let prev = '';
+  let hira = ''; // 続いているひらがな（ひらがな → 漢字は、助詞 1 字か 2 字以上の時だけ分ける。「取り替える」の送り仮名「り」では分けない）
+  for (const ch of String(part || '')) {
+    const pk = prev ? swimCharKind(prev) : '';
+    const k = swimCharKind(ch);
+    const cut = prev && (SWIM_BREAK_AFTER.test(prev) || SWIM_BREAK_BEFORE.test(ch) || SWIM_KIND_BREAK.has(`${pk}>${k}`)
+      || (pk === 'hira' && k === 'kanji' && (hira.length >= 2 || /^[のをにがへとでもはや]$/.test(hira))));
+    if (cut && cur) { words.push(cur); cur = ''; }
+    cur += ch;
+    hira = k === 'hira' ? hira + ch : '';
+    prev = ch;
+  }
+  if (cur) words.push(cur);
+  return words;
+}
+// 見出しの箱（幅 boxW・高さ boxH）に入れる行 { lines, fs }。名前の中の空白は、同じ行に並べる時だけ残す
+function swimLaneLabel(name, boxW, boxH) {
+  const words = [];
+  String(name || '').replace(/\s+/g, ' ').trim().split(' ').forEach((part, i) => swimLaneWords(part).forEach((w, j) => words.push({ w, sp: i > 0 && j === 0 })));
+  const avail = Math.max(1, boxW - SWIM_LANE_PAD);
+  const fill = (fs, charWrap) => {
+    const lines = [];
+    let cur = '';
+    const push = (w, sp) => {
+      const next = cur ? cur + (sp ? ' ' : '') + w : w;
+      if (!cur || swimTextW(next, fs) <= avail) { cur = next; return; }
+      lines.push(cur);
+      cur = w;
+    };
+    words.forEach(({ w, sp }) => {
+      if (charWrap && swimTextW(w, fs) > avail) swimWrap(w, avail, fs).forEach((piece, i) => push(piece, i === 0 && sp));
+      else push(w, sp);
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  for (let fs = SWIM_LANE_FS; fs >= SWIM_LANE_FS_MIN; fs--) {
+    if (words.some(({ w }) => swimTextW(w, fs) > avail)) continue;
+    const lines = fill(fs, false);
+    if (lines.length <= Math.max(1, Math.floor((boxH - 4) / (fs * 1.4)))) return { lines, fs };
+  }
+  return { lines: fill(SWIM_LANE_FS_MIN, true), fs: SWIM_LANE_FS_MIN };
+}
+// レーンの見出しの中身（行を <br> でつなぐ）と、字の大きさの style（13 の時は書かない）
+function swimLaneLabHtml(name, boxW, boxH) {
+  const { lines, fs } = swimLaneLabel(name, boxW, boxH);
+  return { style: fs === SWIM_LANE_FS ? '' : `;font-size:${fs}px`, html: lines.map((x) => esc(x)).join('<br>') };
+}
 // 字の大きさ fs の行の高さ（MPD の lineH。12 なら 15）
 const swimLineH = (fs) => Math.round(fs * 1.25);
 // 判断（ひし形）の中に、折り返した文字が収まるか（MPD の diamondLayout。横書き。A＝幅・B＝高さ）
@@ -11929,8 +11994,11 @@ function swimlaneHtml(state, sys, o = {}) {
   const D = o.drawn || swimDrawing(state, sys);
   const { model, L } = D;
   const { pos, lanes, w, h, vertical: V, hdr } = L;
-  const labs = lanes.map((l) => `<div class="swim-lab"${o.edit ? ` data-role="${esc(l.role.id)}"` : ''} style="${V ? `left:${l.x}px;top:0;width:${l.w}px;height:${hdr}px` : `top:${l.y}px;width:${hdr}px;height:${l.h}px`}"`
-    + `${l.role.memo ? ` title="${esc(l.role.memo)}"` : ''}>${esc(l.role.name)}</div>`).join('');
+  const labs = lanes.map((l) => {
+    const lab = swimLaneLabHtml(l.role.name, V ? l.w : hdr, V ? hdr : l.h); // 言葉の途中で改行させない（v2.0.1）
+    return `<div class="swim-lab"${o.edit ? ` data-role="${esc(l.role.id)}"` : ''} style="${V ? `left:${l.x}px;top:0;width:${l.w}px;height:${hdr}px` : `top:${l.y}px;width:${hdr}px;height:${l.h}px`}${lab.style}"`
+      + `${l.role.memo ? ` title="${esc(l.role.memo)}"` : ''}>${lab.html}</div>`;
+  }).join('');
   const nodes = model.nodes.map((n) => {
     const p = pos[n.key];
     const k = swimLookCss(n.step);
@@ -13764,8 +13832,9 @@ function swimInnerHtml(y, sys = y) {
 // 図の見出しと同じ大きさ・倍率の写しを、図の前の大きさ 0 の箱に置く（スクロールの間に動く JS はない）。システムの画面だけ（説明書〔PDF〕と画像には出さない）
 function swimStickyHtml(L, z) {
   const V = L.vertical;
-  const labs = L.lanes.map((l) => `<div class="swim-lab" data-role="${esc(l.role.id)}" style="${V ? `left:${l.x}px;top:0;width:${l.w}px;height:${L.hdr}px` : `left:0;top:${l.y}px;width:${L.hdr}px;height:${l.h}px`}${l.role.hd ? `;background:${l.role.hd}` : ''}"`
-    + `${l.role.memo ? ` title="${esc(l.role.memo)}"` : ''}>${esc(l.role.name)}</div>`
+  const lab = (l) => swimLaneLabHtml(l.role.name, V ? l.w : L.hdr, V ? L.hdr : l.h); // 言葉の途中で改行させない（v2.0.1）
+  const labs = L.lanes.map((l) => `<div class="swim-lab" data-role="${esc(l.role.id)}" style="${V ? `left:${l.x}px;top:0;width:${l.w}px;height:${L.hdr}px` : `left:0;top:${l.y}px;width:${L.hdr}px;height:${l.h}px`}${l.role.hd ? `;background:${l.role.hd}` : ''}${lab(l).style}"`
+    + `${l.role.memo ? ` title="${esc(l.role.memo)}"` : ''}>${lab(l).html}</div>`
     + `<div class="swim-lanew" data-role="${esc(l.role.id)}" style="${V ? `left:${l.x + l.w - 4}px;top:0;width:8px;height:${L.hdr}px` : `left:0;top:${l.y + l.h - 4}px;width:${L.hdr}px;height:8px`}"></div>`).join('');
   return `<div class="swim-stick${V ? ' down' : ''}" aria-hidden="true"><div class="swim-stick-in" style="width:${V ? L.w : L.hdr}px;height:${V ? L.hdr : L.h}px;transform:scale(${z})">${labs}</div></div>`;
 }
@@ -27866,6 +27935,7 @@ function exposeForTest() {
     swimPlusAt, swimSideToward, swimFitZoom, SWIM_NEAR, selectEdge, setSwimMode, setSwimPal,
     SWIM_ORIENTS, SWIM_ORIENT_NAMES, swimOrientOf, SWIM_HEAD_H, setSwimOrientView,
     SWIM_HDR, SWIM_LANE, SWIM_STEP, SWIM_SHAPES, SWIM_W_MAX, swimBoxSize, swimTextW, swimStoredPos, swimDrawing, swimRoutes,
+    swimLaneWords, swimLaneLabel, SWIM_LANE_FS, SWIM_LANE_FS_MIN,
     SWIM_LANE_MIN, SWIM_SIZE_MIN, swimSizeOf, swimShapeOf, swimLaneWOf, swimLabelCenter, polyAt, polyProject, swimSnap, swimPlaceSnap, swimLaneAt, swimPartnerTargets, swimGapAdjustOf, swimGapEdge, swimWithGroup, swimFramesOf, SWIM_FRAME_MIN, SWIM_HEX,
     arrangeSwimView, swimDrawn: () => swimDrawn,
     relationId, isRelationId, relationOwner, relationRecord, findSwim, swimShownOwner, RELATION_CONTENT_KEYS, REL_PANELS, newSystemWithDialog,

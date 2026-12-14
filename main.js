@@ -24,7 +24,7 @@ const { initAutomation } = require('./automation-main');
 const { initTray } = require('./automation-tray');
 const { initAiSidebar } = require('./ai-sidebar-main');
 
-const APP_HTML = 'mock_v2.0.0.html';
+const APP_HTML = 'mock_v2.0.1.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';
