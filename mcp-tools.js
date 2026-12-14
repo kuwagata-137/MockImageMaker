@@ -14,6 +14,8 @@ const write = (name, title, description, shape, extra = {}) => ({ name, title, d
 // PDF の用紙と向き（export_design・export_system_doc）
 const PDF_PAPER = z.enum(['A4', 'A3', 'slide']).optional().describe('PDF の用紙（既定は "A4"。"slide" は 16:9 の横）');
 const PDF_ORIENT = z.enum(['landscape', 'portrait']).optional().describe('PDF の向き（既定は "landscape"）');
+// 移動先表示（get_screen_image・export_design・export_system_doc。v1.07 段階 1）。説明は道具ごとに付ける
+const MOVE_TARGETS = z.boolean().optional();
 
 const TOOLS = [
   read('read_guide', '手引きを読む',
@@ -40,6 +42,7 @@ const TOOLS = [
       design: S.design,
       screen: S.screen,
       withTable: z.boolean().optional().describe('設定一覧と吹き出しも画像に入れる（既定は入れない）'),
+      moveTargets: MOVE_TARGETS.describe('移動先のあるボタンとリンクの文字の左上に、移動先（「→ 顧客の詳細」など）を表示する（既定は表示する）'),
       area: z.number().int().min(1).optional().describe('縦に長い画面の範囲の番号（1 から。返事の areas まで）。省くと画面の全体を、長い辺 1568 ドットまでに縮めて返す'),
     }, { slow: true }),
   read('get_flow', 'ステータスの流れと画面遷移図',
@@ -190,6 +193,7 @@ const TOOLS = [
       process: z.boolean().optional().describe('PDF にステータスの流れのページ（図と操作一覧）を入れる（操作があるとき。既定は入れる）'),
       flow: z.boolean().optional().describe('PDF に画面遷移図のページを入れる（ボタン・リンクの移動先があるとき。既定は入れる）'),
       settings: z.boolean().optional().describe('PDF の画面のページと PNG の画像に、設定一覧（アイテムの番号・項目名・設定の表）を付ける（既定は付ける。false にすると画面と吹き出しだけを大きく出し、ページ数が減る）'),
+      moveTargets: MOVE_TARGETS.describe('PDF の画面のページと PNG の画像で、移動先のあるボタンとリンクの文字の左上に、移動先を表示する（既定は表示する。HTML は false にすると、開いたときに移動先を隠す）'),
       diffWith: z.union([z.string(), z.number()]).optional().describe('この版（改訂履歴の行の id か版の番号）との違いを「新」「変」の変更マークで示す'),
     }, { slow: true }),
   // ページの名前（systemCover・swimlane・notes・cover・map・items・process・flow・settings）は、アプリの説明書の窓と同じ（第 10 段階の後半。settings は v1.04）
@@ -211,6 +215,7 @@ const TOOLS = [
       process: z.boolean().optional().describe('画面設計ごとのステータスの流れのページを入れる（操作があるとき。既定は入れる）'),
       flow: z.boolean().optional().describe('画面設計ごとの画面遷移図のページを入れる（移動先があるとき。既定は入れる）'),
       settings: z.boolean().optional().describe('画面のページに設定一覧（アイテムの番号・項目名・設定の表）を付ける（既定は付ける。false にすると画面と吹き出しだけを大きく出し、ページ数が減る）'),
+      moveTargets: MOVE_TARGETS.describe('画面のページで、移動先のあるボタンとリンクの文字の左上に、移動先を表示する（既定は表示する）'),
     }, { slow: true }),
   // 元の資料の MPD のファイルは書き換えない（第 11 段階。設計書の 11-3）
   write('export_bdm', 'スイムレーン図を MPD に出力する',

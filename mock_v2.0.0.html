@@ -1333,6 +1333,8 @@ body.swim-dragging .swim-over{display:none}
 .xp-sub .link-btn{font-weight:400}
 .xp-note{font-size:12px;color:#475569;line-height:1.6;margin:2px 0 10px}
 .xp-open{margin-bottom:10px}
+/* 移動先表示の欄（v1.07 段階 1）。下の欄（出力する画面・出力したら PDF を開く）と、ページの並びと同じだけ空ける */
+.xp-move{margin-bottom:12px}
 /* MPD に出力する窓の、元にする MPD を選ぶ並び（第 11 段階。画像 q82_3）。選んだ行は青い枠 */
 .mpd-pick{display:flex;flex-direction:column;gap:6px;margin:8px 0 2px;max-height:240px;overflow:auto}
 .mpd-pick label{display:flex;align-items:center;gap:10px;border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;font-size:13px;background:#fff;cursor:pointer}
@@ -1446,6 +1448,14 @@ body.swim-dragging .swim-over{display:none}
 .df{position:absolute;top:-11px;right:-11px;z-index:4;min-width:26px;height:26px;padding:0 5px;border-radius:6px;font-size:15px;font-weight:700;line-height:26px;color:#fff;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.25);pointer-events:none}
 .callout .df{top:2px;right:2px}
 .df.df-t{top:2px}.df.df-r{right:2px}
+/* 移動先表示の札（v1.07 段階 1）。アイテムの上の縁の上に、左の端をアイテムの左の端にそろえて置き、アイテムの中身を隠さない（重なるのは上の縁の 2 ドットだけ）。
+   画面の上の端のアイテムでは、アイテムの下に置く。画面の右の端からはみ出す札は、右の端をアイテムの右の端にそろえる（違いの札があれば、その左に並べる）。
+   見た目（標準・Salesforce・kintone）に関わらず同じ札 */
+.screen .mv-badge{position:absolute;bottom:calc(100% - 2px);left:0;z-index:5;height:18px;max-width:none;padding:0 6px;border-radius:4px;background:#1e3a8a;color:#fff;font-size:11px;font-weight:600;line-height:18px;letter-spacing:0;text-align:left;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.25);pointer-events:none}
+.screen .mv-badge.mv-t{bottom:auto;top:calc(100% - 2px)}.screen .mv-badge.mv-r{left:auto;right:0}
+.screen .mv-badge.mv-df.mv-r{right:28px}
+/* 移動先表示の札が重なる違いの札は、札（z-index 5）より上に描く（v1.07 段階 1） */
+.screen .df.df-over{z-index:6}
 .df-new{background:#16a34a}
 .df-chg{background:#ea580c}
 .df-in{display:inline-block;min-width:18px;height:18px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:700;line-height:18px;color:#fff;text-align:center;margin-right:4px;vertical-align:1px}
@@ -1986,12 +1996,63 @@ function screenOwner(state, designId) {
 function moveTargetText(ctx, pr) {
   if (pr.to === 'url') return String(pr.url == null ? '' : pr.url).trim();
   if (pr.to !== 'screen' || !pr.screenId || !ctx) return '';
+  const name = moveScreenName(ctx, pr);
+  return name == null ? '（ない画面）' : `${name}の画面`;
+}
+// 移動先の画面の名前（この画面設計の画面は「一覧」、ほかの画面設計の画面は「経費精算 ／ 一覧」）。見つからなければ null
+function moveScreenName(ctx, pr) {
   const own = !pr.designId || pr.designId === ctx.design.id;
   const owner = own ? ctx.design : screenOwner(ctx.state, pr.designId);
   const s = owner ? owner.screens.find((x) => x.id === pr.screenId) : null;
-  if (!s) return '（ない画面）';
-  return (own ? '' : `${owner.name} ／ `) + `${s.name}の画面`;
+  return s ? (own ? '' : `${owner.name} ／ `) + s.name : null;
 }
+// ── 移動先表示（v1.07 段階 1）──
+// 移動先のあるボタンとリンクの文字の左上に、移動先を札で表示する（編集の画面・PDF・PNG・出力した HTML・AI の画面の画像）。
+// 札の文字は設定一覧の「移動先＝」と同じ名前の引き方で、「の画面」は付けない。URL は「→ URL」と先頭 24 字。移動先がないときは ''
+const MOVE_BADGE_URL_MAX = 24;
+function moveBadgeText(ctx, p) {
+  if (!hasMoveTarget(p) || !ctx) return '';
+  const pr = p.props;
+  if (pr.to === 'url') {
+    const url = String(pr.url == null ? '' : pr.url).trim();
+    if (!url) return '';
+    return `→ URL ${url.slice(0, MOVE_BADGE_URL_MAX)}${url.length > MOVE_BADGE_URL_MAX ? '…' : ''}`;
+  }
+  if (pr.to !== 'screen' || !pr.screenId) return '';
+  const name = moveScreenName(ctx, pr);
+  return `→ ${name == null ? '（ない画面）' : name}`;
+}
+// 札の HTML。札はアイテムの上の縁の上に、左の端をアイテムの左の端にそろえて置き（中身を隠さない）、画面の上の端のアイテムではアイテムの下に置く。
+// 画面の右の端からはみ出す札（札の幅は文字の数から見積もる）は、右の端をアイテムの右の端にそろえる（画面の外へ出た分は切れるため）。
+// 右の端にそろえた札は、違いの札（「新」「変」）のあるアイテムでは、違いの札の左に並べる（mv-df）。左にそろえた札が違いの札に届くときも、
+// 違いの札を隠さないように、右の端にそろえて違いの札の左に並べる。MOVE_BADGE_DF は、違いの札がアイテムの右の端から内側へ入る幅（.df の幅 26 − 外へ出る幅 DF_OUT の 11）
+// MOVE_BADGE_UP は札がアイテムの上へ出る高さ（CSS の .mv-badge と同じ）
+const MOVE_BADGE_UP = 16;
+const MOVE_BADGE_DF = 15;
+// 札の幅の見積もり（11px の太字。全角の字は 11、半角の字は 7、左右の余白 12。少し広めに見積もる）
+const moveBadgeWidth = (text) => [...text].reduce((w, c) => w + (c.charCodeAt(0) < 0x2000 ? 7 : 11), 12);
+// MOVE_BADGE_DF_R は、違いの札の左に並べた札の右の端が、アイテムの右の端から内側へ入る幅（CSS の .mv-df.mv-r の right と同じ）
+const MOVE_BADGE_DF_R = 28;
+// 札の置き方 { text, cls, left, overDf }。left は、札の左の端を画面の左の端（x 0）にそろえる時の、アイテムの左の端からの位置（そろえない時は null）。
+// 右の端にそろえた札が画面の左の端より左へ出る時は、画面の枠で頭が切れるので、画面の x 0 にそろえる。
+// overDf は、札が違いの札（「新」「変」）に重なるか（重なる時だけ、違いの札を札より上に描く。札の文字の終わりが違いの札の下に隠れるのは、この時だけ）
+function moveBadgePlan(ctx, p, screen, withDiff = false) {
+  const text = moveBadgeText(ctx, p);
+  if (!text) return null;
+  const w = moveBadgeWidth(text);
+  const cls = ['mv-badge'];
+  if (p.y < MOVE_BADGE_UP) cls.push('mv-t');
+  const right = p.x + w > screen.width || (withDiff && w > p.w - MOVE_BADGE_DF);
+  if (right) cls.push('mv-r');
+  if (withDiff) cls.push('mv-df');
+  const end = right ? p.x + p.w - (withDiff ? MOVE_BADGE_DF_R : 0) : p.x + w; // 札の右の端（画面の x）
+  const clamp = right && end - w < 0;
+  // 違いの札の左の端（画面の x）。画面の右の端のアイテムでは、違いの札を内側に寄せている（screenHtml の edge と同じ判定）
+  const dfLeft = p.x + p.w - (p.x + p.w + DF_OUT > screen.width ? MOVE_BADGE_DF_R : MOVE_BADGE_DF);
+  return { text, cls, left: clamp ? -p.x : null, overDf: withDiff && (clamp ? w : end) > dfLeft };
+}
+const moveBadgeHtmlOf = (m) => (m ? `<span class="${m.cls.join(' ')}"${m.left == null ? '' : ` style="left:${m.left}px;right:auto"`} title="${esc(m.text)}">${esc(m.text)}</span>` : '');
+const moveBadgeHtml = (ctx, p, screen, withDiff = false) => moveBadgeHtmlOf(moveBadgePlan(ctx, p, screen, withDiff));
 // 出力する HTML に入れる、移る先のほかの画面設計（この画面設計のボタン・リンクの文字が指す画面設計と、この画面設計の画面を指す
 // ボタン・リンクの文字のある画面設計〔ごみ箱にないもの〕）。名前・画面の名前と、入ってくる移る先（from: 相手の画面・to: この画面設計の画面）だけを入れる。
 // 指す先の画面設計がごみ箱にあるときは trashed の印を付ける（設定の文には名前を出し、図と移る先の選択肢には出さない。アプリと同じ）。
@@ -6953,15 +7014,20 @@ function targetChip(target) {
 // diff（designDiff の screens の 1 つ）を渡すと、前の版から足した・変えた部品の右上に「新」「変」の札を付ける
 // 見た目（第 12 段階）が標準でないときは .screen に見た目のクラス（look-sf・look-kt）を、表示の形の画面には view-show を付ける（色と枠は CSS で上書きする）
 // 小さなウィンドウの画面（第 16 段階）は、下に重ねる画面とウィンドウの枠を先に描き、この画面のアイテムをその上に重ねる（この画面の帯は描かない）
-function screenHtml(design, screen, { grid = false, height = screen.height, selectedId = null, selected = null, gripId = selectedId, marks = false, diff = null } = {}) {
+// moves（state）を渡すと、移動先のあるボタンとリンクの文字に移動先表示の札を付ける（v1.07 段階 1。ほかの画面設計の名前を state から引く）
+function screenHtml(design, screen, { grid = false, height = screen.height, selectedId = null, selected = null, gripId = selectedId, marks = false, diff = null, moves = null } = {}) {
   const win = isWindowScreen(screen) ? underHtml(design, screen, height) + windowFrameHtml(screen) : '';
   const band = screen.showHeader && !win ? bandHtml(design, screen) : '';
   const isSel = (id) => (selected ? selected.has(id) : id === selectedId);
   // 札は部品の右上の角から外へ出す。画面の上・右の端の部品では、画面の外へ出た分が切れるので内側に寄せる
   const edge = (p) => `${p.y < DF_OUT ? ' df-t' : ''}${p.x + p.w + DF_OUT > screen.width ? ' df-r' : ''}`;
+  const ctx = moves ? { design, state: moves } : null;
+  const plan = (p) => (ctx ? moveBadgePlan(ctx, p, screen, !!(diff && diff.parts[p.id])) : null);
+  // 移動先表示の札が違いの札に重なるアイテムは、違いの札を札より上に描く（df-over）
+  const part = (p, m) => partHtml(resolvePart(design, p), isSel(p.id), marks, p.id === gripId, diff ? diff.parts[p.id] : null, edge(p) + (m && m.overDf ? ' df-over' : ''), moveBadgeHtmlOf(m));
   // グループ枠などの container の種類を先に（後ろに）描き、中に入れたアイテムを上に重ねる（第 14 段階。それぞれの中はアイテムの並びのまま）
   const order = [...screen.parts.filter(isContainerPart), ...screen.parts.filter((p) => !isContainerPart(p))];
-  const parts = order.map((p) => partHtml(resolvePart(design, p), isSel(p.id), marks, p.id === gripId, diff ? diff.parts[p.id] : null, edge(p))).join('');
+  const parts = order.map((p) => part(p, plan(p))).join('');
   const cls = ['screen'];
   if (grid) cls.push('grid');
   if (lookOf(design).cls) cls.push(lookOf(design).cls);
@@ -7038,7 +7104,8 @@ const partNoHtml = (p, cls = '') => (p.no != null ? `<span class="pno${cls}">${p
 const DF_OUT = 11;
 const diffBadge = (kind, edge = '') => (kind ? `<span class="df df-${kind === 'new' ? 'new' : 'chg'}${edge}">${kind === 'new' ? '新' : '変'}</span>` : '');
 const diffBadgeInline = (kind) => (kind ? `<span class="df-in df-${kind === 'new' ? 'new' : 'chg'}">${kind === 'new' ? '新' : '変'}</span>` : '');
-function partHtml(p, selected = false, marks = false, withGrips = selected, diffKind = null, diffEdge = '') {
+// moveBadge は移動先表示の札の HTML（moveBadgeHtml。v1.07 段階 1）
+function partHtml(p, selected = false, marks = false, withGrips = selected, diffKind = null, diffEdge = '', moveBadge = '') {
   const t = partType(p.type);
   const cls = ['part', 'pt-' + (t ? p.type : 'unknown')];
   if (t && t.input && p.labelPos === 'left') cls.push('lab-left');
@@ -7052,7 +7119,7 @@ function partHtml(p, selected = false, marks = false, withGrips = selected, diff
   } catch (e) {
     inner = `<div class="punknown">このアイテムは描けません（${esc(e.message || e)}）</div>`;
   }
-  return `<div class="${cls.join(' ')}" data-part-id="${esc(p.id)}" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px">${inner}${grips}${diffBadge(diffKind, diffEdge)}</div>`;
+  return `<div class="${cls.join(' ')}" data-part-id="${esc(p.id)}" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px">${inner}${grips}${diffBadge(diffKind, diffEdge)}${moveBadge}</div>`;
 }
 
 // 編集の画面だけで、項目名の後ろに付ける札（項目を一覧表から消した後に残った部品）
@@ -7866,6 +7933,7 @@ const ui = {
   viewRev: null, // 見ている前の版の行の id（見ていないときは null。q41）
   viewReturn: null, // 前の版を見る前に開いていた所 { screenId, panel }（見るのをやめたときに戻る）
   diffHidden: false, // 単体で開いた HTML で、違いの札を隠しているか（q44d）
+  moveHidden: false, // 編集の画面で、移動先表示の札を隠しているか（v1.07 段階 1。保存しない。単体で開いた HTML は、出力したときの選択で始める）
 };
 // partId・calloutId は、1 つだけ選んでいるときのその部品・吹き出しの id（ほかのときは null）。入れると、それだけを選んだことにする
 ['partId', 'calloutId'].forEach((key) => {
@@ -15225,6 +15293,9 @@ const foldGroup = (key, label, ico, note, title, body, popClass = '') => `<div c
 // 縦に 1 列に並べる組のボタン（絵の幅をそろえて、文字の始まりを縦にそろえる）
 const listBtn = (attrs, ico, text) => `<button class="tbtn" ${attrs}><span class="fl-ico">${ico}</span> ${text}</button>`;
 
+// 「表示」の組の［移動先を表示する］（v1.07 段階 1）。押した状態（on）で札を表示し、もう一度押すと札を隠す（文字は変えない）
+const MOVE_TOGGLE_BTN = '<button data-screen-only class="bigbtn on" data-action="move-targets" id="tb-move-targets" aria-pressed="true" '
+  + 'title="移動先のあるボタンとリンクの文字の左上に、移動先を表示します（もう一度押すと隠します）"><span class="ico">→</span>移動先を<br>表示する</button>';
 function toolbarHtml() {
   const group = (label, body) => `<div class="rgroup"><div class="gbody">${body}</div><div class="glabel">${label}</div></div>`;
   const addItemBtn = '<button class="bigbtn" data-action="add-item-menu" id="tb-add-item" title="項目一覧に項目を追加します"><span class="ico">＋</span>項目を<br>追加する</button>';
@@ -15277,7 +15348,8 @@ function toolbarHtml() {
       <button data-screen-or-diagram class="tbtn" data-action="zoom-out" title="画面や図を縮小します（Ctrl+－・Ctrl+ホイール）">－ 縮小</button></div>
       <div class="stack">
       <button data-screen-or-diagram class="tbtn" data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します">⊡ 全体を表示</button>
-      <button data-screen-or-diagram class="tbtn zoom-label" data-action="zoom-reset" id="zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button></div>`),
+      <button data-screen-or-diagram class="tbtn zoom-label" data-action="zoom-reset" id="zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button></div>
+      ${MOVE_TOGGLE_BTN}`),
   ].join('');
 }
 
@@ -15331,6 +15403,8 @@ function updateToolbarState() {
   $('#tb-renumber').disabled = !onScreen || !s || !s.parts.some((p) => p.no != null);
   $('#tb-mode-select').classList.toggle('on', ui.mode === 'select');
   $('#tb-mode-hand').classList.toggle('on', ui.mode === 'hand');
+  $('#tb-move-targets').classList.toggle('on', !ui.moveHidden);
+  $('#tb-move-targets').setAttribute('aria-pressed', String(!ui.moveHidden));
   document.querySelectorAll('#toolbar [data-screen-only]').forEach((b) => { b.disabled = !onScreen; });
   // モードと表示の組は、3 つの図を開いている間も押せる（v1.05）
   const onDiagram = isDiagramPanel();
@@ -15367,7 +15441,7 @@ function updateHomeButton() {
   $('#tb-home').dataset.action = back ? 'back-system' : 'home';
   $('#tb-home').title = back ? `${back.name}の画面へ戻ります` : '画面設計の一覧へ戻ります';
 }
-const VIEW_OK_ACTIONS = ['home', 'back-system', 'zoom-in', 'zoom-out', 'zoom-reset', 'zoom-fit', 'mode-select', 'mode-hand', 'prev-screen', 'next-screen'];
+const VIEW_OK_ACTIONS = ['home', 'back-system', 'zoom-in', 'zoom-out', 'zoom-reset', 'zoom-fit', 'mode-select', 'mode-hand', 'prev-screen', 'next-screen', 'move-targets'];
 // 画面の移動の欄（v1.04 の q165）。番号と全部の数を書き、最初の画面では ▲、最後の画面では ▼ を押せなくする。画面でないものを開いている間は欄ごと押せない。
 // 番号を打っている間（data-typing）は、打ちかけの番号を消さない
 function updatePager(onScreen) {
@@ -15646,7 +15720,7 @@ function renderStage() {
       <div class="co-zone" id="co-zone" style="padding:${Z}px" title="">
         <span class="co-zone-cap">吹き出しを置ける範囲（画面のまわり ${Z} ドット）</span>
         <div class="screen-frame" style="width:${s.width}px">
-          ${screenHtml(d, s, { grid: true, height: h, selected: selPartIds, gripId: ui.partId, marks: true, diff: info })}
+          ${screenHtml(d, s, { grid: true, height: h, selected: selPartIds, gripId: ui.partId, marks: true, diff: info, moves: ui.moveHidden ? null : store.state })}
           <div class="screen-resize" data-drag="resize" title="ドラッグで画面の高さを変えます（8 ドットずつ。機器の 1 画面分と、いちばん下のアイテムより低くはなりません）"><span></span></div>
           <div class="screen-size">${DEVICES[s.device].label}・${s.width} × ${h}</div>
         </div>
@@ -18864,7 +18938,8 @@ function flowFigure(d, state, aw, ah, idTag = '') {
 // diff（{ info: designDiff の screens の 1 つ, label }）を渡すと、部品・吹き出しの札と、一覧表の札・削除した部品を入れる（第 6 段階）
 // table・callouts を false にすると、一覧表・吹き出しを入れない（AI が画面だけを画像で見るとき。第 7 段階）。
 // refs は設定一覧の文の置き換え（PDF の画面のページ。q138。PNG・AI は渡さないので全文）。戻り値の ch0 は、表の高さを 0 とみなした高さ（screenSplitPlan が比べる）
-function screenComposite(d, s, key, measured, diff = null, { table: withTable = true, callouts: withCallouts = true, refs = null, tile = null } = {}) {
+// moves（state）を渡すと、移動先表示の札を描く（v1.07 段階 1。札は画面の中に描くので、範囲の大きさは変わらない）
+function screenComposite(d, s, key, measured, diff = null, { table: withTable = true, callouts: withCallouts = true, refs = null, tile = null, moves = null } = {}) {
   const Z = CALLOUT_ZONE;
   const zoneW = s.width + Z * 2;
   const zoneH = s.height + Z * 2;
@@ -18886,7 +18961,7 @@ function screenComposite(d, s, key, measured, diff = null, { table: withTable = 
   const boxes = shown.map((c) => `<div class="callout cc-${esc(c.color)}" style="left:${Z + c.x}px;top:${Z + c.y}px;width:${c.w}px;height:${c.h}px">${esc(c.text)}${info ? diffBadge(info.callouts[c.id]) : ''}</div>`).join('');
   const zone = `<div class="xp-zone" style="position:absolute;left:0;top:0;width:${cropW}px;height:${cropH}px;overflow:hidden">`
     + `<div style="position:absolute;left:${-x0}px;top:${-y0}px;width:${zoneW}px;height:${zoneH}px">`
-    + `<div style="position:absolute;left:${Z}px;top:${Z}px">${screenHtml(d, s, { grid: false, marks: false, diff: info })}</div>${lines}${boxes}</div></div>`;
+    + `<div style="position:absolute;left:${Z}px;top:${Z}px">${screenHtml(d, s, { grid: false, marks: false, diff: info, moves })}</div>${lines}${boxes}</div></div>`;
   const table = withTable ? partTableHtml(d, s, { editor: false, diff: info && diff, refs }) : '';
   let [tw, th] = [0, 0];
   if (table && measured) {
@@ -19047,7 +19122,7 @@ function exportDocument(d, state, opts, exportedAt = nowIso()) {
   const L = exportLayout(d, state, opts, exportedAt);
   if (opts.countOnly) return { P: L.P, total: L.plan.total };
   const pages = [...exportCoverPages(d, L, exportedAt), ...exportViewPages(d, state, L), ...exportScreenPages(d, L)];
-  const included = { cover: !!opts.cover, map: L.withMap, items: L.itemChunks.length > 0, process: !!L.proc, flow: L.withFlow, settings: !L.noTable };
+  const included = { cover: !!opts.cover, map: L.withMap, items: L.itemChunks.length > 0, process: !!L.proc, flow: L.withFlow, settings: !L.noTable, moveTargets: !!L.moves };
   return { P: L.P, pages, total: L.plan.total, included, html: printDocumentHtml(d.name, L.P, pages.join('\n')) };
 }
 // ページの並べ方を決める（どのページを何ページ目に置くか・表紙と表をどこで分けるか）。番号は pageStart からの通し番号、plan.total はこの画面設計のページ数。
@@ -19113,8 +19188,10 @@ function exportLayout(d, state, opts, exportedAt) {
       coverChunks = splitCoverRows(coverHtml, P, coverListRows(plan), measured, ah);
     }
   }
+  // 移動先表示の札（opts.moveTargets が false なら描かない。v1.07 段階 1）。札は画面の中に描くので、ページの分け方は変わらない
+  const moves = opts.moveTargets === false ? null : state;
   return { P, measured, aw, ah, df, itemChunks, changeChunks, proc, withMap, withFlow, mapF, flowF, plan, coverChunks, revChunks, descCut, base, grand: opts.grandTotal || plan.total, idTag, noTable,
-    refs: exportSettingRefs(d, itemChunks, proc, plan) };
+    refs: exportSettingRefs(d, itemChunks, proc, plan), moves };
 }
 // 表紙と「画面の一覧（続き）」「改訂履歴（続き）」のページ
 function exportCoverPages(d, L, exportedAt) {
@@ -19174,8 +19251,8 @@ function exportScreenPages(d, L) {
       + (!split.split ? '' : T ? `・設定一覧（${page + nt} ページ）` : '・設定一覧は次のページ');
     const frame = (title, body, p) => pageFrame({ P, title, sub: subOf(body.k), body: body.html, left, right: `${p} / ${grand}`, headExtra: diffSumHtml(df, info) });
     const pages = T ? T.tiles.map((t, j) => frame(`${name}（${j + 1}/${nt}）`, screenPageBody(screenComposite(d, s, 'p' + (page + j), measured, diff,
-      { table: false, tile: { ...t, x0: T.x0, x1: T.x1 } }), aw, ah, measured, { k: T.k, top: true }), page + j))
-      : [frame(name, screenPageBody(screenComposite(d, s, 'p' + page, measured, diff, L.noTable || split.split ? { table: false } : { refs: L.refs }), aw, ah, measured), page)];
+      { table: false, tile: { ...t, x0: T.x0, x1: T.x1 }, moves: L.moves }), aw, ah, measured, { k: T.k, top: true }), page + j))
+      : [frame(name, screenPageBody(screenComposite(d, s, 'p' + page, measured, diff, { ...(L.noTable || split.split ? { table: false } : { refs: L.refs }), moves: L.moves }), aw, ah, measured), page)];
     if (!split.split) return pages;
     const mark = info && !info.isNew ? info : null;
     // 行は本当の番号の文で組み、仮の番号の文で測った行の数で切る（exportLayout）
@@ -19371,7 +19448,8 @@ function exportSystemDocument(y, state, opts, exportedAt = nowIso()) {
   const { aw, ah } = pageBodySize(P, measured);
   const can = systemDocCan(y, state);
   const included = { systemCover: !!opts.systemCover, swimlane: !!opts.swimlane && can.swimlane, notes: !!opts.notes && can.notes };
-  const per = { paper: opts.paper, orient: opts.orient, cover: !!opts.cover, map: !!opts.map, items: !!opts.items, process: !!opts.process, flow: !!opts.flow, settings: opts.settings !== false };
+  const per = { paper: opts.paper, orient: opts.orient, cover: !!opts.cover, map: !!opts.map, items: !!opts.items, process: !!opts.process, flow: !!opts.flow, settings: opts.settings !== false,
+    moveTargets: opts.moveTargets !== false };
   const notes = included.notes ? noteDocSections(y) : { sub: '', sections: [] };
   const notePages = splitNoteSections(notes.sections, aw, ah, measured);
   const swimF = included.swimlane ? swimFigure(y, state, { aw, ah, measured }) : null;
@@ -19416,13 +19494,16 @@ function systemDocPlan(y, state, P, { included, per, notePages, swimPages = 1, m
 }
 
 // PNG にする文書（画面ごとに 1 つ。ページの枠なし・縮めない・まわりに白の余白）。戻り値 [{ name, html, width, height }]。
-// diffRevId（比べる版の行の id）を渡すと、違いの札と削除した部品を入れる。parts（{ table, callouts }）は screenComposite へ渡す
+// diffRevId（比べる版の行の id）を渡すと、違いの札と削除した部品を入れる。parts（{ table, callouts }）は screenComposite へ渡す。
+// parts.moveTargets が false なら、移動先表示の札を描かない（既定は描く。v1.07 段階 1）
 function exportPngDocs(d, state, screenIds = null, diffRevId = null, parts = {}) {
   const measured = canMeasure();
   const df = diffRevId ? exportDiff(d, state, diffRevId) : null;
+  const { moveTargets = true, ...rest } = parts;
+  const shape = { ...rest, moves: moveTargets === false ? null : state };
   return d.screens.map((s, i) => ({ s, i })).filter(({ s }) => !screenIds || screenIds.includes(s.id)).map(({ s, i }) => {
     const info = df ? df.result.screens[s.id] : null;
-    const comp = screenComposite(d, s, 'g' + (i + 1), measured, info && { info, label: df.label }, parts);
+    const comp = screenComposite(d, s, 'g' + (i + 1), measured, info && { info, label: df.label }, shape);
     const { width, height, html } = pngScreenDoc(`${d.name} ／ ${s.name}`, comp);
     return { name: `${safeFileName(d.name)}_${pad2(i + 1)}_${safeFileName(s.name, '画面')}.png`, width, height, html };
   });
@@ -19442,14 +19523,16 @@ function screenImageTiles(d, sc, full) {
   return screenTiles(sc, screenComposite(d, sc, 'probe', false, null, { table: false, callouts: full }), side, side, full, 1);
 }
 // 画面の画像の文書（AI の get_screen_image）。戻り値 { html, width, height }。範囲に分割する画面は areas（範囲の数）も入れる。
-// area（1 から。上の範囲から数える）を渡すと、その範囲を切り出す（範囲の画像には設定一覧を入れない。戻り値に area も入れる）
-function screenImageDoc(d, state, sc, full, area = null) {
+// area（1 から。上の範囲から数える）を渡すと、その範囲を切り出す（範囲の画像には設定一覧を入れない。戻り値に area も入れる）。
+// moveTargets が false なら、移動先表示の札を描かない（v1.07 段階 1）
+function screenImageDoc(d, state, sc, full, area = null, moveTargets = true) {
   const T = screenImageTiles(d, sc, full);
   if (T && area != null) {
-    const comp = screenComposite(d, sc, 'ga', false, null, { table: false, callouts: full, tile: { ...T.tiles[area - 1], x0: T.x0, x1: T.x1 } });
+    const tile = { ...T.tiles[area - 1], x0: T.x0, x1: T.x1 };
+    const comp = screenComposite(d, sc, 'ga', false, null, { table: false, callouts: full, tile, moves: moveTargets ? state : null });
     return { ...pngScreenDoc(`${d.name} ／ ${sc.name}（範囲 ${area}/${T.tiles.length}）`, comp), areas: T.tiles.length, area };
   }
-  const doc = exportPngDocs(d, state, [sc.id], null, { table: full, callouts: full })[0];
+  const doc = exportPngDocs(d, state, [sc.id], null, { table: full, callouts: full, moveTargets })[0];
   return T ? { ...doc, areas: T.tiles.length } : doc;
 }
 
@@ -19802,7 +19885,8 @@ function peerDesigns(state) {
 const withoutSnapshots = (d) => clone({ ...d, revisions: d.revisions.filter(isObj).map((r) => ({ ...r, snapshot: undefined })) });
 // 埋め込むデータ。revisions の写し（snapshot）は入れない。作る先の自由な名前は、この画面設計の作る先だけを入れる。
 // diffRevId（比べる版の行の id）を渡すと、その版の写しだけを diffBase として入れる（開いたときに「新」「変」の札を出すため。第 6 段階）
-function embedPayload(d, state, { diffRevId = null } = {}) {
+// moveTargets が false なら、開いたときに移動先表示の札を隠す印（moveTargets: false）を入れる（v1.07 段階 1。省略は表示する）
+function embedPayload(d, state, { diffRevId = null, moveTargets = true } = {}) {
   const copy = withoutSnapshots(d);
   refreshRefNames(copy, state);
   const r = diffRevId ? findRevision(d, diffRevId) : null;
@@ -19816,6 +19900,7 @@ function embedPayload(d, state, { diffRevId = null } = {}) {
     peers: peersOf(d, state),
     screenPeers: screenPeersOf(d, state), // 移る先のほかの画面設計の名前と画面（第 8 段階）
     ...(diffSnap ? { diffBase: { title: revisionTitle(r), day: revisionDay(r), snapshot: diffSnap } } : {}),
+    ...(moveTargets === false ? { moveTargets: false } : {}),
   };
 }
 // 単体で開いた HTML を保存し直すときのデータ（出力したときの日時・元の更新日時・ほかの画面設計の写しは、そのまま持ち回る）
@@ -19829,6 +19914,7 @@ function resavePayload(d, state) {
     peers: standalone.peers,
     screenPeers: standalone.screenPeers,
     ...(standalone.diffBase ? { diffBase: standalone.diffBase.raw } : {}), // 違いの札の元にする版も、そのまま持ち回る
+    ...(ui.moveHidden ? { moveTargets: false } : {}), // 移動先表示の札は、保存したときの表示のまま次に開く（v1.07 段階 1）
   };
 }
 // アプリの HTML と同じ骨組みに、style・埋め込むデータ・script を入れる。埋め込むデータの「<」は JSON の書き方の < に逃がす（script の終わりの印で切れないように）。
@@ -19907,6 +19993,7 @@ function createStandaloneStore(el) {
   standalone.designId = state.designs[0].id;
   standalone.savedJson = JSON.stringify(state);
   standalone.diffBase = readDiffBase(payload.diffBase, standalone.designId);
+  ui.moveHidden = payload.moveTargets === false; // 出力したときに「移動先を表示する」を外したときは、札を隠して始める（v1.07 段階 1）
   return { store: new Store(new MemoryAdapter(), state), blockReason, failed: false };
 }
 // 違いの札の元にする版（出力するときに選んだ版の写し）。読めないときは札を出さない
@@ -19986,8 +20073,11 @@ async function saveStandalone() {
 
 // ── 出力の窓（q33）──
 // 選んだ設定は、アプリを閉じるまで覚える（保存データには入れない）
-// settings は画面のページ（PNG は画像）に設定一覧を付けるか（v1.04。q164 案B）
-const exportOpts = { kind: 'pdf', paper: 'A4', orient: 'landscape', cover: true, map: true, items: true, process: true, flow: true, settings: true, openAfter: true, diff: false };
+// settings は画面のページ（PNG は画像）に設定一覧を付けるか（v1.04。q164 案B）。moveTargets は移動先表示の札を描くか（v1.07 段階 1。PDF・HTML・PNG で共通）
+const exportOpts = { kind: 'pdf', paper: 'A4', orient: 'landscape', cover: true, map: true, items: true, process: true, flow: true, settings: true, moveTargets: true, openAfter: true, diff: false };
+// 出力のウィンドウとシステム設計書のウィンドウの「移動先を表示する」のチェックボックス（v1.07 段階 1）。attr は data-xmove か data-dmove
+const moveTargetsPick = (attr, on) => `<div class="xp-sub">移動先表示</div><label class="check xp-move"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>移動先を表示する`
+  + '<small class="sub">移動先のあるボタンとリンクの文字の左上に、移動先（画面の名前か URL）を表示します。</small></span></label>';
 const EXPORT_KINDS = [
   ['pdf', '📄', 'PDF', '印刷して渡す。1 画面＝1 ページ。表紙・関連図・項目一覧も出力できる'],
   ['html', '🌐', 'HTML', 'ブラウザで開いて、見る・変更することができる。変更したものはアプリで取り込める'],
@@ -20046,6 +20136,7 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
       </div>
       <div class="xp-sub">出力するページ</div>
       <div class="xp-pages">${page('cover', '表紙', true, '')}${page('map', '関連図', hasMap, 'ほかの画面設計との関連がないので、出しません')}${page('items', '項目一覧', d.items.length > 0, '項目がないので、出しません')}${page('process', 'ステータスの流れ', hasProcessPage(d), 'ステータスを進める操作がないので、出しません')}${page('flow', '画面遷移図', hasFlowPage(d, store.state), 'ボタン・リンクの移動先がないので、出しません')}${page('settings', SETTINGS_PAGE_LABEL, true, '')}</div>
+      ${moveTargetsPick('data-xmove', o.moveTargets)}
       ${pick}
       ${pdfOnly ? baseDiffPick() : diffPick('pdf')}
       ${pdfOnly ? `<p class="xp-note xp-print-note">${esc(BROWSER_PDF_NOTE)}</p>`
@@ -20059,11 +20150,13 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
         受け取った人は、ブラウザ（Chrome・Edge など）で開いて、見る・変更する・保存し直すことができます。</p>
       <p class="xp-note">ほかの画面設計から取り込んだ項目は、今の中身のコピーを入れます（受け取った人は変更できません）。<br>
         変更して返してもらった HTML は、最初の画面の「⇩ HTML を取り込む」で取り込めます。</p>
+      ${moveTargetsPick('data-xmove', o.moveTargets)}
       ${diffPick('html')}
     </div>
     <div class="xp-box" data-xbox="png"${kind === 'png' ? '' : ' hidden'}>
       <div class="xp-sub">出力するもの</div>
       <div class="xp-pages">${page('settings', '設定一覧（画面の画像に付ける表）', true, '')}</div>
+      ${moveTargetsPick('data-xmove', o.moveTargets)}
       ${pick}
       ${diffPick('png')}
       <p class="xp-note">1 画面＝1 枚（画面・吹き出し・設定一覧〔付けるとき〕が入る大きさ）。2 倍の細かさで出力します。<br>
@@ -20109,8 +20202,9 @@ async function openExportDialog(designId) {
       const diffOn = !!xd && !xd.disabled && xd.checked;
       const diffRevId = diffOn ? box.querySelector('[data-xdiffrev]').value : null;
       const checked = (key) => { const x = box.querySelector(`[data-xpage="${key}"]`); return !!x && !x.disabled && x.checked; };
-      if (k === 'png') return { kind: k, screenIds, diffRevId, diffOn, settings: checked('settings') };
-      if (k !== 'pdf') return { kind: k, screenIds, diffRevId, diffOn };
+      const moveTargets = !!box.querySelector('[data-xmove]').checked;
+      if (k === 'png') return { kind: k, screenIds, diffRevId, diffOn, settings: checked('settings'), moveTargets };
+      if (k !== 'pdf') return { kind: k, screenIds, diffRevId, diffOn, moveTargets };
       // 単体で開いた HTML の変更マーク（比べる版の写し）と、「出力したら PDF を開く」がないときの前の設定
       const xb = box.querySelector('[data-xdiffbase]');
       const xo = box.querySelector('[data-xopen]');
@@ -20118,7 +20212,7 @@ async function openExportDialog(designId) {
         kind: k, screenIds, paper: (box.querySelector('[name="xp-paper"]:checked') || {}).value || 'A4',
         orient: (box.querySelector('[name="xp-orient"]:checked') || {}).value || 'landscape',
         cover: checked('cover'), map: checked('map'), items: checked('items'), process: checked('process'), flow: checked('flow'), settings: checked('settings'),
-        openAfter: xo ? xo.checked : exportOpts.openAfter, diffRevId, diffOn,
+        moveTargets, openAfter: xo ? xo.checked : exportOpts.openAfter, diffRevId, diffOn,
         ...(xb && xb.checked && standalone ? { diffBase: standalone.diffBase } : {}),
       };
       if (!screenIds.length && !['cover', 'map', 'items', 'process', 'flow'].some((key) => r2[key])) return { error: '出力するページか画面を 1 つ以上選んでください。' };
@@ -20130,6 +20224,7 @@ async function openExportDialog(designId) {
   exportOpts.kind = r.kind;
   if (versionRows(d).some(hasSnapshot)) exportOpts.diff = r.diffOn;
   if (r.kind !== 'html') exportOpts.settings = r.settings;
+  exportOpts.moveTargets = r.moveTargets;
   if (r.kind === 'pdf') {
     Object.assign(exportOpts, { paper: r.paper, orient: r.paper === 'slide' ? exportOpts.orient : r.orient, cover: r.cover, openAfter: r.openAfter });
     if (hasMap) exportOpts.map = r.map;
@@ -20144,14 +20239,15 @@ function reportExport(res, what) {
   if (!res.ok) { toast(`${what} を出力できませんでした（${res.error || 'わからない理由'}）。`); return; }
   toast(res.count > 1 ? `${res.count} 枚の ${what} を出力しました（${res.dir}）。` : `${what} を出力しました（${res.path}）。`);
 }
-// 出力する。r は出力の窓の結果（{ kind, screenIds, paper, orient, cover, map, items, process, flow, settings（PDF・PNG。false で設定一覧を付けない）, openAfter, diffRevId（比べる版。違いの印を付けないときは null） }）
+// 出力する。r は出力の窓の結果（{ kind, screenIds, paper, orient, cover, map, items, process, flow, settings（PDF・PNG。false で設定一覧を付けない）,
+// moveTargets（false で移動先表示の札を描かない。HTML は開いたときに札を隠す。v1.07 段階 1）, openAfter, diffRevId（比べる版。違いの印を付けないときは null） }）
 async function runExport(designId, r) {
   const d = findDesign(store.state, designId);
   if (!d) return null;
   const api = window.exportAPI;
   let res = null;
   if (r.kind === 'html') {
-    const html = buildStandaloneHtml(d, store.state, { diffRevId: r.diffRevId });
+    const html = buildStandaloneHtml(d, store.state, { diffRevId: r.diffRevId, moveTargets: r.moveTargets });
     const name = safeFileName(d.name) + '.html';
     res = api ? await api.saveHtml({ name, html }) : await saveHtmlInBrowser(html, name);
     reportExport(res, 'HTML');
@@ -20175,7 +20271,7 @@ async function runExport(designId, r) {
       }
       res = await api.savePdf({ name: safeFileName(cur.name) + '.pdf', html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi }, open: !!r.openAfter });
     } else {
-      res = await api.savePng({ files: exportPngDocs(cur, store.state, r.screenIds, r.diffRevId, r.settings === false ? { table: false } : {}) });
+      res = await api.savePng({ files: exportPngDocs(cur, store.state, r.screenIds, r.diffRevId, { ...(r.settings === false ? { table: false } : {}), moveTargets: r.moveTargets }) });
     }
     reportExport(res, what);
     return res;
@@ -20242,7 +20338,8 @@ let browserPrint = printDocInBrowser;
 // ── システムの説明書の窓（第 10 段階の後半。q76・q77・画像 q81_1）──
 // 選んだ設定は、アプリを閉じるまで覚える（保存データには入れない。画面設計の出力の窓の設定 exportOpts とは別）。
 // ページの名前は、窓・exportSystemDocument の opts・AI の export_system_doc の入力と返事で同じ
-const docOpts = { paper: 'A4', orient: 'landscape', systemCover: true, swimlane: true, notes: true, cover: true, map: true, items: true, process: true, flow: true, settings: true, openAfter: true };
+// moveTargets は画面のページに移動先表示の札を描くか（v1.07 段階 1。ページではないので DOC_PAGE_KEYS に入れない）
+const docOpts = { paper: 'A4', orient: 'landscape', systemCover: true, swimlane: true, notes: true, cover: true, map: true, items: true, process: true, flow: true, settings: true, moveTargets: true, openAfter: true };
 const DOC_SYSTEM_PAGES = [['systemCover', '表紙'], ['swimlane', 'スイムレーン図'], ['notes', '設計ノート（決めたことと理由・まだ決まっていないこと）']];
 // 設定一覧の名前は、画面設計の出力の窓と同じ（v1.04 の q164 案B。ページではないが、出力するページの並びに置く）
 const SETTINGS_PAGE_LABEL = '設定一覧（画面のページに付ける表）';
@@ -20276,6 +20373,7 @@ function systemDocDialogBody(y, can) {
       <div class="xp-pages">${DOC_SYSTEM_PAGES.map(page).join('')}</div>
       <div class="xp-sub">出力するページ（画面設計ごと。入っている画面設計の全部に効く）</div>
       <div class="xp-pages">${DOC_DESIGN_PAGES.map(page).join('')}</div>
+      ${moveTargetsPick(`data-dmove${can.designs ? '' : ' disabled'}`, o.moveTargets)}
       <label class="check xp-open"><input type="checkbox" data-dopen${o.openAfter ? ' checked' : ''}><span>出力したら PDF を開く</span></label>
     </div>`;
 }
@@ -20301,6 +20399,7 @@ async function openSystemDocDialog(sysId) {
         paper: (m.querySelector('[name="dp-paper"]:checked') || {}).value || 'A4',
         orient: (m.querySelector('[name="dp-orient"]:checked') || {}).value || 'landscape',
         openAfter: !!m.querySelector('[data-dopen]').checked,
+        moveTargets: !!m.querySelector('[data-dmove]').checked,
       };
       DOC_PAGE_KEYS.forEach((k) => { const x = m.querySelector(`[data-dpage="${k}"]`); r2[k] = !!x && !x.disabled && x.checked; });
       // 画面設計が入っていれば、画面のページがいつも入る
@@ -20312,6 +20411,7 @@ async function openSystemDocDialog(sysId) {
   // 覚える（押せなかった印は、前の設定のままにする）
   Object.assign(docOpts, { paper: r.paper, orient: r.paper === 'slide' ? docOpts.orient : r.orient, openAfter: r.openAfter });
   DOC_PAGE_KEYS.forEach((k) => { if (!systemDocWhy(k, can)) docOpts[k] = r[k]; });
+  if (can.designs) docOpts.moveTargets = r.moveTargets;
   // 窓を開いている間に、ごみ箱へ移った・消えたときは出力しない（人の操作で起きうる。窓が開いている間、AI の書く頼みは断る）
   const now = findSystem(store.state, sysId);
   if (!now || now.trashedAt) { toast(`「${y.name}」がごみ箱へ移ったので、出力をやめました。`); return null; }
@@ -20744,6 +20844,7 @@ function runCommand(cmd, arg) {
     case 'zoomFit': fitScreenView(); return true;
     case 'modeSelect': setMode('select'); return true;
     case 'modeHand': setMode('hand'); return true;
+    case 'toggleMoveTargets': toggleMoveTargets(); return true;
     case 'copyPart': copyPart(); return true;
     case 'pastePart': pastePart(); return true;
     case 'duplicatePart': duplicatePart(); return true;
@@ -20764,7 +20865,14 @@ function runCommand(cmd, arg) {
 
 // 前の版を見ている間にも使える命令（見る・選ぶ・移る・拡大縮小と、今の中身に戻ってから行う命令）
 const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'prevScreen', 'nextScreen', 'gotoScreen',
-  'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect'];
+  'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect', 'toggleMoveTargets'];
+
+// 移動先表示の札を、表示する・隠す（v1.07 段階 1）。保存しない（アプリを閉じるまで覚える。倍率と同じ）
+function toggleMoveTargets() {
+  ui.moveHidden = !ui.moveHidden;
+  renderStage();
+  updateToolbarState();
+}
 
 // 揃える命令（メニューバー・右の欄・アプリのメニュー）と、alignedRects の how
 const ALIGN_COMMANDS = {
@@ -20789,7 +20897,7 @@ const alignSvg = (inner) => `<svg width="20" height="20" viewBox="0 0 20 20" ari
 
 const ACTION_COMMANDS = {
   undo: 'undo', redo: 'redo', home: 'goHome', 'back-system': 'backToSystem', export: 'exportDialog', 'import-html': 'importHtml', 'save-html': 'saveHtml', 'zoom-in': 'zoomIn', 'zoom-out': 'zoomOut',
-  'zoom-reset': 'zoomReset', 'mode-select': 'modeSelect', 'mode-hand': 'modeHand', 'prev-screen': 'prevScreen', 'next-screen': 'nextScreen',
+  'zoom-reset': 'zoomReset', 'mode-select': 'modeSelect', 'mode-hand': 'modeHand', 'prev-screen': 'prevScreen', 'next-screen': 'nextScreen', 'move-targets': 'toggleMoveTargets',
   'zoom-fit': 'zoomFit', 'swim-select': 'swimSelect', 'swim-connect': 'swimConnect', 'swim-delete': 'swimDelete', // システムの画面のスイムレーン図（第 9 段階の T6b）
   'swim-hand': 'swimHand', 'swim-copy': 'copyPart', 'swim-paste': 'pastePart', // 手のひらツール・コピー・貼り付け（v1.03 段階 B）
   'swim-horizontal': 'swimHorizontal', 'swim-vertical': 'swimVertical', 'swim-arrange': 'swimArrange', // スイムレーン図の向き（q141）と整列（v1.03）
@@ -24065,12 +24173,13 @@ async function aiGetScreenImage(args) {
   const d = aiResolveDesign(S, args.design);
   const sc = aiResolveScreen(d, args.screen);
   const full = args.withTable === true;
+  const moveTargets = args.moveTargets !== false; // 移動先表示の札（v1.07 段階 1。既定は描く）
   // 縦に長い画面は、範囲（area）ごとに読める（v1.05 段階 D）
   const T = screenImageTiles(d, sc, full);
   const area = aiViewArea(args, T ? T.tiles.length : undefined, AI_AREA_SCREEN);
-  const doc = screenImageDoc(d, S, sc, full, area);
+  const doc = screenImageDoc(d, S, sc, full, area, moveTargets);
   return new AiRendered(
-    { design: aiDesignBrief(d), screen: { id: sc.id, name: sc.name, device: sc.device, width: sc.width, height: sc.height }, withTable: full, ...aiAreaFields(doc, area) },
+    { design: aiDesignBrief(d), screen: { id: sc.id, name: sc.name, device: sc.device, width: sc.width, height: sc.height }, withTable: full, moveTargets, ...aiAreaFields(doc, area) },
     { kind: 'image', html: doc.html, width: doc.width, height: doc.height },
   );
 }
@@ -24139,13 +24248,14 @@ async function aiExportDesign(args) {
     diffRevId = r.id;
   }
   const base = safeFileName(d.name);
-  const result = { design: aiDesignBrief(d), format, ...(diffRevId ? { diffWith: revisionTitle(findRevision(d, diffRevId)) } : {}) };
+  const moveTargets = args.moveTargets !== false; // 移動先表示の札（v1.07 段階 1。既定は描く。HTML は開いたときに札を隠すか）
+  const result = { design: aiDesignBrief(d), format, moveTargets, ...(diffRevId ? { diffWith: revisionTitle(findRevision(d, diffRevId)) } : {}) };
   if (format === 'html') {
-    return new AiRendered(result, { kind: 'files', files: [{ name: `${base}.html`, text: buildStandaloneHtml(d, S, { diffRevId }) }] });
+    return new AiRendered(result, { kind: 'files', files: [{ name: `${base}.html`, text: buildStandaloneHtml(d, S, { diffRevId, moveTargets }) }] });
   }
   if (format === 'png') {
     const settings = args.settings !== false;
-    const docs = exportPngDocs(d, S, screenIds, diffRevId, settings ? {} : { table: false });
+    const docs = exportPngDocs(d, S, screenIds, diffRevId, { ...(settings ? {} : { table: false }), moveTargets });
     if (!docs.length) throw aiBad('出力する画面を 1 つ以上選んでください。');
     return new AiRendered({ ...result, screens: docs.length, settings }, { kind: 'png', files: docs.map(({ name, html, width, height }) => ({ name, html, width, height })) });
   }
@@ -24153,7 +24263,7 @@ async function aiExportDesign(args) {
   const opts = {
     paper, orient, screenIds, diffRevId,
     cover: args.cover !== false, map: args.map !== false && hasMapLinks(d, S), items: args.items !== false && d.items.length > 0,
-    process: args.process !== false && hasProcessPage(d), flow: args.flow !== false && hasFlowPage(d, S), settings: args.settings !== false,
+    process: args.process !== false && hasProcessPage(d), flow: args.flow !== false && hasFlowPage(d, S), settings: args.settings !== false, moveTargets,
   };
   if (screenIds && !screenIds.length && !['cover', 'map', 'items', 'process', 'flow'].some((k) => opts[k])) throw aiBad('出力するページか画面を 1 つ以上選んでください。');
   const doc = exportDocument(d, S, opts);
@@ -24178,7 +24288,7 @@ async function aiExportSystemDoc(args) {
   const S = aiState();
   const y = aiResolveSystem(S, args.system);
   const { paper, orient } = aiPaperOrient(args);
-  const opts = { paper, orient };
+  const opts = { paper, orient, moveTargets: args.moveTargets !== false }; // 移動先表示の札（v1.07 段階 1。既定は描く）
   DOC_PAGE_KEYS.forEach((k) => { opts[k] = args[k] !== false; });
   const doc = exportSystemDocument(y, S, opts);
   if (!doc.pages.length) throw aiBad('出力するページが 1 つもありません。');
@@ -25052,6 +25162,7 @@ function exposeForTest() {
     KINTONE_TYPES, kintoneChoices, kintoneTypeOf, kintoneCodeOf, kintoneCodeOk, kintoneCodes, isKintoneDesign,
     WINDOW_POS, windowRect, partBounds, clampGroupMove, HEADER_KINDS, PORTAL_BAND, portalOf, bandHeight, templateUnderId,
     CRM_SAMPLE, buildCrmSample, articlesHeight,
+    moveBadgeText, moveBadgeHtml, moveBadgePlan, moveBadgeWidth, toggleMoveTargets, MOVE_BADGE_URL_MAX,
     standaloneInfo: () => standalone, appScript: () => APP_SCRIPT, appStyle: () => APP_STYLE,
     BROWSER_PDF_NOTE, PRINT_FRAME_ID, printDocInBrowser, setBrowserPrint: (fn) => { browserPrint = fn || printDocInBrowser; },
     setMaterialWaitMs: (ms) => { materialWaitMs = ms; },

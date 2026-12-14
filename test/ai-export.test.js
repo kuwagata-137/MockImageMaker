@@ -22,6 +22,7 @@ test('get_screen_image: 既定は画面だけ（一覧表と吹き出しを入�
     design: { id: 'd1', name: '顧客管理', updatedAt: '2026-10-01T00:00:00.000Z' },
     screen: { id: 's1', name: '新規登録', device: 'pc', width: 1280, height: 800 },
     withTable: false,
+    moveTargets: true,
   });
   assert.equal(r.render.kind, 'image');
   assert.match(r.render.html, /^<!DOCTYPE html>/);
