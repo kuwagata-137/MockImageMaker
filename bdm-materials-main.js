@@ -61,7 +61,7 @@ function createBdmMaterials({ files, bdm, fileFailure, unavailableMessage, askSa
   }
 
   async function saveExport(e, req) {
-    if (!askSavePath) throw new MaterialError('unavailable', '保存のウィンドウを使えません。アプリを起動し直してください。');
+    if (!askSavePath) throw new MaterialError('unavailable', '保存のウィンドウを使えません。モックイメージメーカーを起動し直してください。');
     const out = await build(req);
     tellSaveDialog(e, true);
     let file;
@@ -71,12 +71,12 @@ function createBdmMaterials({ files, bdm, fileFailure, unavailableMessage, askSa
       tellSaveDialog(e, false);
     }
     if (!file) return { ok: false, canceled: true };
-    if (await isInside(dataDir, file)) throw new MaterialError('bad_name', 'アプリのデータのフォルダには保存できません。別のフォルダを選んでください。');
+    if (await isInside(dataDir, file)) throw new MaterialError('bad_name', 'モックイメージメーカーのデータのフォルダには保存できません。別のフォルダを選んでください。');
     try {
       await fsp.writeFile(file, out.html, 'utf8');
     } catch (err) {
       console.warn('MPD を書けませんでした:', err);
-      throw new MaterialError('write_failed', 'ファイルを書けませんでした（書き込みの許可がないか、ほかのアプリで開いているかもしれません）。');
+      throw new MaterialError('write_failed', 'ファイルを書けませんでした（書き込みの許可がないか、ほかのソフトで開いているかもしれません）。');
     }
     return { ok: true, path: file, warnings: out.warnings, counts: out.counts };
   }

@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('aiAPI', {
       try {
         res = await cb({ tool, args, session, client });
       } catch (err) {
-        res = { ok: false, error: { code: 'internal', message: `アプリの中で失敗しました（${(err && err.message) || err}）。` } };
+        res = { ok: false, error: { code: 'internal', message: `モックイメージメーカーの中で失敗しました（${(err && err.message) || err}）。` } };
       }
       ipcRenderer.send('ai:response', { rid, res });
     });

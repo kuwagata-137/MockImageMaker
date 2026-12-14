@@ -242,7 +242,7 @@ test('materials:bdmExport — 資料の MPD を元に作った HTML を、保存
   assert.equal(ai.html, fs.readFileSync(target, 'utf8'), 'AI の仕上げも同じ HTML を作る（書くのは automation-render.js）');
 });
 
-test('materials:bdmExport — 取りやめ・アプリのデータのフォルダへの保存・作れない HTML（保存の窓を出す前に断る）', async (t) => {
+test('materials:bdmExport — 取りやめ・モックイメージメーカーのデータのフォルダへの保存・作れない HTML（保存の窓を出す前に断る）', async (t) => {
   let target = null;
   let asked = 0;
   const env = setup(t, { askSavePath: async () => { asked += 1; return target; } });
@@ -252,7 +252,7 @@ test('materials:bdmExport — 取りやめ・アプリのデータのフォル�
   target = path.join(env.dataDir, 'files', SYS, 'm-overwrite.html');
   const inside = await env.ipc('materials:bdmExport', req);
   assert.deepEqual([inside.ok, inside.error.code], [false, 'bad_name']);
-  assert.match(inside.error.message, /アプリのデータのフォルダには保存できません/);
+  assert.match(inside.error.message, /モックイメージメーカーのデータのフォルダには保存できません/);
   assert.equal(fs.existsSync(target), false);
   // 「..」で始まる名前・ジャンクションの先（8.3 形式の短い名前と同じく、本当の場所にそろえてから比べる）・大文字と小文字の違い（Windows）も、中として断る
   const link = path.join(env.dir, 'data-link');
