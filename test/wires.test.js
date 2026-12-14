@@ -92,7 +92,8 @@ test('画面遷移図: 1 つのボックスに 12 本付いても、線の端は
 test('画面遷移図の HTML: 線は 12 本で、両端に矢印の印。図の枠は線と文字が入る大きさ。PDF の切り出しも線と文字まで入る', async (t) => {
   const { app, api, d, hub } = await bootHub(t);
   const doc = new app.window.DOMParser().parseFromString(api.viewHtml('flow', api.store.state, d), 'text/html');
-  const paths = [...doc.querySelectorAll('svg > path')];
+  // 線の SVG は .map-inner の直の子（v2.0.0 から、ボックスの縮小画像の中にも画面の SVG〔アイコンなど〕があるので、線の SVG に限る）
+  const paths = [...doc.querySelectorAll('.map-inner > svg > path')];
   assert.equal(paths.length, 12);
   paths.forEach((p) => {
     assert.equal(p.getAttribute('marker-end'), 'url(#flow-arrow-n)');
@@ -102,7 +103,7 @@ test('画面遷移図の HTML: 線は 12 本で、両端に矢印の印。図の
   const inner = doc.querySelector('.map-inner');
   const hubEl = [...doc.querySelectorAll('.mnode')].find((n) => n.dataset.node === hub);
   assert.equal(hubEl.style.height, '264px');
-  const rects = [...doc.querySelectorAll('svg > rect')].map((r) => ['x', 'y', 'width', 'height'].map((k) => Number(r.getAttribute(k))));
+  const rects = [...doc.querySelectorAll('.map-inner > svg > rect')].map((r) => ['x', 'y', 'width', 'height'].map((k) => Number(r.getAttribute(k))));
   assert.equal(rects.length, 24, '文字の下地');
   assert.ok(rects.every(([x, y, w, h]) => x + w <= parseFloat(inner.style.width) && y + h <= parseFloat(inner.style.height)), '文字が図の枠からはみ出さない');
   const c = api.diagramCrop(api.viewHtml('flow', api.store.state, d, {}, { bare: true }));

@@ -1039,6 +1039,7 @@ body.sorting,body.sorting *{cursor:grabbing!important}
 .mnode .mt{display:flex;align-items:center;gap:6px;font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
 .mnode .mt.role{display:block;white-space:normal;line-height:16px;margin-top:2px}
 .mnode.ext{background:#f8fafc;border-style:dashed}
+.mnode .fthumb{display:flex;justify-content:center;margin:8px -4px 0}
 .mnode.ext b{color:#475569}
 .mnode.cur{background:#eff6ff;border:2.5px solid #2563eb}
 .mnode.cur b{color:#1d4ed8}
@@ -8034,8 +8035,9 @@ function mapHtml(state, focusId, saved, o = {}) {
   return `<div class="map-inner" id="map-inner" style="width:${w}px;height:${h}px" data-focus="${esc(focusId || '')}">${mapWireSvg(wire, w, h, { idPrefix: o.idPrefix })}${nodes}</div>`;
 }
 // 箱の位置。覚えた位置の箱はそこに置き、自動で並べる箱が覚えた箱と重なるときは、重ならない所まで 1 段ずつ下へずらす
-// （覚えた箱を数に入れずに並べると、後から足した画面設計の箱が、動かした箱とぴったり重なることがあるため）
-function mapPlace(model, saved, auto, hOf) {
+// （覚えた箱を数に入れずに並べると、後から足した画面設計の箱が、動かした箱とぴったり重なることがあるため）。
+// apart（画面遷移図だけ。v2.0.0）のときは、覚えた位置の箱どうしの重なりも、描く時だけ直す（flowSavedApart）。関連図とステータスの流れは今までどおり
+function mapPlace(model, saved, auto, hOf, apart = false) {
   const pos = {};
   const placed = [];
   const hits = (p) => placed.some((q) => p.x < q.x + MAP_W + 16 && q.x < p.x + MAP_W + 16 && p.y < q.y + q.h + 16 && q.y < p.y + p.h + 16);
@@ -8043,6 +8045,7 @@ function mapPlace(model, saved, auto, hOf) {
     pos[n.key] = { x: saved[n.key].x, y: saved[n.key].y, h: hOf(n.key) };
     placed.push(pos[n.key]);
   });
+  if (apart) flowSavedApart(placed);
   model.nodes.filter((n) => !saved[n.key]).sort((a, b) => auto[a.key].y - auto[b.key].y || auto[a.key].x - auto[b.key].x).forEach((n) => {
     const p = { ...auto[n.key], h: hOf(n.key) };
     while (hits(p)) p.y += MAP_ROW;
@@ -8050,6 +8053,21 @@ function mapPlace(model, saved, auto, hOf) {
     placed.push(p);
   });
   return pos;
+}
+// 画面遷移図の、覚えた位置のボックスの重なりを、描く時だけ直す（v2.0.0）。boxes は覚えた位置のボックス（{ x, y, w, h }。w がなければ MAP_W）で、y を書き換える。
+// 上から（y、x の順に）見て、先に置いたボックスと重なるボックスを、重なるボックスの下の端から、自動で並べる時の段の間（MAP_ROW - MAP_H）だけ下へずらす。
+// 縮小画像でボックスが 64 から 182 に高くなり、前の高さの間隔で並べて覚えたボックスが重なるため。覚えた位置のデータ（flowPos）は変えない
+function flowSavedApart(boxes) {
+  const wOf = (b) => b.w || MAP_W;
+  const done = [];
+  [...boxes].sort((a, b) => a.y - b.y || a.x - b.x).forEach((p) => {
+    for (;;) {
+      const hit = done.filter((q) => p.x < q.x + wOf(q) && q.x < p.x + wOf(p) && p.y < q.y + q.h && q.y < p.y + p.h);
+      if (!hit.length) break;
+      p.y = Math.max(...hit.map((q) => q.y + q.h)) + MAP_ROW - MAP_H;
+    }
+    done.push(p);
+  });
 }
 // 矢印の線。箱の左右（重なって並ぶときは上下）の縁から、相手の箱へ曲線で引き、真ん中に文字を書く。
 // 同じ縁に何本も付くときは、縁に沿ってずらす（mapPorts）。同じ 2 つの箱の間の矢印（行きと帰りなど）は、文字を線の外側に書く。
@@ -8449,14 +8467,15 @@ function wirePinsApart(best0, route, wires, boxes, vertical, ends) {
   });
   return best.routes;
 }
-// ボックスの位置（覚えた位置と、自動の位置）。線の数でボックスの高さが変わり、高さで自動の位置が変わるので、2 回並べ直して落ち着かせる
-function mapWireLayout(model, saved, wires, baseH, loneRight = false) {
-  let pos = mapPlace(model, saved, mapLayout(model, baseH, [], loneRight), baseH);
+// ボックスの位置（覚えた位置と、自動の位置）。線の数でボックスの高さが変わり、高さで自動の位置が変わるので、2 回並べ直して落ち着かせる。
+// apart（画面遷移図だけ。v2.0.0）は、覚えた位置のボックスどうしの重なりも、描く時だけ直す（mapPlace）
+function mapWireLayout(model, saved, wires, baseH, loneRight = false, apart = false) {
+  let pos = mapPlace(model, saved, mapLayout(model, baseH, [], loneRight), baseH, apart);
   for (let k = 0; k < 2; k++) {
     const { ends, bySide } = mapWireEnds(wires, pos);
     const grown = mapWireHeights(model, bySide, baseH);
     const hOf = (key) => grown.get(key);
-    pos = mapPlace(model, saved, mapLayout(model, hOf, mapWireGaps(model, ends), loneRight), hOf);
+    pos = mapPlace(model, saved, mapLayout(model, hOf, mapWireGaps(model, ends), loneRight), hOf, apart);
   }
   return pos;
 }
@@ -8626,8 +8645,9 @@ function flowVRows(model) {
   lone.sort((a, b) => auto[a].y - auto[b].y || auto[a].x - auto[b].x);
   return rows.length ? { rows, lone } : { rows: lone.length ? [lone] : [], lone: [] };
 }
-// 自動の位置（段を上から下へ。段の中は左に寄せる）。段の間は、上の段の下の辺の文字・下の段の上の辺の文字・通り道の数で広げる
-function flowVAuto(rows, wOf, ends, lone = []) {
+// 自動の位置（段を上から下へ。段の中は左に寄せる）。段の間は、上の段の下の辺の文字・下の段の上の辺の文字・通り道の数で広げる。
+// hOf はボックスの高さ（v2.0.0。縮小画像を描くボックスは高い）。段の高さは、段の中でいちばん高いボックスの高さ
+function flowVAuto(rows, wOf, ends, lone = [], hOf = () => MAP_H) {
   const rowOf = new Map();
   rows.forEach((list, r) => list.forEach((k) => rowOf.set(k, r)));
   const textH = (k, side) => Math.max(0, ...ends.filter((p) => p.node === k && p.side === side).map(flowVTextH));
@@ -8638,7 +8658,7 @@ function flowVAuto(rows, wOf, ends, lone = []) {
   rows.forEach((list, r) => {
     let x = 40;
     list.forEach((k) => {
-      pos[k] = { x, y, w: wOf.get(k), h: MAP_H };
+      pos[k] = { x, y, w: wOf.get(k), h: hOf(k) };
       x += wOf.get(k) + FLOWV_GAP_X;
     });
     if (r === rows.length - 1) return;
@@ -8646,16 +8666,21 @@ function flowVAuto(rows, wOf, ends, lone = []) {
     const inGap = wires.filter((w) => { const [a, b] = span(w); return a <= r && b >= r + 1; }).length;
     const th = Math.max(16, ...list.map((k) => textH(k, 'bottom')));
     const bh = Math.max(16, ...rows[r + 1].map((k) => textH(k, 'top')));
-    y += MAP_H + Math.max(FLOWV_GAP_Y, th + (inGap + 2) * WIRE_TRACK + bh);
+    y += Math.max(...list.map(hOf)) + Math.max(FLOWV_GAP_Y, th + (inGap + 2) * WIRE_TRACK + bh);
   });
-  // 線のない画面は、段の右に、上から 1 列で並べる（v1.05 の q189 案A）
+  // 線のない画面は、段の右に、上から 1 列で並べる（v1.05 の q189 案A）。ボックスの間は、横向きの列と同じ 48（MAP_ROW - MAP_H）
   if (lone.length) {
     const x = Math.max(...Object.values(pos).map((p) => p.x + p.w)) + FLOWV_GAP_X * 2;
-    lone.forEach((k, i) => { pos[k] = { x, y: 40 + i * MAP_ROW, w: wOf.get(k), h: MAP_H }; });
+    let ly = 40;
+    lone.forEach((k) => {
+      pos[k] = { x, y: ly, w: wOf.get(k), h: hOf(k) };
+      ly += hOf(k) + MAP_ROW - MAP_H;
+    });
   }
   return pos;
 }
-// 覚えた位置の箱はそこに置き、自動で並べる箱が覚えた箱と重なるときは、重ならない所まで下へずらす（mapPlace の、幅を持つ形）
+// 覚えた位置の箱はそこに置き、自動で並べる箱が覚えた箱と重なるときは、重ならない所まで下へずらす（mapPlace の、幅を持つ形）。
+// 覚えた位置の箱どうしの重なりも、描く時だけ直す（flowSavedApart。v2.0.0）
 function flowVPlace(model, saved, auto) {
   const pos = {};
   const placed = [];
@@ -8664,6 +8689,7 @@ function flowVPlace(model, saved, auto) {
     pos[n.key] = { ...auto[n.key], x: saved[n.key].x, y: saved[n.key].y };
     placed.push(pos[n.key]);
   });
+  flowSavedApart(placed);
   model.nodes.filter((n) => !saved[n.key]).sort((a, b) => auto[a.key].y - auto[b.key].y || auto[a.key].x - auto[b.key].x).forEach((n) => {
     const p = { ...auto[n.key] };
     while (hits(p)) p.y += MAP_ROW;
@@ -8672,15 +8698,16 @@ function flowVPlace(model, saved, auto) {
   });
   return pos;
 }
-// ボックスの位置と幅（mapWireLayout の縦向き）。端の文字でボックスの幅と段の間が変わるので、2 回並べ直して落ち着かせる
-function flowVLayout(model, saved, wires, loneBelow = false) {
+// ボックスの位置と幅（mapWireLayout の縦向き）。端の文字でボックスの幅と段の間が変わるので、2 回並べ直して落ち着かせる。
+// hOf はボックスの高さ（v2.0.0。縮小画像を描くボックスは高い。渡さなければ MAP_H）
+function flowVLayout(model, saved, wires, loneBelow = false, hOf = () => MAP_H) {
   const vr = flowVRows(model);
   // loneBelow（PDF の flowFigure）は、線のない画面を段の右でなく、いちばん下の段に並べる
   const [rows, lone] = loneBelow && vr.lone.length ? [[...vr.rows, vr.lone], []] : [vr.rows, vr.lone];
-  let pos = flowVPlace(model, saved, flowVAuto(rows, new Map(model.nodes.map((n) => [n.key, MAP_W])), [], lone));
+  let pos = flowVPlace(model, saved, flowVAuto(rows, new Map(model.nodes.map((n) => [n.key, MAP_W])), [], lone, hOf));
   for (let k = 0; k < 2; k++) {
     const { ends, bySide } = flowVEnds(wires, pos);
-    pos = flowVPlace(model, saved, flowVAuto(rows, flowVWidths(model, bySide), ends, lone));
+    pos = flowVPlace(model, saved, flowVAuto(rows, flowVWidths(model, bySide), ends, lone, hOf));
   }
   return pos;
 }
@@ -9021,25 +9048,36 @@ function flowModel(state, d) {
   flowIncoming(state, d).forEach((r) => { if (index.has(r.to)) add(extKey(r.owner, r.from), 's:' + r.to, r.type, r.label, 1); });
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
+// 画面遷移図のボックスに描く縮小画像の大きさ（v2.0.0）。幅は、ボックスの幅 MAP_W から左右の余白を引いた幅。
+// この画面設計の画面のボックスは、名前の下に縮小画像を描くので、縮小画像の高さと間（8）の分だけ MAP_H より高くする。
+// ほかの画面設計の画面のボックス（n.ext）は、名前だけの MAP_H のまま（図を大きくしすぎないため）。伸ばした高さは保存しない
+const FLOW_THUMB_W = 176;
+const FLOW_THUMB_H = 110;
+const flowBoxH = (n) => (n && !n.ext ? MAP_H + FLOW_THUMB_H + 8 : MAP_H);
+// 縮小画像の div の始まり（図の切り出しの前に縮小画像を除く withoutFlowThumbs が、この文字で探す）
+const FLOW_THUMB_TAG = '<div class="fthumb">';
+const flowThumbHtml = (d, n) => `${FLOW_THUMB_TAG}${thumbHtml(d, n.screen, FLOW_THUMB_W, FLOW_THUMB_H)}</div>`;
 // ステータスの移り方の図・画面の移り方の図の HTML（編集の画面・出力・AI の画像で使う）。saved は覚えた箱の位置。
 // o: idPrefix（矢印の印の id の頭。出力では編集の画面と重ならない頭にする）・bare（id="map-inner" を付けない）・
 //   loneBelow（画面遷移図で、つながっていない画面を右に 1 列でなく、下に並べる。PDF の flowFigure が、右に並べると分割が必要になる時だけ渡す）
 function viewHtml(view, state, d, saved = {}, o = {}) {
   const model = view === 'process' ? processModel(d) : flowModel(state, d);
   if (!model.nodes.length) return `<p class="map-empty">${view === 'process' ? 'ステータスの項目がまだありません（アイテム一覧から「ステータス表示」か「進捗バー」を置くと作られます）。' : '画面がありません。'}</p>`;
-  const hOf = () => MAP_H;
+  // 画面遷移図のボックスの高さ。この画面設計の画面は、縮小画像の分だけ高い（v2.0.0。flowBoxH）
+  const nodeOf = new Map(model.nodes.map((n) => [n.key, n]));
+  const hOf = (k) => flowBoxH(nodeOf.get(k));
   // 画面遷移図は、線が多く付くボックスを線の数に合わせて縦に伸ばし、直角の線で引く（v1.05）
   const wires = view === 'process' ? null : mapWires(model, VIEW_DRAW.flow);
   const vertical = view === 'flow' && flowVerticalOf(d); // 画面遷移図の縦向き（v1.05 段階 B・q185 案C）
   const pos = !wires ? processPositions(model, saved || {}) // ステータスの流れは、文字の分だけボックスを伸ばす（v1.05 段階 B）
-    : vertical ? flowVLayout(model, saved || {}, wires, !!o.loneBelow) : mapWireLayout(model, saved || {}, wires, hOf, !o.loneBelow); // つながっていない画面は右に 1 列（q189 案A）
+    : vertical ? flowVLayout(model, saved || {}, wires, !!o.loneBelow, hOf) : mapWireLayout(model, saved || {}, wires, hOf, !o.loneBelow, true); // つながっていない画面は右に 1 列（q189 案A）
   const wire = !wires ? null : vertical ? flowVRoute(model, wires, pos) : mapWireRoute(model, wires, pos);
   const nodes = model.nodes.map((n) => {
     const p = pos[n.key];
     const dev = n.screen && DEVICES[n.screen.device] ? DEVICES[n.screen.device].label : '';
     const body = view === 'process' ? `<b>${n.order + 1}　${esc(n.name)}</b><div class="mt"><span>出ていく操作 ${n.outs} つ</span></div>`
       : n.ext ? `<b>${esc(n.name)}</b><div class="mt"><span>「${esc(n.ext)}」の画面</span></div>`
-        : `<b>${esc(n.name)}</b><div class="mt"><span class="dev">${esc(dev)}</span><span>アイテム ${n.screen.parts.length} 個</span></div>`;
+        : `<b>${esc(n.name)}</b><div class="mt"><span class="dev">${esc(dev)}</span><span>アイテム ${n.screen.parts.length} 個</span></div>${flowThumbHtml(d, n)}`;
     const title = view === 'process' ? 'ドラッグで動かせます'
       : !n.ext ? 'ドラッグで動かせます。押すと、この画面を開きます'
         : findDesign(state, n.designId) ? `ドラッグで動かせます。押すと「${esc(n.ext)}」を開きます` : 'ドラッグで動かせます（この HTML に入っていない画面設計なので、開けません）';
@@ -19550,9 +19588,30 @@ const VIEW_LEGENDS = {
   swimlane: '<span><i class="s"></i>流れ</span><span><i class="sb"></i>戻る流れ（差し戻しなど）</span>'
     + '<span>工程の形: 角の丸いボックス＝始まり・終わり／ひし形＝判断／左右が二重線＝システムへの入力／下が波＝書類</span>',
 };
+// 図の HTML から、画面遷移図のボックスの縮小画像（flowThumbHtml の div。中は画面の HTML）を除いた文字（v2.0.0）。
+// 図の切り出し（diagramCrop）と分割（diagramShapes）は図の HTML を文字で読むので、縮小画像の中の画面の SVG（グラフ・画像のアイテムの rect など。
+// 位置は画面の中の位置）を、線の文字の下地として数えないために使う。縮小画像の div の始まりは FLOW_THUMB_TAG。終わりは、div の入れ子を数えて探す
+function withoutFlowThumbs(html) {
+  let out = '';
+  let at = 0;
+  for (let i = html.indexOf(FLOW_THUMB_TAG); i >= 0; i = html.indexOf(FLOW_THUMB_TAG, at)) {
+    const tags = /<(\/?)div\b[^>]*>/g;
+    tags.lastIndex = i;
+    let depth = 0;
+    let end = html.length;
+    for (let m = tags.exec(html); m; m = tags.exec(html)) {
+      depth += m[1] ? -1 : 1;
+      if (!depth) { end = tags.lastIndex; break; }
+    }
+    out += html.slice(at, i);
+    at = end;
+  }
+  return out + html.slice(at);
+}
 // 図の HTML（mapHtml・viewHtml・swimlaneHtml）の、箱と線と矢印の文字と帯（スイムレーン図）のある所（まわりに 16 の余白）。
 // 戻り値 { x0, y0, cw, ch }。箱も帯もなければ null。線は曲げる点まで数える（線の形より少し広くなるが、切れない）
-function diagramCrop(html) {
+function diagramCrop(src) {
+  const html = withoutFlowThumbs(src);
   const xs = [];
   const ys = [];
   const rects = (re) => [...html.matchAll(re)].forEach((m) => {
@@ -19592,7 +19651,8 @@ const TILE_STRIP_X = 70;
 // 図の HTML から、分ける位置と、切れ目を通る線を決めるのに使う物を読む（DOM で測らずに文字から読むので、jsdom でも同じ結果になる）。
 // 戻り値 { boxes（ボックス）, labels（線の文字の下地・行き先表示の枠・グループ枠）: [{ x, y, w, h }], paths（線の折れ点）: [[[x, y], …], …],
 //   lanes（スイムレーン図のレーンの見出し { vertical, hdr, list: [{ x, y, w, h }] }。ほかの図は null） }
-function diagramShapes(html) {
+function diagramShapes(src) {
+  const html = withoutFlowThumbs(src);
   const num = (s, k) => { const m = s.match(new RegExp(`(?:^|\\s)${k}="(-?[\\d.]+)"`)); return m ? Number(m[1]) : NaN; };
   const boxes = [...html.matchAll(/class="mnode[^"]*"[^>]*style="left:(-?[\d.]+)px;top:(-?[\d.]+)px;width:([\d.]+)px;height:([\d.]+)px/g)]
     .map((m) => { const [x, y, w, h] = m.slice(1, 5).map(Number); return { x, y, w, h }; });
@@ -25156,6 +25216,7 @@ function exposeForTest() {
     SWIM_LANE_MIN, SWIM_SIZE_MIN, swimSizeOf, swimShapeOf, swimLaneWOf, swimLabelCenter, polyAt, polyProject, swimSnap, swimPlaceSnap, swimLaneAt, swimPartnerTargets, swimGapAdjustOf, swimGapEdge, swimWithGroup, swimFramesOf, SWIM_FRAME_MIN, SWIM_HEX,
     arrangeSwimView, swimDrawn: () => swimDrawn,
     mapWires, mapWireEnds, mapWireLayout, mapWireRoute, mapEdgesSvg, WIRE_PITCH,
+    FLOW_THUMB_W, FLOW_THUMB_H, flowBoxH, withoutFlowThumbs,
     SYSTEM_CONTENT_KEYS, systemContentOf, systemContent, systemContentFrom, normalizeSystemRevision, systemRevisionRow, systemFromSnapshot, systemChangeCount, notesChangeCount, aiOnlyNotesChanged,
     aiDispatch, AI_TOOLS, AI_TEXT_LIMITS, AI_WRITING_RULES, aiPage, aiState: () => aiState(), imeComposing: () => imeComposing, setDragForTest: (v) => { drag = v; },
     aiView, AI_ROWS_MAX, AI_GLOW_MS, AI_CLIENT_NAMES, aiChipText,
