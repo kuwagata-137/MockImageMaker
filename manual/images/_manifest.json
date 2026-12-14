@@ -29,6 +29,36 @@
   "h": 393,
   "dsf": 2
  },
+ "ai_side": {
+  "file": "ai_side.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "ai_side_done": {
+  "file": "ai_side_done.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "ai_side_login": {
+  "file": "ai_side_login.png",
+  "w": 287,
+  "h": 474,
+  "dsf": 2
+ },
+ "ai_side_none": {
+  "file": "ai_side_none.png",
+  "w": 287,
+  "h": 212,
+  "dsf": 2
+ },
+ "ai_side_run": {
+  "file": "ai_side_run.png",
+  "w": 288,
+  "h": 657,
+  "dsf": 2
+ },
  "dash_cal_month": {
   "file": "dash_cal_month.png",
   "w": 672,

@@ -249,6 +249,16 @@ function seedPage(o) {
     writingRules: async () => ['金額は税込で書く', 'ボタン名は［ ］で囲む'],
     saveWritingRules: async (text) => ({ ok: true, rules: String(text).split('\n').map((x) => x.trim()).filter(Boolean) }),
   };
+  // AI サイドバーの窓口（8.8。v2.0.0 #v2-6）。o.aiSide があるときだけ置く（ほかの章の図は、AI サイドバーと［✦ AI に指示する］を写さない）。
+  // 本物の Claude Code は起動しない。送った指示は window.__aisReq に控え、main からの知らせ（進み具合・返事）は window.__aisEmit で送る
+  if (o.aiSide) {
+    window.aiSidebarAPI = {
+      status: async () => ({ found: true, version: '2.1.263' }),
+      send: async (req) => { window.__aisReq = req; return { ok: true }; },
+      stop: async () => ({ ok: true }),
+      onEvent: (cb) => { window.__aisEmit = cb; },
+    };
+  }
   // 資料の窓口（資料の入口を出すため。ファイルは読まない）
   const canceled = async () => ({ ok: false, canceled: true });
   window.materialsAPI = {
@@ -269,7 +279,7 @@ async function open(opts = {}) {
   const { connectInfo } = require(path.join(ROOT, 'automation-connect.js'));
   const where = 'C:\\Users\\user\\AppData\\Local\\Programs\\MockImageMaker';
   const info = connectInfo({ packaged: true, execPath: where + '\\MockImageMaker.exe', resourcesPath: where + '\\resources', root: ROOT });
-  await B.initScript(seedPage, { schemaVersion, desk: opts.desk !== false, connectInfo: info });
+  await B.initScript(seedPage, { schemaVersion, desk: opts.desk !== false, connectInfo: info, aiSide: !!opts.aiSide });
   await page.goto(pathToFileURL(path.join(ROOT, HTML_NAME)).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__test__ && window.__test__.ready);
   await ev(pageHelpers);
@@ -1438,6 +1448,90 @@ const CHAPTERS = {
     await T(() => window.__test__.aiDispatch('edit_items', { design: '出張申請', ops: [{ op: 'update', item: '行き先', props: { maxLen: '100' } }] }, { session: 's1', client: 'claude-code' }));
     await sleep(500);
     await shot('ai_band', { anno: [{ box: '#ai-bands', n: 1, pad: 0, at: 'b', bdx: -120, bdy: 4 }] });
+  },
+
+  // 8.8 AI サイドバー（v2.0.0 #v2-6）。窓口 aiSidebarAPI の身代わりを置いて撮る（本物の Claude Code は起動しない。台本は tools/shoot-app-ai-sidebar.js と同じ形）。
+  // Claude Code の変更はテスト用の窓口の aiDispatch で送り、main からの知らせ（進み具合・返事）は身代わりの window.__aisEmit で送る
+  async aiside() {
+    const ASK = 'この画面に、項目「宿泊先」（テキスト（1行））を追加して、いちばん下に置いて';
+    const SID = '11111111-2222-3333-4444-555555555555';
+    const typeAsk = (v) => T((s) => {
+      const area = document.querySelector('#ais-text');
+      area.value = s;
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    }, v);
+    const send = async () => { await T(() => document.querySelector('#ais-send').click()); await sleep(100); };
+    const emit = (e) => T((x) => window.__aisEmit({ runId: window.__aisReq.runId, ...x }), e);
+    const sideAi = async (tool, args) => {
+      const r = await T((a) => window.__test__.aiDispatch(a[0], a[1], { session: 'side-1', client: 'claude-code' }), [tool, args]);
+      if (!r.ok) throw new Error(`${tool}: ${JSON.stringify(r.error)}`);
+    };
+    await open({ aiSide: true });
+    await sampleAll({ notes: false, materials: false });
+    await clearAiMarks();
+    await dropAiRows();
+    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
+    await scrollCanvasTo('#stage .screen', 16);
+    // 送る前（指示を入力したところ）
+    await typeAsk(ASK);
+    await rest();
+    await shot('ai_side', { anno: [
+      { box: '#ais-toggle', n: 1, pad: 3, at: 'l', bdx: -6 },
+      { box: '#ai-side .ais-x', n: 2, pad: 2, at: 'l', bdx: -6 },
+      { box: '#ais-state', n: 3, pad: -4, at: 'tr', bdx: -14, bdy: 14 },
+      { box: '#ais-target', n: 4, pad: 2, at: 'r', bdx: -14 },
+      { box: '#ais-text', n: 5, pad: 2, at: 'tr', bdx: -14, bdy: 14 },
+      { box: '#ais-send', n: 6, pad: 3, at: 'l', bdx: -6 },
+    ] });
+    // 作業中（進み具合と［作業を中止する］）
+    await send();
+    await T(() => window.__aiStatus({ clients: [{ session: 'side-1', client: 'claude-code' }] }));
+    await emit({ type: 'progress', text: '画面設計を読みます。' });
+    await emit({ type: 'progress', text: '画面設計を読んでいます（get_design）' });
+    await emit({ type: 'progress', text: '項目を変更しています（edit_items）' });
+    await T(() => { window.__test__.aiSide.run.startedAt = Date.now() - 14000; });
+    await sleep(1100);
+    await rest();
+    await shot('ai_side_run', { clip: '#ai-side', pad: 0, anno: [
+      { box: '#ais-log .ais-run-head', n: 1, pad: 3, at: 'r', bdx: -14 },
+      { box: '#ais-log .ais-steps', n: 2, pad: 3, at: 'br', bdx: -14 }, // 右の辺の真ん中に置くと、行の終わりの字に重なる
+      { box: '#ais-log .ais-stop', n: 3, pad: 3, at: 'r', bdx: 14 },
+    ] });
+    // 送った後（AI の返事・完了の印・変更したアイテムの紫の強調）
+    await emit({ type: 'progress', text: 'アイテムを並べています（layout_screen）' });
+    await sideAi('edit_items', { design: '出張申請', ops: [{ op: 'add', name: '宿泊先', type: 'text1' }] });
+    await sideAi('layout_screen', { design: '出張申請', screen: '新規申請', mode: 'append', layout: { columns: 2, rows: [[{ item: '宿泊先' }]] } });
+    await emit({ type: 'done', ok: true, text: '画面「新規申請」に、項目「宿泊先」（テキスト（1行））を追加し、いちばん下に置きました。', sessionId: SID });
+    await T(() => window.__aiStatus({ clients: [] }));
+    await hideToast();
+    await rest();
+    await sleep(450); // 紫の枠がいちばん強く光るころ
+    const added = await partId('出張申請', '新規申請', '宿泊先');
+    await shot('ai_side_done', { anno: [
+      { box: '#ai-bands', n: 1, pad: 0, at: 'b', bdx: -120, bdy: 4 },
+      { box: `#stage .part[data-part-id="${added}"]`, n: 2, pad: 10, at: 'tr' }, // 紫の枠が見えるよう、赤い枠を離す
+      { box: { sel: '#ais-log .ais-label, #ais-log .ais-msg' }, n: 3, pad: 3, at: 'tr', bdx: -14 }, // 指示と返事（下の空いた所は囲まない）
+      { box: '#ais-log .ais-done', n: 4, pad: 3, at: 'r', bdx: -14 }, // 右の外に置くと、ウィンドウの端で切れる
+    ] });
+    // ログインの期限が切れた時（英文の前に、ログインし直す手順を表示する）。会話は画面設計ごとなので、別の画面設計で撮る
+    await openDesignAt('社員マスタ', '一覧', { zoom: 0.5 });
+    await typeAsk('この画面の表に、列「役職」を追加して');
+    await send();
+    await emit({ type: 'done', ok: false, text: 'Failed to authenticate: OAuth session expired and could not be refreshed', sessionId: null });
+    await sleep(150);
+    await rest();
+    await shot('ai_side_login', { clip: ['#ai-side .ais-head', '#ais-log'], pad: 0, anno: [
+      { box: '#ais-log .ais-login', n: 1, pad: 2, at: 'br', bdx: -16, bdy: -12 }, // 最後の行の右の空いた所に置く
+    ] });
+    // Claude Code が見つからない時（窓口の返事を「見つからない」に変えて、［Claude Code を再確認する］と同じ命令で確かめ直す）
+    await T(() => { window.aiSidebarAPI.status = async () => ({ found: false }); });
+    await run('aiSideRecheck');
+    await sleep(300);
+    await rest();
+    await shot('ai_side_none', { clip: ['#ai-side .ais-head', '#ais-state'], pad: 0, anno: [
+      { box: ['#ais-state .ais-chip', '#ais-state .ais-desc'], n: 1, pad: 2, at: 'tr', bdx: -14, bdy: 14 },
+      { box: '#ais-state [data-action="ai-side-recheck"]', n: 2, pad: 3, at: 'r', bdx: 14 },
+    ] });
   },
 
   // 9 章 ベンダーの方へ
