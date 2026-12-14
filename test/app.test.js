@@ -38,7 +38,7 @@ test('ブラウザで開くと、画面設計のない一覧が出る', async (t
   assert.equal(app.window.localStorage.getItem(KEY), null, '何もしなければ保存しない');
 });
 
-test('新規作成の窓で名前と構築先を聞き、白紙の画面 1 つで編集の画面を開く', async (t) => {
+test('新規作成の窓で名前とシステム（v2.0.0 までの構築先）を聞き、白紙の画面 1 つで編集の画面を開く', async (t) => {
   const { app, api } = await boot();
   t.after(() => app.close());
   click($(app, '[data-action="new"]'));
@@ -49,7 +49,7 @@ test('新規作成の窓で名前と構築先を聞き、白紙の画面 1 つ�
   setValue($(app, '.modal .target-select'), '__other__');
   assert.equal($(app, '.modal .target-other').hidden, false, 'その他を選ぶと名前の欄が出る');
   click($(app, '[data-dlg="ok"]'));
-  assert.match($(app, '.modal-error').textContent, /構築先の名前/);
+  assert.match($(app, '.modal-error').textContent, /システムの名前/);
   $(app, '.modal .target-other').value = '社内の受付システム';
   click($(app, '[data-dlg="ok"]'));
   await waitFor(() => api.ui.view === 'editor', { label: '編集の画面' });
@@ -83,7 +83,7 @@ test('一覧: 更新の新しい順に並び、名前で探せる', async (t) =>
   setValue($(app, '#home-search'), '管理', 'input');
   assert.deepEqual(cardNames(app), ['問い合わせ管理', '顧客管理アプリ']);
   setValue($(app, '#home-search'), '日報', 'input');
-  assert.match($(app, '#home-cards').textContent, /「日報」に当たる画面設計はありません/);
+  assert.match($(app, '#home-cards').textContent, /「日報」に当たるシステム・アプリ・画面設計はありません/);
   assert.equal(ids.length, 3);
 });
 
@@ -131,7 +131,7 @@ test('ごみ箱: 移す・戻す・完全に削除（完全に削除は戻せず
   const { app, api } = await boot();
   t.after(() => app.close());
   const a = api.actions.createDesign('顧客管理アプリ', 'kintone');
-  const b = api.actions.createDesign('日報アプリ', 'claude');
+  const b = api.actions.createDesign('日報アプリ', 'kintone'); // 最初の画面の右の欄は、システムごとの（アプリ未登録）なので、2 つとも同じシステムにする（v2.0.0）
   click($(app, `.card-more[data-id="${a}"]`));
   click($(app, `.card-menu [data-action="trash"]`));
   assert.deepEqual(cardNames(app), ['日報アプリ']);

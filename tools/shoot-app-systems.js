@@ -165,7 +165,7 @@ async function shootHome(page, shot) {
   await shot(page, '107_システム_最初の画面（出張申請システムを選んだ）');
   await group(SYS_B);
   await shot(page, '108_システム_最初の画面（経費精算システム・共通の札）');
-  await group('システムに入っていない');
+  await group('（アプリ未登録）'); // v2.0.0 #v2-2 で「システムに入っていない」から改めた
   await shot(page, '109_システム_最初の画面（システムに入っていない）');
   await group(SYS_B);
   await page.click('.sys-head [data-action="sys-add-menu"]');
@@ -201,7 +201,7 @@ async function shootHome(page, shot) {
   await page.click('.sys-pop [data-action="sys-trash"]');
   await sleep(100);
   // 114: ごみ箱（システムと画面設計）
-  await group('システムに入っていない');
+  await group('（アプリ未登録）'); // v2.0.0 #v2-2 で「システムに入っていない」から改めた
   const old = await idOf(page, '会議室予約（古い案）');
   await page.click(`.card-more[data-id="${old}"]`);
   await page.click('.card-menu [data-action="trash"]');

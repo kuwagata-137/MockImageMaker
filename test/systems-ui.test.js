@@ -1,5 +1,7 @@
 'use strict';
-// 第 9 段階の前半（T5）: 最初の画面のシステムのまとまり（画像 q61 の案B）のテスト。左のシステムの一覧・右のまとまり・共通の画面設計の札・名前で探す・
+// 第 9 段階の前半（T5）: 最初の画面のシステムのまとまり（画像 q61 の案B）のテスト。v2.0.0 #v2-2（階層再編）で、画面の文では systems の 1 件を「アプリ」、
+// 構築先を「システム」と呼ぶようにし、左の一覧をシステム → アプリ →（アプリ未登録）の形にした（たたき台 1。新しい形のテストは test/hierarchy-home.test.js）。
+// 見本の画面設計はみな kintone なので、左の一覧は kintone の見出しの下に並ぶ。左のシステムの一覧・右のまとまり・共通の画面設計の札・名前で探す・
 // 新しいシステムの窓・名前と説明を変える・システムのごみ箱・画面設計をごみ箱へ移す確かめ・このシステムから外す・入れる窓と複製して入れる窓（画像 q46・q47）・
 // 新しい画面設計の窓の「入れるシステム」・ファイルを落とす先・システムの画面（仮）との行き来・AI の知らせ。
 // 画面設計とシステムの名前は架空の業務（出張申請・経費精算・社員マスタなど）だけを使う。
@@ -88,39 +90,43 @@ async function boot(t, state = sampleState()) {
 const dialogButtons = ($$) => $$('.modal-actions button').filter((b) => !b.hidden).map((b) => b.textContent);
 
 // ── 左の一覧と右のまとまり ──
-test('左の一覧: ごみ箱にないシステムを作った順に、名前と画面設計の数（ごみ箱の画面設計は数えない）。点線の区切り・「システムに入っていない」・「＋ 新しいシステム」。最初はいちばん上のシステム', async (t) => {
+test('左の一覧: システムの見出しの下に、ごみ箱にないアプリを作った順に、名前と画面設計の数（ごみ箱の画面設計は数えない）。続けて（アプリ未登録）。点線の区切り・「＋ 新しいシステム」「＋ 新しいアプリ」。最初はいちばん上のアプリ', async (t) => {
   const { $, $$, rows, cards } = await boot(t);
-  assert.equal($('.home-head h1').textContent, 'システムと画面設計');
-  assert.deepEqual(rows(), [['出張申請システム', '2 つ', true], ['経費精算システム', '2 つ', false], ['システムに入っていない', '2 つ', false]]);
-  assert.equal($$('.sys-list hr').length, 2);
-  assert.equal($('.sys-list [data-action="new-system"]').textContent, '＋ 新しいシステム');
-  // 右: 見出し（名前・数・ボタン）と説明と、designIds の順のカード（ごみ箱の画面設計は出さない）
+  assert.equal($('.home-head h1').textContent, 'システム・アプリ・画面設計');
+  assert.deepEqual($$('.sys-list .sys-sec').map((b) => b.textContent), ['▾システムkintoneアプリ 2 件']);
+  assert.deepEqual(rows(), [['出張申請システム', '2 つ', true], ['経費精算システム', '2 つ', false], ['（アプリ未登録）', '2 つ', false]]);
+  assert.equal($$('.sys-list hr').length, 1);
+  assert.deepEqual($$('.sys-list .sys-new').map((b) => [b.dataset.action, b.textContent]), [['new-target', '＋ 新しいシステム'], ['new-system', '＋ 新しいアプリ']]);
+  // 右: 見出し（システムの名前 › アプリの名前・数・ボタン）と説明と、designIds の順のカード（ごみ箱の画面設計は出さない）
+  assert.equal($('.sys-block .sys-head .sys-crumb').textContent, 'kintone ›');
   assert.equal($('.sys-block .sys-head h2').textContent, '出張申請システム');
   assert.equal($('.sys-block .sys-head .meta').textContent, '画面設計 2 つ・役割 3 つ');
   assert.equal($('.sys-block .sys-desc').textContent, '出張の事前申請と、上長の承認、旅費の精算までをまとめるシステム');
   assert.deepEqual(cards(), ['出張申請', '社員マスタ']);
   const open = $('.sys-head [data-action="open-system"]');
-  assert.equal(open.textContent, 'このシステムを開く');
+  assert.equal(open.textContent, 'このアプリを開く');
   assert.ok(open.classList.contains('primary'));
   assert.equal($('.sys-head [data-action="sys-add-menu"]').textContent, '＋ 画面設計を追加する ▾');
   assert.equal($('.sys-head [data-action="sys-menu"]').textContent, '…');
-  // 見出しのボタン: 「＋ 新しい画面設計」（ふつうの見た目・data-action は new のまま）と「＋ 新しいシステム」（目立つ）
+  // 見出しのボタン: 「＋ 新しい画面設計」「＋ 新しいアプリ」（ふつうの見た目。data-action は new・new-system のまま）と「＋ 新しいシステム」（目立つ）
   const head = $$('.home-head button').map((b) => b.textContent);
-  assert.deepEqual(head, ['▦ 並べて表示', '⇄ 関連図', '⇩ HTML を取り込む', '＋ 新しい画面設計', '＋ 新しいシステム']);
+  assert.deepEqual(head, ['▦ 並べて表示', '⇄ 関連図', '⇩ HTML を取り込む', '＋ 新しい画面設計', '＋ 新しいアプリ', '＋ 新しいシステム']);
   assert.equal($('.home-head [data-action="new"]').classList.contains('primary'), false);
-  assert.ok($('.home-head [data-action="new-system"]').classList.contains('primary'));
-  assert.match($('.home-note').textContent, /システムごとに、入っている画面設計を並べています。/);
+  assert.equal($('.home-head [data-action="new-system"]').classList.contains('primary'), false);
+  assert.ok($('.home-head [data-action="new-target"]').classList.contains('primary'));
+  assert.match($('.home-note').textContent, /システム（kintone・Salesforce など）ごとに、アプリを並べています。/);
 });
 
-test('左の一覧の選び替え: 「システムに入っていない」は点線の枠・見出しは名前と数だけ・更新の新しい順。空のシステムは案内の文。選んでいたシステムがなくなったら、いちばん上を選び直す', async (t) => {
+test('左の一覧の選び替え: （アプリ未登録）は点線の枠・見出しはシステムの名前と数だけ・更新の新しい順。空のアプリは案内の文。選んでいたアプリがなくなったら、いちばん上を選び直す', async (t) => {
   const { api, $, rows, cards, item } = await boot(t);
-  click(item('lone'));
-  assert.equal(api.ui.homeGroup, 'lone');
+  click(item('lone:kintone'));
+  assert.equal(api.ui.homeGroup, 'lone:kintone');
   assert.ok($('.sys-block.lone'));
-  assert.equal($('.sys-block.lone .sys-head h2').textContent, 'システムに入っていない');
+  assert.equal($('.sys-block.lone .sys-head').textContent.replace(/\s+/g, ' ').trim(), 'kintone ›（アプリ未登録）画面設計 2 つ');
+  assert.equal($('.sys-block.lone .sys-head h2').textContent, '（アプリ未登録）');
   assert.equal($('.sys-block.lone .sys-head .meta').textContent, '画面設計 2 つ');
   assert.equal($('.sys-block.lone .sys-head button'), null, 'ボタンはない');
-  assert.deepEqual(cards(), ['取引先マスタ', '日報'], '更新の新しい順。ごみ箱のシステムにだけ入っているものも、入っていないとみなす');
+  assert.deepEqual(cards(), ['取引先マスタ', '日報'], '更新の新しい順。ごみ箱のアプリにだけ入っているものも、入っていないとみなす');
   click(item('y-exp'));
   assert.deepEqual(rows().map((r) => r[2]), [false, true, false]);
   assert.deepEqual(cards(), ['経費精算', '社員マスタ']);
@@ -136,26 +142,28 @@ test('左の一覧の選び替え: 「システムに入っていない」は点
   assert.deepEqual(rows()[0], ['出張申請システム', '2 つ', true], '戻しても、選び直したまま');
 });
 
-test('人が選んでいないときは、いちばん上を出すだけで覚えない（システムがない間に「システムに入っていない」を出していても、システムができたら、いちばん上のシステムを出す）', async (t) => {
-  const { api, rows } = await boot(t, { schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, designs: [], systems: [] });
-  assert.deepEqual(rows(), [['システムに入っていない', '0 つ', true]]);
+test('人が選んでいないときは、いちばん上を出すだけで覚えない（アプリがない間に（アプリ未登録）を出していても、アプリができたら、いちばん上のアプリを出す）', async (t) => {
+  const { api, rows } = await boot(t, { schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, designs: [design('d-daily', '日報', OLD)], systems: [] });
+  assert.deepEqual(rows(), [['（アプリ未登録）', '1 つ', true]]);
   assert.equal(api.ui.homeGroup, null);
   api.actions.createSystem({ name: '出張申請システム' });
-  assert.deepEqual(rows(), [['出張申請システム', '0 つ', true], ['システムに入っていない', '0 つ', false]]);
+  assert.deepEqual(rows(), [['出張申請システム', '0 つ', true], ['（アプリ未登録）', '1 つ', false]]);
 });
 
-test('システムがないとき: 「システムに入っていない」だけを選び、画面設計がなければ始め方の案内', async (t) => {
-  const { rows, $ } = await boot(t, { schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, designs: [], systems: [] });
-  assert.deepEqual(rows(), [['システムに入っていない', '0 つ', true]]);
+test('アプリも画面設計もないとき: 左の一覧はボタンだけ（中身のない組み込みのシステムは出さない）で、右は始め方の案内', async (t) => {
+  const { rows, $, $$ } = await boot(t, { schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, designs: [], systems: [] });
+  assert.deepEqual(rows(), []);
+  assert.deepEqual($$('.sys-list .sys-sec'), []);
+  assert.deepEqual($$('.sys-list .sys-new').map((b) => b.textContent), ['＋ 新しいシステム', '＋ 新しいアプリ']);
   assert.match($('#home-cards').textContent, /まだ画面設計がありません。「＋ 新しい画面設計」から始めましょう。/);
 });
 
-test('共通の画面設計: ごみ箱にないシステム 2 つ以上に入っていると、緑の枠と札。札を押すと、使っているシステムの名前をお知らせで出す（カードは開かない）', async (t) => {
+test('共通の画面設計: ごみ箱にないアプリ 2 つ以上に入っていると、緑の枠と札。札を押すと、使っているアプリの名前をお知らせで出す（カードは開かない）', async (t) => {
   const { api, $ } = await boot(t);
   const emp = $('.sys-block .card[data-id="d-emp"]');
   assert.ok(emp.classList.contains('shared'));
   const tag = emp.querySelector('.share-tag');
-  assert.equal(tag.textContent, '2 つのシステムで使っている');
+  assert.equal(tag.textContent, '2 つのアプリで使っている');
   assert.match(tag.title, /出張申請システム・経費精算システム/);
   assert.equal($('.card[data-id="d-trip"]').classList.contains('shared'), false);
   assert.equal($('.card[data-id="d-trip"] .share-tag'), null);
@@ -163,35 +171,36 @@ test('共通の画面設計: ごみ箱にないシステム 2 つ以上に入っ
   assert.equal($('#toast').textContent, '「社員マスタ」は、出張申請システム・経費精算システムで使っています。');
   assert.equal(api.ui.view, 'home', 'カードは開かない');
   api.actions.trashSystem('y-exp');
-  assert.equal($('.card[data-id="d-emp"]').classList.contains('shared'), false, 'ごみ箱のシステムは数えない');
+  assert.equal($('.card[data-id="d-emp"]').classList.contains('shared'), false, 'ごみ箱のアプリは数えない');
 });
 
-test('名前で検索: 左は当たるまとまりだけ（数は当たった数）、右は選んだまとまりの中で当たるカード。システムの名前が当たれば、そのシステムのカードを全部', async (t) => {
+test('名前で検索: 左は当たる行だけ（数は当たった数）、右は選んだ行の中で当たるカード。アプリの名前が当たれば、そのアプリのカードを全部', async (t) => {
   const { api, $, rows, cards, item } = await boot(t);
   click(item('y-trip'));
   setValue($('#home-search'), 'マスタ');
-  assert.deepEqual(rows(), [['出張申請システム', '1 つ', true], ['経費精算システム', '1 つ', false], ['システムに入っていない', '1 つ', false]]);
+  assert.deepEqual(rows(), [['出張申請システム', '1 つ', true], ['経費精算システム', '1 つ', false], ['（アプリ未登録）', '1 つ', false]]);
   assert.deepEqual(cards(), ['社員マスタ']);
   setValue($('#home-search'), '経費');
-  assert.deepEqual(rows(), [['経費精算システム', '2 つ', true]], '選んでいたまとまりに当たりがなければ、当たりのある最初のまとまり');
+  assert.deepEqual(rows(), [['経費精算システム', '2 つ', true]], '選んでいた行に当たりがなければ、当たりのある最初の行');
   assert.deepEqual(cards(), ['経費精算', '社員マスタ']);
   assert.equal(api.ui.homeGroup, 'y-trip', '探している間は、選んでいたものを覚えておく');
   setValue($('#home-search'), '日報');
-  assert.deepEqual(rows(), [['システムに入っていない', '1 つ', true]]);
+  assert.deepEqual(rows(), [['（アプリ未登録）', '1 つ', true]]);
   assert.deepEqual(cards(), ['日報']);
   setValue($('#home-search'), '在庫');
-  assert.equal($('#home-cards').textContent.trim(), '「在庫」に当たる画面設計はありません。');
+  assert.equal($('#home-cards').textContent.trim(), '「在庫」に当たるシステム・アプリ・画面設計はありません。');
   setValue($('#home-search'), '');
   assert.deepEqual(rows()[0], ['出張申請システム', '2 つ', true]);
 });
 
-// ── システムの窓とメニュー ──
-test('「＋ 新しいシステム」の窓: 名前は要る・説明は書かなくてよい。同じ名前でも作れる。作ったら最初の画面のまま、左の一覧でそのシステムを選ぶ。編集の画面からは一覧へ戻ってから開く', async (t) => {
+// ── アプリのウィンドウとメニュー ──
+test('「＋ 新しいアプリ」のウィンドウ: 名前は要る・説明は書かなくてよい。同じ名前でも作れる。作ったら最初の画面のまま、左の一覧でそのアプリを選ぶ。編集の画面からは一覧へ戻ってから開く', async (t) => {
   const { app, api, $, $$, S, rows } = await boot(t);
   click($('.home-head [data-action="new-system"]'));
   await waitFor(() => $('.modal'));
-  assert.equal($('.modal h2').textContent, '新しいシステム');
-  assert.deepEqual(dialogButtons($$), ['システムを作る', 'キャンセル']);
+  assert.equal($('.modal h2').textContent, '新しいアプリ');
+  assert.deepEqual(dialogButtons($$), ['アプリを作る', 'キャンセル']);
+  assert.equal($('.modal .target-select').value, 'b:kintone', 'システムの最初の値は、左の一覧で選んでいるアプリのシステム');
   assert.equal($('.modal [name=description]').tagName, 'TEXTAREA');
   click($('[data-dlg="ok"]'));
   assert.match($('.modal-error').textContent, /名前を書いてください/);
@@ -200,12 +209,12 @@ test('「＋ 新しいシステム」の窓: 名前は要る・説明は書か�
   click($('[data-dlg="ok"]'));
   await waitFor(() => !$('.modal'), { label: '窓が閉じる' });
   const y = S().systems.at(-1);
-  assert.deepEqual([y.name, y.description], ['経費精算システム', '立て替えた経費を申請する']);
+  assert.deepEqual([y.name, y.description, y.target], ['経費精算システム', '立て替えた経費を申請する', 'kintone']);
   assert.equal(api.ui.view, 'home');
   assert.equal(api.ui.homeGroup, y.id);
   assert.deepEqual(rows().map((r) => r[2]), [false, false, true, false]);
   assert.match($('#toast').textContent, /「経費精算システム」を作りました。/);
-  // 左の一覧の「＋ 新しいシステム」からも同じ窓
+  // 左の一覧の「＋ 新しいアプリ」からも同じウィンドウ
   click($('.sys-list [data-action="new-system"]'));
   await waitFor(() => $('.modal'));
   click($('[data-dlg="cancel"]'));
@@ -214,28 +223,30 @@ test('「＋ 新しいシステム」の窓: 名前は要る・説明は書か�
   api.runCommand('newSystem');
   assert.equal(api.ui.view, 'home');
   await waitFor(() => $('.modal'));
-  assert.equal($('.modal h2').textContent, '新しいシステム');
+  assert.equal($('.modal h2').textContent, '新しいアプリ');
   key(app, $('.modal [name=name]'), { key: 'Escape' });
   assert.equal($('.modal'), null);
 });
 
 // 第 17 段階（画像 q132・q134 の案A）
-test('「＋ 新しいシステム」の窓の作り方: 最初は白紙のシステム（構築先と見た目の欄は隠す）。CRM の見本を選ぶと欄を出し、空の名前と説明に見本の名前と説明を入れる。白紙に戻すと見本のままの欄は空に戻す', async (t) => {
+test('「＋ 新しいアプリ」のウィンドウの作り方: 最初は白紙のアプリ（見た目の欄は隠す。システムの欄はいつも出す）。CRM の見本を選ぶと見た目の欄を出し、空の名前と説明に見本の名前と説明を入れる。白紙に戻すと見本のままの欄は空に戻す', async (t) => {
   const { api, $, $$ } = await boot(t);
   const { CRM_SAMPLE } = api;
   click($('.home-head [data-action="new-system"]'));
   await waitFor(() => $('.modal'));
   const kinds = () => $$('.modal [data-sys-kind]').map((b) => [b.dataset.sysKind, b.querySelector(':scope > b').textContent, b.getAttribute('aria-pressed')]);
-  assert.deepEqual(kinds(), [['blank', '白紙のシステム', 'true'], ['crm', 'CRM の見本', 'false']]);
+  assert.deepEqual(kinds(), [['blank', '白紙のアプリ', 'true'], ['crm', 'CRM の見本', 'false']]);
   assert.equal($('.modal [data-sys-kind="blank"] .sys-blank-th').textContent, '画面設計なし');
   assert.ok($('.modal [data-sys-kind="crm"] .th .thumb'), 'CRM の見本の札には顧客の詳細の縮小画像');
   assert.equal($('.modal [data-sys-sample]').hidden, true);
-  assert.match($('.modal [data-sys-hint]').textContent, /システムは、いくつかの画面設計をまとめる入れ物です/);
+  assert.equal($('.modal [data-sys-sample] .target-select'), null, 'システムの欄は見本の欄の外（1 つだけ）');
+  assert.equal($$('.modal .target-select').length, 1);
+  assert.match($('.modal [data-sys-hint]').textContent, /アプリは、いくつかの画面設計をまとめる入れ物です/);
   click($('.modal [data-sys-kind="crm"]'));
   assert.deepEqual(kinds().map((k) => k[2]), ['false', 'true']);
   assert.equal($('.modal [data-sys-sample]').hidden, false);
-  assert.equal($('.modal .target-select').value, 'b:salesforce');
-  assert.equal($('.modal [name=sys-look]:checked').value, 'salesforce');
+  assert.equal($('.modal .target-select').value, 'b:kintone', '左の一覧で選んでいるシステム');
+  assert.equal($('.modal [name=sys-look]:checked').value, 'kintone', '見た目の最初の値は、システムの見た目');
   assert.equal($('.modal [name=name]').value, CRM_SAMPLE.name);
   assert.equal($('.modal [name=description]').value, CRM_SAMPLE.description);
   assert.match($('.modal [data-sys-hint]').textContent, /画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）と画面 11 個/);
@@ -251,26 +262,28 @@ test('「＋ 新しいシステム」の窓の作り方: 最初は白紙のシ�
   assert.equal($('.modal [name=description]').value, '');
 });
 
-test('「＋ 新しいシステム」の窓で CRM の見本を作る: 選んだ構築先と見た目で画面設計 5 つを 1 回の変更で作り、左の一覧でそのシステムを選んでお知らせ。白紙のシステムは今までどおり空で作る', async (t) => {
+test('「＋ 新しいアプリ」のウィンドウで CRM の見本を作る: 選んだシステムと見た目で画面設計 5 つを 1 回の変更で作り、左の一覧でそのアプリを選んでお知らせ。白紙のアプリは今までどおり空で作る', async (t) => {
   const { api, $, $$, S } = await boot(t);
   const before = S().systems.length;
   click($('.home-head [data-action="new-system"]'));
   await waitFor(() => $('.modal'));
   click($('.modal [data-sys-kind="crm"]'));
   setValue($('.modal [name=name]'), '空調サービス管理');
-  // 構築先を kintone にすると見た目も kintone。「その他」で名前が空なら作らない
+  // システムを Salesforce にすると見た目も Salesforce、kintone にすると kintone。「その他」で名前が空なら作らない
+  setValue($('.modal .target-select'), 'b:salesforce', 'change');
+  assert.equal($('.modal [name=sys-look]:checked').value, 'salesforce');
   setValue($('.modal .target-select'), 'b:kintone', 'change');
   assert.equal($('.modal [name=sys-look]:checked').value, 'kintone');
   setValue($('.modal .target-select'), '__other__', 'change');
   assert.equal($('.modal [name=sys-look]:checked').value, 'standard');
   click($('[data-dlg="ok"]'));
-  assert.match($('.modal-error').textContent, /「その他」を選んだときは、構築先の名前を書いてください。/);
+  assert.match($('.modal-error').textContent, /「その他」を選んだときは、システムの名前を書いてください。/);
   setValue($('.modal .target-select'), 'b:kintone', 'change');
   click($('[data-dlg="ok"]'));
   await waitFor(() => !$('.modal'), { label: '窓が閉じる' });
   const y = S().systems.at(-1);
   assert.equal(S().systems.length, before + 1);
-  assert.equal(y.name, '空調サービス管理');
+  assert.deepEqual([y.name, y.target], ['空調サービス管理', 'kintone']);
   const ds = y.designIds.map((id) => S().designs.find((x) => x.id === id));
   assert.deepEqual(plain(ds.map((x) => [x.name, x.target, x.look])), ['顧客', '商談', '問い合わせ', '作業指示', 'ナレッジ'].map((n) => [n, 'kintone', 'kintone']));
   assert.equal(ds.reduce((n, x) => n + x.screens.length, 0), 11);
@@ -279,9 +292,9 @@ test('「＋ 新しいシステム」の窓で CRM の見本を作る: 選んだ
   assert.equal($('#toast').textContent, '「空調サービス管理」を作りました。画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）が入っています。');
   assert.equal($$('.sys-block .card-name').length, 5);
   api.runCommand('undo');
-  assert.equal(S().systems.length, before, 'Ctrl+Z 1 回でシステムと画面設計 5 つが消える');
+  assert.equal(S().systems.length, before, 'Ctrl+Z 1 回でアプリと画面設計 5 つが消える');
   assert.equal(S().designs.filter((x) => y.designIds.includes(x.id)).length, 0);
-  // 白紙のシステム（札を押さないまま）は、画面設計なし
+  // 白紙のアプリ（札を押さないまま）は、画面設計なし
   click($('.home-head [data-action="new-system"]'));
   await waitFor(() => $('.modal'));
   setValue($('.modal [name=name]'), '経費精算システム');
@@ -294,15 +307,16 @@ test('「＋ 新しいシステム」の窓で CRM の見本を作る: 選んだ
 test('「…」のメニュー: 名前と説明を変える（元に戻すで戻る）・ごみ箱へ移す（確かめの窓は出さない）', async (t) => {
   const { app, api, $, $$, sys, rows } = await boot(t);
   click($('.sys-head [data-action="sys-menu"]'));
-  assert.deepEqual($$('.sys-pop [role="menuitem"]').map((b) => b.textContent), ['このシステムの名前と説明を変更する…', 'このシステムを削除する（ごみ箱へ移す）']);
+  assert.deepEqual($$('.sys-pop [role="menuitem"]').map((b) => b.textContent), ['このアプリの名前と説明を変更する…', 'システムを変更する…', 'このアプリを削除する（ごみ箱へ移す）']);
   key(app, app.document.body, { key: 'Escape' });
   assert.equal($('.sys-pop'), null, 'Esc で閉じる');
   click($('.sys-head [data-action="sys-menu"]'));
   click($('.sys-pop [data-action="sys-edit"]'));
   await waitFor(() => $('.modal'));
   assert.equal($('.sys-pop'), null, 'メニューは閉じる');
-  assert.equal($('.modal h2').textContent, 'このシステムの名前と説明を変更する');
-  assert.equal($('.modal [data-sys-kind]'), null, '作り方の札は「＋ 新しいシステム」の窓だけ');
+  assert.equal($('.modal h2').textContent, 'このアプリの名前と説明を変更する');
+  assert.equal($('.modal [data-sys-kind]'), null, '作り方の札は「＋ 新しいアプリ」のウィンドウだけ');
+  assert.equal($('.modal .target-select'), null, 'システムの欄は「システムを変更する…」で変える');
   assert.deepEqual(dialogButtons($$), ['名前と説明を変更する', 'キャンセル']);
   assert.equal($('.modal [name=name]').value, '出張申請システム');
   assert.equal($('.modal [name=description]').value, '出張の事前申請と、上長の承認、旅費の精算までをまとめるシステム');
@@ -323,7 +337,7 @@ test('「…」のメニュー: 名前と説明を変える（元に戻すで戻
   assert.equal($('.modal'), null, '確かめの窓は出さない');
   assert.ok(sys('y-trip').trashedAt);
   assert.equal($('#toast').textContent, '「出張申請システム」をごみ箱へ移しました。入っていた画面設計は残っています。');
-  assert.deepEqual(rows(), [['経費精算システム', '2 つ', true], ['システムに入っていない', '3 つ', false]], '出張申請はどのシステムにも入っていないとみなす');
+  assert.deepEqual(rows(), [['経費精算システム', '2 つ', true], ['（アプリ未登録）', '3 つ', false]], '出張申請はどのアプリにも入っていないとみなす');
   assert.equal(api.store.canUndo(), true, 'ごみ箱へ移すのは元に戻せる');
 });
 
@@ -348,12 +362,12 @@ test('「名前と説明を変える」: 何も変えずに「変える」を押
   assert.deepEqual([sys('y-trip').name, sys('y-trip').description], ['国内出張システム', '  国内の出張だけ\n']);
 });
 
-test('ごみ箱: システムも出す（「システム」と「画面設計」の小見出し・数は合計）。戻す・完全に削除（確かめの窓。画面設計は残り、元に戻すの履歴は消える）', async (t) => {
+test('ごみ箱: アプリも出す（「アプリ」と「画面設計」の小見出し・数は合計）。戻す・完全に削除（確かめの窓。画面設計は残り、元に戻すの履歴は消える）', async (t) => {
   const { api, $, $$, S, sys, rows } = await boot(t);
   api.actions.trashSystem('y-exp');
   assert.equal($('.trash-toggle').textContent, '▸ ごみ箱（3）');
   click($('.trash-toggle'));
-  assert.deepEqual($$('.trash-sub').map((e) => e.textContent), ['システム', '画面設計']);
+  assert.deepEqual($$('.trash-sub').map((e) => e.textContent), ['アプリ', '画面設計']);
   const sysRows = $$('.trash-row.sys').map((r) => [r.querySelector('.trash-name').textContent, r.querySelector('.trash-meta').textContent]);
   assert.deepEqual(sysRows, [['経費精算システム', '画面設計 2 つ'], ['古いシステム', '画面設計 1 つ']], 'ごみ箱へ移した日時の新しい順');
   assert.match($('.trash-row.sys').textContent, /ごみ箱へ移した日時 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
@@ -367,8 +381,8 @@ test('ごみ箱: システムも出す（「システム」と「画面設計」
   await waitFor(() => $('.modal'));
   assert.equal($('.modal h2').textContent, '「古いシステム」を完全に削除しますか？');
   assert.equal($('.modal-body').textContent.trim(),
-    '「古いシステム」を完全に削除します。システムの役割とスイムレーン図が消えます。入っていた画面設計は消えません。元に戻せません（元に戻す〔Ctrl+Z〕の履歴も消えます）。');
-  assert.deepEqual(dialogButtons($$), ['システムを完全に削除する', 'キャンセル'], '画面設計の窓と同じ「完全に削除する」');
+    '「古いシステム」を完全に削除します。アプリの役割とスイムレーン図が消えます。入っていた画面設計は消えません。元に戻せません（元に戻す〔Ctrl+Z〕の履歴も消えます）。');
+  assert.deepEqual(dialogButtons($$), ['アプリを完全に削除する', 'キャンセル'], '画面設計の窓と同じ「完全に削除する」');
   assert.ok($('[data-dlg="ok"]').classList.contains('danger'));
   assert.equal($('[data-dlg="cancel"]').ownerDocument.activeElement, $('[data-dlg="cancel"]'), '最初のフォーカスはキャンセル');
   click($('[data-dlg="ok"]'));
@@ -377,17 +391,17 @@ test('ごみ箱: システムも出す（「システム」と「画面設計」
   assert.equal(api.store.canUndo(), false);
   assert.equal($('#toast').textContent, '「古いシステム」を完全に削除しました。');
   assert.equal($('.trash-toggle').textContent, '▾ ごみ箱（1）');
-  assert.equal($('.trash-sub'), null, 'ごみ箱にシステムがなければ小見出しは出さない');
+  assert.equal($('.trash-sub'), null, 'ごみ箱にアプリがなければ小見出しは出さない');
 });
 
-test('画面設計をごみ箱へ移す: システムに入っていれば確かめの窓で知らせる（取り込まれているときと両方なら 1 つの窓に 2 つの段落）。どちらでもなければ確かめない', async (t) => {
+test('画面設計をごみ箱へ移す: アプリに入っていれば確かめの窓で知らせる（取り込まれているときと両方なら 1 つの窓に 2 つの段落）。どちらでもなければ確かめない', async (t) => {
   const { app, api, $, $$, d, sys, item } = await boot(t);
   const trashFromCard = (id) => { click($(`.card-more[data-id="${id}"]`)); click($(`.card-menu [data-action="trash"][data-id="${id}"]`)); };
   // システムに入っている（社員マスタ）
   trashFromCard('d-emp');
   await waitFor(() => $('.modal'));
   assert.equal($('.modal h2').textContent, '「社員マスタ」をごみ箱へ移しますか？');
-  assert.match($('.modal-body').textContent, /「社員マスタ」は、出張申請システム・経費精算システムで使っています。ごみ箱へ移すと、どのシステムからも見えなくなります。ごみ箱から戻すと、元のシステムに戻ります。/);
+  assert.match($('.modal-body').textContent, /「社員マスタ」は、出張申請システム・経費精算システムで使っています。ごみ箱へ移すと、どのアプリからも見えなくなります。ごみ箱から戻すと、元のアプリに戻ります。/);
   assert.doesNotMatch($('.modal-body').textContent, /取り込んでいます/);
   assert.deepEqual(dialogButtons($$), ['画面設計をごみ箱へ移す', 'キャンセル']);
   assert.equal(app.document.activeElement, $('[data-dlg="cancel"]'));
@@ -408,7 +422,7 @@ test('画面設計をごみ箱へ移す: システムに入っていれば確か
   click($('[data-dlg="cancel"]'));
   await waitFor(() => !$('.modal'));
   // 取り込まれているだけ（取引先マスタ）: 今までの窓
-  click(item('lone'));
+  click(item('lone:kintone'));
   trashFromCard('d-cli');
   await waitFor(() => $('.modal'));
   assert.doesNotMatch($('.modal-body').textContent, /で使っています/);
@@ -422,10 +436,10 @@ test('画面設計をごみ箱へ移す: システムに入っていれば確か
   assert.ok(api.store.canUndo());
 });
 
-test('カードの「…」の「このシステムから外す」: システムのまとまりのカードだけに出る。外しても画面設計は残る。複製はそのシステムに入れる', async (t) => {
+test('カードの「…」の「このアプリから外す」: アプリのカードだけに出る。外しても画面設計は残る。複製はそのアプリに入れる', async (t) => {
   const { api, $, $$, S, sys, cards, item } = await boot(t);
   click($('.card-more[data-id="d-emp"]'));
-  assert.deepEqual($$('.card-menu [role="menuitem"]').map((b) => b.textContent), ['この画面設計の名前を変更する', 'この画面設計を複製する', 'この画面設計をシステムに追加する…', 'この画面設計を出力…', '画面設計をこのシステムから外す', 'この画面設計を削除する（ごみ箱へ移す）']);
+  assert.deepEqual($$('.card-menu [role="menuitem"]').map((b) => b.textContent), ['この画面設計の名前を変更する', 'この画面設計を複製する', 'この画面設計をアプリに追加する…', 'この画面設計を出力…', '画面設計をこのアプリから外す', 'この画面設計を削除する（ごみ箱へ移す）']);
   click($('.card-menu [data-action="remove-from-system"]'));
   assert.deepEqual(sys('y-trip').designIds, ['d-trip', 'd-gone']);
   assert.ok(S().designs.some((x) => x.id === 'd-emp'));
@@ -439,8 +453,8 @@ test('カードの「…」の「このシステムから外す」: システム
   assert.equal(copy.name, '出張申請 のコピー');
   assert.deepEqual(sys('y-trip').designIds, ['d-trip', 'd-gone', 'd-emp', copy.id]);
   assert.deepEqual(sys('y-exp').designIds, ['d-exp', 'd-emp']);
-  // 「システムに入っていない」のカードには「このシステムから外す」はなく、複製はどのシステムにも入れない
-  click(item('lone'));
+  // （アプリ未登録）のカードには「このアプリから外す」はなく、複製はどのアプリにも入れない
+  click(item('lone:kintone'));
   click($('.card-more[data-id="d-cli"]'));
   assert.equal($('.card-menu [data-action="remove-from-system"]'), null);
   click($('.card-menu [data-action="duplicate"]'));
@@ -465,25 +479,25 @@ test('「＋ 画面設計を追加する ▾」のメニュー（q46）: 新し�
   assert.equal($('.sys-pop'), null, 'ほかの所を押すと閉じる');
 });
 
-test('今ある画面設計を追加する窓（q47）: いくつでも選べる。このシステムに入っているものは薄くして選べない。ごみ箱の画面設計は出さない。名前とシステムで絞り込む。入れるのは 1 回の変更', async (t) => {
+test('今ある画面設計を追加する窓（q47）: いくつでも選べる。このアプリに入っているものは薄くして選べない。ごみ箱の画面設計は出さない。名前とアプリで絞り込む。入れるのは 1 回の変更', async (t) => {
   const { app, api, $, $$, sys, item, cards } = await boot(t);
   click(item('y-exp'));
   click($('.sys-head [data-action="sys-add-menu"]'));
   click($('.sys-pop [data-action="sys-add-same"]'));
   await waitFor(() => $('.modal'));
   assert.equal($('.modal h2').textContent, '今ある画面設計を追加する（経費精算システム）');
-  assert.match($('.modal-body').textContent, /ほかのシステムにある画面設計を選んで、経費精算システムにも並べます。選んだ画面設計の編集内容は、常に自動で同期します。/);
+  assert.match($('.modal-body').textContent, /ほかのアプリにある画面設計を選んで、経費精算システムにも並べます。選んだ画面設計の編集内容は、常に自動で同期します。/);
   assert.deepEqual(dialogButtons($$), ['画面設計を追加する', 'キャンセル']);
   const names = () => $$('.pick-card:not([hidden]) .bd b').map((e) => e.textContent);
   assert.deepEqual(names(), ['取引先マスタ', '出張申請', '社員マスタ', '経費精算', '日報'], '更新の新しい順。ごみ箱の画面設計は出さない');
   const card = (id) => $(`.pick-card[data-pick="${id}"]`);
   assert.equal(card('d-trip').querySelector('.where').textContent, '出張申請システム・画面 1・項目 1');
-  assert.equal(card('d-daily').querySelector('.where').textContent, 'システムに入っていない・画面 1・項目 1');
+  assert.equal(card('d-daily').querySelector('.where').textContent, '（アプリ未登録）・画面 1・項目 1');
   assert.equal(card('d-emp').querySelector('.where').textContent, '出張申請システム・経費精算システム・画面 1・項目 0');
   assert.match(card('d-emp').querySelector('.date').textContent, /^更新 2026-10-0\d$/);
   assert.ok(card('d-emp').classList.contains('off'));
   assert.ok(card('d-emp').disabled);
-  assert.equal(card('d-emp').querySelector('.pick-in').textContent, 'このシステムに入っている');
+  assert.equal(card('d-emp').querySelector('.pick-in').textContent, 'このアプリに入っている');
   assert.ok($('[data-dlg="ok"]').disabled, '選んでいないときは押せない');
   assert.equal($('.pick-note').textContent, '追加する画面設計を選んでください（いくつでも選べます）。');
   click(card('d-emp'));
@@ -492,12 +506,12 @@ test('今ある画面設計を追加する窓（q47）: いくつでも選べる
   assert.equal(card('d-trip').getAttribute('aria-pressed'), 'true');
   assert.equal($('[data-dlg="ok"]').disabled, false);
   assert.equal($('.pick-note').textContent,
-    '選んでいるもの：出張申請（1 つ）。経費精算システムにも並び、画面設計に「2 つのシステムで使っている」のマークが付きます。別のものとして使いたいときは、「＋ 画面設計を追加する」の「今ある画面設計を複製して追加する」を使います。');
-  // 名前で探す・システムで絞る
+    '選んでいるもの：出張申請（1 つ）。経費精算システムにも並び、画面設計に「2 つのアプリで使っている」のマークが付きます。別のものとして使いたいときは、「＋ 画面設計を追加する」の「今ある画面設計を複製して追加する」を使います。');
+  // 名前で探す・アプリで絞る
   setValue($('.pick-search'), '日報');
   assert.deepEqual(names(), ['日報']);
   setValue($('.pick-search'), '');
-  assert.deepEqual($$('.pick-sys option').map((o) => o.textContent), ['すべてのシステム', '出張申請システム', '経費精算システム', 'システムに入っていない']);
+  assert.deepEqual($$('.pick-sys option').map((o) => o.textContent), ['すべてのアプリ', '出張申請システム', '経費精算システム', '（アプリ未登録）']);
   setValue($('.pick-sys'), 'lone', 'change');
   assert.deepEqual(names(), ['取引先マスタ', '日報']);
   setValue($('.pick-search'), '在庫');
@@ -519,7 +533,7 @@ test('今ある画面設計を追加する窓（q47）: いくつでも選べる
   assert.deepEqual(sys('y-exp').designIds, ['d-exp', 'd-emp'], 'Ctrl+Z 1 回で戻る');
 });
 
-test('今ある画面設計を複製して追加する窓: このシステムに入っているものも選べる。複製は「◯◯ のコピー」でこのシステムにだけ入る（1 回の変更）', async (t) => {
+test('今ある画面設計を複製して追加する窓: このアプリに入っているものも選べる。複製は「◯◯ のコピー」でこのアプリにだけ入る（1 回の変更）', async (t) => {
   const { app, api, $, $$, S, sys, item } = await boot(t);
   click(item('y-exp'));
   click($('.sys-head [data-action="sys-add-menu"]'));
@@ -555,15 +569,16 @@ test('今ある画面設計を複製して追加する窓: このシステムに
   assert.deepEqual(sys('y-exp').designIds, ['d-exp', 'd-emp']);
 });
 
-test('新しい画面設計の窓の「入れるシステム」: 最初は選んでいるシステム（「システムに入っていない」なら入れない）。メニューの「新しい画面設計を作る」はそのシステム。作ると編集の画面を開く', async (t) => {
+test('新しい画面設計の窓の「追加先のアプリ」: 最初は選んでいるアプリ（（アプリ未登録）なら追加しない）。メニューの「新しい画面設計を作る」はそのアプリ。作ると編集の画面を開く', async (t) => {
   const { app, api, $, $$, S, sys, item } = await boot(t);
   click($('.home-head [data-action="new"]'));
   await waitFor(() => $('.modal'));
   assert.deepEqual($$('.modal [name=system] option').map((o) => o.textContent), ['（追加しない）', '出張申請システム', '経費精算システム']);
   assert.equal($('.modal [name=system]').value, 'y-trip');
+  assert.equal($('.modal .target-select').value, 'b:kintone', 'システムの最初の値は、追加先のアプリのシステム');
   click($('[data-dlg="cancel"]'));
   await waitFor(() => !$('.modal'));
-  click(item('lone'));
+  click(item('lone:kintone'));
   click($('.home-head [data-action="new"]'));
   await waitFor(() => $('.modal'));
   assert.equal($('.modal [name=system]').value, '');
@@ -572,7 +587,7 @@ test('新しい画面設計の窓の「入れるシステム」: 最初は選ん
   await waitFor(() => api.ui.view === 'editor', { label: '編集の画面' });
   assert.deepEqual(plain(api.systemsOf(S(), api.ui.designId)), [], '入れない');
   api.goHome();
-  assert.equal(api.ui.homeGroup, 'lone', '一覧へ戻っても、選んでいたまとまりのまま');
+  assert.equal(api.ui.homeGroup, 'lone:kintone', '一覧へ戻っても、選んでいた行のまま');
   click(item('y-exp'));
   click($('.sys-head [data-action="sys-add-menu"]'));
   click($('.sys-pop [data-action="sys-add-new"]'));
@@ -590,7 +605,7 @@ test('新しい画面設計の窓の「入れるシステム」: 最初は選ん
   key(app, $('.modal [name=name]'), { key: 'Escape' });
 });
 
-test('新しい画面設計の窓: システムがないときは「入れるシステム」の欄を出さない', async (t) => {
+test('新しい画面設計の窓: アプリがないときは「追加先のアプリ」の欄を出さない', async (t) => {
   const { $ } = await boot(t, { schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, designs: [], systems: [] });
   click($('.home-head [data-action="new"]'));
   await waitFor(() => $('.modal'));
@@ -598,7 +613,7 @@ test('新しい画面設計の窓: システムがないときは「入れるシ
   click($('[data-dlg="cancel"]'));
 });
 
-test('ファイルを落とす: 右のシステムのまとまりか、左の一覧のシステムの名前の上に落としたときだけ、そのシステムに入れる。上にいる間は枠を青くする', async (t) => {
+test('ファイルを落とす: 右のアプリの欄か、左の一覧のアプリの行の上に落としたときだけ、そのアプリに入れる。上にいる間は枠を青くする', async (t) => {
   const { app, api, $, $$, S, sys, item } = await boot(t);
   // 取り込む HTML（一覧にない画面設計を作って出力し、完全に削除しておく）
   const htmlOf = (name) => {
@@ -614,8 +629,8 @@ test('ファイルを落とす: 右のシステムのまとまりか、左の一
   fileEvent(app, item('y-exp'), 'dragover');
   assert.equal($('.sys-block').classList.contains('drop-on'), false);
   assert.ok(item('y-exp').classList.contains('drop-on'));
-  fileEvent(app, item('lone'), 'dragover');
-  assert.equal($$('.drop-on').length, 0, '「システムに入っていない」は落とす先にならない');
+  fileEvent(app, item('lone:kintone'), 'dragover');
+  assert.equal($$('.drop-on').length, 0, '（アプリ未登録）は落とす先にならない');
   fileEvent(app, $('.sys-block .sys-head'), 'drop', a.html);
   await waitFor(() => S().designs.some((x) => x.id === a.id), { label: '取り込み' });
   assert.equal(sys('y-trip').designIds.at(-1), a.id);
@@ -628,7 +643,7 @@ test('ファイルを落とす: 右のシステムのまとまりか、左の一
   const c = htmlOf('備品の貸し出し');
   fileEvent(app, $('.home-head'), 'drop', c.html);
   await waitFor(() => S().designs.some((x) => x.id === c.id), { label: '取り込み' });
-  assert.deepEqual(plain(api.systemsOf(S(), c.id)), [], 'ほかの所に落としたときは、どのシステムにも入れない');
+  assert.deepEqual(plain(api.systemsOf(S(), c.id)), [], 'ほかの所に落としたときは、どのアプリにも入れない');
 });
 
 // ── システムの画面（仮）との行き来 ──
@@ -675,7 +690,7 @@ test('AI がシステムを作ると一覧を描き直し、紫の帯の「開�
   const { app, api, $, rows, call } = await boot(t);
   const r = await call('create_system', { name: '在庫管理システム' });
   assert.equal(r.ok, true, JSON.stringify(r.error));
-  assert.deepEqual(rows().map((x) => x[0]), ['出張申請システム', '経費精算システム', '在庫管理システム', 'システムに入っていない']);
+  assert.deepEqual(rows().map((x) => x[0]), ['出張申請システム', '経費精算システム', '在庫管理システム', '（アプリ未登録）']);
   assert.match($('#ai-band').textContent, /Claude Code が「在庫管理システム」を作りました。/);
   click($('#ai-band [data-action="ai-open-system"]'));
   assert.deepEqual([api.ui.view, api.ui.systemId], ['system', r.result.id]);
@@ -709,18 +724,18 @@ test('AI がシステムを直して元に戻すの履歴を消したとき、�
 });
 
 // ── 見直しで見つけたもの（第 9 段階の T9）──
-test('画面設計の「完全に削除」の窓: システムに入っていれば、どのシステムからも外れ、作業の指す先も外れることを知らせる。ボタンはどちらの窓も「完全に削除する」', async (t) => {
+test('画面設計の「完全に削除」の窓: アプリに入っていれば、どのアプリからも外れ、作業の指す先も外れることを知らせる。ボタンはどちらの窓も「完全に削除する」', async (t) => {
   const { api, $, $$ } = await boot(t);
   api.actions.trashDesign('d-emp');
   click($('.trash-toggle'));
   click($('.trash-row [data-action="delete-forever"][data-id="d-emp"]'));
   await waitFor(() => $('.modal'));
   assert.match($('.modal-body').textContent,
-    /「社員マスタ」は、出張申請システム・経費精算システムに入っています。完全に削除すると、どのシステムからも外れ、スイムレーン図の工程の指す先も外れます。/);
+    /「社員マスタ」は、出張申請システム・経費精算システムに入っています。完全に削除すると、どのアプリからも外れ、スイムレーン図の工程の指す先も外れます。/);
   assert.deepEqual(dialogButtons($$), ['画面設計を完全に削除する', 'キャンセル']);
   click($('[data-dlg="cancel"]'));
   await waitFor(() => !$('.modal'));
-  // どのシステムにも入っていない画面設計（ごみ箱のシステムにだけ入っている日報も）では書かない
+  // どのアプリにも入っていない画面設計（ごみ箱のアプリにだけ入っている日報も）では書かない
   api.actions.trashDesign('d-daily');
   click($('.trash-row [data-action="delete-forever"][data-id="d-daily"]'));
   await waitFor(() => $('.modal'));
@@ -755,12 +770,12 @@ test('入れる窓・複製して入れる窓: 名前で検索欄の Enter で�
     await waitFor(() => !$('.modal'), { label: `${mode}: 肯定` });
   }
   assert.equal(sys('y-exp').designIds.length, 4, '入れる（d-cli）と複製して入れる（d-cli のコピー）');
-  // ほかの窓（新しいシステム）の名前の欄の Enter は、今までどおり肯定
+  // ほかの窓（新しいアプリ）の名前の欄の Enter は、今までどおり肯定
   click($('.home-head [data-action="new-system"]'));
   await waitFor(() => $('.modal [name=name]'));
   setValue($('.modal [name=name]'), '備品管理システム');
   key(app, $('.modal [name=name]'), { key: 'Enter' });
-  await waitFor(() => !$('.modal'), { label: '新しいシステム' });
+  await waitFor(() => !$('.modal'), { label: '新しいアプリ' });
   assert.ok($$('.sys-list .sys-item .nm').some((e) => e.textContent === '備品管理システム'));
 });
 

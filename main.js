@@ -63,9 +63,11 @@ function buildAppMenu() {
     {
       label: 'ファイル',
       submenu: [
-        // 新しい画面設計・新しいシステムは、一覧へ戻ってから窓を出す（第 9 段階）
+        // 新しい画面設計・新しいアプリ・新しいシステムは、一覧へ戻ってからウィンドウを出す（第 9 段階。v2.0.0 #v2-2 で、
+        // 今までのシステム〔newSystem〕を「アプリ」と呼び、kintone・Salesforce のようなシステムを追加する newTarget を追加した）
         commandItem('新しい画面設計…', 'newDesign'),
-        commandItem('新しいシステム…', 'newSystem'),
+        commandItem('新しいアプリ…', 'newSystem'),
+        commandItem('新しいシステム…', 'newTarget'),
         { type: 'separator' },
         // 出力する（PDF・HTML・PNG）は開いている画面設計を、取り込むは一覧へ戻ってから（第 5 段階）。
         // システムの画面では、出力するは小さなメニュー（説明書〔PDF〕・MPD に出力）を開け閉めする（第 10 段階の後半・第 11 段階）

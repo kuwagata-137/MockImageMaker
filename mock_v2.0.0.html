@@ -92,6 +92,18 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .sys-list .sys-item.on{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700}
 .sys-list .sys-item.drop-on{border-color:#2563eb;background:#dbeafe}
 .sys-list hr{border:none;border-top:1px dashed #cbd5e1;margin:6px 4px}
+/* システムの見出し（v2.0.0 #v2-2。たたき台 1）: ▾・「システム」の札・名前・アプリ N 件。押すと中のアプリの行を畳む。アプリと（アプリ未登録）の行は字下げする */
+.sys-list .sys-sec{display:flex;width:100%;align-items:center;gap:6px;border:none;border-radius:8px;padding:8px 6px;background:none;text-align:left;cursor:pointer;font-size:13.5px;font-weight:700;color:#0f172a}
+.sys-list .sys-sec:hover{background:#f1f5f9}
+.sys-list .sys-sec .fold{width:12px;flex-shrink:0;color:#475569;font-size:11px;text-align:center}
+.sys-list .sys-sec .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sys-list .sys-sec small{margin-left:auto;color:#64748b;font-size:11.5px;font-weight:400;white-space:nowrap;flex-shrink:0}
+.sys-tag{flex-shrink:0;background:#1e3a5f;color:#fff;font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.sys-list .sys-sec-box .sys-item{padding-left:26px}
+.sys-list .sys-item.lone .nm{color:#64748b;font-style:italic}
+.sys-list .sys-item.lone.on .nm{color:#1d4ed8}
+.sys-list .sys-none{color:#94a3b8;font-size:12px;padding:4px 10px 8px 28px}
+.sys-crumb{font-size:12.5px;color:#64748b;white-space:nowrap}
 .sys-list .sys-new{display:block;width:100%;border:none;background:none;text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer;color:#2563eb;font-size:13.5px;white-space:nowrap}
 .sys-list .sys-new:hover{background:#eff6ff}
 .sys-block{border:1px solid #cbd5e1;border-radius:12px;background:#fff;padding:14px 16px 16px;min-width:0}
@@ -1867,7 +1879,7 @@ function builtinTarget(id) {
 }
 function targetLabel(target) {
   const b = builtinTarget(target);
-  return b ? b.label : target || '構築先なし';
+  return b ? b.label : target || 'システムなし';
 }
 // 「その他」に書いた名前。kintone などと同じ名前なら、そちらを選んだことにする
 function resolveTargetName(text) {
@@ -7048,13 +7060,13 @@ function targetPickerHtml(state, current) {
   const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
   return `
     <div class="target-picker">
-      <select class="target-select" aria-label="構築先">
+      <select class="target-select" aria-label="システム">
         ${current ? '' : opt('', '（選んでいません）', true)}
         ${BUILTIN_TARGETS.map((t) => opt('b:' + t.id, t.label, current === t.id)).join('')}
         ${customs.map((c) => opt('c:' + c, c, current === c)).join('')}
         ${opt(OTHER_TARGET, 'その他（名前を書く）', false)}
       </select>
-      <input type="text" class="target-other" maxlength="${TARGET_MAX}" placeholder="構築先の名前" aria-label="構築先の名前" hidden>
+      <input type="text" class="target-other" maxlength="${TARGET_MAX}" placeholder="システムの名前" aria-label="システムの名前" hidden>
     </div>`;
 }
 // 戻り値: 作る先（kintone などは id、その他は書いた名前）。その他で名前が空なら null
@@ -7966,6 +7978,8 @@ const ui = {
   // 最初の画面の左の一覧で人が選んだまとまり（システムの id か 'lone'〔システムに入っていない〕。null は選んでいない〔いちばん上を出す〕。
   // アプリを閉じるまで覚える。一覧へ戻ったときもそのまま。第 9 段階）
   homeGroup: null,
+  homeFold: {}, // 最初の画面の左の一覧で畳んだシステム（target → true。v2.0.0 #v2-2。保存しない）
+  homeTarget: null, // 「＋ 新しいシステム」で追加した直後のシステム（新しいアプリのウィンドウの「システム」の最初の値。行を選ぶと外す。v2.0.0 #v2-2）
   sysMenu: null, // 最初の画面のシステムのまとまりで開いているメニュー（'add:システムの id'〔＋ 画面設計を入れる〕か 'more:システムの id'〔…〕）。システムの画面の「＋ 画面設計を入れる ▾」も同じ。設計ノートの進み具合のボタン（'stage:'）とメニューバーの「出力」（'export:'。第 11 段階）も同じ形。
   //   システムの画面の設計ノートの「この段階の進み具合」のボタンのメニューは 'stage:システムの id'（第 10 段階）
   // システムの画面（第 9 段階の T6a）。どれも保存しない
@@ -8046,21 +8060,22 @@ function renderHome() {
     <main class="home-scroll">
       <section class="home${ui.homeMap ? ' wide' : ''}">
         <div class="home-head">
-          <h1>システムと画面設計</h1>
+          <h1>システム・アプリ・画面設計</h1>
           <div class="home-tools">
           ${ui.homeMap ? '' : `<label class="search"><span aria-hidden="true">🔍</span><input type="search" id="home-search" placeholder="名前で検索" aria-label="名前で検索" value="${esc(ui.query)}"></label>`}
           <button class="btn${ui.homeMap ? '' : ' on'}" data-action="home-cards" aria-pressed="${!ui.homeMap}">▦ 並べて表示</button>
           <button class="btn${ui.homeMap ? ' on' : ''}" data-action="home-map" aria-pressed="${ui.homeMap}">⇄ 関連図</button>
-          <button class="btn" data-action="import-html" title="このアプリで出力した HTML（ベンダーが変更して返したものなど）を取り込みます。HTML ファイルをこの画面へドラッグ＆ドロップしても取り込めます（システムのまとまりの上へドラッグ＆ドロップすると、そのシステムに追加します）">⇩ HTML を取り込む</button>
+          <button class="btn" data-action="import-html" title="モックイメージメーカーで出力した HTML（ベンダーが変更して返したものなど）を取り込みます。HTML ファイルをこの画面へドラッグ＆ドロップしても取り込めます（左の一覧のアプリの行か、右のアプリの欄へドラッグ＆ドロップすると、そのアプリに追加します）">⇩ HTML を取り込む</button>
           <button class="btn" data-action="new" title="新しい画面設計を作って開きます">＋ 新しい画面設計</button>
-          <button class="btn primary" data-action="new-system" title="いくつかの画面設計をまとめる入れ物（システム）を作ります">＋ 新しいシステム</button>
+          <button class="btn" data-action="new-system" title="いくつかの画面設計をまとめるアプリを作ります">＋ 新しいアプリ</button>
+          <button class="btn primary" data-action="new-target" title="kintone・Salesforce のようなシステムを、左の一覧に追加します">＋ 新しいシステム</button>
           </div>
         </div>
         ${ui.homeMap ? `
         <p class="home-note">画面設計 1 つを、データベース 1 つ（ボックス）として描きます。ボックスを押すと、その画面設計を開きます。ドラッグで動かすと、その位置を覚えます。</p>
         ${mapLegendHtml()}
         <div class="map-canvas" id="home-map">${mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
-        <p class="home-note">システムごとに、入っている画面設計を並べています。画面設計を押すとその画面設計を、「このシステムを開く」を押すとシステムの画面を開きます。1 つの画面設計を、2 つ以上のシステムに追加できます（緑の枠）。</p>
+        <p class="home-note">システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
         <div id="home-cards">${renderHomeGroups()}</div>
         <div class="trash" id="home-trash">${renderTrash()}</div>`}
       </section>
@@ -11382,61 +11397,104 @@ function swimAutoCols(steps, edges) {
   return out;
 }
 
-// ── 最初の画面のシステムのまとまり（第 9 段階の T5。画像 q61 の案B・q45〜q47。AI設計基盤_設計書.md の 5-6）──
-// 左にシステムの名前の一覧（作った順。その下に「システムに入っていない」）、右に選んだまとまりのカード。選んだまとまり（ui.homeGroup）は保存しない
+// ── 最初の画面のシステム → アプリ → 画面設計（v2.0.0 #v2-2 階層再編。たたき台 1。前は第 9 段階の T5〔画像 q61 の案B〕のシステムのまとまり）──
+// 左の一覧: システム（構築先。kintone・Salesforce など）ごとの見出し（「システム」の札・名前・アプリ N 件。▾ で畳む）→ そのシステムのアプリの行
+// （systems の 1 件。作った順）→「（アプリ未登録）」の行（そのシステムの画面設計で、どのアプリにも入っていないもの。1 つ以上あるときだけ）。
+// 右に、選んだ行（アプリか（アプリ未登録））のカード。選んだ行（ui.homeGroup。アプリの id か 'lone:システム'）と畳んだシステム（ui.homeFold）は保存しない
 const LONE_GROUP = 'lone';
-// 左の一覧に出すまとまり [{ id（システムの id か 'lone'）, system（「システムに入っていない」は null）, name, designs（右に出す画面設計）}]。
-// システムのカードは designIds の順、「システムに入っていない」は更新の新しい順（どちらもごみ箱の画面設計は除く）。
-// 名前で探しているときは、名前が当たるシステム（カードは全部）と、名前の当たる画面設計を持つまとまりだけにする
-function homeGroups(state, query = '') {
+const loneGroupId = (target) => `${LONE_GROUP}:${target}`;
+const LONE_GROUP_NAME = '（アプリ未登録）';
+// 左の一覧のシステムの並び [{ target, label, appCount（ごみ箱にないアプリの数）, groups: [{ id, system（アプリ。（アプリ未登録）は null）, target, name, designs }] }]。
+// 並びは BUILTIN_TARGETS の順、続けて追加したシステム（settings.customTargets）の順、そのほか（一覧にない target）は出てきた順。
+// 出すのは、アプリか（アプリ未登録）の画面設計が 1 つ以上あるシステムと、追加したシステム（中身がなくても出す）。中身のない組み込みのシステムは出さない。
+// アプリのカードは designIds の順、（アプリ未登録）は更新の新しい順（どちらもごみ箱の画面設計は除く）。アプリに入っている画面設計の target が
+// アプリの target と違っても、そのアプリの中に並べる。名前で探しているときは、名前が当たるシステム（中身は全部）・アプリ（カードは全部）と、
+// 名前の当たる画面設計を持つ行だけにする
+function homeSections(state, query = '') {
   const q = cleanName(query).toLowerCase();
   const hit = (name) => !q || name.toLowerCase().includes(q);
-  const groups = state.systems.filter((y) => !y.trashedAt).map((y) => {
-    const all = designsOfSystem(state, y);
-    return { id: y.id, system: y, name: y.name, designs: hit(y.name) ? all : all.filter((d) => hit(d.name)) };
+  const apps = state.systems.filter((y) => !y.trashedAt);
+  const lone = loneDesigns(state).sort(byNewest('updatedAt'));
+  const order = [...BUILTIN_TARGETS.map((t) => t.id), ...state.settings.customTargets];
+  [...apps.map((y) => y.target), ...lone.map((d) => d.target)].forEach((t) => { if (!order.includes(t)) order.push(t); });
+  const sections = order.map((target) => {
+    const label = targetLabel(target);
+    const all = !!q && hit(label);
+    const mine = apps.filter((y) => y.target === target);
+    const groups = mine.map((y) => {
+      const ds = designsOfSystem(state, y);
+      return { id: y.id, system: y, target, name: y.name, designs: all || hit(y.name) ? ds : ds.filter((d) => hit(d.name)) };
+    }).filter((g) => all || hit(g.name) || g.designs.length);
+    const loneAll = lone.filter((d) => d.target === target);
+    const loneShown = all ? loneAll : loneAll.filter((d) => hit(d.name));
+    if (loneShown.length) groups.push({ id: loneGroupId(target), system: null, target, name: LONE_GROUP_NAME, designs: loneShown });
+    const keep = q ? groups.length > 0 : mine.length + loneAll.length > 0 || state.settings.customTargets.includes(target);
+    return keep ? { target, label, appCount: mine.length, groups } : null;
   });
-  groups.push({ id: LONE_GROUP, system: null, name: 'システムに入っていない', designs: loneDesigns(state).filter((d) => hit(d.name)).sort(byNewest('updatedAt')) });
-  return q ? groups.filter((g) => (g.system && hit(g.name)) || g.designs.length) : groups;
+  return sections.filter(Boolean);
 }
-// 右に出すまとまり。選んでいたまとまり（人が選んだもの）が並びになければ、いちばん上のまとまり。
-// いちばん上を出したことは覚えない（システムがない間に「システムに入っていない」を出していて、後からシステムができたときに、いちばん上のシステムを出すため）。
-// 選んでいたシステムがなくなったら（探していないとき）、選んでいないことにする。探している間は、選んでいたまとまりを覚えておく
+// 左の一覧の行を、上から順に並べたもの（アプリと（アプリ未登録））
+const homeGroups = (state, query = '') => homeSections(state, query).flatMap((s) => s.groups);
+// 右に出す行。選んでいた行（人が選んだもの）が並びになければ、いちばん上の行（最初のシステムの最初のアプリ）。
+// いちばん上を出したことは覚えない（アプリがない間に（アプリ未登録）を出していて、後からアプリができたときに、いちばん上のアプリを出すため）。
+// 選んでいた行がなくなったら（探していないとき）、選んでいないことにする。探している間は、選んでいた行を覚えておく
 function pickHomeGroup(groups) {
   const keep = groups.find((g) => g.id === ui.homeGroup);
   if (keep) return keep;
   if (ui.homeGroup && !cleanName(ui.query)) ui.homeGroup = null;
   return groups[0] || null;
 }
-// 最初の画面の右に出しているシステム（「システムに入っていない」・つながりの図のときは null）。新しい画面設計の窓の「入れるシステム」の最初の値
+// 最初の画面の右に出しているアプリ（（アプリ未登録）・関連図のときは null）。新しい画面設計のウィンドウの「追加先のアプリ」の最初の値
 function homeSystem() {
   if (ui.homeMap) return null;
   const g = pickHomeGroup(homeGroups(store.state, ui.query));
   return g && g.system ? g.system : null;
 }
+// 左の一覧で選んでいるシステム（新しいアプリ・新しい画面設計のウィンドウの「システム」の最初の値）。
+// 「＋ 新しいシステム」で追加した直後は、追加したシステム（ui.homeTarget）。選んでいる行がなければ kintone
+function homeTarget() {
+  if (ui.homeTarget && targetExists(store.state, ui.homeTarget)) return ui.homeTarget;
+  const g = ui.homeMap ? null : pickHomeGroup(homeGroups(store.state, ui.query));
+  return appTargetOf(g ? g.target : null);
+}
 
 function renderHomeGroups() {
-  const groups = homeGroups(store.state, ui.query);
-  if (!groups.length) return `<p class="empty">「${esc(cleanName(ui.query))}」に当たる画面設計はありません。</p>`;
+  const sections = homeSections(store.state, ui.query);
+  const groups = sections.flatMap((s) => s.groups);
+  if (cleanName(ui.query) && !groups.length) return `<p class="empty">「${esc(cleanName(ui.query))}」に当たるシステム・アプリ・画面設計はありません。</p>`;
   const cur = pickHomeGroup(groups);
-  return `<div class="sys-two">${sysListHtml(groups, cur)}${sysBlockHtml(cur)}</div>`;
+  return `<div class="sys-two">${sysListHtml(sections, cur)}${cur ? sysBlockHtml(cur) : homeEmptyHtml()}</div>`;
 }
-// 左の一覧。システムの名前の行は、HTML ファイルを落とす先にもなる（data-drop-sys）
-function sysListHtml(groups, cur) {
-  const row = (g) => `<button class="sys-item${g === cur ? ' on' : ''}" data-action="home-group" data-group="${esc(g.id)}"${g.system ? ` data-drop-sys="${esc(g.id)}"` : ''}
-    aria-pressed="${g === cur}" title="${esc(g.name)}"><span class="nm">${esc(g.name)}</span><small>${g.designs.length} つ</small></button>`;
-  const systems = groups.filter((g) => g.system);
-  const lone = groups.find((g) => !g.system);
-  return `<nav class="sys-list" aria-label="システムの一覧">${systems.map(row).join('')}${systems.length && lone ? '<hr>' : ''}${lone ? row(lone) : ''}<hr>
-    <button class="sys-new" data-action="new-system" title="いくつかの画面設計をまとめる入れ物（システム）を作ります">＋ 新しいシステム</button></nav>`;
+// 画面設計もアプリもないとき（追加したシステムだけがあるときも）の右の欄
+function homeEmptyHtml() {
+  const lead = store.state.settings.customTargets.length
+    ? 'まだアプリと画面設計がありません。「＋ 新しいアプリ」か「＋ 新しい画面設計」から始めましょう。'
+    : 'まだ画面設計がありません。「＋ 新しい画面設計」から始めましょう。';
+  return `<section class="sys-block lone" aria-label="画面設計"><p class="empty">${lead}</p></section>`;
 }
-// 右のまとまり。システムのまとまりは、HTML ファイルを落とす先にもなる（data-drop-sys）
+// 左の一覧。アプリの行は、HTML ファイルをドロップする先にもなる（data-drop-sys）。システムの見出しは、押すと中のアプリの行を畳む・開く
+function sysListHtml(sections, cur) {
+  const row = (g) => `<button class="sys-item${g.system ? '' : ' lone'}${g === cur ? ' on' : ''}" data-action="home-group" data-group="${esc(g.id)}"${g.system ? ` data-drop-sys="${esc(g.id)}"` : ''}
+    aria-pressed="${g === cur}" title="${esc(g.system ? g.name : `${targetLabel(g.target)}の画面設計で、どのアプリにも入っていないもの`)}"><span class="nm">${esc(g.name)}</span><small>${g.designs.length} つ</small></button>`;
+  const sec = (s) => {
+    const folded = !!ui.homeFold[s.target];
+    const head = `<button class="sys-sec" data-action="home-fold" data-target="${esc(s.target)}" aria-expanded="${!folded}" title="${esc(s.label)}のアプリの行を${folded ? '開きます' : '畳みます'}">`
+      + `<span class="fold" aria-hidden="true">${folded ? '▸' : '▾'}</span><span class="sys-tag">システム</span><span class="nm">${esc(s.label)}</span><small>アプリ ${s.appCount} 件</small></button>`;
+    const body = folded ? '' : s.groups.length ? s.groups.map(row).join('') : '<p class="sys-none">アプリはまだありません。</p>';
+    return `<div class="sys-sec-box" data-target="${esc(s.target)}">${head}${body}</div>`;
+  };
+  return `<nav class="sys-list" aria-label="システムとアプリの一覧">${sections.map(sec).join('<hr>')}${sections.length ? '<hr>' : ''}
+    <button class="sys-new" data-action="new-target" title="kintone・Salesforce のようなシステムを、左の一覧に追加します">＋ 新しいシステム</button>
+    <button class="sys-new" data-action="new-system" title="いくつかの画面設計をまとめるアプリを作ります">＋ 新しいアプリ</button></nav>`;
+}
+// 右の欄。アプリの欄は、HTML ファイルをドロップする先にもなる（data-drop-sys）。見出しの頭に「システムの名前 ›」
 function sysBlockHtml(g) {
   const S = store.state;
+  const crumb = (t) => `<span class="sys-crumb">${esc(targetLabel(t))} ›</span>`;
   if (!g.system) {
-    const empty = visibleDesigns(S).length ? 'システムに入っていない画面設計はありません。' : 'まだ画面設計がありません。「＋ 新しい画面設計」から始めましょう。';
-    return `<section class="sys-block lone" aria-label="システムに入っていない画面設計">
-      <div class="sys-head"><h2>システムに入っていない</h2><span class="meta">画面設計 ${g.designs.length} つ</span></div>
-      ${g.designs.length ? `<div class="cards">${g.designs.map((d) => renderCard(d)).join('')}</div>` : `<p class="empty">${empty}</p>`}
+    return `<section class="sys-block lone" aria-label="${esc(targetLabel(g.target))}の${LONE_GROUP_NAME}の画面設計">
+      <div class="sys-head">${crumb(g.target)}<h2>${LONE_GROUP_NAME}</h2><span class="meta">画面設計 ${g.designs.length} つ</span></div>
+      <div class="cards">${g.designs.map((d) => renderCard(d)).join('')}</div>
     </section>`;
   }
   const y = g.system;
@@ -11444,16 +11502,16 @@ function sysBlockHtml(g) {
   const open = (kind) => ui.sysMenu === `${kind}:${y.id}`;
   return `<section class="sys-block" data-drop-sys="${id}" aria-label="${esc(y.name)}">
     <div class="sys-head">
-      <h2>${esc(y.name)}</h2><span class="meta">画面設計 ${designsOfSystem(S, y).length} つ・役割 ${y.roles.length} つ</span><span class="spacer"></span>
-      <button class="btn small primary" data-action="open-system" data-id="${id}" title="「${esc(y.name)}」のシステムの画面を開きます">このシステムを開く</button>
+      ${crumb(y.target)}<h2>${esc(y.name)}</h2><span class="meta">画面設計 ${designsOfSystem(S, y).length} つ・役割 ${y.roles.length} つ</span><span class="spacer"></span>
+      <button class="btn small primary" data-action="open-system" data-id="${id}" title="「${esc(y.name)}」のアプリの画面を開きます">このアプリを開く</button>
       <span class="sys-pop-wrap"><button class="btn small" data-action="sys-add-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${open('add')}">＋ 画面設計を追加する ▾</button>${open('add') ? sysAddMenuHtml(y) : ''}</span>
-      <span class="sys-pop-wrap"><button class="btn small" data-action="sys-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${open('more')}" aria-label="「${esc(y.name)}」の操作" title="${window.exportAPI ? 'このシステムの操作（名前と説明を変更する・システム設計書を出力する・削除する）' : 'このシステムの操作（名前と説明を変更する・削除する）'}">…</button>${open('more') ? sysMoreMenuHtml(y) : ''}</span>
+      <span class="sys-pop-wrap"><button class="btn small" data-action="sys-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${open('more')}" aria-label="「${esc(y.name)}」の操作" title="${window.exportAPI ? 'このアプリの操作（名前と説明を変更する・システムを変更する・アプリ設計書を出力する・削除する）' : 'このアプリの操作（名前と説明を変更する・システムを変更する・削除する）'}">…</button>${open('more') ? sysMoreMenuHtml(y) : ''}</span>
     </div>
     ${y.description ? `<p class="sys-desc">${esc(y.description)}</p>` : ''}
     ${g.designs.length ? `<div class="cards">${g.designs.map((d) => renderCard(d, { sys: y })).join('')}</div>` : '<p class="empty">まだ画面設計が入っていません。「＋ 画面設計を追加する」から追加します。</p>'}
   </section>`;
 }
-// 「＋ 画面設計を入れる ▾」のメニュー（画像 q46）。cls はシステムの画面で足すクラス（' sys-fixed'。窓に対して置く）
+// 「＋ 画面設計を追加する ▾」のメニュー（画像 q46）。cls はアプリの画面で追加するクラス（' sys-fixed'。ウィンドウに対して置く）
 function sysAddMenuHtml(y, cls = '') {
   const id = esc(y.id);
   return `<div class="pop-menu sys-pop${cls}" role="menu">
@@ -11462,13 +11520,14 @@ function sysAddMenuHtml(y, cls = '') {
     <button role="menuitem" data-action="sys-add-copy" data-id="${id}"><b>今ある画面設計を複製して追加する</b><small>別のもの。新しい id。同期しない</small></button>
   </div>`;
 }
-// 「説明書を出力…」はデスクトップ版だけ（第 10 段階の後半。q76）
+// 「アプリ設計書を出力…」はデスクトップ版だけ（第 10 段階の後半。q76）。「システムを変更する…」は v2.0.0 #v2-2
 function sysMoreMenuHtml(y) {
   const id = esc(y.id);
   return `<div class="pop-menu sys-pop" role="menu">
-    <button role="menuitem" data-action="sys-edit" data-id="${id}">このシステムの名前と説明を変更する…</button>
-    ${window.exportAPI ? `<button role="menuitem" data-action="sys-doc" data-id="${id}">システム設計書を出力…</button>` : ''}
-    <button role="menuitem" class="danger" data-action="sys-trash" data-id="${id}">このシステムを削除する（ごみ箱へ移す）</button>
+    <button role="menuitem" data-action="sys-edit" data-id="${id}">このアプリの名前と説明を変更する…</button>
+    <button role="menuitem" data-action="sys-target" data-id="${id}">システムを変更する…</button>
+    ${window.exportAPI ? `<button role="menuitem" data-action="sys-doc" data-id="${id}">アプリ設計書を出力…</button>` : ''}
+    <button role="menuitem" class="danger" data-action="sys-trash" data-id="${id}">このアプリを削除する（ごみ箱へ移す）</button>
   </div>`;
 }
 // システムのまとまりの「＋ 画面設計を入れる ▾」・「…」のメニューを開く・閉じる（ui.sysMenu は 'add:システムの id' か 'more:システムの id'）。
@@ -11514,11 +11573,11 @@ function renderCard(d, { sys = null } = {}) {
         <div class="card-body">
           <h2 class="card-name">${esc(d.name)}</h2>
           <div class="card-meta">${targetChip(d.target)}<span>画面 ${d.screens.length} つ・${revisionLabel(d)}</span></div>
-          ${shared ? `<span class="share-tag" data-action="share-tag" data-id="${esc(d.id)}" title="${esc(users.map((y) => y.name).join('・'))}で使っています">${users.length} つのシステムで使っている</span>` : ''}
+          ${shared ? `<span class="share-tag" data-action="share-tag" data-id="${esc(d.id)}" title="${esc(users.map((y) => y.name).join('・'))}で使っています">${users.length} つのアプリで使っている</span>` : ''}
           <div class="card-date">更新 ${fmtDateTime(d.updatedAt)}</div>
         </div>
       </button>
-      <button class="card-more" data-action="card-menu" data-id="${esc(d.id)}" aria-label="「${esc(d.name)}」の操作" title="${sys ? 'この画面設計の操作（名前を変更する・複製する・出力する・このシステムから外す・削除する）' : 'この画面設計の操作（名前を変更する・複製する・出力する・削除する）'}">…</button>
+      <button class="card-more" data-action="card-menu" data-id="${esc(d.id)}" aria-label="「${esc(d.name)}」の操作" title="${sys ? 'この画面設計の操作（名前を変更する・複製する・出力する・このアプリから外す・削除する）' : 'この画面設計の操作（名前を変更する・複製する・出力する・削除する）'}">…</button>
       ${ui.menuFor === d.id ? cardMenuHtml(d, sys) : ''}
     </article>`;
 }
@@ -11530,9 +11589,9 @@ function cardMenuHtml(d, sys = null) {
     <div class="card-menu" role="menu">
       <button role="menuitem" data-action="rename" data-id="${id}">この画面設計の名前を変更する</button>
       <button role="menuitem" data-action="duplicate" data-id="${id}"${inSys}>この画面設計を複製する</button>
-      ${store.state.systems.some((y) => !y.trashedAt) ? `<button role="menuitem" data-action="add-to-system" data-id="${id}"${inSys}>この画面設計をシステムに追加する…</button>` : ''}
+      ${store.state.systems.some((y) => !y.trashedAt) ? `<button role="menuitem" data-action="add-to-system" data-id="${id}"${inSys}>この画面設計をアプリに追加する…</button>` : ''}
       <button role="menuitem" data-action="export-design" data-id="${id}">この画面設計を出力…</button>
-      ${sys ? `<button role="menuitem" data-action="remove-from-system" data-id="${id}"${inSys}>画面設計をこのシステムから外す</button>` : ''}
+      ${sys ? `<button role="menuitem" data-action="remove-from-system" data-id="${id}"${inSys}>画面設計をこのアプリから外す</button>` : ''}
       <button role="menuitem" class="danger" data-action="trash" data-id="${id}">この画面設計を削除する（ごみ箱へ移す）</button>
     </div>`;
 }
@@ -11548,8 +11607,8 @@ function renderTrash() {
     <div class="trash-row sys" data-id="${esc(y.id)}">
       <span class="trash-name">${esc(y.name)}</span><span class="trash-meta">画面設計 ${designsOfSystem(S, y).length} つ</span>
       <span class="trash-date">ごみ箱へ移した日時 ${fmtDateTime(y.trashedAt)}</span>
-      <button class="btn small" data-action="restore-system" data-id="${esc(y.id)}">このシステムを一覧に戻す</button>
-      <button class="btn small danger-text" data-action="delete-system-forever" data-id="${esc(y.id)}">このシステムを完全に削除する</button>
+      <button class="btn small" data-action="restore-system" data-id="${esc(y.id)}">このアプリを一覧に戻す</button>
+      <button class="btn small danger-text" data-action="delete-system-forever" data-id="${esc(y.id)}">このアプリを完全に削除する</button>
     </div>`).join('');
   const rows = list.map((d) => `
     <div class="trash-row" data-id="${esc(d.id)}">
@@ -11559,7 +11618,7 @@ function renderTrash() {
       <button class="btn small danger-text" data-action="delete-forever" data-id="${esc(d.id)}">この画面設計を完全に削除する</button>
     </div>`).join('');
   const body = systems.length
-    ? `<h3 class="trash-sub">システム</h3>${sysRows}<h3 class="trash-sub">画面設計</h3>${rows || '<p class="trash-empty">ごみ箱に画面設計はありません。</p>'}`
+    ? `<h3 class="trash-sub">アプリ</h3>${sysRows}<h3 class="trash-sub">画面設計</h3>${rows || '<p class="trash-empty">ごみ箱に画面設計はありません。</p>'}`
     : rows || '<p class="trash-empty">ごみ箱は空です。</p>';
   return head + `
     <div class="trash-list">
@@ -11574,24 +11633,25 @@ function refreshCards() {
   if (el) el.innerHTML = renderHomeGroups();
 }
 
-// 新しい画面設計の窓。システム（第 9 段階）があるときは「入れるシステム」を選ぶ欄を出す（最初の値は systemId。null なら「（入れない）」）
-function openNewDesignDialog({ systemId = null } = {}) {
+// 新しい画面設計のウィンドウ。アプリ（第 9 段階）があるときは「追加先のアプリ」を選ぶ欄を出す（最初の値は systemId。null なら「（追加しない）」）。
+// 「システム」の最初の値は target（左の一覧で選んでいるシステム。v2.0.0 #v2-2。前は kintone で決まっていた）
+function openNewDesignDialog({ systemId = null, target = APP_TARGET_DEFAULT } = {}) {
   const systems = store.state.systems.filter((y) => !y.trashedAt);
   const opt = (v, label) => `<option value="${esc(v)}"${v === (systemId || '') ? ' selected' : ''}>${esc(label)}</option>`;
   const sysField = systems.length
-    ? `<label class="field"><span>追加先のシステム</span><select name="system">${opt('', '（追加しない）')}${systems.map((y) => opt(y.id, y.name)).join('')}</select></label>` : '';
+    ? `<label class="field"><span>追加先のアプリ</span><select name="system">${opt('', '（追加しない）')}${systems.map((y) => opt(y.id, y.name)).join('')}</select></label>` : '';
   return showDialog({
     title: '新しい画面設計',
-    okLabel: '画面設計を作って開く', // アプリの画面の文はほかの所も「作る」（「作成」はここだけだった。デバッグとリリースの見直し⑥-16）
+    okLabel: '画面設計を作って開く', // 画面の文はほかの所も「作る」（「作成」はここだけだった。デバッグとリリースの見直し⑥-16）
     body: `
       <label class="field"><span>名前（業務アプリの名前）</span><input type="text" name="name" maxlength="${NAME_MAX}" placeholder="例: 顧客管理アプリ"></label>
-      <div class="field"><span>構築先</span>${targetPickerHtml(store.state, 'kintone')}</div>
-      <div class="field"><span>見た目</span>${lookSegHtml(lookForTarget('kintone'), 'new-look')}
-        <span class="hint">構築先に Salesforce か kintone を選ぶと、見た目もその構築先に合わせます（ほかの構築先では標準）。後から右のパネルで変えられます。</span></div>
+      <div class="field"><span>システム</span>${targetPickerHtml(store.state, target)}</div>
+      <div class="field"><span>見た目</span>${lookSegHtml(lookForTarget(target), 'new-look')}
+        <span class="hint">システムに Salesforce か kintone を選ぶと、見た目もそのシステムに合わせます（ほかのシステムでは標準）。後から右のパネルで変更できます。</span></div>
       ${sysField}
       <p class="hint">白紙の画面を 1 つ追加して開きます。説明は、開いたあとに右のパネルで書けます。</p>`,
     init: (m) => {
-      // 作る先を選び直したら、見た目をその作る先の見た目に合わせる（q105。「その他」を選んだときは標準）
+      // システムを選び直したら、見た目をそのシステムの見た目に合わせる（q105。「その他」を選んだときは標準）
       const setLook = (t) => { $(`[name=new-look][value="${lookForTarget(t)}"]`, m).checked = true; };
       bindTargetPicker(m, setLook);
       $('.target-select', m).addEventListener('change', (e) => { if (e.target.value === OTHER_TARGET) setLook(''); });
@@ -11601,37 +11661,42 @@ function openNewDesignDialog({ systemId = null } = {}) {
       const name = cleanName($('[name=name]', m).value);
       if (!name) return { error: '名前を書いてください。' };
       const target = readTargetPicker(m);
-      if (!target) return { error: '「その他」を選んだときは、構築先の名前を書いてください。' };
+      if (!target) return { error: '「その他」を選んだときは、システムの名前を書いてください。' };
       const sel = $('[name=system]', m);
       const look = ($('[name=new-look]:checked', m) || {}).value || 'standard';
       return { name, target, look, systemId: sel && sel.value ? sel.value : null };
     },
   });
 }
-// 「＋ 新しい画面設計」（見出し・アプリのメニュー）と、システムのまとまりのメニューの「新しい画面設計を作る」（systemId）。作ったら編集の画面を開く
+// 「＋ 新しい画面設計」（見出し・メニュー）と、アプリの欄のメニューの「新しい画面設計を作る」（systemId）。作ったら編集の画面を開く。
+// 「システム」の最初の値は、追加先のアプリのシステム（アプリがないときは左の一覧で選んでいるシステム）
 async function newDesignWithDialog(systemId) {
   const first = systemId !== undefined ? systemId : (homeSystem() || {}).id || null;
-  const r = await openNewDesignDialog({ systemId: first });
+  const app = first ? findSystem(store.state, first) : null;
+  const r = await openNewDesignDialog({ systemId: first, target: app ? app.target : homeTarget() });
   if (!r) return;
   const id = actions.createDesign(r.name, r.target, { systemId: r.systemId, look: r.look });
   if (id) openDesign(id);
 }
 
-// システムの名前と説明の窓（「＋ 新しいシステム」と「名前と説明の変更」）。戻り値 { name, description } か null。
-// 名前は前後の空白を削り、説明は削らない（actions・AI の道具と同じ。何も変えずに「変える」を押したときに、中身が変わらないように）
-// kinds（「＋ 新しいシステム」のときだけ）を渡すと、いちばん上に「作り方」の札（白紙のシステム・CRM の見本。第 17 段階。画像 q132 の案A）を並べ、
-// CRM の見本を選んだときだけ構築先と見た目の欄を出す（q134 の案A。新しい画面設計の窓と同じ欄と決まり）。戻り値に kind（'blank'・'crm'）・target・look が入る
-function openSystemDialog({ title, okLabel, name = '', description = '', hint = '', kinds = false }) {
+// アプリの名前と説明のウィンドウ（「＋ 新しいアプリ」と「名前と説明の変更」）。戻り値 { name, description } か null。
+// 名前は前後の空白を削り、説明は削らない（actions・AI のツールと同じ。何も変えずに「変更する」を押したときに、中身が変わらないように）
+// kinds（「＋ 新しいアプリ」のときだけ）を渡すと、いちばん上に「作り方」の札（白紙のアプリ・CRM の見本。第 17 段階。画像 q132 の案A）を並べ、
+// CRM の見本を選んだときだけ見た目の欄を出す（q134 の案A。新しい画面設計のウィンドウと同じ欄と決まり）。戻り値に kind（'blank'・'crm'）・look が入る。
+// target（v2.0.0 #v2-2。「＋ 新しいアプリ」のときだけ）を渡すと、「システム」の欄を出す（最初の値。CRM の見本の画面設計 5 つも、このシステムで作る）。戻り値に target が入る
+function openSystemDialog({ title, okLabel, name = '', description = '', hint = '', kinds = false, target = null }) {
   return showDialog({
     title,
     okLabel,
-    body: `${kinds ? systemKindsHtml() : ''}
-      <label class="field"><span>名前（システムの名前）</span><input type="text" name="name" maxlength="${NAME_MAX}" value="${esc(name)}" placeholder="例: 出張申請システム"></label>
-      <label class="field"><span>説明</span><textarea name="description" rows="4" placeholder="例: 出張の事前申請と、上長の承認、旅費の精算までをまとめるシステム">${esc(description)}</textarea></label>
-      ${kinds ? systemSampleFieldsHtml() : ''}
+    body: `${kinds ? systemKindsHtml(target) : ''}
+      ${target != null ? `<div class="field"><span>システム</span>${targetPickerHtml(store.state, target)}</div>` : ''}
+      <label class="field"><span>名前（アプリの名前）</span><input type="text" name="name" maxlength="${NAME_MAX}" value="${esc(name)}" placeholder="例: 出張申請"></label>
+      <label class="field"><span>説明</span><textarea name="description" rows="4" placeholder="例: 出張の事前申請と、上長の承認、旅費の精算までをまとめるアプリ">${esc(description)}</textarea></label>
+      ${kinds ? systemSampleFieldsHtml(target) : ''}
       ${hint ? `<p class="hint" data-sys-hint>${esc(hint)}</p>` : ''}`,
     init: (m) => {
       if (kinds) bindSystemKinds(m, hint);
+      else if (target != null) bindTargetPicker(m);
       const input = $('[name=name]', m);
       input.focus();
       input.select();
@@ -11640,21 +11705,24 @@ function openSystemDialog({ title, okLabel, name = '', description = '', hint = 
       const n = cleanName($('[name=name]', m).value);
       if (!n) return { error: '名前を書いてください。' };
       const out = { name: n, description: $('[name=description]', m).value };
-      if (!kinds || systemKindOf(m) !== 'crm') return kinds ? { ...out, kind: 'blank' } : out;
-      const target = readTargetPicker(m);
-      if (!target) return { error: '「その他」を選んだときは、構築先の名前を書いてください。' };
-      return { ...out, kind: 'crm', target, look: ($('[name=sys-look]:checked', m) || {}).value || 'standard' };
+      if (target != null) {
+        out.target = readTargetPicker(m);
+        if (!out.target) return { error: '「その他」を選んだときは、システムの名前を書いてください。' };
+      }
+      if (!kinds) return out;
+      if (systemKindOf(m) !== 'crm') return { ...out, kind: 'blank' };
+      return { ...out, kind: 'crm', look: ($('[name=sys-look]:checked', m) || {}).value || 'standard' };
     },
   });
 }
 const SYSTEM_SAMPLE_HINT = 'CRM の見本では、画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）と画面 11 個、役割 5 つ、スイムレーン図を入れて作ります。';
-// 作り方の札（白紙のシステムを選んでおく。白紙で作る人の操作は今と同じ）。CRM の見本の札には、見本の「顧客の詳細」の縮小画像（選んだ見た目で描く）
-function systemKindsHtml() {
+// 作り方の札（白紙のアプリを選んでおく。白紙で作る人の操作は今と同じ）。CRM の見本の札には、見本の「顧客の詳細」の縮小画像（選んだシステムの見た目で描く）
+function systemKindsHtml(target) {
   const card = (kind, label, note, th, sel) => `<button type="button" class="tpl${sel ? ' sel' : ''}" data-sys-kind="${kind}" aria-pressed="${sel}">`
     + `<div class="th">${th}</div><b>${esc(label)}</b><small>${esc(note)}</small></button>`;
   return `<div class="field"><span>作り方</span><div class="tpl-grid sys-kinds">`
-    + card('blank', '白紙のシステム', '画面設計を入れずに作る', '<div class="sys-blank-th">画面設計なし</div>', true)
-    + card('crm', 'CRM の見本', '画面設計 5 つと画面 11 個', crmSampleThumb('salesforce'), false) + '</div></div>';
+    + card('blank', '白紙のアプリ', '画面設計を入れずに作る', '<div class="sys-blank-th">画面設計なし</div>', true)
+    + card('crm', 'CRM の見本', '画面設計 5 つと画面 11 個', crmSampleThumb(lookForTarget(target)), false) + '</div></div>';
 }
 // 見本の「顧客の詳細」の縮小画像（ひな形で作るだけで、保存の中身には入れない）
 function crmSampleThumb(look) {
@@ -11662,16 +11730,16 @@ function crmSampleThumb(look) {
   const { screen, items } = screenFromTemplate(d, 'crmDetail', '顧客の詳細');
   return thumbHtml({ ...d, items }, screen, 150, 80);
 }
-function systemSampleFieldsHtml() {
+// CRM の見本の見た目の欄（最初の値は、システムの欄の最初の値の見た目）
+function systemSampleFieldsHtml(target) {
   return `<div data-sys-sample hidden>
-      <div class="field"><span>構築先</span>${targetPickerHtml(store.state, 'salesforce')}</div>
-      <div class="field"><span>見た目</span>${lookSegHtml('salesforce', 'sys-look')}
-        <span class="hint">構築先に Salesforce か kintone を選ぶと、見た目もその構築先に合わせます（ほかの構築先では標準）。5 つの画面設計がみな、この構築先と見た目になります。</span></div>
+      <div class="field"><span>見た目</span>${lookSegHtml(lookForTarget(target), 'sys-look')}
+        <span class="hint">システムに Salesforce か kintone を選ぶと、見た目もそのシステムに合わせます（ほかのシステムでは標準）。5 つの画面設計がみな、このシステムと見た目になります。</span></div>
     </div>`;
 }
 const systemKindOf = (m) => ($('[data-sys-kind].sel', m) || {}).dataset?.sysKind || 'blank';
-// 札を押すと選び直す。CRM の見本を選ぶと、構築先と見た目の欄を出し、名前と説明の欄が空なら見本の名前と説明を入れる（Claude が決めた）。
-// 白紙のシステムに戻すと、欄を隠し、見本の名前と説明のままの欄は空に戻す
+// 札を押すと選び直す。CRM の見本を選ぶと、見た目の欄を出し、名前と説明の欄が空なら見本の名前と説明を入れる（Claude が決めた）。
+// 白紙のアプリに戻すと、欄を隠し、見本の名前と説明のままの欄は空に戻す
 function bindSystemKinds(m, blankHint) {
   const name = $('[name=name]', m);
   const desc = $('[name=description]', m);
@@ -11693,7 +11761,7 @@ function bindSystemKinds(m, blankHint) {
     if (desc.value === CRM_SAMPLE.description) desc.value = '';
   };
   m.querySelectorAll('[data-sys-kind]').forEach((b) => b.addEventListener('click', () => pick(b.dataset.sysKind)));
-  // 構築先を選び直したら、見た目をその構築先の見た目に合わせる（新しい画面設計の窓と同じ。「その他」を選んだときは標準）。札の縮小画像も選んだ見た目で描き直す
+  // システムを選び直したら、見た目をそのシステムの見た目に合わせる（新しい画面設計のウィンドウと同じ。「その他」を選んだときは標準）。札の縮小画像も選んだ見た目で描き直す
   const setLook = (t) => {
     const look = lookForTarget(t);
     $(`[name=sys-look][value="${look}"]`, m).checked = true;
@@ -11704,18 +11772,61 @@ function bindSystemKinds(m, blankHint) {
   $('.target-select', m).addEventListener('change', (e) => { if (e.target.value === OTHER_TARGET) setLook(''); });
   m.querySelectorAll('[name=sys-look]').forEach((r) => r.addEventListener('change', () => redrawThumb(r.value)));
 }
-// 「＋ 新しいシステム」。同じ名前のシステムがあっても作れる（画面設計と同じ）。作ったら、最初の画面の左の一覧でそのシステムを選ぶ
-// （探している文字とつながりの図は外す。作ったシステムが見えるように）。CRM の見本は buildCrmSample で、1 回の変更で作る（第 17 段階）
+// 「＋ 新しいアプリ」。同じ名前のアプリがあっても作れる（画面設計と同じ）。作ったら、最初の画面の左の一覧でそのアプリを選ぶ
+// （探している文字と関連図は外し、そのアプリのシステムは開く。作ったアプリが見えるように）。CRM の見本は buildCrmSample で、1 回の変更で作る（第 17 段階）
 async function newSystemWithDialog() {
-  const r = await openSystemDialog({ title: '新しいシステム', okLabel: 'システムを作る', hint: 'システムは、いくつかの画面設計をまとめる入れ物です。説明は後からでも書けます。', kinds: true });
+  const r = await openSystemDialog({ title: '新しいアプリ', okLabel: 'アプリを作る', hint: 'アプリは、いくつかの画面設計をまとめる入れ物です。説明は後からでも書けます。', kinds: true, target: homeTarget() });
   if (!r) return;
   const crm = r.kind === 'crm';
   const id = crm ? buildCrmSample(r) : actions.createSystem(r);
   if (!id) return;
-  Object.assign(ui, { homeGroup: id, query: '', homeMap: false, menuFor: null, sysMenu: null });
+  Object.assign(ui, { homeGroup: id, homeTarget: null, homeFold: { ...ui.homeFold, [r.target]: false }, query: '', homeMap: false, menuFor: null, sysMenu: null });
   if (ui.view === 'home') renderHome();
   toast(crm ? `「${r.name}」を作りました。画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）が入っています。`
     : `「${r.name}」を作りました。「＋ 画面設計を追加する」から画面設計を追加します。`);
+}
+// アプリの「…」のメニューの「システムを変更する…」のウィンドウ（v2.0.0 #v2-2）。戻り値 { target } か null。
+// アプリに入っている画面設計の target は変えない（統括役が決めた。画面設計ごとのシステムはそのまま）
+function openAppTargetDialog(y) {
+  return showDialog({
+    title: `「${y.name}」のシステムを変更する`,
+    okLabel: 'システムを変更する',
+    body: `<div class="field"><span>システム</span>${targetPickerHtml(store.state, y.target)}</div>
+      <p class="hint">このアプリを、最初の画面の左の一覧で、選んだシステムの下に並べます。アプリに入っている画面設計の「システム」の欄は変わりません。</p>`,
+    init: (m) => {
+      bindTargetPicker(m);
+      $('.target-select', m).focus();
+    },
+    collect: (m) => {
+      const target = readTargetPicker(m);
+      return target ? { target } : { error: '「その他」を選んだときは、システムの名前を書いてください。' };
+    },
+  });
+}
+// 「＋ 新しいシステム」のウィンドウ（v2.0.0 #v2-2）。組み込みと同じ名前・もうある名前は断る（targetExists）。戻り値 { name } か null
+function openNewTargetDialog() {
+  return showDialog({
+    title: '新しいシステム',
+    okLabel: 'システムを追加する',
+    body: `<label class="field"><span>名前（システムの名前）</span><input type="text" name="name" maxlength="${TARGET_MAX}" placeholder="例: Power Apps"></label>
+      <p class="hint">システムは、kintone・Salesforce のような製品の単位です。追加すると、最初の画面の左の一覧に見出しが並びます。このシステムのアプリは「＋ 新しいアプリ」で作ります。</p>`,
+    init: (m) => $('[name=name]', m).focus(),
+    collect: (m) => {
+      const n = cleanName($('[name=name]', m).value, TARGET_MAX);
+      if (!n) return { error: '名前を書いてください。' };
+      if (targetExists(store.state, n)) return { error: `「${n}」というシステムは、もうあります。ほかの名前を書いてください。` };
+      return { name: n };
+    },
+  });
+}
+// 「＋ 新しいシステム」。追加したら、左の一覧に見出しが並ぶ（探している文字と関連図は外す）。新しいアプリのウィンドウの「システム」の最初の値にする
+async function newTargetWithDialog() {
+  const r = await openNewTargetDialog();
+  const t = r ? actions.addTarget(r.name) : null;
+  if (!t) return;
+  Object.assign(ui, { homeTarget: t, homeFold: { ...ui.homeFold, [t]: false }, query: '', homeMap: false, menuFor: null, sysMenu: null });
+  if (ui.view === 'home') renderHome();
+  toast(`システム「${t}」を追加しました。「＋ 新しいアプリ」でアプリを作ると、このシステムの下に並びます。`);
 }
 
 // 「今ある画面設計を入れる」「今ある画面設計を複製して入れる」の窓（画像 q47。手本は「画面を足す」の窓と、ほかのモックから項目を取り込む窓）。
@@ -11729,15 +11840,15 @@ function openPickDesignsDialog(y, mode) {
     const users = systemsOf(S, d.id);
     const off = same && y.designIds.includes(d.id);
     return `<button type="button" class="pick-card${off ? ' off' : ''}" data-pick="${esc(d.id)}" data-sys="${esc(users.map((x) => x.id).join(' '))}" aria-pressed="false"${off ? ' disabled' : ''}>
-      <div class="th">${thumbHtml(d, d.screens[0], 236, 92)}${off ? '<span class="pick-in">このシステムに入っている</span>' : ''}<span class="pick-ck" aria-hidden="true">✓</span></div>
+      <div class="th">${thumbHtml(d, d.screens[0], 236, 92)}${off ? '<span class="pick-in">このアプリに入っている</span>' : ''}<span class="pick-ck" aria-hidden="true">✓</span></div>
       <div class="bd"><b>${esc(d.name)}</b>${targetChip(d.target)}</div>
-      <small class="where">${esc(users.map((x) => x.name).join('・') || 'システムに入っていない')}・画面 ${d.screens.length}・項目 ${d.items.length}</small>
+      <small class="where">${esc(users.map((x) => x.name).join('・') || LONE_GROUP_NAME)}・画面 ${d.screens.length}・項目 ${d.items.length}</small>
       <small class="date">更新 ${esc(fmtDateTime(d.updatedAt).slice(0, 10))}</small>
     </button>`;
   }).join('');
   const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
   const lead = same
-    ? `ほかのシステムにある画面設計を選んで、${esc(y.name)}にも並べます。選んだ画面設計の編集内容は、常に自動で同期します。`
+    ? `ほかのアプリにある画面設計を選んで、${esc(y.name)}にも並べます。選んだ画面設計の編集内容は、常に自動で同期します。`
     : `画面設計を選んで複製し、複製を${esc(y.name)}に追加します。複製は別のもので、元の画面設計とは同期しません。`;
   return showDialog({
     title: `${same ? '今ある画面設計を追加する' : '今ある画面設計を複製して追加する'}（${y.name}）`,
@@ -11745,7 +11856,7 @@ function openPickDesignsDialog(y, mode) {
     width: 920,
     body: `<p class="pick-lead">${lead}</p>
       <div class="pick-bar"><input type="search" class="pick-search" placeholder="名前で検索" aria-label="名前で検索">
-        <select class="pick-sys" aria-label="システムで絞り込む">${opt('all', 'すべてのシステム')}${S.systems.filter((x) => !x.trashedAt).map((x) => opt('y:' + x.id, x.name)).join('')}${opt(LONE_GROUP, 'システムに入っていない')}</select></div>
+        <select class="pick-sys" aria-label="アプリで絞り込む">${opt('all', 'すべてのアプリ')}${S.systems.filter((x) => !x.trashedAt).map((x) => opt('y:' + x.id, x.name)).join('')}${opt(LONE_GROUP, LONE_GROUP_NAME)}</select></div>
       <div class="pick-grid">${cards}</div>
       <p class="pick-none" hidden>${list.length ? '当たる画面設計はありません。' : 'まだ画面設計がありません。'}</p>
       <p class="pick-note"></p>`,
@@ -11799,8 +11910,8 @@ function pickNoteText(y, picked, same) {
   const counts = picked.map((d) => systemsOf(store.state, d.id).filter((x) => x.id !== y.id).length + 1);
   const shared = counts.filter((n) => n > 1);
   let tail = `${y.name}に並びます。`;
-  if (shared.length && shared.length === counts.length && shared.every((n) => n === shared[0])) tail = `${y.name}にも並び、画面設計に「${shared[0]} つのシステムで使っている」のマークが付きます。`;
-  else if (shared.length) tail = `${y.name}にも並び、ほかのシステムでも使っている画面設計に、「2 つのシステムで使っている」などのマークが付きます。`;
+  if (shared.length && shared.length === counts.length && shared.every((n) => n === shared[0])) tail = `${y.name}にも並び、画面設計に「${shared[0]} つのアプリで使っている」のマークが付きます。`;
+  else if (shared.length) tail = `${y.name}にも並び、ほかのアプリでも使っている画面設計に、「2 つのアプリで使っている」などのマークが付きます。`;
   return `${head}${tail}別のものとして使いたいときは、「＋ 画面設計を追加する」の「今ある画面設計を複製して追加する」を使います。`;
 }
 // 入れる窓・複製して入れる窓を出して入れる（どちらも 1 回の変更。元に戻す 1 回で戻る）
@@ -11840,7 +11951,7 @@ function openDeleteForeverDialog(d) {
   const importers = designsImporting(store.state, d.id);
   const systems = systemsOf(store.state, d.id);
   const sysNote = systems.length
-    ? `<p style="margin-top:6px">「${esc(d.name)}」は、${esc(systems.map((y) => y.name).join('・'))}に入っています。完全に削除すると、どのシステムからも外れ、スイムレーン図の工程の指す先も外れます。</p>`
+    ? `<p style="margin-top:6px">「${esc(d.name)}」は、${esc(systems.map((y) => y.name).join('・'))}に入っています。完全に削除すると、どのアプリからも外れ、スイムレーン図の工程の指す先も外れます。</p>`
     : '';
   const note = importers.length
     ? `<p class="warn">この画面設計の項目を、ほかの ${importers.length} つの画面設計（${esc(importers.map((x) => x.name).join('・'))}）が取り込んでいます。完全に削除すると、取り込んだ側の項目は、今の中身で固定されます。</p>`
@@ -11859,9 +11970,9 @@ function openDeleteSystemDialog(y) {
   const files = n ? `資料のファイル（${n} つ）も消えます。` : '';
   return showDialog({
     title: `「${y.name}」を完全に削除しますか？`,
-    okLabel: 'システムを完全に削除する',
+    okLabel: 'アプリを完全に削除する',
     okClass: 'danger',
-    body: `<p>「${esc(y.name)}」を完全に削除します。システムの役割とスイムレーン図が消えます。${files}入っていた画面設計は消えません。元に戻せません（元に戻す〔Ctrl+Z〕の履歴も消えます）。</p>`,
+    body: `<p>「${esc(y.name)}」を完全に削除します。アプリの役割とスイムレーン図が消えます。${files}入っていた画面設計は消えません。元に戻せません（元に戻す〔Ctrl+Z〕の履歴も消えます）。</p>`,
   });
 }
 // 資料の窓口（デスクトップ版の preload.js の materialsAPI）の失敗の返事 { ok:false, error:{ code, message } } の文。materialFailMessage は文がなければ
@@ -11892,7 +12003,7 @@ async function removeMaterialFiles(sysId) {
 // ほかの画面設計が項目を取り込んでいる（importers）ときに出す。両方のときは 1 つの窓に 2 つの段落で書く
 function openTrashDesignDialog(d, { systems = [], importers = [] } = {}) {
   const sysNote = systems.length
-    ? `<p style="margin-top:6px">「${esc(d.name)}」は、${esc(systems.map((y) => y.name).join('・'))}で使っています。ごみ箱へ移すと、どのシステムからも見えなくなります。ごみ箱から戻すと、元のシステムに戻ります。</p>`
+    ? `<p style="margin-top:6px">「${esc(d.name)}」は、${esc(systems.map((y) => y.name).join('・'))}で使っています。ごみ箱へ移すと、どのアプリからも見えなくなります。ごみ箱から戻すと、元のアプリに戻ります。</p>`
     : '';
   const importNote = importers.length
     ? `<p class="warn">この画面設計の項目を、ほかの ${importers.length} つの画面設計（${esc(importers.map((x) => x.name).join('・'))}）が取り込んでいます。
@@ -11914,7 +12025,9 @@ async function onHomeAction(action, id, btn) {
     case 'home-map': case 'home-cards': Object.assign(ui, { homeMap: action === 'home-map', menuFor: null, sysMenu: null }); renderHome(); return;
     case 'map-reset': actions.resetMapPos(null); return;
     case 'toggle-trash': ui.trashOpen = !ui.trashOpen; $('#home-trash').innerHTML = renderTrash(); return;
-    case 'home-group': Object.assign(ui, { homeGroup: btn.dataset.group, menuFor: null, sysMenu: null }); refreshCards(); return;
+    case 'home-group': Object.assign(ui, { homeGroup: btn.dataset.group, homeTarget: null, menuFor: null, sysMenu: null }); refreshCards(); return;
+    // システムの見出しを押すと、中のアプリの行を畳む・開く（v2.0.0 #v2-2。保存しない）
+    case 'home-fold': ui.homeFold = { ...ui.homeFold, [btn.dataset.target]: !ui.homeFold[btn.dataset.target] }; Object.assign(ui, { menuFor: null, sysMenu: null }); refreshCards(); return;
   }
   if (SYSTEM_HOME_ACTIONS.includes(action)) {
     const y = findSystem(store.state, id);
@@ -11936,22 +12049,22 @@ function openAddToSystemDialog(d, from) {
   const systems = store.state.systems.filter((y) => !y.trashedAt);
   const first = systems.find((y) => !y.designIds.includes(d.id)) || systems[0];
   const opt = (y) => `<option value="${esc(y.id)}"${y === first ? ' selected' : ''}>${esc(y.name)}</option>`;
-  const moveNote = from ? `「${esc(from.name)}」から外し、追加先のシステムに追加する` : '「システムに入っていない」からなくなり、追加先のシステムに並ぶ';
+  const moveNote = from ? `「${esc(from.name)}」から外し、追加先のアプリに追加する` : `${LONE_GROUP_NAME}からなくなり、追加先のアプリに並ぶ`;
   return showDialog({
-    title: `この画面設計をシステムに追加する（${d.name}）`,
+    title: `この画面設計をアプリに追加する（${d.name}）`,
     okLabel: '画面設計を追加する',
     width: 520,
-    body: `<label class="field"><span>追加先のシステム</span><select name="system">${systems.map(opt).join('')}</select></label>
+    body: `<label class="field"><span>追加先のアプリ</span><select name="system">${systems.map(opt).join('')}</select></label>
       <div class="field"><span>追加方法</span><div class="how-pick">
         <label><input type="radio" name="how" value="move" checked><span><b>画面設計を移動する</b><small>${moveNote}</small></span></label>
-        <label><input type="radio" name="how" value="copy"><span><b>画面設計を複製して追加する（コピー）</b><small>複製が追加先のシステムに並ぶ。元の画面設計は残り、複製とは同期しない</small></span></label>
+        <label><input type="radio" name="how" value="copy"><span><b>画面設計を複製して追加する（コピー）</b><small>複製が追加先のアプリに並ぶ。元の画面設計は残り、複製とは同期しない</small></span></label>
       </div></div>`,
     collect: (m) => {
       const y = findSystem(store.state, m.querySelector('[name="system"]').value);
       const how = m.querySelector('[name="how"]:checked').value;
-      if (!y || y.trashedAt) return { error: '追加先のシステムを選んでください。' };
+      if (!y || y.trashedAt) return { error: '追加先のアプリを選んでください。' };
       if (how === 'move' && y.designIds.includes(d.id)) {
-        return { error: `「${d.name}」は、すでに${y.name}に入っています。ほかのシステムを選ぶか、「画面設計を複製して追加する（コピー）」を選んでください。` };
+        return { error: `「${d.name}」は、すでに${y.name}に入っています。ほかのアプリを選ぶか、「画面設計を複製して追加する（コピー）」を選んでください。` };
       }
       return { sysId: y.id, how };
     },
@@ -12011,7 +12124,7 @@ async function onDesignAction(action, d, btn = null) {
 }
 
 // システムのまとまり・ごみ箱のシステムの行で押したもの
-const SYSTEM_HOME_ACTIONS = ['open-system', 'sys-add-menu', 'sys-menu', 'sys-add-new', 'sys-add-same', 'sys-add-copy', 'sys-edit', 'sys-doc', 'sys-trash', 'restore-system', 'delete-system-forever'];
+const SYSTEM_HOME_ACTIONS = ['open-system', 'sys-add-menu', 'sys-menu', 'sys-add-new', 'sys-add-same', 'sys-add-copy', 'sys-edit', 'sys-target', 'sys-doc', 'sys-trash', 'restore-system', 'delete-system-forever'];
 async function onSystemAction(action, y) {
   if (action === 'sys-add-menu' || action === 'sys-menu') { toggleSysMenu(action === 'sys-menu' ? 'more' : 'add', y.id); return; }
   closeSysMenu();
@@ -12020,8 +12133,18 @@ async function onSystemAction(action, y) {
     case 'sys-add-new': await newDesignWithDialog(y.id); return;
     case 'sys-add-same': case 'sys-add-copy': await pickDesignsIntoSystem(y.id, action === 'sys-add-same' ? 'same' : 'copy'); return;
     case 'sys-edit': {
-      const r = await openSystemDialog({ title: 'このシステムの名前と説明を変更する', okLabel: '名前と説明を変更する', name: y.name, description: y.description });
+      const r = await openSystemDialog({ title: 'このアプリの名前と説明を変更する', okLabel: '名前と説明を変更する', name: y.name, description: y.description });
       if (r) actions.updateSystem(y.id, r);
+      return;
+    }
+    // アプリのシステムを変更する（v2.0.0 #v2-2）。アプリは、左の一覧の新しいシステムの下に移り、選んだままにする
+    case 'sys-target': {
+      const r = await openAppTargetDialog(y);
+      if (r && r.target !== y.target && actions.updateSystem(y.id, { target: r.target })) {
+        Object.assign(ui, { homeGroup: y.id, homeFold: { ...ui.homeFold, [r.target]: false } });
+        if (ui.view === 'home') refreshCards();
+        toast(`「${y.name}」のシステムを「${targetLabel(r.target)}」に変更しました。`);
+      }
       return;
     }
     case 'sys-doc': await openSystemDocDialog(y.id); return;
@@ -21114,11 +21237,13 @@ function runCommand(cmd, arg) {
       return true;
     // 新しい画面設計・新しいシステム（第 9 段階）。編集の画面・システムの画面からは、一覧へ戻ってから窓を出す。
     // システムの画面から出した新しい画面設計の窓の「入れるシステム」の最初の値は、開いていたシステム（T9 の見直し。ほかからは選んでいるまとまり）
-    case 'newDesign': case 'newSystem': {
+    // 新しいシステム（newTarget。v2.0.0 #v2-2）も同じく、一覧へ戻ってからウィンドウを出す
+    case 'newDesign': case 'newSystem': case 'newTarget': {
       if (standalone) return true;
       const from = ui.view === 'system' ? ui.systemId : undefined;
       if (ui.view !== 'home') goHome();
-      (cmd === 'newDesign' ? newDesignWithDialog(from) : newSystemWithDialog()).catch(reportPageError);
+      const open = { newDesign: () => newDesignWithDialog(from), newSystem: () => newSystemWithDialog(), newTarget: () => newTargetWithDialog() }[cmd];
+      open().catch(reportPageError);
       return true;
     }
     // 出力と取り込み（第 5 段階）。単体で開いた HTML では、取り込みは出さず、HTML を保存し直すだけ（q37）。
@@ -21208,7 +21333,7 @@ function runCommand(cmd, arg) {
 }
 
 // 前の版を見ている間にも使える命令（見る・選ぶ・移る・拡大縮小と、今の中身に戻ってから行う命令）
-const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'prevScreen', 'nextScreen', 'gotoScreen',
+const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'newTarget', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'prevScreen', 'nextScreen', 'gotoScreen',
   'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect', 'toggleMoveTargets', 'startWalkthrough'];
 
 // 移動先表示の札を、表示する・隠す（v1.07 段階 1）。保存しない（アプリを閉じるまで覚える。倍率と同じ）
@@ -21253,7 +21378,7 @@ const ACTION_COMMANDS = {
   'select-all': 'selectAll', 'number-on': 'numberOn', 'number-off': 'numberOff', 'delete-many': 'deletePart',
   'add-screen': 'addScreen', 'duplicate-screen': 'duplicateScreen', 'delete-screen': 'deleteScreen',
   'add-revision': 'addRevision', 'open-revisions': 'openRevisions', 'ai-connect': 'aiConnect',
-  new: 'newDesign', 'new-system': 'newSystem',
+  new: 'newDesign', 'new-system': 'newSystem', 'new-target': 'newTarget', // new-system は新しいアプリ（コードの名前のまま）・new-target は新しいシステム（v2.0.0 #v2-2）
   ...Object.fromEntries([...ALIGN_BUTTONS, ...SIZE_BUTTONS].map(([cmd, action]) => [action, cmd])),
 };
 
