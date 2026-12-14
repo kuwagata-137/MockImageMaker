@@ -94,7 +94,7 @@ test('手引き: ⑤ の段階で export_system_doc を使うと書き、「守�
   const { TOOLS } = require('../mcp-tools');
   const stages = GUIDES.stages.text;
   const row5 = stages.split('\n').find((l) => l.startsWith('| ⑤'));
-  assert.match(row5, /export_system_doc でシステム設計書（PDF）を出力する/);
+  assert.match(row5, /export_system_doc でアプリ設計書（PDF）を出力する/);
   assert.match(GUIDES.rules.text, /export_system_doc/);
   assert.match(INSTRUCTIONS + stages, /export_system_doc/);
   const tool = TOOLS.find((x) => x.name === 'export_system_doc');

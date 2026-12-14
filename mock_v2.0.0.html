@@ -1630,10 +1630,13 @@ const APP_SCRIPT = document.currentScript ? document.currentScript.textContent :
 // （ないときは標準・ホームと画面設計の名前・入力の形として読む。v1.00 で開いても、知らない項目として残る）。
 // items（データベースの項目の一覧表）と parts の 1 つずつの形は、下の「項目」「部品」に書いた。callouts（吹き出し）は第 3 段階の後半で使う。
 // systems（システム。いくつかの画面設計をまとめる入れ物）の形は、下の「システム」に書いた（第 8 段階で入れ物を足し、第 9 段階で中身を作った）。
+// v2.0.0（#v2-2 階層再編）から、画面の文では systems の 1 件を「アプリ」と呼び、構築先（画面設計の target・settings.customTargets）を「システム」と呼ぶ。
+// コードの中の名前（systems・system・target）は変えない。
 // 倍率・モード・開いている画面・選んでいる部品・コピーした部品は保存しない（下の ui に持つ）。
 // データの形の版: 1＝部品が項目名と設定を持つ（第 3 段階の前半まで）。2＝項目は画面設計の items に持ち、入力欄の部品は itemId で項目を指す。
 // 3＝ステータスに id（{ id, name }）と操作（actions）を持ち、ボタンにも移る先を持つ。図の位置（processPos・flowPos）と systems を足した（第 8 段階）。
-const SCHEMA_VERSION = 3;
+// 4＝アプリ（systems の 1 件）に target（そのアプリのシステム。画面設計の target と同じ形）を足した（v2.0.0 #v2-2。移し替えは withAppTargets）。
+const SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'mockimagemaker.v1';
 const HISTORY_LIMIT = 50;
 const GRID = 8;
@@ -1876,6 +1879,17 @@ function resolveTargetName(text) {
 function addCustomTarget(state, target) {
   if (!target || builtinTarget(target)) return;
   if (!state.settings.customTargets.includes(target)) state.settings.customTargets.push(target);
+}
+// アプリ（systems の 1 件）のシステム（v2.0.0 #v2-2）。文字列でない・空のときは kintone（アプリは、どれかのシステムに必ず入る）
+const APP_TARGET_DEFAULT = 'kintone';
+const appTargetOf = (v) => (typeof v === 'string' && v.trim() ? v : APP_TARGET_DEFAULT);
+// その名前のシステムがもうあるか（組み込み・追加したシステムの一覧・アプリと画面設計の target。大文字と小文字は区別しない）。「＋ 新しいシステム」で断るため
+function targetExists(state, name) {
+  const low = cleanName(name, TARGET_MAX).toLowerCase();
+  if (!low) return false;
+  if (builtinTarget(resolveTargetName(low))) return true;
+  const used = [...state.settings.customTargets, ...state.systems.map((y) => y.target), ...state.designs.map((d) => d.target)];
+  return used.some((t) => typeof t === 'string' && t.toLowerCase() === low);
 }
 
 const byNewest = (key) => (a, b) => String(b[key] || '').localeCompare(String(a[key] || ''));
@@ -4501,7 +4515,7 @@ function normalizeMapPos(src) {
 }
 
 // ── システム（第 9 段階。AI設計基盤_設計書.md の 5-3・5-6）──
-// いくつかの画面設計をまとめる入れ物（例: 出張申請システム）。{ id（y-）, name, description, createdAt, updatedAt, trashedAt,
+// いくつかの画面設計をまとめる入れ物（例: 出張申請システム。v2.0.0 から画面の文では「アプリ」）。{ id（y-）, name, description, target（このアプリのシステム。v2.0.0）, createdAt, updatedAt, trashedAt,
 //   designIds（入れている画面設計の id。並び順が表示の順）, roles: [{ id（l-）, name, memo }]（並び順がスイムレーンのレーンの順）,
 //   swimlane: { steps: [{ id（w-）, roleId, col, kind, text, memo, ref: { designId, screenId, stateId }, src（BDM の箱。normalizeStep）}], edges: [{ id（e-）, from, to, label }] },
 //   materials（資料。行の形は下の normalizeMaterial）, notes（設計ノート。形は下の normalizeNotes）}。
@@ -4522,9 +4536,10 @@ const swimOrientOf = (sys) => (isObj(sys) && isObj(sys.swimlane) && sys.swimlane
 const MATERIAL_KINDS = ['text', 'image', 'pdf', 'word', 'excel', 'bdm', 'other'];
 const MATERIAL_KIND_NAMES = { text: '文字', image: '画像', pdf: 'PDF', word: 'Word', excel: 'Excel', bdm: 'MPD', other: 'そのほか' }; // bdm は MultipurposeDiagramMaker（旧名 ビジネスダイアグラムメーカー・BDM）で保存した図の HTML。画面の文では MPD（2026-10-21 q84）
 
-function createSystemData({ name, description = '' } = {}, now = nowIso()) {
+// target は、このアプリのシステム（v2.0.0 #v2-2。省くと kintone）
+function createSystemData({ name, description = '', target = APP_TARGET_DEFAULT } = {}, now = nowIso()) {
   return {
-    id: newId('y'), name, description, createdAt: now, updatedAt: now, trashedAt: null,
+    id: newId('y'), name, description, target: appTargetOf(target), createdAt: now, updatedAt: now, trashedAt: null,
     designIds: [], roles: [], swimlane: { steps: [], edges: [] }, materials: [], notes: normalizeNotes({}), revisions: [],
   };
 }
@@ -4754,6 +4769,7 @@ function normalizeSystem(raw, designIds) {
     id: str(y.id) || newId('y'),
     name: cleanName(y.name) || '名前なし',
     description: str(y.description),
+    target: appTargetOf(y.target), // このアプリのシステム（v2.0.0 #v2-2）
     createdAt,
     updatedAt: str(y.updatedAt) || createdAt,
     trashedAt: str(y.trashedAt) || null,
@@ -4771,7 +4787,8 @@ function normalizeSystem(raw, designIds) {
 // システムの revisions の行: { id（r-）, kind, date, note, snapshot }。kind は 'ai'（AI が直す前の状態。aiSession も持つ）・'restore'（戻す前の状態）。
 // 写し（snapshot）は中身（SYSTEM_CONTENT_KEYS）だけ。資料（materials）・設計ノート（notes）・revisions は入れない（資料のファイルは写しで戻せず、
 // 設計ノートは AI と人の作業の記録なので、戻すと記録が消えるため）。写しは凍らせ、元に戻すの履歴・保存では写さずに同じものを指す（stateWithRefs）
-const SYSTEM_CONTENT_KEYS = ['name', 'description', 'roles', 'swimlane', 'designIds'];
+// target（アプリのシステム）は v2.0.0 で足した。target のない古い写しに戻すときは、今の target のままにする（systemFromSnapshot）
+const SYSTEM_CONTENT_KEYS = ['name', 'description', 'target', 'roles', 'swimlane', 'designIds'];
 function systemContentOf(y) {
   const out = {};
   SYSTEM_CONTENT_KEYS.forEach((k) => { out[k] = y[k]; });
@@ -4803,15 +4820,16 @@ function systemRevisionRow(y, kind, { note = '', date = nowIso(), content = null
   return { id: newId('r'), kind, date, note, snapshot };
 }
 // 戻すときの中身（写しを今の形に直し、今ない画面設計〔完全に削除したもの〕を外す。ごみ箱の画面設計は残す）。
-// 作業の指す先も今の中身で検め、ないものを外す（dropMissingStepRef）
-function systemFromSnapshot(snap, state) {
+// 作業の指す先も今の中身で検め、ないものを外す（dropMissingStepRef）。cur は今のシステム（target のない v2.0.0 より前の写しでは、cur の target のままにする）
+function systemFromSnapshot(snap, state, cur = null) {
   const c = systemContentFrom(clone(snap));
   c.designIds = c.designIds.filter((id) => findDesign(state, id));
   c.swimlane.steps.forEach((w) => dropMissingStepRef(state, w.ref));
+  c.target = typeof c.target === 'string' && c.target.trim() ? c.target : appTargetOf(cur && cur.target);
   return systemContentOf(c);
 }
 // 履歴の行 r の中身に戻しても、今のシステム y の中身と変わらないか（写しを戻すときの形〔systemFromSnapshot〕に直して比べる。T9 の見直し）
-const sameAsSystemRevision = (state, y, r) => canonicalJson(systemFromSnapshot(r.snapshot, state)) === systemContent(y);
+const sameAsSystemRevision = (state, y, r) => canonicalJson(systemFromSnapshot(r.snapshot, state, y)) === systemContent(y);
 // 履歴の行のうち、その種類（kind）の行を新しい方から max 行まで残し、古い行から消す（ほかの種類の行は消さない。行は古い順に並んでいる）。
 // x は画面設計かシステム
 function trimRevisionRows(x, kind, max) {
@@ -4900,6 +4918,8 @@ function normalizeState(raw, schemaVersion) {
     systems: uniqueIds((Array.isArray(raw.systems) ? raw.systems : []).filter(isObj).map((y) => normalizeSystem(y, designIds)), 'y'),
     designs,
   };
+  // アプリのシステムが、組み込みでも追加したシステムの一覧にもない名前なら、一覧に追加する（画面設計を作るときと同じ。v2.0.0 #v2-2）
+  state.systems.forEach((y) => addCustomTarget(state, y.target));
   relinkFreeDbs(state);
   syncLinkedItems(state);
   return state;
@@ -4924,7 +4944,26 @@ function migrate(raw) {
   // （同じ項目名の部品が別の画面にあっても 1 つにまとめない。別の項目のつもりの部品を 1 つにしてしまわないため）
   // 2 → 3（ステータスに id・操作・移る先の欄・図の位置・systems）は normalizeItemProps・normalizePart（withStateView）・normalizeProps・
   // normalizeDesign・normalizeState が受け持つ。ステータスの id は名前から作るので、版 2 の写しを何度直しても同じ id になる
-  return { state: normalizeState(raw, SCHEMA_VERSION), blockReason: null };
+  // 3 → 4（アプリに target）は withAppTargets が受け持つ。システムの履歴の写しは直さない（戻すときに systemFromSnapshot が今の target を使う）
+  return { state: normalizeState(v < 4 ? withAppTargets(raw) : raw, SCHEMA_VERSION), blockReason: null };
+}
+// 3 → 4: target のないアプリ（systems の 1 件）に、そのアプリに入っている、ごみ箱にない画面設計の target のうち最も多いものを入れる
+// （同じ数なら、アプリの中の並び〔designIds の順〕で先の画面設計のもの。システムを書いていない画面設計は数えない。数える画面設計がなければ kintone）。
+// 画面設計とアプリの知らない欄は残す（raw は書き換えず、写しを返す）
+function withAppTargets(raw) {
+  if (!Array.isArray(raw.systems)) return raw;
+  const designs = new Map();
+  (Array.isArray(raw.designs) ? raw.designs : []).filter(isObj).forEach((d) => { if (str(d.id) && !designs.has(d.id)) designs.set(d.id, d); });
+  const majority = (y) => {
+    const count = new Map(); // target → 数（Map は入れた順を保つので、同じ数のときは先に出た target が残る）
+    const ids = Array.isArray(y.designIds) ? [...new Set(y.designIds)] : [];
+    ids.map((id) => designs.get(id)).filter((d) => d && !d.trashedAt && str(d.target).trim()).forEach((d) => count.set(d.target, (count.get(d.target) || 0) + 1));
+    let best = APP_TARGET_DEFAULT;
+    let most = 0;
+    count.forEach((n, t) => { if (n > most) [best, most] = [t, n]; });
+    return best;
+  };
+  return { ...raw, systems: raw.systems.map((y) => (isObj(y) && !(typeof y.target === 'string' && y.target.trim()) ? { ...y, target: majority(y) } : y)) };
 }
 
 // ── 3. 保存 ───────────────────────────────────────────────────────────────────
@@ -5420,20 +5459,37 @@ const actions = {
   // ── システム（第 9 段階。AI設計基盤_設計書.md の 5-3・5-6）──
   // 断ったとき（名前が空・見つからない・同じ名前の役割・動かない など）は null・false を返し、履歴に積まない
   // 作ったシステムの id を返す
-  createSystem({ name, description = '' } = {}) {
+  // target は、作るアプリのシステム（v2.0.0 #v2-2。省く・空のときは kintone）。組み込みでない名前は、追加したシステムの一覧にも追加する
+  createSystem({ name, description = '', target = APP_TARGET_DEFAULT } = {}) {
     const n = cleanName(name);
     if (!n || store.isViewing) return null;
-    const y = createSystemData({ name: n, description: str(description) });
-    store.commit((s) => { s.systems.push(y); });
+    const y = createSystemData({ name: n, description: str(description), target });
+    store.commit((s) => {
+      addCustomTarget(s, y.target);
+      s.systems.push(y);
+    });
     return y.id;
   },
-  // patch は { name, description } のどれか。名前を空にしたときは今の名前のまま
+  // patch は { name, description, target } のどれか。名前を空にしたときは今の名前のまま。target（アプリのシステム。v2.0.0）を空にしたときは今のまま。
+  // target を変えても、アプリに入っている画面設計の target は変えない
   updateSystem(id, patch = {}) {
     if (!isObj(patch)) return false;
-    return mutateSystem(id, (y) => {
+    return mutateSystem(id, (y, s) => {
       if ('name' in patch) y.name = cleanName(patch.name) || y.name;
       if ('description' in patch) y.description = str(patch.description);
+      if ('target' in patch && typeof patch.target === 'string' && patch.target.trim()) {
+        y.target = patch.target;
+        addCustomTarget(s, patch.target);
+      }
     });
+  },
+  // 「＋ 新しいシステム」（v2.0.0 #v2-2）: システム（構築先）を、追加したシステムの一覧（settings.customTargets）に追加する。
+  // 戻り値は追加した名前。名前が空・組み込みのシステムと同じ名前（大文字と小文字は区別しない）・もうある名前・前の版を見ている間は null
+  addTarget(name) {
+    const n = cleanName(name, TARGET_MAX);
+    if (!n || store.isViewing || targetExists(store.state, n)) return null;
+    store.commit((s) => { addCustomTarget(s, n); });
+    return n;
   },
   trashSystem(id) {
     return mutateSystem(id, (y) => { y.trashedAt = nowIso(); }, { touch: false });
@@ -6065,10 +6121,11 @@ const actions = {
     if (!hasSnapshot(r) || sameAsSystemRevision(store.state, y, r)) return false;
     const title = systemRevisionTitle(r);
     return mutateSystem(sysId, (yy, s) => {
-      const from = systemFromSnapshot(r.snapshot, s);
+      const from = systemFromSnapshot(r.snapshot, s, yy);
       yy.revisions.push(systemRevisionRow(yy, 'restore', { note: `「${title}（${revisionDay(r)}）」に戻す前の状態` }));
       trimRevisionRows(yy, 'restore', SYSTEM_RESTORE_ROWS_MAX);
       Object.assign(yy, from);
+      addCustomTarget(s, yy.target); // 戻したシステムが、追加したシステムの一覧にないとき（v2.0.0）
     });
   },
   // ── 改訂履歴（第 6 段階）──
@@ -23797,7 +23854,8 @@ const aiSystemBrief = (y) => ({ id: y.id, name: y.name, updatedAt: y.updatedAt }
 const aiStageStates = (y) => Object.fromEntries(NOTE_STAGES.map((k) => [k, y.notes.stages[k].state]));
 function aiSystemSummary(S, y) {
   return {
-    id: y.id, name: y.name, description: aiHead(y.description, AI_DESC_HEAD), designs: designsOfSystem(S, y).length,
+    // target はアプリのシステム（v2.0.0 #v2-2。get_design の target と同じ形〔kintone・Salesforce・Claude で作るアプリ・追加したシステムの名前〕）
+    id: y.id, name: y.name, target: targetLabel(y.target), description: aiHead(y.description, AI_DESC_HEAD), designs: designsOfSystem(S, y).length,
     roles: y.roles.length, steps: y.swimlane.steps.length, materials: y.materials.length, stages: aiStageStates(y), updatedAt: y.updatedAt,
     ...(y.trashedAt ? { trashed: true } : {}),
   };
@@ -23836,7 +23894,7 @@ function aiGetSystem(args) {
   const edges = y.swimlane.edges.map((e) => ({ id: e.id, from: e.from, to: e.to, label: e.label, ...(e.dashed ? { dashed: true } : {}) }));
   const materials = y.materials.map(aiMaterialSummary);
   const out = {
-    id: y.id, name: y.name, ...(args.cursor ? {} : { description: y.description }), updatedAt: y.updatedAt, ...(y.trashedAt ? { trashed: true } : {}),
+    id: y.id, name: y.name, target: targetLabel(y.target), ...(args.cursor ? {} : { description: y.description }), updatedAt: y.updatedAt, ...(y.trashedAt ? { trashed: true } : {}),
     orientation: swimOrientOf(y), stages: aiStageStates(y), roles: [], rolesTotal: roles.length, designs: [], designsTotal: designs.length, steps: [], stepsTotal: steps.length, edges: [], edgesTotal: edges.length,
     materials: [], materialsTotal: materials.length,
     revisions: y.revisions.filter(isObj).map((r) => ({ id: r.id, kind: r.kind, title: revisionTitle(r), date: r.date ? revisionDay(r) : null, note: str(r.note) })),
@@ -23880,16 +23938,26 @@ function aiSwimLook(w0, cur) {
   return out;
 }
 
+// アプリのシステム（create_system・update_system の target。v2.0.0 #v2-2）。create_design の target と同じく、kintone・Salesforce・
+// Claude で作るアプリ（名前の大文字と小文字は区別しない。id の kintone・salesforce・claude も受ける）か、追加したシステムの名前。
+// 書かない（null・空）ときは fallback（update_system では断る）。組み込みでない名前は、追加したシステムの一覧に追加する（actions）
+function aiAppTarget(v, fallback = null) {
+  const t = v == null ? '' : resolveTargetName(aiStrVal(v, 'target（アプリのシステム）'));
+  if (t) return t;
+  if (fallback) return fallback;
+  throw aiBad('target（アプリのシステム）を空にはできません。kintone・Salesforce などのシステムの名前を書いてください。');
+}
 async function aiCreateSystem(args, ctx) {
   const name = cleanName(args.name);
   if (!name) throw aiBad('システムの名前（name）を書いてください。');
   return aiWrite(ctx, {}, (tx) => {
     const same = store.state.systems.filter((y) => !y.trashedAt && y.name === name);
     if (same.length) tx.warnings.push(`同じ名前のシステムがもうあります（${same.map((y) => y.id).join('・')}）。`);
-    const id = actions.createSystem({ name, description: args.description == null ? '' : aiStrVal(args.description, 'description') });
+    const id = actions.createSystem({ name, description: args.description == null ? '' : aiStrVal(args.description, 'description'), target: aiAppTarget(args.target, APP_TARGET_DEFAULT) });
     if (!id) throw aiBad('システムを作れませんでした。');
     tx.createdSystem = id;
-    return aiSystemBrief(findSystem(store.state, id));
+    const y = findSystem(store.state, id);
+    return { ...aiSystemBrief(y), target: targetLabel(y.target) };
   });
 }
 // 名前・説明と、役割の ops（add・rename・set_memo・move・delete）
@@ -23903,14 +23971,15 @@ async function aiUpdateSystem(args, ctx) {
       if (!patch.name) throw aiBad('システムの名前を空にはできません。');
     }
     if (args.description !== undefined) patch.description = args.description == null ? '' : aiStrVal(args.description, 'description');
-    if (!Object.keys(patch).length && args.ops == null) throw aiBad('変更する欄（name・description）か、役割の操作（ops）を 1 つ以上書いてください。');
+    if (args.target !== undefined) patch.target = aiAppTarget(args.target); // アプリのシステム（v2.0.0 #v2-2）
+    if (!Object.keys(patch).length && args.ops == null) throw aiBad('変更する欄（name・description・target）か、役割の操作（ops）を 1 つ以上書いてください。');
     // ほかのシステムと同じ名前に変えるときは、create_system と同じく知らせる（変えることはできる）
     const same = patch.name && patch.name !== tx.system.name ? store.state.systems.filter((x) => !x.trashedAt && x.id !== id && x.name === patch.name) : [];
     if (same.length) tx.warnings.push(`同じ名前のシステムがもうあります（${same.map((x) => x.id).join('・')}）。`);
     if (Object.keys(patch).length) actions.updateSystem(id, patch);
     const ops = args.ops == null ? [] : aiRunOps(args.ops, (op) => aiRoleOp(tx, op));
     const y = findSystem(store.state, id);
-    return { id, name: y.name, ops, roles: y.roles.map((r) => ({ id: r.id, name: r.name, memo: r.memo })) };
+    return { id, name: y.name, target: targetLabel(y.target), ops, roles: y.roles.map((r) => ({ id: r.id, name: r.name, memo: r.memo })) };
   });
 }
 function aiRoleOp(tx, op) {
@@ -24883,7 +24952,7 @@ function aiNoteSystemEdited(sys, seen, label, created, undoable, notesOnly = fal
 // 並びの順が変わったら、その並びで 1 件を足す
 function systemChangeCount(a, b) {
   const byId = (v) => v.id;
-  return (a.name !== b.name) + (a.description !== b.description)
+  return (a.name !== b.name) + (a.description !== b.description) + (str(a.target) !== str(b.target))
     + listChangeCount(a.roles, b.roles, byId) + listChangeCount(a.swimlane.steps, b.swimlane.steps, byId)
     + listChangeCount(a.swimlane.edges, b.swimlane.edges, byId) + listChangeCount(a.designIds, b.designIds, (v) => v);
 }
@@ -25106,7 +25175,7 @@ const CRM_SAMPLE_COMPANIES = ['株式会社サンプル商事', '架空工業株
 function buildCrmSample({ name = CRM_SAMPLE.name, description = CRM_SAMPLE.description, target = 'salesforce', look = 'salesforce' } = {}) {
   if (store.realState || store.isViewing) return null;
   const { result } = store.batch(() => {
-    const sysId = actions.createSystem({ name, description });
+    const sysId = actions.createSystem({ name, description, target });
     if (!sysId) return null;
     CRM_SAMPLE.roles.forEach((r) => actions.addRole(sysId, r));
     const make = (key) => {
@@ -25434,7 +25503,7 @@ function exposeForTest() {
     restoreRevisionWithConfirm, openDiffListDialog, editorDiff, todayDay,
     revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
-    SWIM_KINDS, createSystemData, normalizeSystem, findSystem, systemsOf, designsOfSystem, loneDesigns,
+    SWIM_KINDS, createSystemData, normalizeSystem, findSystem, systemsOf, designsOfSystem, loneDesigns, withAppTargets, appTargetOf, targetExists, APP_TARGET_DEFAULT,
     MATERIAL_KINDS, MATERIAL_KIND_NAMES, normalizeMaterials, isLegacyMaterial, fmtMaterialSize,
     NOTE_STAGES, NOTE_STAGE_NAMES, NOTE_STATES, NOTE_STATE_NAMES, NOTE_TEXT_MAX, normalizeNotes, noteQuestionDecided,
     trashedSystems, homeGroups, LONE_GROUP, openSystem, renderSystem,

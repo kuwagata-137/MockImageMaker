@@ -32,8 +32,8 @@ test('list_systems: ごみ箱にないシステムを並べる（id・名前・�
   const r = ok(await call('list_systems'));
   const stages = { read: 'todo', flow: 'todo', items: 'todo', screens: 'todo', docs: 'todo' }; // 設計ノートの段階ごとの進み具合（第 10 段階。test/ai-notes.test.js）
   assert.deepEqual(r.systems, [
-    { id: 'y1', name: '営業管理システム', description: '顧客の登録から受注までをまとめる。', designs: 2, roles: 2, steps: 3, materials: 1, stages, updatedAt: OLD },
-    { id: 'y2', name: '請求管理システム', description: 'あ'.repeat(60) + '…', designs: 1, roles: 0, steps: 0, materials: 0, stages, updatedAt: OLD },
+    { id: 'y1', name: '営業管理システム', target: 'kintone', description: '顧客の登録から受注までをまとめる。', designs: 2, roles: 2, steps: 3, materials: 1, stages, updatedAt: OLD },
+    { id: 'y2', name: '請求管理システム', target: 'kintone', description: 'あ'.repeat(60) + '…', designs: 1, roles: 0, steps: 0, materials: 0, stages, updatedAt: OLD },
   ]);
   assert.deepEqual([r.total, r.nextCursor], [2, null]);
   assert.deepEqual(ok(await call('list_systems', { query: '請求' })).systems.map((y) => y.id), ['y2']);
@@ -183,7 +183,7 @@ test('q65: システムの「AI が変更する前の状態」の行は、接続
   assert.equal(rows.length, 1);
   assert.match(rows[0].id, /^r-/);
   assert.deepEqual([rows[0].note, rows[0].aiSession, typeof rows[0].date], ['Claude Code が変更する前の状態', 's-1', 'string']);
-  assert.deepEqual(Object.keys(rows[0].snapshot).sort(), ['description', 'designIds', 'name', 'roles', 'swimlane']);
+  assert.deepEqual(Object.keys(rows[0].snapshot).sort(), ['description', 'designIds', 'name', 'roles', 'swimlane', 'target']);
   assert.equal(rows[0].snapshot.description, '顧客の登録から受注までをまとめる。');
   assert.deepEqual(rows[0].snapshot.designIds, ['d1', 'd2']);
   assert.equal(rows[0].snapshot.swimlane.steps.length, 3);
@@ -685,7 +685,7 @@ test('返事の更新日時: create_design に system を書くと system.update
   const copy = ok(await call('add_to_system', { system: 'y2', design: '顧客管理', mode: 'copy' }));
   const made = T.store.state.designs.find((x) => x.id === copy.design.id);
   assert.deepEqual([copy.updatedAt, copy.design.updatedAt], [sys('y2').updatedAt, made.updatedAt]);
-  assert.match(GUIDES.overview.text, /create_design に system を書くと、システムの更新日時も変わる/);
+  assert.match(GUIDES.overview.text, /create_design に system を書くと、アプリの更新日時も変わる/);
   app.close();
 });
 

@@ -32,11 +32,11 @@ function withActions(actions) {
   return raw;
 }
 
-test('版 2 のデータを版 3 に直す: ステータスは id と名前、表示するステータス（サンプル）は id、操作・図の位置・移動先の入れ物と systems を足す', async (t) => {
+test('版 2 のデータを今の版（4）に直す: ステータスは id と名前、表示するステータス（サンプル）は id、操作・図の位置・移動先の入れ物と systems を足す', async (t) => {
   const { api } = await boot(t, null);
   const { state, blockReason } = api.migrate(plain(V2));
   assert.equal(blockReason, null);
-  assert.equal(state.schemaVersion, 3);
+  assert.equal(state.schemaVersion, 4);
   assert.deepEqual(plain(state.systems), []);
   const d = state.designs.find((x) => x.id === 'd-order');
   const st = statusOf(d);

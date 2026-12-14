@@ -98,9 +98,9 @@ async function boot(t, { state = sampleState(), materialsAPI = null, storage = n
 }
 
 // ── 読み込みの直し ──
-test('読み込み: オブジェクトでない行は外し、知らない欄は残す。kind・size・id の重なりを直す。2 回通しても同じ。SCHEMA_VERSION は 3 のまま', async (t) => {
+test('読み込み: オブジェクトでない行は外し、知らない欄は残す。kind・size・id の重なりを直す。2 回通しても同じ。SCHEMA_VERSION は 4（資料では上げていない。v2.0.0 でアプリの target のために上げた）', async (t) => {
   const { api } = await boot(t);
-  assert.equal(api.SCHEMA_VERSION, 3);
+  assert.equal(api.SCHEMA_VERSION, 4);
   assert.deepEqual(plain(api.MATERIAL_KINDS), ['text', 'image', 'pdf', 'word', 'excel', 'bdm', 'other']);
   assert.deepEqual(plain(api.MATERIAL_KIND_NAMES), { text: '文字', image: '画像', pdf: 'PDF', word: 'Word', excel: 'Excel', bdm: 'MPD', other: 'そのほか' });
   const raw = sampleState();
@@ -211,7 +211,7 @@ test('deleteMaterial: 行だけを消す（ファイルは消さない）。元�
 
 test('「AI が変更する前の状態」の写し（systemContentOf）に資料は入らない', async (t) => {
   const { api, sys } = await boot(t);
-  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'roles', 'swimlane', 'designIds']);
+  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'target', 'roles', 'swimlane', 'designIds']);
   assert.equal('materials' in api.systemContentOf(sys('y-trip')), false);
   assert.equal('materials' in api.systemRevisionRow(sys('y-trip'), 'ai').snapshot, false);
 });
