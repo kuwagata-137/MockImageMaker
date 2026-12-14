@@ -56,6 +56,22 @@ contextBridge.exposeInMainWorld('aiAPI', {
   saveWritingRules: (text) => ipcRenderer.invoke('ai:save-writing-rules', text),
 });
 
+// AI サイドバー（編集の画面の「AI に指示する」欄。v2.0.0 #v2-6。ai-sidebar-main.js）。使う人の Claude Code を起動して指示を渡す。
+// ログインの情報やトークンは扱わない（ログインは Claude Code の側で使う人が行う）
+contextBridge.exposeInMainWorld('aiSidebarAPI', {
+  // Claude Code があるか。戻り値は { found: true, version } か { found: false }。refresh: true で探し直す
+  status: (req) => ipcRenderer.invoke('aiSidebar:status', { refresh: !!(req && req.refresh) }),
+  // 指示を送る。req は { runId, text, design: { id, name }, screen: { id, name } | null, sessionId }。戻り値は { ok } か { ok: false, error }
+  send: (req) => ipcRenderer.invoke('aiSidebar:send', req),
+  // 動いている Claude Code を止める
+  stop: (runId) => ipcRenderer.invoke('aiSidebar:stop', { runId }),
+  // 進み具合と終わりの知らせ { runId, type: 'progress'|'done'|'stopped'|'error', … } を受け取る
+  onEvent: (cb) => {
+    ipcRenderer.removeAllListeners('aiSidebar:event');
+    ipcRenderer.on('aiSidebar:event', (_e, ev) => cb(ev));
+  },
+});
+
 // 落としたファイルのうち、このパソコンの中に場所がないもの（ブラウザや圧縮ファイルの中から落としたものなど。webUtils の場所が空）の、
 // 入れられなかった理由（ページのお知らせ「「<名前>」は入れられませんでした。<理由>。」に出す。黙って外れていた。デバッグとリリースの見直し③-2）
 const NO_PATH_REASON = 'このパソコンのフォルダに保存されていないファイルです（ブラウザや圧縮ファイルの中からドラッグ＆ドロップしたものなど）。いったんフォルダに保存してから追加してください';
