@@ -5007,16 +5007,30 @@ function relationOwner(state, target, rec = relationRecord(state, target)) {
     updatedAt: rec ? rec.updatedAt : null, revisions: rec ? rec.revisions : [],
   };
 }
-// スイムレーン図の持ち主（アプリか、アプリ相関図）
-const findSwim = (state, id) => (isRelationId(id) ? relationOwner(state, relationTargetOf(id)) : findSystem(state, id));
+// スイムレーン図の持ち主（アプリか、アプリ相関図）。アプリ相関図は、描いている工程と矢印だけの持ち主（swimShownOwner）を返す
+// （すべて選ぶ・囲んで選ぶ・グループ化・整列・スペースなど、図の上の操作と actions が、描いていない工程を選ぶ・動かす・消すことがないように。検査で見つかった直し）
+const findSwim = (state, id) => (isRelationId(id) ? swimShownOwner(relationOwner(state, relationTargetOf(id))) : findSystem(state, id));
 // 工程の指す先に選べる画面設計: アプリのスイムレーン図はそのアプリの画面設計、アプリ相関図は工程のレーンのアプリの画面設計
 const swimRefDesigns = (state, owner, roleId) => designsOfSystem(state, owner.relation ? roleId : owner);
-// 描くレーンのない工程（ごみ箱やほかのシステムへ移したアプリのレーンの工程）を外した持ち主（AI が読む・書くとき）
+// 描くレーンのない工程（ごみ箱やほかのシステムへ移したアプリのレーンの工程）と、その工程につながる矢印を外した持ち主。
+// 工程は元の工程と同じもの（写さない）、工程と矢印の並びは新しい配列
 function swimShownOwner(o) {
   const lanes = new Set(o.roles.map((r) => r.id));
   const steps = o.swimlane.steps.filter((w) => lanes.has(w.roleId));
   const ids = new Set(steps.map((w) => w.id));
   return { ...o, swimlane: { ...o.swimlane, steps, edges: o.swimlane.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) } };
+}
+// 描いている工程と矢印（view。操作した後の swimShownOwner の swimlane）を、元のスイムレーン図 orig の描いていない工程と、その工程につながる矢印に合わせて戻す。
+// shown は操作する前に描いていた工程の id。描いていない工程と矢印は元の場所に残し、描いている工程と矢印は元の場所に新しい並びの順で入れる（何も変えなければ元と同じ並び）。
+// 片方の端だけが描いていない工程の矢印は、もう片方の端の工程が残っていれば残す。向き・グループ枠などのほかの欄は view のもの
+function relationSwimBack(orig, view, shown) {
+  const inView = (e) => shown.has(e.from) && shown.has(e.to);
+  const sq = [...view.steps];
+  const steps = [...orig.steps.map((w) => (shown.has(w.id) ? sq.shift() : w)).filter(Boolean), ...sq];
+  const eq = [...view.edges];
+  const ids = new Set(steps.map((w) => w.id));
+  const edges = [...orig.edges.map((e) => (inView(e) ? eq.shift() : e)).filter(Boolean), ...eq].filter((e) => ids.has(e.from) && ids.has(e.to));
+  return { ...view, steps, edges };
 }
 // アプリを完全に削除したとき、そのアプリのレーンの行と工程と、工程につながる矢印を、全部のアプリ相関図から消す
 function dropAppFromRelations(state, appId) {
@@ -5446,15 +5460,17 @@ function mutateSwim(id, fn, { touch = true } = {}) {
     if (made) s.settings.targets[target] = normalizeRelationRecord({});
     const rec = s.settings.targets[target];
     const lanes0 = rec.lanes;
+    const swim0 = rec.swimlane;
     const before = relationContentJson(s, target, rec);
-    const o = relationOwner(s, target, rec);
+    const o = swimShownOwner(relationOwner(s, target, rec)); // 描いている工程と矢印だけを操作する（findSwim と同じ）
+    const shown = new Set(o.swimlane.steps.map((w) => w.id));
     fn(o, s);
-    Object.assign(rec, { description: o.description, swimlane: o.swimlane, lanes: relationLanesBack(rec.lanes, o.roles) });
+    Object.assign(rec, { description: o.description, swimlane: relationSwimBack(swim0, o.swimlane, shown), lanes: relationLanesBack(rec.lanes, o.roles) });
     if (relationContentJson(s, target, rec) !== before) {
       if (touch) rec.updatedAt = nowIso();
       return;
     }
-    rec.lanes = lanes0; // 中身が変わらないときは、レーンの並びも書き戻さない（元に戻すの履歴に積まないため）
+    Object.assign(rec, { lanes: lanes0, swimlane: swim0 }); // 中身が変わらないときは、レーンの並びも書き戻さない（元に戻すの履歴に積まないため）
     if (!made) return;
     delete s.settings.targets[target];
     if (!hadTargets) delete s.settings.targets;
@@ -6227,14 +6243,15 @@ const actions = {
     const r = rec && rowId ? rec.revisions.find((x) => isObj(x) && x.id === rowId) : null;
     if (!hasSnapshot(r) || sameAsRelationRevision(store.state, target, rec, r)) return false;
     const title = systemRevisionTitle(r);
-    return mutateSwim(o.id, (oo, s) => {
+    // 写しは描いていない工程も入った図なので、mutateSwim（描いている工程だけを操作する）を通さず、行の中身を丸ごと置き換える
+    store.commit((s) => {
       const rr = relationRecord(s, target);
       const from = relationFromSnapshot(r.snapshot, s);
       rr.revisions.push(relationRevisionRow(rr, 'restore', { note: `「${title}（${revisionDay(r)}）」に戻す前の状態` }));
       trimRevisionRows(rr, 'restore', SYSTEM_RESTORE_ROWS_MAX);
-      rr.lanes = from.lanes;
-      Object.assign(oo, { description: from.description, swimlane: from.swimlane, roles: relationRoles(from.lanes, relationApps(s, target)) });
+      Object.assign(rr, from, { updatedAt: nowIso() });
     });
+    return true;
   },
   // ── 資料（第 9 段階の後半。設計書の 5-3）──
   // 資料の行を足す。added は資料の窓口（materialsAPI の pick・addDropped）の返事の added [{ id, name, kind, size, file, legacy }]（ファイルは窓口が
@@ -11499,6 +11516,7 @@ function swimGroupsSvg(model, L) {
 // edit（システムの画面で、矢印を押す所・選んだ矢印の印を描く。swimEdgeTools。第 9 段階の T6b）・drawn（並べ方と線 { model, L, routes }。
 // システムの画面が先に求めたもの。渡さなければ、ここで求める）。役割がないときは案内の文、作業がないときは帯だけ
 function swimlaneHtml(state, sys, o = {}) {
+  if (!sys.roles.length && sys.relation) return '<p class="map-empty">このシステムには、まだアプリがありません。アプリを追加すると、アプリごとのレーンができ、工程を並べられます。</p>'; // アプリ相関図（v2.0.0 #v2-4）
   if (!sys.roles.length) return '<p class="map-empty">役割がまだありません。役割（申請者・上長など）を追加すると、役割ごとのレーンができ、工程を並べられます。</p>';
   const D = o.drawn || swimDrawing(state, sys);
   const { model, L } = D;
@@ -12351,8 +12369,14 @@ async function newSystemWithDialog(target = homeTarget()) {
   if (!id) return;
   Object.assign(ui, { homeGroup: id, homeTarget: null, homeFold: { ...ui.homeFold, [r.target]: false }, query: '', homeMap: false, menuFor: null, sysMenu: null });
   if (ui.view === 'home') renderHome();
-  toast(crm ? `「${r.name}」を作りました。画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）が入っています。`
-    : `「${r.name}」を作りました。「＋ 画面設計を追加する」から画面設計を追加します。`);
+  const made = `「${r.name}」を作りました。`;
+  // システムの画面（v2.0.0 #v2-4）から作ったときは、システムの画面で次にできること（レーンと、アプリの行からアプリの画面を開くこと）を案内する
+  const rel = ui.view === 'system' && isRelationId(ui.systemId) ? relationTargetOf(ui.systemId) : null;
+  const next = rel == null ? '「＋ 画面設計を追加する」から画面設計を追加します。'
+    : r.target !== rel ? `このアプリは、システム「${targetLabel(r.target)}」のアプリ相関図のレーンに並びます。`
+    : 'アプリ相関図に、このアプリのレーンを追加しました。左の一覧のアプリの行を押すと、アプリの画面で画面設計を追加できます。';
+  // CRM の見本は、最初の画面から作ったときは今までどおり画面設計の案内を付けない
+  toast(made + (crm ? '画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）が入っています。' : '') + (crm && rel == null ? '' : next));
 }
 // アプリの「…」のメニューの「システムを変更する…」のウィンドウ（v2.0.0 #v2-2）。戻り値 { target } か null。
 // アプリに入っている画面設計の target は変えない（統括役が決めた。画面設計ごとのシステムはそのまま）
@@ -12839,7 +12863,7 @@ function sysToolbarHtml() {
       <button class="bigbtn" data-action="swim-horizontal" id="sys-orient-h" title="${lane}のレーンを上から下へ並べ、工程を左から右へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.horizontal}</span>横向き</button>
       <button class="bigbtn" data-action="swim-vertical" id="sys-orient-v" title="${lane}のレーンを左から右へ並べ、工程を上から下へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.vertical}</span>縦向き</button>`),
     // 配置（v1.03。MPD の「配置」の組の ⊞ 整列）: 今の向きの工程の位置を、順番（列）と役割から並べ直す
-    group('配置', '<button class="bigbtn" data-action="swim-arrange" id="sys-arrange" title="工程の位置を、順番（列）と役割から並べ直します（Ctrl+Z で戻せます）"><span class="ico">⊞</span>工程を<br>整列する</button>'),
+    group('配置', `<button class="bigbtn" data-action="swim-arrange" id="sys-arrange" title="工程の位置を、順番（列）と${lane}から並べ直します（Ctrl+Z で戻せます）"><span class="ico">⊞</span>工程を<br>整列する</button>`),
     // スペース（v1.03 段階 D・q157 案A・q158 案A。MPD のスペース挿入・スペース調整と向きの切り替え）。押している間は青。向きのボタンの文字は updateSysToolbar が決める
     group('スペース', `<div class="stack">
       <button class="tbtn" data-action="swim-gap-insert" id="sys-gap-ins" title="押した所に点線を引き、点線より先の工程を押し出してスペースを挿入します（押すと 80・ドラッグでその幅。Esc か右クリックでやめる）">${SWIM_ARRANGE_ICONS.gapInsert} スペース挿入</button>
@@ -14535,7 +14559,7 @@ function sysStepSettingsHtml(y, w) {
         ${cands.map((x) => `<option value="${esc(x.id)}">${esc(swimStepName(x))}（${esc(roleName(x))}）</option>`).join('')}</select></div>
     <label class="field"><span>メモ</span><textarea data-sw="memo" data-step="${id}" placeholder="例: 金額が 10 万円以上なら部長も見る">${esc(w.memo)}</textarea></label>
     ${swimSizeOf(w, swimOrientOf(y)) ? `<div class="field"><span>大きさ</span><button class="btn small" data-action="sys-step-size-reset" data-id="${id}" title="8 つの四角のドラッグで決めた大きさを、文字に合わせた大きさに戻します（元に戻す〔Ctrl+Z〕で戻せます）">⟲ 大きさを自動に戻す</button></div>` : ''}
-    <div class="sw-btns"><button class="btn small" data-action="sys-step-add" data-id="${id}" title="この工程と同じ役割の、いちばん右の次の列に「作業」を追加します">＋ 作業を追加する</button>
+    <div class="sw-btns"><button class="btn small" data-action="sys-step-add" data-id="${id}" title="この工程と同じ${y.relation ? 'アプリ' : '役割'}の、いちばん右の次の列に「作業」を追加します">＋ 作業を追加する</button>
       <button class="btn small danger" data-action="sys-step-del" data-id="${id}" title="この工程と、接続している矢印を削除します（元に戻す〔Ctrl+Z〕で戻せます）">この工程を削除する</button></div>`;
 }
 // 「この作業で使う画面とステータス」の枠: 画面設計（このシステムに入っている画面設計）・画面（その画面設計の画面）・ステータス（その画面設計のステータスの並び）。
@@ -16054,7 +16078,7 @@ function openSwimEditor(kind, id) {
   input.type = 'text';
   input.className = 'swim-edit';
   input.value = value;
-  input.placeholder = { step: '工程の文字', edge: '矢印の文字', role: '役割の名前', frame: 'グループ枠の名前' }[kind];
+  input.placeholder = { step: '工程の文字', edge: '矢印の文字', role: isRelationId(ui.systemId) ? 'アプリの名前' : '役割の名前', frame: 'グループ枠の名前' }[kind]; // アプリ相関図（v2.0.0 #v2-4）のレーンはアプリ
   input.setAttribute('aria-label', input.placeholder);
   Object.assign(input.style, { left: at.x + 'px', top: at.y + 'px', width: at.w + 'px' });
   host.appendChild(input);
@@ -23109,7 +23133,7 @@ const AI_WRITING_RULES = ['読み手を意識して書く', '結論だけを簡�
 // 点検する説明文の一覧（キー → { kind, label, text }）。空の説明文は入れない
 function aiTextEntries(state) {
   const out = new Map();
-  const put = (key, kind, label, text) => { const t = str(text).trim(); if (t) out.set(key, { kind, label, text: t }); };
+  const put = (key, kind, label, text, more = {}) => { const t = str(text).trim(); if (t) out.set(key, { kind, label, text: t, ...more }); };
   state.designs.forEach((d) => {
     put(`design/${d.id}`, 'description', `画面設計「${d.name}」の説明`, d.description);
     d.items.forEach((it) => {
@@ -23130,25 +23154,27 @@ function aiTextEntries(state) {
       put(`step/${y.id}/${w.id}/memo`, 'stepMemo', `スイムレーン図の工程「${w.text}」のメモ`, w.memo);
     });
   });
-  // システムの説明とアプリ相関図の工程（v2.0.0 #v2-4）
+  // システムの説明とアプリ相関図の工程（v2.0.0 #v2-4）。システムの画面には設計ノートがないので、設計ノートを案内しない（noNotes）
+  const sys = { noNotes: true };
   Object.entries(relationRecords(state)).filter(([, r]) => isObj(r)).forEach(([t, r]) => {
-    put(`relation/${t}`, 'description', `システム「${targetLabel(t)}」の説明`, r.description);
+    put(`relation/${t}`, 'description', `システム「${targetLabel(t)}」の説明`, r.description, sys);
     r.swimlane.steps.forEach((w) => {
-      put(`relstep/${t}/${w.id}/text`, 'step', `アプリ相関図の工程「${w.text}」`, w.text);
-      put(`relstep/${t}/${w.id}/memo`, 'stepMemo', `アプリ相関図の工程「${w.text}」のメモ`, w.memo);
+      put(`relstep/${t}/${w.id}/text`, 'step', `アプリ相関図の工程「${w.text}」`, w.text, sys);
+      put(`relstep/${t}/${w.id}/memo`, 'stepMemo', `アプリ相関図の工程「${w.text}」のメモ`, w.memo, sys);
     });
   });
   return out;
 }
 // 1 つの説明文について、修正を促すメッセージを返す（ルールに合っていれば空文字列）
-function aiTextWarning({ kind, label, text }) {
+function aiTextWarning({ kind, label, text, noNotes = false }) {
   const n = [...text].length;
   const limit = AI_TEXT_LIMITS[kind];
   const traces = AI_TEXT_TRACES.filter(([, re]) => re.test(text)).map(([name]) => name);
   if (n <= limit && !traces.length) return '';
   return label + (n > limit ? `が ${n} 字あります（目安 ${limit} 字）。` : 'を確認してください。')
     + (traces.length ? `${traces.join('・')}が含まれています。` : '')
-    + (n > limit ? '簡潔に書き直し、' : '') + '検討の経緯と理由は設計ノートに書いてください（read_guide の "writing"）。';
+    + (n > limit ? '簡潔に書き直し、' : '')
+    + (noNotes ? '検討の経緯と理由は書かないでください（システムの画面には設計ノートがありません。read_guide の "writing"）。' : '検討の経緯と理由は設計ノートに書いてください（read_guide の "writing"）。');
 }
 // 依頼の前（before）と後（after）の説明文を比べ、新しく書いた説明文・変わった説明文のうち、ルールに合わないものについて、修正を促すメッセージを並べて返す
 function aiTextWarnings(before, after) {
@@ -24996,7 +25022,8 @@ function aiGetAppRelation(args) {
   return aiPageInto(out, [['lanes', lanes], ['steps', steps], ['edges', edges]], args.cursor);
 }
 // アプリ相関図をまとめて置き換える（set_swimlane と同じ形。orientation と、システムの説明 description も書ける）。
-// 変わったときは、その接続で最初の 1 回だけ、履歴に「AI が変更する前の状態」の行を残す
+// 置き換えるのは描いている工程と矢印だけ。描いていない工程と、その工程につながる矢印（もう片方の端の工程が残っているもの）は mutateSwim が残す。
+// 変わったときは、その接続で最初の 1 回だけ、履歴に「AI が変更する前の状態」の行を残す。返事の updatedAt は、次の expect に使う
 async function aiSetAppRelation(args, ctx) {
   const target = aiResolveTarget(store.state, args.target);
   const rid = relationId(target);
@@ -25010,24 +25037,19 @@ async function aiSetAppRelation(args, ctx) {
     if (!full.roles.length && aiArr(args.steps, 'steps').length) throw new AiRefusal('bad_request', `「${full.name}」には、まだアプリがありません。先に create_system（target "${full.name}"）でアプリを作ってください。`);
     const rec0 = relationRecord(store.state, target);
     const before = clone(relationContentOf(rec0 || normalizeRelationRecord({})));
-    const y = swimShownOwner(full);
+    const y = findSwim(store.state, rid);
     const specs = aiArr(args.steps, 'steps').map((w, i) => aiAt(`steps[${i}]`, () => aiSwimStep(y, w, i)));
     aiCheckSwimSpecs(specs);
     const edges = args.edges == null ? aiKeptSwimEdges(tx, y, specs) : aiSwimEdges(y, specs, aiArr(args.edges, 'edges'));
-    const shown = new Set(y.swimlane.steps.map((w) => w.id));
-    const hidden = full.swimlane.steps.filter((w) => !shown.has(w.id));
-    const hiddenIds = new Set(hidden.map((w) => w.id));
-    actions.setSwimlane(rid, {
-      steps: [...swimAutoCols(specs.map((s) => s.step), edges), ...hidden],
-      edges: [...edges, ...full.swimlane.edges.filter((e) => hiddenIds.has(e.from) && hiddenIds.has(e.to))],
-    });
+    actions.setSwimlane(rid, { steps: swimAutoCols(specs.map((s) => s.step), edges), edges });
     if (args.orientation != null) actions.setSwimOrient(rid, args.orientation);
     if (args.description !== undefined) actions.setRelationDescription(target, args.description == null ? '' : aiStrVal(args.description, 'description'));
     aiAddRelationBeforeRow(ctx, target, before);
-    const after = relationOwner(store.state, target);
+    const after = findSwim(store.state, rid);
+    const colOf = new Map(after.swimlane.steps.map((w) => [w.id, w.col]));
     return {
       target: targetLabel(target), orientation: swimOrientOf(after),
-      steps: specs.map((s, i) => ({ key: s.key, id: s.step.id, col: after.swimlane.steps[i].col })), edgesTotal: swimShownOwner(after).swimlane.edges.length,
+      steps: specs.map((sp) => ({ key: sp.key, id: sp.step.id, col: colOf.get(sp.step.id) })), edgesTotal: after.swimlane.edges.length, updatedAt: after.updatedAt,
     };
   });
 }

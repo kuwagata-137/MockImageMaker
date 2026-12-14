@@ -178,7 +178,8 @@ const TOOLS = [
   write('set_app_relation', 'アプリ相関図を書く',
     'システム（target）のアプリ相関図をまとめて置き換える（set_swimlane と同じ形）。工程の role はレーンのアプリの名前か id（そのシステムのアプリ。アプリは create_system で作る）。' +
     '工程の ref は、そのレーンのアプリに入っている画面設計・画面・ステータスを指す。矢印の label には受け渡すデータ（例 "申請番号"）を書く。get_app_relation で読んだ steps・edges は、そのまま渡せる。' +
-    'orientation で図の向き、description でシステムの説明も変えられる（省くと今のまま）。返事は図の向き orientation・工程の key・id・col と、矢印の数 edgesTotal。',
+    'orientation で図の向き、description でシステムの説明も変えられる（省くと今のまま）。描いていないレーン（ごみ箱のアプリなど）の工程と、その工程につながる矢印は残す。' +
+    '返事は図の向き orientation・工程の key・id・col と、矢印の数 edgesTotal・更新日時 updatedAt（次に変更するときの expect に渡す）。',
     { target: RELATION_TARGET, expect: S.expect, steps: swimSteps, edges: swimEdges.optional(), orientation: swimOrient, description: z.string().optional().describe('システムの説明（省くと今のまま）') }),
   write('swimlane_from_bdm', 'MPD からスイムレーン図を作る',
     'アプリの資料の MPD（kind bdm。MultipurposeDiagramMaker〔旧名 ビジネスダイアグラムメーカー・BDM〕で保存したスイムレーン図・フローチャート・BPMN の図の HTML）から、アプリのスイムレーン図を作る。人に依頼されたときだけ使う。' +

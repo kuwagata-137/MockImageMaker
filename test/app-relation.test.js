@@ -48,7 +48,9 @@ async function boot(t, state = sampleState()) {
   const $$ = (sel) => [...a.document.querySelectorAll(sel)];
   return {
     app: a, api, $, $$,
+    // findSwim は描いている工程だけ。saved は settings.targets の行（描いていない工程も入る）
     rel: (target = 'kintone') => plain(api.findSwim(api.store.state, 'rel:' + target)),
+    saved: (target = 'kintone') => plain(api.store.state.settings.targets[target]),
     lanes: (target = 'kintone') => plain(api.findSwim(api.store.state, 'rel:' + target).roles.map((r) => r.name)),
     // 図に描いたレーンの見出し（端に残す見出しの写しは数えない）
     drawn: () => $$('#sys-swim .swim-inner .swim-lab').map((e) => e.textContent),
@@ -109,7 +111,7 @@ test('システムの画面の入口: 概要（名前は変更できない・説
 
 // ── レーンとアプリ ──
 test('レーンは、そのシステムのアプリ（ごみ箱にないもの）。アプリの追加・名前の変更・ごみ箱・戻す・システムの変更で、レーンも合う', async (t) => {
-  const { api, rel, lanes, drawn } = await boot(t);
+  const { api, rel, saved, lanes, drawn } = await boot(t);
   assert.deepEqual(lanes(), ['出張申請アプリ', '承認アプリ', '出張台帳アプリ']);
   assert.deepEqual(lanes('salesforce'), ['顧客管理']);
   api.openSystem(REL);
@@ -126,8 +128,8 @@ test('レーンは、そのシステムのアプリ（ごみ箱にないもの�
   // ごみ箱: レーンと工程を描かない（データには残る）。戻すとまた描く
   api.actions.trashSystem('y-appr');
   assert.deepEqual(drawn(), ['出張申請アプリ', '台帳アプリ', '旅費精算アプリ']);
-  assert.equal(api.swimShownOwner(api.findSwim(api.store.state, REL)).swimlane.steps.length, 1);
-  assert.equal(rel().swimlane.steps.length, 2);
+  assert.equal(rel().swimlane.steps.length, 1);
+  assert.equal(saved().swimlane.steps.length, 2);
   api.actions.restoreSystem('y-appr');
   assert.deepEqual(lanes(), ['出張申請アプリ', '承認アプリ', '台帳アプリ', '旅費精算アプリ']);
   assert.ok(rel().swimlane.steps.some((w) => w.id === w2));
@@ -302,14 +304,126 @@ test('AI: 開いているシステムの画面のアプリ相関図を変えた�
 });
 
 test('AI: ごみ箱のアプリのレーンの工程は、読む返事に出さず（hiddenSteps に数）、set_app_relation でもそのまま残す', async (t) => {
-  const { api, call, rel } = await boot(t);
+  const { api, call, saved } = await boot(t);
   ok(await call('set_app_relation', { target: 'kintone', steps: [{ role: '出張申請アプリ', text: '申請する' }, { role: '承認アプリ', text: '承認する' }] }));
   api.actions.trashSystem('y-appr');
   const r = ok(await call('get_app_relation', { target: 'kintone' }));
   assert.equal(r.hiddenSteps, 1);
   assert.deepEqual(r.steps.map((s) => s.text), ['申請する']);
   ok(await call('set_app_relation', { target: 'kintone', steps: [...r.steps, { role: '出張台帳アプリ', text: '登録する' }] }));
-  assert.deepEqual(rel().swimlane.steps.map((w) => w.text).sort(), ['申請する', '承認する', '登録する'].sort());
+  assert.deepEqual(saved().swimlane.steps.map((w) => w.text).sort(), ['申請する', '承認する', '登録する'].sort());
   api.actions.restoreSystem('y-appr');
   assert.equal(ok(await call('get_app_relation', { target: 'kintone' })).steps.length, 3);
+});
+
+// ── 描いていない工程（検査で見つかった直し）──
+// 3 つのアプリのレーンに工程を 1 つずつ置き、矢印 3 本（申請番号・承認結果・台帳番号）で接続し、出張申請と承認の工程をグループにする
+function threeSteps(api) {
+  const w1 = api.actions.addStepAt(REL, { roleId: 'y-trip', kind: 'task', flow: 200, cross: 65 });
+  const w2 = api.actions.addStepAt(REL, { roleId: 'y-appr', kind: 'task', flow: 440, cross: 65 });
+  const w3 = api.actions.addStepAt(REL, { roleId: 'y-led', kind: 'task', flow: 680, cross: 65 });
+  const e12 = api.actions.addEdge(REL, w1, w2, '申請番号');
+  const e23 = api.actions.addEdge(REL, w2, w3, '承認結果');
+  const e13 = api.actions.addEdge(REL, w1, w3, '台帳番号');
+  const g = api.actions.groupSteps(REL, [w1, w2]);
+  return { w1, w2, w3, e12, e23, e13, g };
+}
+
+test('ごみ箱のアプリのレーンの工程は、すべて選ぶ（Ctrl+A）・グループ化・整列・削除の対象にしない。アプリを戻すと、工程・矢印・グループが元のまま描かれる', async (t) => {
+  const { api, saved, drawn } = await boot(t);
+  api.openSystem(REL);
+  const { w1, w2, w3, e12, e23, e13, g } = threeSteps(api);
+  api.actions.trashSystem('y-appr');
+  assert.deepEqual(drawn(), ['出張申請アプリ', '出張台帳アプリ']);
+  api.runCommand('selectAll');
+  assert.deepEqual(plain(api.ui.stepSels), [w1, w3], 'すべて選ぶのは描いている工程だけ');
+  // 承認の工程と同じグループの出張申請の工程を選んでも、描いていない承認の工程は選ばない
+  api.selectStep(w1);
+  assert.deepEqual(plain(api.ui.stepSels), [w1]);
+  api.runCommand('selectAll');
+  api.runCommand('swimGroup');
+  const byId = () => new Map(saved().swimlane.steps.map((w) => [w.id, w]));
+  assert.equal(byId().get(w2).groupId, g, '描いていない工程のグループは変えない');
+  assert.notEqual(byId().get(w1).groupId, g);
+  assert.equal(byId().get(w1).groupId, byId().get(w3).groupId);
+  assert.deepEqual(saved().swimlane.edges.map((e) => e.id).sort(), [e12, e23, e13].sort(), '描いていない工程につながる矢印も残る');
+  // 整列は描いている工程の位置だけを消す
+  api.runCommand('swimArrange');
+  assert.ok(byId().get(w2).pos && byId().get(w2).pos.horizontal, '描いていない工程の位置は残す');
+  assert.equal(byId().get(w1).pos && byId().get(w1).pos.horizontal, undefined);
+  // 描いている工程を全部消しても、描いていない工程は残る（消した工程につながる矢印は消える）
+  api.runCommand('selectAll');
+  api.runCommand('swimDelete');
+  assert.deepEqual(saved().swimlane.steps.map((w) => w.id), [w2]);
+  assert.deepEqual(saved().swimlane.edges, []);
+  api.runCommand('undo');
+  assert.equal(saved().swimlane.steps.length, 3, '元に戻すで戻る');
+  api.actions.restoreSystem('y-appr');
+  assert.deepEqual(drawn(), ['出張申請アプリ', '承認アプリ', '出張台帳アプリ']);
+  assert.equal(api.findSwim(api.store.state, REL).swimlane.edges.length, 3);
+  assert.equal(byId().get(w2).groupId, g);
+});
+
+test('AI: set_app_relation は、描いていない工程につながる矢印を、もう片方の端の工程が残っていれば残す。返事の updatedAt は次の expect に使える', async (t) => {
+  const { api, call, saved } = await boot(t);
+  ok(await call('set_app_relation', {
+    target: 'kintone',
+    steps: [{ key: 'a', role: '出張申請アプリ', text: '申請する' }, { key: 'b', role: '承認アプリ', text: '承認する' }, { key: 'c', role: '出張台帳アプリ', text: '登録する' }],
+    edges: [{ from: 'a', to: 'b', label: '申請番号' }, { from: 'b', to: 'c', label: '承認結果' }],
+  }));
+  api.actions.trashSystem('y-appr');
+  const r = ok(await call('get_app_relation', { target: 'kintone' }));
+  assert.deepEqual(r.steps.map((s) => s.text), ['申請する', '登録する']);
+  assert.deepEqual(r.edges, [], '描いていない工程につながる矢印は読む返事に出さない');
+  // edges を省いても、書いても、描いていない工程につながる矢印は残る
+  const w = ok(await call('set_app_relation', { target: 'kintone', expect: r.updatedAt, steps: [...r.steps, { role: '出張台帳アプリ', text: '保管する' }] }));
+  assert.equal(w.changed, true);
+  assert.equal(w.updatedAt, saved().updatedAt, '返事に updatedAt');
+  const w2 = ok(await call('set_app_relation', { target: 'kintone', expect: w.updatedAt, steps: ok(await call('get_app_relation', { target: 'kintone' })).steps, edges: [] }));
+  assert.equal(w2.changed, false, '描いている矢印がないので、edges: [] でも変わらない');
+  assert.deepEqual(saved().swimlane.edges.map((e) => e.label).sort(), ['承認結果', '申請番号'].sort());
+  // 描いていない工程の片方の端の工程を消すと、その矢印は消える
+  const r2 = ok(await call('get_app_relation', { target: 'kintone' }));
+  ok(await call('set_app_relation', { target: 'kintone', expect: r2.updatedAt, steps: r2.steps.filter((s) => s.text !== '申請する') }));
+  assert.deepEqual(saved().swimlane.edges.map((e) => e.label), ['承認結果']);
+  api.actions.restoreSystem('y-appr');
+  const back = ok(await call('get_app_relation', { target: 'kintone' }));
+  assert.deepEqual(back.steps.map((s) => s.text).sort(), ['保管する', '承認する', '登録する'].sort());
+  assert.deepEqual(back.edges.map((e) => e.label), ['承認結果']);
+  // 履歴の行に戻しても、工程が 2 つにならない
+  assert.equal(api.actions.restoreRelationRevision('kintone', saved().revisions[0].id), true);
+  const ids = saved().swimlane.steps.map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('アプリ相関図の文言: レーンの見出し名の欄・整列の説明・作業を追加する説明はアプリ。アプリのないシステムの画像・説明文ルールの注意（設計ノートを案内しない）', async (t) => {
+  const { api, $, call } = await boot(t);
+  api.openSystem(REL);
+  const { w1 } = twoSteps(api);
+  assert.match($('#sys-arrange').title, /順番（列）とアプリから並べ直します/);
+  api.selectStep(w1);
+  assert.match($('#sys-side [data-action="sys-step-add"]').title, /この工程と同じアプリの/);
+  const head = $('#sys-swim .swim-inner .swim-lab[data-role="y-trip"]');
+  head.dispatchEvent(new head.ownerDocument.defaultView.MouseEvent('dblclick', { bubbles: true }));
+  assert.equal($('#sys-swim .swim-edit').placeholder, 'アプリの名前');
+  const img = await call('get_view_image', { target: 'Claude で作るアプリ', view: 'swimlane' });
+  assert.match(img.render.html, /このシステムには、まだアプリがありません/);
+  const w = ok(await call('set_app_relation', { target: 'kintone', steps: [{ role: '出張申請アプリ', text: '出張の申請を受け付けて、承認アプリへ申請番号を渡す' }], edges: [] }));
+  assert.equal(w.warnings.length, 1);
+  assert.match(w.warnings[0], /アプリ相関図の工程「.+」が \d+ 字あります/);
+  assert.match(w.warnings[0], /システムの画面には設計ノートがありません/);
+  assert.doesNotMatch(w.warnings[0], /設計ノートに書いて/);
+});
+
+test('システムの画面の「＋ アプリを追加する」: 新しいアプリのウィンドウのシステムの欄は、そのシステム。作った後のお知らせは、システムの画面で次にできることを案内する', async (t) => {
+  const { api, $, lanes } = await boot(t);
+  api.openSystem(REL);
+  click($('#sys-list [data-action="sys-app-add"]'));
+  await waitFor(() => $('.modal [name=name]'), { label: 'ウィンドウ' });
+  setValue($('.modal [name=name]'), '精算アプリ', 'input');
+  click($('.modal [data-dlg="ok"]'));
+  await waitFor(() => lanes().includes('精算アプリ'), { label: 'レーン' });
+  assert.equal(api.ui.view, 'system');
+  assert.equal($('#toast').textContent, '「精算アプリ」を作りました。アプリ相関図に、このアプリのレーンを追加しました。左の一覧のアプリの行を押すと、アプリの画面で画面設計を追加できます。');
+  assert.doesNotMatch($('#toast').textContent, /＋ 画面設計を追加する/);
 });
