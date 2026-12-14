@@ -664,6 +664,40 @@ async function appDiagrams(yid) {
   ] });
 }
 
+// お知らせ（AI の変更のお知らせなど）を隠す（撮る画像に写さない）
+const hideToast = () => T(() => { const t = document.querySelector('#toast'); if (t) t.hidden = true; });
+
+// 7.13 システムの画面・7.14 アプリ相関図（v2.0.0 #v2-4）の見本。kintone に、出張管理のほかにアプリを 2 つ追加し、
+// アプリどうしの受け渡し（社員名簿の社員番号で出張を申請し、精算の金額を支払管理へ渡す）を、アプリ相関図に描く。
+// レーンはアプリの並びの順なので、上から 社員名簿 → 出張管理 → 支払管理 になるよう、社員名簿を見本（sampleAll）より先に作る。
+// ほかの章の画像を変えないよう、見本ではなく、この場面だけで足す
+async function relationSample() {
+  await call('create_system', { name: '社員名簿', target: 'kintone', description: '社員の番号・氏名・所属を登録するアプリ。' });
+  await sampleAll({ notes: false, materials: false });
+  await call('add_to_system', { system: '社員名簿', design: '社員マスタ' });
+  await call('create_system', { name: '支払管理', target: 'kintone', description: '経理が、社員への支払を登録するアプリ。' });
+  await call('create_design', { name: '支払', target: 'kintone', look: 'standard', description: '社員への支払', system: '支払管理' });
+  await call('edit_screen', { design: '支払', ops: [{ op: 'update', screen: '画面 1', name: '一覧' }] });
+  await call('set_app_relation', {
+    target: 'kintone', description: '出張の申請から旅費の支払までを、3 つのアプリで行う。社員名簿の社員番号で出張を申請し、精算の金額を支払管理へ渡す。',
+    steps: [
+      { key: 'a', role: '社員名簿', kind: 'input', text: '社員を登録する', ref: { design: '社員マスタ', screen: '詳細' } },
+      { key: 'b', role: SYS, kind: 'input', text: '出張を申請する', ref: { design: '出張申請', screen: '新規申請' } },
+      { key: 'c', role: SYS, kind: 'decision', text: '申請を承認する', ref: { design: '出張申請', screen: '承認', state: '承認待ち' } },
+      { key: 'd', role: SYS, kind: 'input', text: '旅費を精算する', ref: { design: '旅費精算', screen: '精算の入力' } },
+      { key: 'e', role: '支払管理', kind: 'input', text: '支払を登録する', ref: { design: '支払', screen: '一覧' } },
+      { key: 'f', role: '支払管理', kind: 'end', text: '振り込む' },
+    ],
+    edges: [
+      { from: 'a', to: 'b', label: '社員番号' }, { from: 'b', to: 'c' }, { from: 'c', to: 'b', label: '差し戻し' }, { from: 'c', to: 'd', label: '承認' },
+      { from: 'd', to: 'e', label: '精算の金額' }, { from: 'e', to: 'f' },
+    ],
+  });
+  await clearAiMarks();
+  await T(() => { window.__test__.aiView.warn = null; });
+  await sleep(150);
+}
+
 // ============================================================
 //  章ごとの撮影
 // ============================================================
@@ -681,12 +715,14 @@ const CHAPTERS = {
       { box: '.sys-block .sys-head', n: 4 },
       { box: { sel: '.sys-block .card', i: 0 }, n: 5 },
     ] });
-    // 2.2 左の一覧: システムの見出し・アプリの行・（アプリ未登録）の行・一覧の下の 2 つのボタン。番号は行の右の外に置く（行の数の字に重ねない）
+    // 2.2 左の一覧: システムの見出し・システムの名前（押すとシステムの画面。v2.0.0 #v2-4）・アプリの行・（アプリ未登録）の行・一覧の下の 2 つのボタン。
+    // 番号は行の右の外に置く（行の数の字に重ねない）。システムの名前の番号は、名前の右（「アプリ 1 件」の字との間の空き）に置く
     await shot('home_list', { clip: '.sys-list', pad: 8, anno: [
       { box: { sel: '.sys-list .sys-sec', i: 0 }, n: 1, pad: 0, at: 'r', bdx: 18 },
-      { box: { sel: '.sys-list .sys-item:not(.lone)', i: 0 }, n: 2, pad: 0, at: 'r', bdx: 18 },
-      { box: { sel: '.sys-list .sys-item.lone', i: 0 }, n: 3, pad: 0, at: 'r', bdx: 18 },
-      { box: '.sys-list .sys-new', n: 4, pad: 2, at: 'r', bdx: 18 },
+      { box: { sel: '.sys-list .sys-sec button.nm', i: 0 }, n: 2, pad: 2, at: 'r', bdx: 14 },
+      { box: { sel: '.sys-list .sys-item:not(.lone)', i: 0 }, n: 3, pad: 0, at: 'r', bdx: 18 },
+      { box: { sel: '.sys-list .sys-item.lone', i: 0 }, n: 4, pad: 0, at: 'r', bdx: 18 },
+      { box: '.sys-list .sys-new', n: 5, pad: 2, at: 'r', bdx: 18 },
     ] });
     await shot('home_card', { clip: { sel: '.sys-block .card', i: 0 }, anno: [{ box: { sel: '.sys-block .card .card-more', i: 0 }, n: 1, at: 'tr', pad: 2 }] });
     // カードの「…」のメニュー
@@ -1321,6 +1357,59 @@ const CHAPTERS = {
     await shot('sys_mpd', { clip: '.modal', pad: 12 });
     await closeDlg();
     await appDiagrams(yid);
+  },
+
+  // 7.13 システムの画面・7.14 アプリ相関図（v2.0.0 #v2-4）
+  async relation() {
+    await open();
+    await relationSample();
+    // システムの画面は、最初の画面の左の一覧で、システムの見出しの名前を押して開く
+    await click('.sys-list .sys-sec[data-target="kintone"] button.nm');
+    await sleep(400);
+    // 概要
+    await click('#sys-list .sys-entry[data-panel="overview"]');
+    await sleep(300);
+    await hideToast();
+    await rest();
+    await shot('rel_overview', { anno: [
+      { box: ['#sys-list .sys-entry[data-panel="overview"]', '#sys-list .sys-entry[data-panel="history"]'], n: 1, pad: 2, at: 'tr', bdx: -10 },
+      { box: ['#sys-list .sys-dhead', '#sys-list .rel-app'], n: 2, pad: 4, at: 'tr', bdx: -10 },
+      { box: '#sys-list .sys-add', n: 3, pad: 3, at: 'r', bdx: 14 },
+      { box: '#sys-view .itable', n: 4, pad: 2 },
+    ] });
+    // アプリ相関図（図全体が写るように「全体を表示」を押す）
+    await click('#sys-list .sys-entry[data-panel="swimlane"]');
+    await sleep(400);
+    await run('zoomFit');
+    await sleep(300);
+    await hideToast();
+    await rest();
+    await shot('rel_diagram', { anno: [
+      { box: '#toolbar', n: 1, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+      { box: '#sys-list .sys-entry[data-panel="swimlane"]', n: 2, pad: 2, at: 'tr', bdx: -10 },
+      { box: '#sys-swim .swim-lab', n: 3, pad: 2, at: 'tl' }, // レーンの見出し（アプリの名前）を全部囲む
+      { box: '#sys-box', n: 4, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+      { box: '#sys-side', n: 5, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+    ] });
+    // 工程を選び、右のパネルのリンク先が全部見えるところまで送る
+    await T(() => { const t = window.__test__; const o = t.findSwim(t.store.state, t.ui.systemId); t.selectStep(o.swimlane.steps.find((w) => w.text === '出張を申請する').id); });
+    await sleep(300);
+    await T(() => { const r = document.querySelector('#sys-side .sw-ref'); r.scrollIntoView({ block: 'end' }); document.querySelector('#sys-side').scrollTop += 16; document.documentElement.scrollTop = 0; });
+    await sleep(200);
+    await hideToast();
+    await rest();
+    await shot('rel_link', { anno: [
+      { box: '#sys-swim #swim-rs', n: 1, pad: 4, at: 'tl' }, // 選んだ工程（大きさを変える 8 つの四角を囲む）
+      { box: '#sys-side .sw-ref', n: 2, pad: 2, at: 'tl', bdx: -4 }, // 右上に置くと、見出しの字に重なる
+      { box: '#sys-side [data-action="sys-ref-open"]', n: 3, pad: 3, at: 'r', bdx: 14 },
+    ] });
+    // リンク先を開いた編集の画面のツールバーの「システムへ戻る」
+    await click('#sys-side [data-action="sys-ref-open"]');
+    await sleep(500);
+    await hideToast();
+    await rest();
+    // 番号は枠の中の左上の空いた所に置く（枠の角に置くと、切り抜きにウィンドウの題名の字が半分だけ入り、下の辺に置くと「戻る」の字に重なる）
+    await shot('rel_back', { clip: { sel: '#toolbar .rgroup', text: 'システムへ戻る' }, pad: 6, anno: [{ box: '#tb-home', n: 1, pad: 2, at: 'tl', bdx: 14, bdy: 14 }] });
   },
 
   // 8 章 AI とつなぐ
