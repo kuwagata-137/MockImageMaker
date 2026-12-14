@@ -138,7 +138,7 @@ async function boot(t, { state = sampleState(), materials = fakeMaterialsAPI(), 
 // ── 入口 ──
 test('入口: 窓口がないとき（ブラウザ・単体で開いた HTML）は、資料の行があっても資料の入口を出さない。資料を選んでもスイムレーン図にする', async (t) => {
   const { api, $, entries } = await boot(t, { materials: null });
-  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '設計ノート', '履歴']);
+  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '設計ノート', '履歴']);
   assert.equal(api.ui.sysPanel, 'swimlane', '開くときに資料を選んでも、スイムレーン図');
   assert.equal($('#sys-list [data-panel="materials"]'), null);
   api.openSystemPanel('roles');
@@ -148,17 +148,17 @@ test('入口: 窓口がないとき（ブラウザ・単体で開いた HTML）�
   api.goHome();
   api.openSystem('y-trip');
   assert.equal(api.ui.sysPanel, 'swimlane', '最後に開いた入口が資料でも、窓口がなければスイムレーン図');
-  assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'materials', 'notes', 'history']);
+  assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'appflow', 'appmap', 'materials', 'notes', 'history']);
 });
 
 test('入口: 窓口があれば 6 つ（概要・役割・スイムレーン図・資料・設計ノート・履歴）。資料の札は 📎・「資料」・「ファイル N つ」か「まだありません」', async (t) => {
   const { api, entries, entry } = await boot(t);
-  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '資料', '設計ノート', '履歴']);
-  assert.deepEqual(entries()[3], ['📎', '資料', 'ファイル 5 つ']);
+  assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '資料', '設計ノート', '履歴']);
+  assert.deepEqual(entries()[5], ['📎', '資料', 'ファイル 5 つ']); // 画面遷移図・関連図（v2.0.0 #v2-3）の後
   assert.equal(entry('materials').classList.contains('active'), true);
   assert.equal(api.ui.sysPanel, 'materials');
   api.openSystem('y-eq', { panel: 'materials' });
-  assert.deepEqual(entries()[3], ['📎', '資料', 'まだありません']);
+  assert.deepEqual(entries()[5], ['📎', '資料', 'まだありません']);
   click(entry('roles'));
   click(entry('materials'));
   assert.equal(api.ui.sysPanel, 'materials');
@@ -251,7 +251,7 @@ test('「＋ 資料を追加する…」: pick の返事の行を足す（元に
     ['出張報告書.docx', 'Word', '', ['この資料を読む', 'この資料を削除する']],
     ['古い報告書.doc', 'Word（古い形）', '古い形のため読めません', ['この資料を読む（×）', 'この資料を削除する']],
   ]);
-  assert.equal(entries()[3][2], 'ファイル 7 つ');
+  assert.equal(entries()[5][2], 'ファイル 7 つ');
   assert.equal(toast(), '資料を 2 つ追加しました。「出張の動画.mp4」は追加できませんでした。ファイルが大きすぎます（50MB まで）。'
     + '古い形（.doc・.xls）のファイルは読めません。新しい形で保存し直して追加してください。');
   api.runCommand('undo');
