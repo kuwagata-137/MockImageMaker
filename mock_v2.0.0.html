@@ -5201,13 +5201,19 @@ const bizRevisionTitle = (r) => (r.kind === 'import' ? 'MPD を取り込み直�
 const BIZ_IMPORT_ROWS_MAX = 10; // 「MPD を取り込み直す前の状態」の行は、業務フロー図ごとに新しい方から 10 行まで（Claude が決めた。「戻す前の状態」と同じ数）
 // 工程がリンク先を指しているか（システム・アプリ・画面設計のどれか）
 const bizStepLinked = (w) => !!(w.ref.target || w.ref.appId || w.ref.designId);
-// 工程のリンク先の名前 { system（システムの名前）, target, app, design, screen, state }（指していないものは null）。システムは、書いたシステム、
-// なければリンク先のアプリのシステム、なければ画面設計のシステム
+// 工程のリンク先に選んだシステム。リンク先のアプリがあれば、アプリの今のシステム（アプリを後からほかのシステムへ移しても、札と一覧を合わせるため）。
+// なければ選んだシステム（ref.target）。どちらもなければ ''
+function bizRefTarget(state, ref) {
+  const app = ref.appId ? findSystem(state, ref.appId) : null;
+  return app ? app.target : str(ref.target);
+}
+// 工程のリンク先の名前 { system（システムの名前）, target, app, design, screen, state }（指していないものは null）。システムは bizRefTarget、
+// なければ画面設計のシステム
 function bizRefNames(state, ref) {
   const r = isObj(ref) ? ref : {};
-  const app = r.appId ? findSystem(state, r.appId) : null;
   const d = r.designId ? findDesign(state, r.designId) : null;
-  const target = str(r.target) || (app ? app.target : '') || (d ? str(d.target) : '');
+  const app = r.appId ? findSystem(state, r.appId) : null;
+  const target = bizRefTarget(state, r) || (d ? str(d.target) : '');
   return { ...swimRefNames(state, r), target: target || null, system: target ? targetLabel(target) : null, app: r.appId ? (app ? app.name : '（ないアプリ）') : null };
 }
 // 工程の下の札の文字（「システム › 画面設計 › 画面」。画面設計を指していなければアプリ。どれも指していなければ ''）
@@ -5235,8 +5241,8 @@ function bizLinks(state, f) {
     let row = null;
     if (d && !d.trashedAt) {
       const home = app && !app.trashedAt && app.designIds.includes(d.id) ? app : systemsOf(state, d.id)[0] || null;
-      row = { key: 'd:' + d.id, kind: 'design', id: d.id, name: d.name, path: [targetLabel(str(r.target) || (home ? home.target : d.target)), home ? home.name : null].filter(Boolean).join(' › ') };
-    } else if (app && !app.trashedAt) row = { key: 'y:' + app.id, kind: 'app', id: app.id, name: app.name, path: targetLabel(str(r.target) || app.target) };
+      row = { key: 'd:' + d.id, kind: 'design', id: d.id, name: d.name, path: [targetLabel(bizRefTarget(state, r) || (home ? home.target : d.target)), home ? home.name : null].filter(Boolean).join(' › ') };
+    } else if (app && !app.trashedAt) row = { key: 'y:' + app.id, kind: 'app', id: app.id, name: app.name, path: targetLabel(app.target) };
     else if (str(r.target)) row = { key: 't:' + r.target, kind: 'target', id: r.target, name: targetLabel(r.target), path: 'システム' };
     if (!row) return;
     if (!rows.has(row.key)) rows.set(row.key, { ...row, steps: [] });
@@ -5250,7 +5256,10 @@ function bizStepsUsingDesign(state, designId) {
 }
 // MPD の案（bdmPlan の返事 { roles, steps: [{ key, role, col, kind, text, memo, src }], edges, orientation }）で、業務フロー図 f の役割とスイムレーン図を
 // 作り直した中身を返す（f は書き換えない。取り込み直す前の確認のウィンドウの数にも使う）。materialId は、案を作った MPD の資料の行の id（工程の src.material）。
-// 照合: 今の工程の src.id と案の工程の key（MPD の箱の id）が同じで、文字か役割の名前のどちらかが同じ工程を、同じ工程とみなす（別の MPD の箱と取り違えないため）。
+// 照合は 2 段（どちらも、比べる文字と役割の名前は、取り込んだ時の MPD のもの〔src.text・src.role〕と今の工程のもの）:
+//   1 段目: 今の工程の src.id と案の工程の key（MPD のシェイプの id）が同じで、文字か役割の名前のどちらかが同じ工程（別の MPD のシェイプと取り違えないため）。
+//   2 段目: 1 段目で照合できなかった案の工程は、まだ照合していない工程のうち、文字と役割の名前が両方同じ工程（業務フロー図で追加して MPD に出力した工程と、
+//   MPD で作り直したシェイプ。出力した MPD を取り込み直しても、工程が重ならないため）。
 //   同じ工程は、工程の id・リンク先（ref）・見た目・大きさ・グループを保ち、役割・列・種類・文字・メモ・src を案のものにし、覚えた位置（pos）は外す（MPD の列から置き直す）。
 // 照合できない案の工程は、新しい工程として追加する。MPD から取り込んだ工程（src のある工程）で照合できなかったものは、削除する（MPD で削除した工程。リンク先も消える）。
 // 業務フロー図で追加した工程（src のない工程）は残す。役割は、案の役割の並び（同じ名前の今の役割を使い回す）の後に、残した工程の役割を続ける。
@@ -5269,15 +5278,19 @@ function bizReimport(f, plan, materialId) {
   const roleIdOf = new Map(roles.map((r) => [r.name, r.id]));
   const fromMpd = (w) => isObj(w.src) && w.src.id != null;
   const used = new Set();
-  // 比べる文字と役割は、取り込んだ時の MPD の文字と役割（src.text・src.role）。ない時は今の工程の文字と役割
-  const matchOf = (p, key) => steps0.find((w) => !used.has(w.id) && fromMpd(w) && String(w.src.id) === key
-    && ((str(w.src.text) || w.text).trim() === str(p.text).trim() || (str(w.src.role) || roleName0.get(w.roleId)) === planRoleName(p.role)));
+  const sameText = (w, p) => { const t = str(p.text).trim(); return w.text.trim() === t || (fromMpd(w) && str(w.src.text).trim() === t); };
+  const sameRole = (w, p) => { const n = planRoleName(p.role); return roleName0.get(w.roleId) === n || (fromMpd(w) && str(w.src.role) === n); };
+  const keyOf = (p) => (p.key == null ? '' : String(p.key));
+  const take = (w) => { if (w) used.add(w.id); return w || null; };
+  const byShape = (p) => steps0.find((w) => !used.has(w.id) && fromMpd(w) && String(w.src.id) === keyOf(p) && (sameText(w, p) || sameRole(w, p)));
+  const byName = (p) => steps0.find((w) => !used.has(w.id) && sameText(w, p) && sameRole(w, p));
+  const olds = psteps.map((p) => take(keyOf(p) ? byShape(p) : null)); // 1 段目
+  psteps.forEach((p, i) => { if (!olds[i]) olds[i] = take(byName(p)); }); // 2 段目
   const stats = { matched: 0, added: 0, removed: 0, removedLinked: 0, kept: 0 };
   const idByKey = new Map();
-  const next = psteps.map((p) => {
-    const key = p.key == null ? '' : String(p.key);
-    const old = key ? matchOf(p, key) : null;
-    if (old) used.add(old.id);
+  const next = psteps.map((p, i) => {
+    const key = keyOf(p);
+    const old = olds[i];
     stats[old ? 'matched' : 'added'] += 1;
     const { pos, ...keep } = old ? clone(old) : {};
     const w = {
@@ -5313,13 +5326,19 @@ function bizReimport(f, plan, materialId) {
   const swimlane = normalizeSwimlane({ ...clone(rest), ...(orient === 'vertical' ? { orientation: 'vertical' } : {}), steps: swimAutoCols(all, edges), edges });
   return { roles, swimlane, keys: [...new Set(psteps.map((p) => (p.key == null ? '' : String(p.key))).filter(Boolean))], stats };
 }
-// MPD に出力する時の渡す形（bdmExportPlan に、元の MPD の対応しない箱を残す keepOriginal と、業務フロー図で削除した工程の箱 dropBoxes を足す。bdm-compose.js）。
-// dropBoxes は、取り込んだ MPD の箱（source.keys）のうち、今の業務フロー図に、その箱から取り込んだ工程がないもの
+// 工程が対応している、今の元にした MPD のシェイプの id（なければ null）。取り込み直し（bizReimport）がシェイプの id で照合するのに合わせ、
+// 資料の行の id ではなく、今の元にした MPD（source.keys）にそのシェイプの id があるかで決める（履歴から戻した工程の src は、前の MPD の資料の行を指すため）
+function bizStepBox(f, w) {
+  if (!f.source || !isObj(w.src) || w.src.id == null) return null;
+  const key = String(w.src.id);
+  return f.source.keys.includes(key) ? key : null;
+}
+// MPD に出力する時の渡す形（bdmExportPlan に、元の MPD の対応しないシェイプを残す keepOriginal と、業務フロー図で削除した工程のシェイプ dropBoxes を足す。bdm-compose.js）。
+// 工程のシェイプは bizStepBox。dropBoxes は、取り込んだ MPD のシェイプ（source.keys）のうち、出力する工程のどれも対応していないもの
 function bizExportPlan(f) {
-  const src = f.source;
-  const { plan, dropped } = bdmExportPlan(f, src ? src.id : null);
-  const held = new Set(f.swimlane.steps.filter((w) => isObj(w.src) && src && w.src.material === src.id && w.src.id != null).map((w) => String(w.src.id)));
-  return { plan: { ...plan, keepOriginal: true, dropBoxes: src ? src.keys.filter((k) => !held.has(k)) : [] }, dropped };
+  const { plan, dropped } = bdmExportPlan(f, null, (w) => bizStepBox(f, w));
+  const held = new Set(plan.steps.map((st) => st.box).filter(Boolean));
+  return { plan: { ...plan, keepOriginal: true, dropBoxes: f.source ? f.source.keys.filter((k) => !held.has(k)) : [] }, dropped };
 }
 
 function normalizeState(raw, schemaVersion) {
@@ -8633,7 +8652,7 @@ function renderHome() {
         <p class="home-note">画面設計 1 つを、データベース 1 つ（ボックス）として描きます。ボックスを押すと、その画面設計を開きます。ドラッグで動かすと、その位置を覚えます。</p>
         ${mapLegendHtml()}
         <div class="map-canvas" id="home-map">${mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
-        <p class="home-note">システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
+        <p class="home-note">システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。業務フロー図を押すと、複数のシステムにまたがる業務の流れの図を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
         <div id="home-cards">${renderHomeGroups()}</div>
         <div class="trash" id="home-trash">${renderTrash()}</div>`}
       </section>
@@ -13224,7 +13243,14 @@ const SWIM_ARRANGE_ICONS = {
   frame: '<svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><rect x="1" y="2.5" width="20" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>'
     + '<rect x="1" y="2.5" width="20" height="3.5" rx="2" fill="currentColor" opacity=".35"/></svg>',
 };
-// 「全体を表示」の説明（向きで変える。q141）
+// 図の名前（システムの画面のツールバーの説明に使う）。アプリ相関図・業務フロー図・アプリのスイムレーン図（v2.0.0 #v2-5）
+const swimDiagramName = (id) => (isRelationId(id) ? 'アプリ相関図' : isBizFlowId(id) ? '業務フロー図' : 'スイムレーン図');
+// 「全体を表示」の説明（向きで変える。q141）。アプリ相関図と業務フロー図は、図の名前を入れる（swimFitTitle）
+function swimFitTitle(id, orient) {
+  const n = swimDiagramName(id);
+  if (n === 'スイムレーン図') return SWIM_FIT_TITLES[orient];
+  return orient === 'vertical' ? `${n}の全体（幅と高さ）が、表示領域に収まる倍率にします` : `${n}の幅を、表示領域の幅に合わせます`;
+}
 const SWIM_FIT_TITLES = {
   horizontal: 'スイムレーン図の幅を、スイムレーン図を出す所の幅に合わせます',
   vertical: 'スイムレーン図の全体（幅と高さ）が、スイムレーン図を出す所に収まる倍率にします',
@@ -13277,10 +13303,10 @@ function sysToolbarHtml() {
         listBtn('data-action="swim-frame" id="sys-frame" title="図をドラッグして、見出しの帯つきの枠を描きます。見出しをダブルクリックすると名前を変えられます（Esc でやめる）"', SWIM_ARRANGE_ICONS.frame, 'グループ枠'),
       ].join(''), 'fold-list'),
     group('表示', `<div class="stack">
-      <button class="tbtn" data-action="zoom-in" data-sys-zoom title="スイムレーン図を拡大（Ctrl+＋）">＋ 拡大</button>
-      <button class="tbtn" data-action="zoom-out" data-sys-zoom title="スイムレーン図を縮小（Ctrl+－）">－ 縮小</button></div>
+      <button class="tbtn" data-action="zoom-in" data-sys-zoom title="${swimDiagramName(ui.systemId)}を拡大（Ctrl+＋）">＋ 拡大</button>
+      <button class="tbtn" data-action="zoom-out" data-sys-zoom title="${swimDiagramName(ui.systemId)}を縮小（Ctrl+－）">－ 縮小</button></div>
       <div class="stack">
-      <button class="tbtn" data-action="zoom-fit" data-sys-zoom id="sys-zoom-fit" title="${esc(SWIM_FIT_TITLES.horizontal)}">⊡ 全体を表示</button>
+      <button class="tbtn" data-action="zoom-fit" data-sys-zoom id="sys-zoom-fit" title="${esc(swimFitTitle(ui.systemId, 'horizontal'))}">⊡ 全体を表示</button>
       <button class="tbtn zoom-label" data-action="zoom-reset" data-sys-zoom id="sys-zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button></div>`),
   ].join('');
 }
@@ -13300,7 +13326,7 @@ function updateSysToolbar() {
   $('#sys-paste').disabled = !zoomable || store.isViewing || !swimClip;
   $('#sys-paste').classList.toggle('on', zoomable && !!ui.swimPaste);
   const y = zoomable ? findSwim(store.state, ui.systemId) : null;
-  $('#sys-zoom-fit').title = SWIM_FIT_TITLES[swimOrientOf(y)];
+  $('#sys-zoom-fit').title = swimFitTitle(ui.systemId, swimOrientOf(y));
   $('#sys-arrange').disabled = !zoomable || store.isViewing;
   // 組「スペース」「グループ」（v1.03 段階 D）
   const editable = zoomable && !store.isViewing;
@@ -13623,7 +13649,7 @@ function sysRolesHtml(y) {
       <input type="text" data-sy="role-name" data-role="${esc(r.id)}" maxlength="${NAME_MAX}" value="${esc(r.name)}" aria-label="${i + 1} つ目の役割の名前">
       <input type="text" data-sy="role-memo" data-role="${esc(r.id)}" value="${esc(r.memo)}" placeholder="この役割の人・部署など" aria-label="${what}のメモ">
       <button class="sw-dot" data-action="sys-role-color" data-id="${esc(r.id)}" style="background:${r.hd || '#e8eef6'}" title="レーンの色を変えます" aria-label="${what}のレーンの色" aria-expanded="${ui.roleColorFor === r.id}"></button>
-      <label class="sys-lanew" title="レーンの${dim}（空にすると自動）。スイムレーン図では、レーンの境目をドラッグしても変えられます">${dim}<input type="number" data-sy="role-lanew" data-role="${esc(r.id)}" min="${SWIM_LANE_MIN}" step="${SWIM_LANE_SNAP}" value="${swimLaneSize(y, r.id)}" aria-label="${what}のレーンの${dim}"></label>
+      <label class="sys-lanew" title="レーンの${dim}（空にすると自動）。${isBizFlow(y) ? '業務フロー図' : 'スイムレーン図'}では、レーンの境目をドラッグしても変えられます">${dim}<input type="number" data-sy="role-lanew" data-role="${esc(r.id)}" min="${SWIM_LANE_MIN}" step="${SWIM_LANE_SNAP}" value="${swimLaneSize(y, r.id)}" aria-label="${what}のレーンの${dim}"></label>
       <span class="cnt">${k ? `工程 ${k} つ` : '工程なし'}</span>
       ${btn('sys-role-up', r.id, `${what}を上へ`, '↑', !i)}${btn('sys-role-down', r.id, `${what}を下へ`, '↓', i === n - 1)}${btn('sys-role-del', r.id, `${what}を削除`, '✕', false)}</div>`
       + (ui.roleColorFor === r.id ? sysRoleColorsHtml(r) : '');
@@ -14385,7 +14411,7 @@ function bizStepRefHtml(f, w) {
   const id = esc(w.id);
   const ref = w.ref;
   const names = bizRefNames(S, ref);
-  const target = str(ref.target);
+  const target = bizRefTarget(S, ref);
   const known = aiKnownTargets(S);
   const tOpts = [['', '（なし）'], ...known.map((t) => [t, targetLabel(t)])];
   if (target && !known.includes(target)) tOpts.push([target, targetLabel(target)]);
@@ -14424,7 +14450,7 @@ function bizStepSourceHtml(f, w) {
   if (!isObj(s) || s.id == null) text = 'MPD にない工程です（この業務フロー図で追加した工程）。MPD に出力すると、MPD に追加します。';
   else {
     const what = `「${str(s.text) || swimStepName(w)}」${str(s.role) ? `（レーン「${str(s.role)}」）` : ''}`;
-    text = f.source && s.material === f.source.id ? `${what}と対応しています。` : `${what}と対応しています（前に取り込んだ MPD の工程です。MPD に出力すると、新しいシェイプにします）。`;
+    text = bizStepBox(f, w) ? `${what}と対応しています。` : `${what}から取り込んだ工程です。今の元にした MPD にはこのシェイプがないため、MPD に出力すると新しいシェイプにします。`;
   }
   return `<div class="biz-src"><div class="sw-ref-title">元にした MPD の工程</div><p>${esc(text)}</p></div>`;
 }
@@ -14443,7 +14469,7 @@ function bizRefAfterPick(ref0, k, v) {
   const S = store.state;
   const ref = clone(ref0);
   if (k === 'ref-target') {
-    if ((v || '') === str(ref.target)) return null;
+    if ((v || '') === bizRefTarget(S, ref)) return null;
     if (v) ref.target = v; else delete ref.target;
     const app = ref.appId ? findSystem(S, ref.appId) : null;
     if (v && app && app.target !== v) delete ref.appId;
@@ -14972,11 +14998,12 @@ const mpdExportApi = () => {
 };
 // 資料の窓口に渡す形（bdm-export.js の readExportPlan）。lanes は役割の並びの名前、作業の lane はその番号。box は、作業を同じ資料（src.material）の
 // MPD の箱から読んだときだけ、その箱の id（元の箱の位置と見た目を使い回す）。役割の見つからない作業と、その作業につながる矢印は外し、外した作業の数を dropped に返す
-function bdmExportPlan(y, materialId) {
+// boxOfStep を渡すと、作業の元の箱をそれで決める（業務フロー図の bizExportPlan。v2.0.0 #v2-5）
+function bdmExportPlan(y, materialId, boxOfStep = null) {
   const laneOf = new Map(y.roles.map((r, i) => [r.id, i]));
   const steps = y.swimlane.steps.filter((w) => laneOf.has(w.roleId));
   const keys = new Set(steps.map((w) => w.id));
-  const boxOf = (w) => (isObj(w.src) && w.src.material === materialId && w.src.id != null ? String(w.src.id) : null);
+  const boxOf = boxOfStep || ((w) => (isObj(w.src) && w.src.material === materialId && w.src.id != null ? String(w.src.id) : null));
   // 見た目（段階 D・q161）: 人が決めた欄だけ渡す（色・枠・点線・文字の大きさと揃え・矢印の点線・レーンの色）。グループとグループ枠は渡さない
   // 見た目のない図は、今までと同じ形（look・laneColors の欄を付けない）
   const lookOf = (w) => { const o = {}; SWIM_STEP_LOOK.forEach((k) => { if (w[k] != null) o[k] = w[k]; }); return Object.keys(o).length ? { look: o } : {}; };
@@ -23964,8 +23991,8 @@ function aiTextEntries(state) {
       put(`step/${y.id}/${w.id}/memo`, 'stepMemo', `スイムレーン図の工程「${w.text}」のメモ`, w.memo);
     });
   });
-  // システムの説明とアプリ相関図の工程（v2.0.0 #v2-4）。システムの画面には設計ノートがないので、設計ノートを案内しない（noNotes）
-  const sys = { noNotes: true };
+  // システムの説明とアプリ相関図の工程（v2.0.0 #v2-4）。システムの画面には設計ノートがないので、設計ノートを案内しない（noNotes。設計ノートがない画面の名前）
+  const sys = { noNotes: 'システムの画面' };
   Object.entries(relationRecords(state)).filter(([, r]) => isObj(r)).forEach(([t, r]) => {
     put(`relation/${t}`, 'description', `システム「${targetLabel(t)}」の説明`, r.description, sys);
     r.swimlane.steps.forEach((w) => {
@@ -23973,10 +24000,19 @@ function aiTextEntries(state) {
       put(`relstep/${t}/${w.id}/memo`, 'stepMemo', `アプリ相関図の工程「${w.text}」のメモ`, w.memo, sys);
     });
   });
+  // 業務フロー図の説明と工程（v2.0.0 #v2-5）。業務フロー図の画面にも設計ノートがないので、設計ノートを案内しない
+  const biz = { noNotes: '業務フロー図の画面' };
+  bizFlowsOf(state).forEach((f) => {
+    put(`biz/${f.id}`, 'description', `業務フロー図「${f.name}」の説明`, f.description, biz);
+    f.swimlane.steps.forEach((w) => {
+      put(`bizstep/${f.id}/${w.id}/text`, 'step', `業務フロー図の工程「${w.text}」`, w.text, biz);
+      put(`bizstep/${f.id}/${w.id}/memo`, 'stepMemo', `業務フロー図の工程「${w.text}」のメモ`, w.memo, biz);
+    });
+  });
   return out;
 }
 // 1 つの説明文について、修正を促すメッセージを返す（ルールに合っていれば空文字列）
-function aiTextWarning({ kind, label, text, noNotes = false }) {
+function aiTextWarning({ kind, label, text, noNotes = '' }) {
   const n = [...text].length;
   const limit = AI_TEXT_LIMITS[kind];
   const traces = AI_TEXT_TRACES.filter(([, re]) => re.test(text)).map(([name]) => name);
@@ -23984,7 +24020,7 @@ function aiTextWarning({ kind, label, text, noNotes = false }) {
   return label + (n > limit ? `が ${n} 字あります（目安 ${limit} 字）。` : 'を確認してください。')
     + (traces.length ? `${traces.join('・')}が含まれています。` : '')
     + (n > limit ? '簡潔に書き直し、' : '')
-    + (noNotes ? '検討の経緯と理由は書かないでください（システムの画面には設計ノートがありません。read_guide の "writing"）。' : '検討の経緯と理由は設計ノートに書いてください（read_guide の "writing"）。');
+    + (noNotes ? `検討の経緯と理由は書かないでください（${noNotes}には設計ノートがありません。read_guide の "writing"）。` : '検討の経緯と理由は設計ノートに書いてください（read_guide の "writing"）。');
 }
 // 依頼の前（before）と後（after）の説明文を比べ、新しく書いた説明文・変わった説明文のうち、ルールに合わないものについて、修正を促すメッセージを並べて返す
 function aiTextWarnings(before, after) {
@@ -26078,7 +26114,7 @@ function aiBizStepRef(S, ref) {
 function aiBizStepSrc(f, w) {
   const s = w.src;
   if (!isObj(s) || s.id == null) return null;
-  return { id: String(s.id), text: str(s.text), role: str(s.role), inSource: !!f.source && s.material === f.source.id };
+  return { id: String(s.id), text: str(s.text), role: str(s.role), inSource: bizStepBox(f, w) != null };
 }
 // 業務フロー図の中身。多いときは、役割・工程・矢印・リンク先 の順に分ける（説明は最初のページだけ）。工程と矢印は、そのまま set_business_flow に渡せる形
 function aiGetBizFlow(args) {

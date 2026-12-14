@@ -173,3 +173,17 @@ test('AI: get_view_image の flow で、業務フロー図の画像（工程の�
   ng(await call('get_view_image', { flow: 'bf-trip', system: 'y-trip', view: 'swimlane' }), 'bad_request');
   ng(await call('get_view_image', { flow: 'bf-trip', view: 'map' }), 'bad_request');
 });
+
+test('AI: set_business_flow も説明文を点検する。業務フロー図の説明と工程に日付・長い文を書くと warnings で修正を促す（設計ノートは案内しない）。変えていない工程は点検しない', async (t) => {
+  const { call } = await boot(t);
+  const r = ok(await call('set_business_flow', { flow: 'bf-trip', description: '2026-12-01 に決めた出張の流れ', links: [{ step: 'w-1', ref: null }] }));
+  assert.deepEqual(r.warnings, [
+    '業務フロー図「出張申請の流れ」の説明を確認してください。日付が含まれています。検討の経緯と理由は書かないでください（業務フロー図の画面には設計ノートがありません。read_guide の "writing"）。',
+  ]);
+  const g = ok(await call('get_business_flow', { flow: 'bf-trip' }));
+  const steps = [...g.steps, { role: '経理', text: '出張旅費の精算書を受け取って内容を確認し、仮払いと相殺する' }];
+  const r2 = ok(await call('set_business_flow', { flow: 'bf-trip', steps }));
+  assert.equal(r2.warnings.length, 1, '変えていない工程は点検しない');
+  assert.match(r2.warnings[0], /^業務フロー図の工程「出張旅費の精算書を受け取って内容を確認し、仮払いと相殺する」が \d+ 字あります（目安 20 字）。/);
+  assert.match(r2.warnings[0], /業務フロー図の画面には設計ノートがありません/);
+});

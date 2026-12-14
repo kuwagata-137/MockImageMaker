@@ -426,6 +426,121 @@ test('MPD に出力: 元にした MPD を元にし、対応しないシェイプ
   assert.equal(b.materials.calls.export.length, 1);
 });
 
+// ── 出力と取り込み直しの繰り返し・履歴から戻した後の出力（v2.0.0 #v2-5。検査で見つかった直し）──
+// ［MPD に出力する］を押し、出力した MPD の図の中身を返す
+async function exportNow(b) {
+  const k = b.materials.calls.export.length;
+  b.$('#toast').textContent = '';
+  click(b.$('#toolbar [data-action="sys-biz-export"]'));
+  await waitFor(() => b.materials.calls.export.length === k + 1 && /MPD に出力しました/.test(b.toast()), { label: '出力' });
+  return extractBdmState(b.materials.calls.lastHtml);
+}
+// ［MPD を取り込み直す］で st を選び、確認のウィンドウの［MPD を取り込み直す］を押す。戻り値は確認のウィンドウの数の行
+async function reimportNow(b, st, name) {
+  b.materials.queue.push({ name, state: st });
+  b.$('#toast').textContent = '';
+  click(b.$('#toolbar [data-action="sys-biz-reimport"]'));
+  await waitFor(() => b.dialog(), { label: '確認のウィンドウ' });
+  const rows = b.$$('#dialog-root .biz-stats tr').map((tr) => tr.textContent.replace(/\s+/g, ''));
+  b.ok();
+  await waitFor(() => /取り込み直しました|同じ中身/.test(b.toast()), { label: 'お知らせ' });
+  return rows;
+}
+const statsOf = (b, id, st) => plain(b.api.bizReimport(b.api.findBizFlow(b.S(), id), bdmPlan(st), 'm-x').stats);
+
+test('出力した MPD を取り込み直す: 業務フロー図で追加した工程は、文字と役割の名前で照合し、重ならない。出力と取り込み直しを繰り返しても、工程とシェイプは増えない', async (t) => {
+  const b = await boot(t);
+  const { id, mine } = await linkedFlow(b);
+  b.api.actions.updateStep(id, mine, { ref: { appId: 'y-pay', target: 'salesforce' } });
+  const edges0 = b.flow(id).swimlane.edges.length;
+  const st1 = await exportNow(b);
+  const shape1 = st1.nodes.find((n) => n.text === '旅費規程を見る');
+  assert.ok(shape1, '業務フロー図で追加した工程は、新しいシェイプ');
+  assert.deepEqual(statsOf(b, id, st1), { matched: 9, added: 0, removed: 0, removedLinked: 0, kept: 0 });
+  assert.deepEqual((await reimportNow(b, st1, '出力した図.html'))[0], '照合できた工程（リンク先を残す）9つ');
+  const after1 = b.flow(id);
+  assert.equal(after1.swimlane.steps.length, 9, '「旅費規程を見る」は 1 つのまま');
+  const w = after1.swimlane.steps.find((x) => x.id === mine);
+  assert.equal(w.src.id, shape1.id, '照合した工程は、出力したシェイプと対応する');
+  assert.deepEqual(w.ref, { appId: 'y-pay', target: 'salesforce', designId: null, screenId: null, stateId: null }, 'リンク先を保つ');
+  assert.equal(after1.swimlane.edges.length, edges0, '矢印も重ならない');
+  // 2 回目の出力は、すべての工程が元にした MPD のシェイプを使い、シェイプは増えない。取り込み直しても工程は増えない
+  const st2 = await exportNow(b);
+  assert.ok(b.materials.calls.export[1].plan.steps.every((s) => s.box), 'どの工程も、元にした MPD のシェイプを使う');
+  assert.deepEqual(b.materials.calls.export[1].plan.dropBoxes, []);
+  assert.equal(st2.nodes.length, st1.nodes.length, 'シェイプの数は同じ');
+  assert.equal(st2.nodes.filter((n) => n.text === '旅費規程を見る').length, 1);
+  assert.deepEqual(statsOf(b, id, st2), { matched: 9, added: 0, removed: 0, removedLinked: 0, kept: 0 });
+  await reimportNow(b, st2, '出力した図（2 回目）.html');
+  const after2 = b.flow(id);
+  assert.deepEqual(after2.swimlane.steps.map((x) => x.id), after1.swimlane.steps.map((x) => x.id), '工程の id を保つ');
+  assert.equal(after2.swimlane.edges.length, edges0);
+  const st3 = await exportNow(b);
+  assert.equal(st3.nodes.length, st1.nodes.length, '3 回目の出力でもシェイプの数は同じ');
+});
+
+test('履歴から戻した後の出力: 今の元にした MPD にあるシェイプを使う（MPD を取り込み直す前の状態・AI が変更する前の状態のどちらに戻しても）。出力した MPD を取り込み直すと、全部の工程を照合する', async (t) => {
+  const b = await boot(t);
+  const { id } = await linkedFlow(b);
+  const r = await b.api.aiDispatch('set_business_flow', { flow: id, links: [{ step: '上長が承認する', ref: { app: '出張申請アプリ' } }] }, { session: 's-1', client: 'claude-code' });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  await reimportNow(b, mpdV2Reordered(), '出張申請の流れ（第 2 版）.html');
+  const rowOf = (kind) => b.flow(id).revisions.find((x) => x.kind === kind).id;
+  for (const kind of ['import', 'ai']) {
+    assert.equal(b.api.actions.restoreBizFlowRevision(id, rowOf(kind)), true, `${kind} の行に戻す`);
+    const f = b.flow(id);
+    assert.equal(f.source.name, '出張申請の流れ（第 2 版）.html', '元にした MPD は新しい版のまま');
+    const st = await exportNow(b);
+    const req = b.materials.calls.export.at(-1);
+    const box = new Map(f.swimlane.steps.map((w) => [w.text, req.plan.steps.find((s) => s.key === w.id).box]));
+    for (const text of ['開始', '出張を申請する', '出張申請システムに入力', '上長が承認する', '承認されたか', '概算払いを処理する', '終了']) {
+      assert.ok(box.get(text), `${kind}: 「${text}」は新しい版の MPD のシェイプを使う`);
+    }
+    assert.equal(box.get('出張精算書'), null, `${kind}: 新しい版の MPD にないシェイプの工程は、新しいシェイプ`);
+    assert.deepEqual(req.plan.dropBoxes, ['e30'], `${kind}: 戻した中身にない工程のシェイプだけを外す`);
+    assert.deepEqual(statsOf(b, id, st), { matched: 9, added: 0, removed: 0, removedLinked: 0, kept: 0 }, `${kind}: 出力した MPD を取り込み直すと、全部の工程を照合する`);
+  }
+  // 右のパネルの「元にした MPD の工程」も、今の元にした MPD にシェイプがあるかで書く
+  b.api.openSystemPanel('swimlane');
+  b.api.selectStep(b.flow(id).swimlane.steps.find((w) => w.text === '出張精算書').id);
+  assert.match(b.side(), /今の元にした MPD にはこのシェイプがないため、MPD に出力すると新しいシェイプにします/);
+  b.api.selectStep(b.flow(id).swimlane.steps.find((w) => w.text === '開始').id);
+  assert.match(b.side(), /「開始」（レーン「申請者」）と対応しています。/);
+});
+
+test('リンク先のアプリを後からほかのシステムへ移すと、工程の札・左の一覧・右のパネルのシステムは、アプリの今のシステムにする', async (t) => {
+  const b = await boot(t);
+  const { id, w5 } = await linkedFlow(b);
+  b.api.openSystemPanel('swimlane');
+  assert.match(b.node(w5.id).textContent, /kintone › 出張申請 › 申請の入力/);
+  b.api.actions.updateSystem('y-trip', { target: 'salesforce' });
+  b.api.openSystem(id);
+  b.api.openSystemPanel('swimlane');
+  assert.match(b.node(w5.id).textContent, /Salesforce › 出張申請 › 申請の入力/, '工程の札');
+  assert.match(b.list(), /出張申請Salesforce›出張申請アプリ/, '左の一覧');
+  b.api.selectStep(w5.id);
+  assert.equal(b.$('#sys-side select[data-sw="ref-target"]').value, 'salesforce', '右のパネルのシステム');
+  assert.equal(b.$('#sys-side select[data-sw="ref-app"]').value, 'y-trip', 'アプリはそのまま選べる');
+  const g = await b.api.aiDispatch('get_business_flow', { flow: id }, { session: 's-1', client: 'claude-code' });
+  assert.equal(plain(g).result.steps.find((w) => w.id === w5.id).ref.target, 'Salesforce', 'AI の返事も同じ');
+});
+
+test('業務フロー図の画面の文言: ツールバーの拡大・縮小・全体を表示と、役割のレーンの欄の説明は「業務フロー図」と書く。アプリ相関図は「アプリ相関図」、アプリは今のまま', async (t) => {
+  const b = await boot(t);
+  const id = await addFlow(b);
+  const titles = () => ['zoom-in', 'zoom-out', 'zoom-fit'].map((a) => b.$(`#toolbar [data-action="${a}"]`).title);
+  assert.deepEqual(titles(), ['業務フロー図を拡大（Ctrl+＋）', '業務フロー図を縮小（Ctrl+－）', '業務フロー図の全体（幅と高さ）が、表示領域に収まる倍率にします']);
+  b.api.openSystemPanel('roles');
+  assert.ok(b.$$('#sys-view .sys-lanew').every((el) => /業務フロー図では、レーンの境目をドラッグしても変えられます/.test(el.title)));
+  b.api.openSystem(b.api.relationId('kintone'));
+  assert.deepEqual(titles(), ['アプリ相関図を拡大（Ctrl+＋）', 'アプリ相関図を縮小（Ctrl+－）', 'アプリ相関図の幅を、表示領域の幅に合わせます']);
+  b.api.openSystem('y-trip');
+  assert.deepEqual(titles(), ['スイムレーン図を拡大（Ctrl+＋）', 'スイムレーン図を縮小（Ctrl+－）', 'スイムレーン図の幅を、スイムレーン図を出す所の幅に合わせます']);
+  b.api.goHome();
+  assert.match(b.$('.home-note').textContent, /業務フロー図を押すと、複数のシステムにまたがる業務の流れの図を開きます。/);
+  assert.ok(id);
+});
+
 // ── 画面設計の側の一覧 ──
 test('編集の画面: 右のパネルの「業務フロー図の工程」に、その画面設計をリンク先にしている工程を出す（開いている画面の工程は太い枠）。押すと業務フロー図のその工程を開く', async (t) => {
   const b = await boot(t);
