@@ -68,10 +68,10 @@ function initAiSidebar({ app, ipcMain, headless = false, where, locate = locateC
     const text = cleanText(req && req.text, TEXT_MAX);
     const design = cleanRef(req && req.design);
     if (!/^[\w-]+$/.test(runId) || !text || !design) return fail('bad_request', '指示の形式が正しくありません。');
-    if (current) return fail('busy', 'AI が作業しています。終わるまで待つか、［中止する］を押してから送信してください。');
+    if (current) return fail('busy', 'AI が作業しています。終わるまで待つか、［作業を中止する］を押してから送信してください。');
     const f = await findClaude(false);
     if (!f || !f.found) return fail('not_found', 'Claude Code が見つかりません。');
-    if (current) return fail('busy', 'AI が作業しています。終わるまで待つか、［中止する］を押してから送信してください。');
+    if (current) return fail('busy', 'AI が作業しています。終わるまで待つか、［作業を中止する］を押してから送信してください。');
     let run;
     try {
       const { work, configPath } = prepareFolder();

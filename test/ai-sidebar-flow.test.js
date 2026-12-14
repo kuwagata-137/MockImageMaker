@@ -82,7 +82,7 @@ test('通し: 送信すると、身代わりの Claude Code に開いている�
   assert.deepEqual(got2.args.slice(-2), ['--resume', '11111111-2222-3333-4444-555555555555']);
 });
 
-test('通し: 作業中に［中止する］を押すと、Claude Code を止め、中止したことを表示する', async (t) => {
+test('通し: 作業中に［作業を中止する］を押すと、Claude Code を止め、中止したことを表示する', async (t) => {
   const { $, send } = await boot(t, { env: { FAKE_CLAUDE_MODE: 'hang', FAKE_CLAUDE_MCP: 'failed' } });
   send('画面を 3 つ追加して');
   await waitFor(() => $('#ais-log .ais-steps li'), { label: '進み具合', timeout: 15000 });
@@ -91,6 +91,17 @@ test('通し: 作業中に［中止する］を押すと、Claude Code を止め
   await waitFor(() => $('#ais-log .ais-sys'), { label: '中止', timeout: 15000 });
   assert.equal(text($('#ais-log .ais-sys')), '中止しました。画面設計は変わっていません。');
   assert.equal($('#ais-text').disabled, false);
+});
+
+test('通し: ログインの期限が切れた時は、Claude Code の英文の前に、ログインし直す手順を表示する', async (t) => {
+  const expired = 'Failed to authenticate: OAuth session expired and could not be refreshed';
+  const { $, send } = await boot(t, { env: { FAKE_CLAUDE_MODE: 'error', FAKE_CLAUDE_RESULT: expired } });
+  send('この画面に、項目「電話番号」を追加して');
+  await waitFor(() => $('#ais-log .ais-msg.ai'), { label: '返事', timeout: 15000 });
+  const msg = $('#ais-log .ais-msg.ai.err');
+  assert.equal(text(msg.querySelector('.ais-login')), 'Claude Code のログインが期限切れになっているか、ログインしていません。PowerShell などの端末で claude を起動し、/login でログインし直してから、もう一度送信してください。');
+  assert.ok(text(msg).endsWith(expired), '英文は、案内の下にそのまま残す');
+  assert.equal($('#ais-log .ais-done'), null);
 });
 
 test('通し: Claude Code が見つからない時は、入れ方の案内を表示する', async (t) => {

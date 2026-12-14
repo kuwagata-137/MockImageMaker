@@ -75,7 +75,7 @@ module.exports = async function shootAiSidebar(browser, env) {
   let page = await openSidebarApp(browser, env);
   await typeAsk(page);
   await shot(page, 'AIサイドバー_01_送る前');
-  // 02: 送った後、AI が作業している間（進み具合と［中止する］）
+  // 02: 送った後、AI が作業している間（進み具合と［作業を中止する］）
   await page.click('#ais-send');
   await sleep(50);
   await page.evaluate(() => window.__aiStatus({ clients: [{ session: 'side-1', client: 'claude-code' }] }));
@@ -121,5 +121,15 @@ module.exports = async function shootAiSidebar(browser, env) {
   await page.evaluate(() => window.__test__.runCommand('zoomFit'));
   await sleep(80);
   await shot(page, 'AIサイドバー_07_幅1280_閉じた時');
+  await page.close();
+
+  // 08: ログインの期限が切れた時（Claude Code の英文の前に、ログインし直す手順を表示する。検査の後の直し）
+  page = await openSidebarApp(browser, env);
+  await typeAsk(page);
+  await page.click('#ais-send');
+  await sleep(50);
+  await emit(page, { type: 'done', ok: false, text: 'Failed to authenticate: OAuth session expired and could not be refreshed', sessionId: null });
+  await sleep(80);
+  await shot(page, 'AIサイドバー_08_ログインの期限が切れた時');
   await page.close();
 };

@@ -156,7 +156,7 @@ test('送信: 開いている画面設計と画面を添えて送り、進み具
   assert.deepEqual($$('#ais-log .ais-label').map(text), ['指示']);
   assert.equal(text($('#ais-log .ais-msg.user')), 'この画面に、項目「電話番号」を追加して');
   assert.match(text($('#ais-log .ais-run-head')), /^AI が作業しています（\d+ 秒）$/);
-  assert.equal(text($('#ais-log .ais-stop')), '中止する');
+  assert.equal(text($('#ais-log .ais-stop')), '作業を中止する');
   assert.equal($('#ais-state .ais-desc'), null, '会話を始めたら説明を隠す');
   // 進み具合は新しい 6 行だけを並べる。ほかの runId の知らせは無視する
   for (let i = 1; i <= 8; i++) sidebar.emit({ runId: req.runId, type: 'progress', text: `手順 ${i}` });
@@ -195,26 +195,38 @@ test('送信: 開いている画面設計と画面を添えて送り、進み具
   assert.equal($$('#ais-log .ais-msg.user').length, 2);
 });
 
-test('返事が失敗の時（ログインしていないなど）は、赤い枠でエラーの返事を表示し、完了の印を付けない', async (t) => {
+test('返事が失敗の時は、赤い枠でエラーの返事を表示し、完了の印を付けない。ログイン・認証の失敗の時は、英文の前にログインし直す手順を表示する', async (t) => {
   const env = await boot(t);
   const req = await send(env, '項目を追加して');
   env.sidebar.emit({ runId: req.runId, type: 'done', ok: false, text: 'Invalid API key · Please run /login', sessionId: null });
-  assert.equal(text(env.$('#ais-log .ais-msg.ai.err')), 'Claude Code からエラーが返りました。 Invalid API key · Please run /login');
+  const login = 'Claude Code のログインが期限切れになっているか、ログインしていません。PowerShell などの端末で claude を起動し、/login でログインし直してから、もう一度送信してください。';
+  assert.equal(text(env.$('#ais-log .ais-msg.ai.err .ais-login')), login);
+  assert.equal(text(env.$('#ais-log .ais-msg.ai.err')), `Claude Code からエラーが返りました。${login}Invalid API key · Please run /login`, '英文も残す');
   assert.equal(env.$('#ais-log .ais-done'), null);
+  // ログインと関係のないエラーには、手順を表示しない
+  const reqB = await send(env, 'もう一度');
+  env.sidebar.emit({ runId: reqB.runId, type: 'done', ok: false, text: 'Credit balance is too low', sessionId: null });
+  const last = env.$$('#ais-log .ais-msg.ai.err').at(-1);
+  assert.equal(last.querySelector('.ais-login'), null);
+  assert.equal(text(last), 'Claude Code からエラーが返りました。 Credit balance is too low');
   // error の知らせ（時間切れ・途中の終了）は、会話の欄に赤で表示する
   const req2 = await send(env, 'もう一度');
   assert.equal(req2.sessionId, null, 'session_id を受け取っていなければ、新しい会話');
   env.sidebar.emit({ runId: req2.runId, type: 'error', code: 'exit', message: 'Claude Code が途中で終了しました（終了コード 3）。' });
   assert.equal(text(env.$$('#ais-log .ais-sys.err').at(-1)), 'Claude Code が途中で終了しました（終了コード 3）。');
+  // 途中の終了でも、Claude Code の出力にログインの失敗を表す語があれば、手順を表示する
+  const req3 = await send(env, 'もう一度');
+  env.sidebar.emit({ runId: req3.runId, type: 'error', code: 'exit', message: 'Claude Code が途中で終了しました（終了コード 1）。Claude Code の出力: Not logged in · Please run /login' });
+  assert.equal(text(env.$$('#ais-log .ais-sys.err').at(-1)), `${login}Claude Code が途中で終了しました（終了コード 1）。Claude Code の出力: Not logged in · Please run /login`);
 });
 
-test('中止: ［中止する］で main に中止を頼み、stopped の知らせで、中止したことと AI が変更した内容が残ることを表示する', async (t) => {
+test('中止: ［作業を中止する］で main に中止を頼み、stopped の通知で、中止したことと AI が変更した内容が残ることを表示する', async (t) => {
   const env = await boot(t);
   const req = await send(env, '画面を 3 つ追加して');
   env.click('#ais-log .ais-stop');
   await tick();
   assert.deepEqual(env.sidebar.calls.stop, [req.runId]);
-  assert.equal(text(env.$('#ais-log .ais-stop')), '中止しています…');
+  assert.equal(text(env.$('#ais-log .ais-stop')), '作業を中止しています…');
   assert.equal(env.$('#ais-log .ais-stop').disabled, true);
   env.sidebar.emit({ runId: req.runId, type: 'stopped' });
   assert.equal(text(env.$('#ais-log .ais-sys')), '中止しました。画面設計は変わっていません。');
@@ -288,9 +300,9 @@ test('空の指示は送らずに「指示を入力してください。」を�
 
 test('main が断った時（作業中・見つからない）は、理由を会話の欄に表示し、指示の文を欄に戻す', async (t) => {
   const env = await boot(t);
-  env.sidebar.sendResult = { ok: false, error: { code: 'busy', message: 'AI が作業しています。終わるまで待つか、［中止する］を押してから送信してください。' } };
+  env.sidebar.sendResult = { ok: false, error: { code: 'busy', message: 'AI が作業しています。終わるまで待つか、［作業を中止する］を押してから送信してください。' } };
   await send(env, '項目を追加して');
-  assert.equal(text(env.$('#ais-log .ais-sys.err')), '指示を送信できませんでした（AI が作業しています。終わるまで待つか、［中止する］を押してから送信してください。）。');
+  assert.equal(text(env.$('#ais-log .ais-sys.err')), '指示を送信できませんでした（AI が作業しています。終わるまで待つか、［作業を中止する］を押してから送信してください。）。');
   assert.equal(env.$('#ais-text').value, '項目を追加して');
   assert.equal(env.$('#ais-text').disabled, false);
   assert.equal(env.T.aiSide.run, null);
@@ -299,7 +311,7 @@ test('main が断った時（作業中・見つからない）は、理由を会
   assert.equal(text(env.$('#ais-state .ais-chip')), 'Claude Code が見つかりません');
 });
 
-test('AI の作業中にほかの画面設計を開いても、進み具合と［中止する］を表示し、送信はできない', async (t) => {
+test('AI の作業中にほかの画面設計を開いても、進み具合と［作業を中止する］を表示し、送信はできない', async (t) => {
   const env = await boot(t);
   const req = await send(env, '項目を追加して');
   env.T.openDesign('d2');

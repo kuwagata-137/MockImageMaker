@@ -4,7 +4,7 @@
 //   ok（既定）: 受け取った引数と標準入力を FAKE_CLAUDE_LOG（JSON）に書き、stream-json の行（init・考えた文・ツールの使用・ツールのエラー・result）を出して終わる
 //   hang: init の行を出した後、止められるまで終わらない（中止と時間切れのテスト。60 秒で自分で終わる）
 //   fail: 標準エラーに文を書いて、終了コード 3 で終わる（result の行を出さない）
-//   error: is_error の result を出して終わる（ログインしていない時など）
+//   error: is_error の result を出して終わる（ログインしていない時など。result の文言は FAKE_CLAUDE_RESULT で変えられる）
 // --version を付けて起動した時は、版の番号だけを出して終わる（FAKE_CLAUDE_VERSION が "none" なら、終了コード 1）。
 const fs = require('fs');
 
@@ -35,7 +35,7 @@ process.stdin.on('end', () => {
     process.exit(3);
   }
   if (mode === 'error') {
-    line({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key · Please run /login', session_id: session });
+    line({ type: 'result', subtype: 'success', is_error: true, result: process.env.FAKE_CLAUDE_RESULT || 'Invalid API key · Please run /login', session_id: session });
     process.exit(1);
   }
   line({ type: 'assistant', message: { content: [{ type: 'text', text: '画面設計を読みます。' }, { type: 'tool_use', id: 't1', name: 'mcp__mockimagemaker__get_design', input: { design: 'd1' } }] }, session_id: session });

@@ -307,7 +307,7 @@ test('IPC: 送信すると、空の作業フォルダで Claude Code を起動�
   const log = path.join(dir, 'log.json');
   const env = setupMain(t, { env: { FAKE_CLAUDE_LOG: log, CLAUDECODE: '1', ELECTRON_RUN_AS_NODE: '1', ANTHROPIC_API_KEY: 'sk-test' } });
   assert.deepEqual(await env.ipc('aiSidebar:send', REQ), { ok: true });
-  assert.deepEqual(await env.ipc('aiSidebar:send', { ...REQ, runId: 'r2' }), { ok: false, error: { code: 'busy', message: 'AI が作業しています。終わるまで待つか、［中止する］を押してから送信してください。' } });
+  assert.deepEqual(await env.ipc('aiSidebar:send', { ...REQ, runId: 'r2' }), { ok: false, error: { code: 'busy', message: 'AI が作業しています。終わるまで待つか、［作業を中止する］を押してから送信してください。' } });
   await waitFor(() => env.events().some((e) => e.type === 'done'));
   assert.equal(env.main.running(), false);
   const evs = env.events();

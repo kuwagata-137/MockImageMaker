@@ -1459,6 +1459,7 @@ body.swim-dragging .swim-over{display:none}
 .ais-msg{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:7px 9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#0f172a}
 .ais-msg.ai{background:#f5f3ff;border-color:#ddd6fe}
 .ais-msg.err{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}
+.ais-login{display:block;font-weight:600;color:#7f1d1d} /* ログインし直す手順（英文の前） */
 .ais-done{margin-top:6px;font-size:12px;color:#15803d;font-weight:600}
 .ais-sys{margin-top:10px;font-size:12px;line-height:1.6;color:#475569;background:#f1f5f9;border-radius:6px;padding:6px 9px}
 .ais-sys.err{background:#fef2f2;color:#991b1b}
@@ -26447,7 +26448,7 @@ const aiSideElapsed = (r) => Math.max(0, Math.floor((Date.now() - r.startedAt) /
 // 送信できない理由（送信できる時は空文字列）
 function aiSideBlockReason() {
   if (!aiSide.claude || !aiSide.claude.found) return 'Claude Code が見つからないため、指示を送信できません。';
-  if (aiSide.run) return 'AI が作業しています。終わるまで待つか、［中止する］を押してください。';
+  if (aiSide.run) return 'AI が作業しています。終わるまで待つか、［作業を中止する］を押してください。';
   if (walk) return '操作確認モードの間は、指示を送信できません。［操作確認を終了する］で編集の画面に戻ってから送信してください。';
   if (store.isViewing) return '前の版を見ている間は、指示を送信できません。上の黄色いバーの「前の版を見るのをやめる」で、今の中身に戻ってから送信してください。';
   if (store.blockReason) return '保存を止めているため、指示を送信できません。上の赤いバーの案内を確認してください。';
@@ -26511,10 +26512,15 @@ function refreshAiSideLog() {
   log.hidden = !turns.length && !aiSide.run;
   log.scrollTop = log.scrollHeight;
 }
+// Claude Code の返答とエラーメッセージに、ログイン・認証の失敗を表す語がある時は、英文の前に、ログインし直す手順を日本語で表示する（検査の後の直し）。
+// 例: ログインの期限が切れた時の「Failed to authenticate: OAuth session expired and could not be refreshed」・ログインしていない時の「Invalid API key · Please run /login」
+const AI_SIDE_LOGIN_RE = /authenticat|\blog ?in\b|\/login|oauth|\b401\b|unauthori[sz]ed|invalid api key|credential/i;
+const AI_SIDE_LOGIN_HELP = 'Claude Code のログインが期限切れになっているか、ログインしていません。PowerShell などの端末で claude を起動し、/login でログインし直してから、もう一度送信してください。';
+const aiSideLoginHelpHtml = (s) => (AI_SIDE_LOGIN_RE.test(str(s)) ? `<span class="ais-login">${esc(AI_SIDE_LOGIN_HELP)}</span>` : '');
 function aiSideTurnHtml(t) {
   if (t.role === 'user') return `<div class="ais-label">指示</div><div class="ais-msg user">${esc(t.text)}</div>`;
-  if (t.role !== 'ai') return `<div class="ais-sys${t.role === 'error' ? ' err' : ''}">${esc(t.text)}</div>`;
-  const head = t.ok ? '' : '<b>Claude Code からエラーが返りました。</b>\n';
+  if (t.role !== 'ai') return `<div class="ais-sys${t.role === 'error' ? ' err' : ''}">${t.role === 'error' ? aiSideLoginHelpHtml(t.text) : ''}${esc(t.text)}</div>`;
+  const head = t.ok ? '' : `<b>Claude Code からエラーが返りました。</b>${aiSideLoginHelpHtml(t.text) || '\n'}`; // 案内はブロック要素のため、英文は次の行から始まる
   const done = t.ok ? `<div class="ais-done">✓ ${t.changed ? '変更が完了しました' : '完了しました（画面設計は変わっていません）'}</div>` : '';
   return `<div class="ais-label ai">AI（Claude Code）</div><div class="ais-msg ai${t.ok ? '' : ' err'}">${head}${esc(t.text || '（返答はありません）')}</div>${done}`;
 }
@@ -26524,7 +26530,8 @@ function aiSideRunHtml() {
   const other = r.designId === ui.designId ? '' : `<div class="ais-run-other">画面設計「${esc(r.designName)}」への指示を実行しています。</div>`;
   const steps = r.steps.length ? `<ul class="ais-steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : '';
   return `<div class="ais-run" role="status"><div class="ais-run-head"><span class="ais-spin" aria-hidden="true"></span>AI が作業しています（<span id="ais-sec">${aiSideElapsed(r)}</span> 秒）</div>`
-    + `${other}${steps}<button class="btn small ais-stop" data-action="ai-side-stop"${r.stopping ? ' disabled' : ''}>${r.stopping ? '中止しています…' : '中止する'}</button></div>`;
+    + `${other}${steps}<button class="btn small ais-stop" data-action="ai-side-stop" title="AI の作業を中止します。中止する前に AI が変更した内容は、画面設計に残ります"${r.stopping ? ' disabled' : ''}>`
+    + `${r.stopping ? '作業を中止しています…' : '作業を中止する'}</button></div>`;
 }
 function refreshAiSideForm() {
   const form = $('#ais-form');
@@ -26611,7 +26618,7 @@ async function aiSideSend() {
   if (back && !back.value) back.value = aiSide.draft;
 }
 
-// 中止する（［中止する］。命令 aiSideStop）。main が Claude Code を子プロセスごと止め、知らせ stopped が届く
+// 中止する（［作業を中止する］。命令 aiSideStop）。main が Claude Code を子プロセスごと止め、通知 stopped が届く
 function aiSideStop() {
   const r = aiSide.run;
   if (!r || r.stopping) return;
