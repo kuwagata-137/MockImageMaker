@@ -1546,6 +1546,28 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .xp-stage .screen{box-shadow:none;outline:1px solid #94a3b8}
 .xp-stage .callout{box-shadow:none;cursor:default}
 .xp-probe{position:absolute;left:-100000px;top:0;visibility:hidden;pointer-events:none}
+/* 操作確認モード（v2.0.0 #v2-1）。ウィンドウ全体に重ね、上の帯と、開いている画面だけを描く。ウィンドウ（.modal-overlay の 40）とお知らせ（#toast の 50）より下 */
+#walk-root{position:fixed;inset:0;z-index:35;display:flex;flex-direction:column;background:#334155}
+.wk-band{flex:none;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;background:#0f172a;color:#f8fafc;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.wk-mark{flex:none;font-weight:700;white-space:nowrap}
+.wk-where{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e8f0}
+.wk-btn{flex:none;border:1px solid #64748b;border-radius:6px;background:#1e293b;color:#f8fafc;padding:5px 12px;font-size:13px;line-height:1.3;cursor:pointer;white-space:nowrap}
+.wk-btn:hover:not(:disabled){background:#334155}
+.wk-btn:disabled{opacity:.45;cursor:default}
+.wk-btn.wk-end{background:#f8fafc;border-color:#f8fafc;color:#0f172a;font-weight:600}
+.wk-btn.wk-end:hover{background:#e2e8f0}
+.wk-guide{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;font-size:12px}
+.wk-stage{flex:1 1 auto;min-height:0;overflow:auto;display:flex;position:relative;padding:24px}
+.wk-fit{flex:none;margin:auto;position:relative;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+.wk-fit>.screen{position:absolute;left:0;top:0;transform-origin:0 0}
+.wk-msg{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:1;max-width:80vw;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+/* 押せるアイテム（移動先のあるボタン・リンクの文字）は、マウスを乗せると指の形のカーソルと薄い枠を表示する */
+#walk-root .screen .part.wk-go{cursor:pointer}
+#walk-root .screen .part.wk-go:hover{outline:2px solid rgba(96,165,250,.75);outline-offset:2px;border-radius:4px}
+/* ツールバーの［▶ 操作確認］の絵は青 */
+.bigbtn.wk-start{min-width:44px}
+.bigbtn.wk-start .ico{color:#2563eb}
+.bigbtn.wk-start:disabled .ico{color:inherit}
 /* 印刷用の文書（PDF・PNG。body に xp-doc を付ける） */
 body.xp-doc{display:block;height:auto;overflow:visible;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body.xp-doc .pg{box-shadow:none}
@@ -15334,6 +15356,10 @@ const listBtn = (attrs, ico, text) => `<button class="tbtn" ${attrs}><span class
 // 「表示」の組の［移動先を表示する］（v1.07 段階 1）。押した状態（on）で札を表示し、もう一度押すと札を隠す（文字は変えない）
 const MOVE_TOGGLE_BTN = '<button data-screen-only class="bigbtn on" data-action="move-targets" id="tb-move-targets" aria-pressed="true" '
   + 'title="移動先のあるボタンとリンクの文字の左上に、移動先を表示します（もう一度押すと隠します）"><span class="ico">→</span>移動先を<br>表示する</button>';
+// 「表示」の組の［▶ 操作確認］（v2.0.0 #v2-1）。開いている画面だけを大きく表示し、移動先のあるボタンとリンクの文字を押して画面の移り方を確かめる
+const WALK_START_BTN = '<button data-screen-only class="bigbtn wk-start" data-action="walkthrough" id="tb-walk" '
+  + 'title="開いている画面を、実際のアプリのように押して確かめます。移動先のあるボタンとリンクの文字を押すと、その画面に切り替わります。Esc で操作確認を終了します">'
+  + '<span class="ico">▶</span>操作<br>確認</button>';
 function toolbarHtml() {
   const group = (label, body) => `<div class="rgroup"><div class="gbody">${body}</div><div class="glabel">${label}</div></div>`;
   const addItemBtn = '<button class="bigbtn" data-action="add-item-menu" id="tb-add-item" title="項目一覧に項目を追加します"><span class="ico">＋</span>項目を<br>追加する</button>';
@@ -15387,7 +15413,7 @@ function toolbarHtml() {
       <div class="stack">
       <button data-screen-or-diagram class="tbtn" data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します">⊡ 全体を表示</button>
       <button data-screen-or-diagram class="tbtn zoom-label" data-action="zoom-reset" id="zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button></div>
-      ${MOVE_TOGGLE_BTN}`),
+      ${MOVE_TOGGLE_BTN}${WALK_START_BTN}`),
   ].join('');
 }
 
@@ -15479,7 +15505,7 @@ function updateHomeButton() {
   $('#tb-home').dataset.action = back ? 'back-system' : 'home';
   $('#tb-home').title = back ? `${back.name}の画面へ戻ります` : '画面設計の一覧へ戻ります';
 }
-const VIEW_OK_ACTIONS = ['home', 'back-system', 'zoom-in', 'zoom-out', 'zoom-reset', 'zoom-fit', 'mode-select', 'mode-hand', 'prev-screen', 'next-screen', 'move-targets'];
+const VIEW_OK_ACTIONS = ['home', 'back-system', 'zoom-in', 'zoom-out', 'zoom-reset', 'zoom-fit', 'mode-select', 'mode-hand', 'prev-screen', 'next-screen', 'move-targets', 'walkthrough'];
 // 画面の移動の欄（v1.04 の q165）。番号と全部の数を書き、最初の画面では ▲、最後の画面では ▼ を押せなくする。画面でないものを開いている間は欄ごと押せない。
 // 番号を打っている間（data-typing）は、打ちかけの番号を消さない
 function updatePager(onScreen) {
@@ -18632,6 +18658,203 @@ function nudgePart(dx, dy) {
   if (ui.sel.length) actions.moveMany(ui.designId, currentScreen().id, ui.sel, dx * GRID, dy * GRID);
 }
 
+// ── 操作確認モード（v2.0.0 #v2-1。たたき台 9）──
+// 画面設計の画面を、実際のアプリのように押して確かめる表示。ウィンドウ全体に #walk-root を重ね（後ろの #app は inert にする）、上の帯と、
+// 開いている画面だけを、ウィンドウに収まる倍率で描く（screenHtml。赤い番号・吹き出し・移動先の札・選択の枠は描かない）。
+// 移動先（ボタンとリンクの文字の props.to が 'screen'）のあるアイテムを押すと、移動先の画面に切り替わる（ほかの画面設計の画面へも）。
+// store に触らないので、保存データ・元に戻すの履歴・画面設計の更新日時は変わらない。前の版を見ている間は、見ている版の画面で確かめる（store.state を読む）。
+// 編集の画面は、始めた時のまま後ろに残し、終わる時は #walk-root を外すだけにする（始めた時の画面設計と画面に戻る）。
+// walk は { designId, screenId（今の画面）, trail（移った順の [{ designId, screenId }]。［← 戻る］で 1 つ戻る）}。始めていない時は null
+let walk = null;
+let walkMsgTimer = null;
+const WALK_MSG_MS = 3500; // 帯の下の知らせを表示しておく時間（お知らせ〔toast〕と同じ）
+const WALK_MIN_SCALE = 0.5; // 画面全体を描くとこの倍率より小さくなる縦に長い画面は、幅に合わせて描き、縦に送る（walkScale）
+const WALK_URL_MAX = 60; // 知らせに書く URL の字数（超えた分は「…」）
+const WALK_GUIDE = '移動先のあるボタンを押すと、その画面へ移ります';
+const WALK_BLOCKED = '操作確認モードの間は、ほかの操作はできません。［操作確認を終了する］か Esc で、編集の画面に戻ってから操作してください。';
+
+// 操作確認モードで描く画面設計と画面（前の版を見ている間は、見ている版の中身）。ごみ箱の画面設計・ない画面は null
+function walkDesign(designId) {
+  const d = findDesign(store.state, designId);
+  return d && !d.trashedAt ? d : null;
+}
+function walkScreen(at) {
+  const d = walkDesign(at.designId);
+  return (d && d.screens.find((s) => s.id === at.screenId)) || null;
+}
+
+// 操作確認モードを始める（ツールバーの［▶ 操作確認］・アプリのメニューの「表示 > 操作確認」。命令 startWalkthrough）。編集の画面で画面を開いている時だけ
+function startWalkthrough() {
+  if (walk) return;
+  if (ui.view !== 'editor' || ui.panel !== 'screen' || !currentScreen()) { toast('操作確認は、編集の画面で画面を開いてから始めてください。'); return; }
+  walk = { designId: ui.designId, screenId: currentScreen().id, trail: [] };
+  const root = document.createElement('div');
+  root.id = 'walk-root';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', '操作確認');
+  root.innerHTML = '<div class="wk-band" id="wk-band"></div><div class="wk-msg" id="wk-msg" role="status" hidden></div><div class="wk-stage" id="wk-stage"></div>';
+  root.addEventListener('click', onWalkClick);
+  root.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false }); // ブラウザ全体の拡大縮小にしない
+  document.body.appendChild(root);
+  appEl().setAttribute('inert', ''); // 後ろの編集の画面は押せない・フォーカスが行かない
+  renderWalk();
+  const end = $('#walk-root [data-walk="end"]');
+  if (end) end.focus();
+}
+// 操作確認モードを終わる（［操作確認を終了する］・Esc。命令 endWalkthrough）。後ろに残した編集の画面（始めた時の画面設計と画面）に戻る
+function endWalkthrough() {
+  if (!walk) return;
+  walk = null;
+  clearTimeout(walkMsgTimer);
+  const root = $('#walk-root');
+  if (root) root.remove();
+  appEl().removeAttribute('inert');
+  const btn = $('#tb-walk');
+  if (btn && !btn.disabled) btn.focus();
+}
+// 1 つ前の画面に戻る（［← 戻る］。命令 walkBack）。最初の画面では何もしない
+function walkBack() {
+  if (!walk || !walk.trail.length) return;
+  Object.assign(walk, walk.trail.pop());
+  hideWalkMessage();
+  renderWalk();
+}
+
+// 帯と画面を描き直す。今の画面が消えた時（AI の変更・ほかのタブの変更）は、操作確認モードを終わる。戻る先から、消えた画面を外す
+function renderWalk() {
+  if (!walk) return;
+  walk.trail = walk.trail.filter((at) => walkScreen(at));
+  const s = walkScreen(walk);
+  if (!s) {
+    endWalkthrough();
+    toast('操作確認で開いていた画面がなくなったため、操作確認を終了しました。');
+    return;
+  }
+  const d = walkDesign(walk.designId);
+  $('#wk-band').innerHTML = walkBandHtml(d, s);
+  const stage = $('#wk-stage');
+  // 赤い番号は描かない（番号を外した写しで描く。小さなウィンドウの下に重ねる画面と同じ。underHtml）
+  stage.innerHTML = `<div class="wk-fit">${screenHtml(d, { ...s, parts: s.parts.map((p) => ({ ...p, no: null })) })}</div>`;
+  markWalkParts(d, s, stage);
+  fitWalk();
+  stage.scrollTop = 0;
+  stage.scrollLeft = 0;
+}
+// 上の帯（「▶ 操作確認」・今の画面設計と画面・［← 戻る（前の画面の名前）］・［操作確認を終了する］・案内）
+function walkBandHtml(d, s) {
+  const prev = walk.trail.length ? walkScreen(walk.trail[walk.trail.length - 1]) : null;
+  const where = `画面設計「${d.name}」／ 画面「${s.name}」`;
+  const back = prev ? `<button class="wk-btn" data-walk="back" title="${esc(`1 つ前の画面「${prev.name}」に戻ります`)}">← 戻る（${esc(prev.name)}）</button>`
+    : '<button class="wk-btn" data-walk="back" disabled title="最初の画面のため、戻る画面はありません">← 戻る</button>';
+  return `<span class="wk-mark">▶ 操作確認</span><span class="wk-where" title="${esc(where)}">${esc(where)}</span>${back}`
+    + '<button class="wk-btn wk-end" data-walk="end" title="編集の画面に戻ります（Esc）">操作確認を終了する</button>'
+    + `<span class="wk-guide" title="${esc(WALK_GUIDE)}">${esc(WALK_GUIDE)}</span>`;
+}
+// 押せるアイテム（移動先のあるボタン・リンクの文字。移動先表示の札が付くもの）に wk-go を付ける（マウスを乗せると指の形のカーソルと薄い枠）
+function markWalkParts(d, s, root) {
+  const ctx = { design: d, state: store.state };
+  root.querySelectorAll('.part[data-part-id]').forEach((el) => {
+    const p = findPart(s, el.dataset.partId);
+    if (p && moveBadgeText(ctx, p)) el.classList.add('wk-go');
+  });
+}
+
+// 倍率: 画面全体が帯の下の欄（availW × availH）に収まる倍率。100% より大きくしない。縦に長くて WALK_MIN_SCALE より小さくなる時は、
+// 実際のアプリと同じく、幅に合わせた倍率（100% まで）にして縦に送る。欄の大きさが分からない（0。jsdom など）時は 1
+function walkScale(w, h, availW, availH) {
+  if (!(availW > 0) || !(availH > 0) || !(w > 0) || !(h > 0)) return 1;
+  const byWidth = Math.min(1, availW / w);
+  const whole = Math.min(byWidth, availH / h);
+  return whole >= WALK_MIN_SCALE ? whole : byWidth;
+}
+// 画面を倍率に合わせて縮める（描いた時と、ウィンドウの大きさを変えた時）。.wk-fit を縮めた後の大きさにし、真ん中に置く
+function fitWalk() {
+  const stage = $('#wk-stage');
+  const fit = stage && stage.querySelector('.wk-fit');
+  const el = fit && fit.querySelector('.screen');
+  if (!el) return;
+  const cs = getComputedStyle(stage);
+  const pad = (a, b) => (parseFloat(cs[a]) || 0) + (parseFloat(cs[b]) || 0);
+  const w = parseFloat(el.style.width) || 0, h = parseFloat(el.style.height) || 0;
+  const k = walkScale(w, h, stage.clientWidth - pad('paddingLeft', 'paddingRight'), stage.clientHeight - pad('paddingTop', 'paddingBottom'));
+  el.style.transform = `scale(${k})`;
+  fit.style.width = `${w * k}px`;
+  fit.style.height = `${h * k}px`;
+  fit.dataset.scale = String(k);
+}
+
+// アイテムを押した時の動き。{ go: { designId, screenId } }（移動先の画面に切り替える）か { msg }（帯の下に表示する知らせ）。ボタン・リンクの文字でなければ null。
+// ごみ箱の画面設計の画面へは移らない。単体で開いた HTML に入っていないほかの画面設計の画面は、screenPeers から名前を取得して知らせる
+function walkTarget(state, d, p) {
+  if (!hasMoveTarget(p)) return null;
+  const kind = p.type === 'link' ? 'リンク' : 'ボタン';
+  const pr = p.props;
+  const url = pr.to === 'url' ? String(pr.url == null ? '' : pr.url).trim() : '';
+  if (url) return { msg: `URL「${clipText(url, WALK_URL_MAX)}」へ移ります（操作確認では開きません）` };
+  if (pr.to !== 'screen' || !pr.screenId) return { msg: `この${kind}には移動先がありません` };
+  const designId = pr.designId || d.id;
+  const owner = findDesign(state, designId);
+  const s = owner && owner.screens.find((x) => x.id === pr.screenId);
+  if (s && !owner.trashedAt) return { go: { designId, screenId: s.id } };
+  if (s) return { msg: `画面設計「${owner.name}」はごみ箱にあるため、その画面へは移りません` };
+  const peer = !owner && standalone ? standalone.screenPeers.find((x) => x.id === designId) : null;
+  const ps = peer && peer.screens.find((x) => x.id === pr.screenId);
+  if (ps) return { msg: `画面設計「${peer.name}」の画面「${ps.name}」へ移ります（この HTML には入っていません）` };
+  return { msg: `この${kind}の移動先の画面が見つかりません` };
+}
+// 操作確認モードの中を押した時。帯のボタン（data-walk）は命令にし、画面のアイテムは pressWalkPart
+function onWalkClick(e) {
+  const btn = e.target.closest('[data-walk]');
+  if (btn) {
+    if (!btn.disabled) runCommand(btn.dataset.walk === 'back' ? 'walkBack' : 'endWalkthrough');
+    return;
+  }
+  const el = e.target.closest('#wk-stage .part[data-part-id]');
+  if (el) pressWalkPart(el.dataset.partId);
+}
+// アイテムを押した時: 移動先の画面に切り替えるか、帯の下に知らせを表示する（ボタンとリンクの文字のほかのアイテムは何もしない）
+function pressWalkPart(partId) {
+  const d = walk && walkDesign(walk.designId);
+  const p = d && findPart(walkScreen(walk), partId);
+  const r = p ? walkTarget(store.state, d, p) : null;
+  if (!r) return;
+  if (r.msg) { showWalkMessage(r.msg); return; }
+  walk.trail.push({ designId: walk.designId, screenId: walk.screenId });
+  Object.assign(walk, r.go);
+  hideWalkMessage();
+  renderWalk();
+}
+// 帯の下の知らせ（数秒で消す）
+function showWalkMessage(text) {
+  const el = $('#wk-msg');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(walkMsgTimer);
+  walkMsgTimer = setTimeout(() => { el.hidden = true; }, WALK_MSG_MS);
+}
+function hideWalkMessage() {
+  clearTimeout(walkMsgTimer);
+  const el = $('#wk-msg');
+  if (el) el.hidden = true;
+}
+// 操作確認モードの間の命令（runCommand から）。戻る・終わるのほかは、何もせずに帯の下で知らせる（保存データと元に戻すの履歴を変えないため）
+function runWalkCommand(cmd) {
+  switch (cmd) {
+    case 'walkBack': walkBack(); return true;
+    case 'endWalkthrough': endWalkthrough(); return true;
+    case 'startWalkthrough': return true; // もう始めている
+  }
+  showWalkMessage(WALK_BLOCKED);
+  return true;
+}
+// 操作確認モードの間のキー（onKeyDown から）。Esc で終わる。保存・印刷・元に戻す・やり直すのキーは何もしない（ブラウザの保存と印刷も止める）
+function onWalkKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); runCommand('endWalkthrough'); return; }
+  if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'z', 'y'].includes(String(e.key || '').toLowerCase())) e.preventDefault();
+}
+
 // ── 8. 出力と取り込み ─────────────────────────────────────────────────────
 // 出力の窓（PDF・HTML・PNG。画像 q33）・印刷用のページ（表紙・つながりの図・項目の一覧表・画面。q34〜q36）・
 // HTML の出力と、単体で開いたとき（q37）・HTML の取り込み（q39）。PDF・PNG のファイルは、デスクトップ版の main（export.js）が作る（q38）。
@@ -20792,6 +21015,8 @@ function runCommand(cmd, arg) {
     // 使い方は別の窓で開くので、確かめの窓を出している間・前の版を見ている間も開ける
     case 'openManual': openManual(); return true;
   }
+  // 操作確認モードの間（v2.0.0 #v2-1）は、戻る・終わるのほかの命令を受けない
+  if (walk) return runWalkCommand(cmd);
   if (isDialogOpen()) return false;
   flushSideField();
   closeScreenMenu();
@@ -20812,6 +21037,8 @@ function runCommand(cmd, arg) {
     case 'redo': store.redo(); return true;
     // AI とつなぐ窓（第 7 段階。デスクトップ版だけ）
     case 'aiConnect': openAiConnectDialog().catch(reportPageError); return true;
+    // 操作確認モード（v2.0.0 #v2-1）。編集の画面で画面を開いている時だけ始める（ほかの時は、お知らせで知らせる）。単体で開いた HTML・前の版を見ている間も使える
+    case 'startWalkthrough': startWalkthrough(); return true;
     // 改訂履歴（第 6 段階）。開いている画面設計について行う
     case 'addRevision': case 'openRevisions':
       if (ui.view !== 'editor') { toast('改訂する画面設計を開いてから選んでください。'); return true; }
@@ -20925,7 +21152,7 @@ function runCommand(cmd, arg) {
 
 // 前の版を見ている間にも使える命令（見る・選ぶ・移る・拡大縮小と、今の中身に戻ってから行う命令）
 const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'prevScreen', 'nextScreen', 'gotoScreen',
-  'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect', 'toggleMoveTargets'];
+  'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect', 'toggleMoveTargets', 'startWalkthrough'];
 
 // 移動先表示の札を、表示する・隠す（v1.07 段階 1）。保存しない（アプリを閉じるまで覚える。倍率と同じ）
 function toggleMoveTargets() {
@@ -20958,6 +21185,7 @@ const alignSvg = (inner) => `<svg width="20" height="20" viewBox="0 0 20 20" ari
 const ACTION_COMMANDS = {
   undo: 'undo', redo: 'redo', home: 'goHome', 'back-system': 'backToSystem', export: 'exportDialog', 'import-html': 'importHtml', 'save-html': 'saveHtml', 'zoom-in': 'zoomIn', 'zoom-out': 'zoomOut',
   'zoom-reset': 'zoomReset', 'mode-select': 'modeSelect', 'mode-hand': 'modeHand', 'prev-screen': 'prevScreen', 'next-screen': 'nextScreen', 'move-targets': 'toggleMoveTargets',
+  walkthrough: 'startWalkthrough', // ツールバーの［▶ 操作確認］（v2.0.0 #v2-1）
   'zoom-fit': 'zoomFit', 'swim-select': 'swimSelect', 'swim-connect': 'swimConnect', 'swim-delete': 'swimDelete', // システムの画面のスイムレーン図（第 9 段階の T6b）
   'swim-hand': 'swimHand', 'swim-copy': 'copyPart', 'swim-paste': 'pastePart', // 手のひらツール・コピー・貼り付け（v1.03 段階 B）
   'swim-horizontal': 'swimHorizontal', 'swim-vertical': 'swimVertical', 'swim-arrange': 'swimArrange', // スイムレーン図の向き（q141）と整列（v1.03）
@@ -21118,6 +21346,7 @@ function editorKeyCommand(e) {
 }
 
 function onKeyDown(e) {
+  if (walk) { onWalkKey(e); return; } // 操作確認モードの間は、Esc で終わるだけ（v2.0.0 #v2-1）
   // 単体で開いた HTML では、Ctrl+S で HTML を保存し直す（ブラウザの「名前を付けて保存」は、描いた後のページを保存してしまうため止める。窓を開いている間も止める）
   if (standalone && (e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || '').toLowerCase() === 's') {
     e.preventDefault();
@@ -21203,6 +21432,7 @@ function onStoreChange() {
   else if (ui.view === 'editor') updateEditor({ keepSide: keepSideOnNotify });
   else if (ui.view === 'system') renderSystem({ keepMain: keepSideOnNotify, keepSide: keepSysSideOnNotify }); // 開いているシステムがごみ箱に入った・消えたときは一覧へ戻る
   refreshStandaloneBar();
+  if (walk) renderWalk(); // 操作確認モードの間に中身が変わった時（AI の変更など）は、今の中身で描き直す（v2.0.0 #v2-1）
 }
 
 // ── 10. AI の窓口（第 7 段階。AI設計基盤_設計書.md の 8・9 章）──────────────────
@@ -25118,6 +25348,7 @@ function bindGlobalEvents() {
   window.addEventListener('resize', () => {
     if (ui.view === 'editor') { syncZoomSpacer(); closeScreenMenu(); closeRevMenu(); closeFoldMenu(); }
     if (ui.view === 'system') { closeSysMenu(); closeSysDesignMenu(); closeFoldMenu(); }
+    if (walk) fitWalk(); // 操作確認モードの画面の倍率を、ウィンドウの大きさに合わせ直す（v2.0.0 #v2-1）
   });
   // 画面の一覧（システムの画面では左の欄）を送ったときは、「…」のメニューを閉じる（「…」から離れるため。scroll は泡立たないので、捕まえる側で受ける）
   document.addEventListener('scroll', (e) => {
@@ -25224,6 +25455,7 @@ function exposeForTest() {
     WINDOW_POS, windowRect, partBounds, clampGroupMove, HEADER_KINDS, PORTAL_BAND, portalOf, bandHeight, templateUnderId,
     CRM_SAMPLE, buildCrmSample, articlesHeight,
     moveBadgeText, moveBadgeHtml, moveBadgePlan, moveBadgeWidth, toggleMoveTargets, MOVE_BADGE_URL_MAX,
+    startWalkthrough, endWalkthrough, walkBack, walkTarget, walkScale, walkState: () => walk, WALK_GUIDE, WALK_MIN_SCALE,
     standaloneInfo: () => standalone, appScript: () => APP_SCRIPT, appStyle: () => APP_STYLE,
     BROWSER_PDF_NOTE, PRINT_FRAME_ID, printDocInBrowser, setBrowserPrint: (fn) => { browserPrint = fn || printDocInBrowser; },
     setMaterialWaitMs: (ms) => { materialWaitMs = ms; },

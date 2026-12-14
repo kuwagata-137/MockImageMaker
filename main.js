@@ -154,6 +154,10 @@ function buildAppMenu() {
         commandItem('縮小', 'zoomOut', 'CmdOrCtrl+-'),
         commandItem('表示を 100% に戻す', 'zoomReset', 'CmdOrCtrl+0'),
         { type: 'separator' },
+        // ツールバーの「表示」の組の［移動先を表示する］（押すたびに表示する・隠すを切り替える）と［▶ 操作確認］と同じ（v2.0.0 #v2-1）
+        commandItem('移動先を表示する', 'toggleMoveTargets'),
+        commandItem('操作確認', 'startWalkthrough'),
+        { type: 'separator' },
         { role: 'togglefullscreen', label: '全画面表示' },
         // 再読み込みと開発者ツールは、開発中（npm start）だけ出す
         ...(app.isPackaged
