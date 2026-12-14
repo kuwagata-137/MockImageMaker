@@ -143,7 +143,7 @@ function initTray({ automation, showWindow, openConnect, quit, headless = false 
       if (notified || !model.dot) return;
       notified = true;
       const title = '裏で動き続けています';
-      const body = `AI（${model.labels.join('・')}）と連携しているので、ウィンドウを閉じてもアプリは終わりません。タスクトレイのアイコンから、また開けます。`;
+      const body = `AI（${model.labels.join('・')}）と連携しているので、ウィンドウを閉じてもモックイメージメーカーは終わりません。タスクトレイのアイコンから、また開けます。`;
       if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
       else if (tray) tray.displayBalloon({ title, content: body });
     },
