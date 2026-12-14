@@ -84,8 +84,8 @@ async function checkWithoutApp(client, env) {
   const resText = res.contents.map((c) => c.text).join('');
   const guide = await client.callTool({ name: 'read_guide', arguments: { topic: 'stages' } });
   const guideText = guide.content.map((c) => c.text).join('');
-  check('E. resources は 7 つ（第 13 段階で kintone、第 17 段階で crm が増えた）で mim://guide/stages が読め、read_guide の "stages" と同じ文（5 つの段階の表がある）',
-    uris.length === 7 && uris.includes('mim://guide/stages') && resText === guideText && /^# 資料からシステムを作るときの段階/.test(resText) && /## 5 つの段階/.test(resText),
+  check('E. resources は 8 つ（第 13 段階で kintone、第 17 段階で crm、v1.05 段階 E で writing が増えた）で mim://guide/stages が読め、read_guide の "stages" と同じ文（5 つの段階の表がある）',
+    uris.length === 8 && uris.includes('mim://guide/writing') && uris.includes('mim://guide/stages') && resText === guideText && /^# 資料からシステムを作るときの段階/.test(resText) && /## 5 つの段階/.test(resText),
     `${uris.map((u) => u.replace('mim://guide/', '')).join('・')} ／ ${resText.length} 字`);
   const crm = await client.callTool({ name: 'read_guide', arguments: { topic: 'crm' } });
   const crmText = crm.content.map((c) => c.text).join('');
