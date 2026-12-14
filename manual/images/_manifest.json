@@ -29,6 +29,72 @@
   "h": 393,
   "dsf": 2
  },
+ "ai_side": {
+  "file": "ai_side.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "ai_side_done": {
+  "file": "ai_side_done.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "ai_side_login": {
+  "file": "ai_side_login.png",
+  "w": 287,
+  "h": 474,
+  "dsf": 2
+ },
+ "ai_side_none": {
+  "file": "ai_side_none.png",
+  "w": 287,
+  "h": 212,
+  "dsf": 2
+ },
+ "ai_side_run": {
+  "file": "ai_side_run.png",
+  "w": 288,
+  "h": 657,
+  "dsf": 2
+ },
+ "bf_home": {
+  "file": "bf_home.png",
+  "w": 301,
+  "h": 483,
+  "dsf": 2
+ },
+ "bf_link": {
+  "file": "bf_link.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "bf_overview": {
+  "file": "bf_overview.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "bf_reimport": {
+  "file": "bf_reimport.png",
+  "w": 584,
+  "h": 326,
+  "dsf": 2
+ },
+ "bf_source": {
+  "file": "bf_source.png",
+  "w": 772,
+  "h": 313,
+  "dsf": 2
+ },
+ "bf_uses": {
+  "file": "bf_uses.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
  "dash_cal_month": {
   "file": "dash_cal_month.png",
   "w": 672,
@@ -205,8 +271,8 @@
  },
  "home_list": {
   "file": "home_list.png",
-  "w": 301,
-  "h": 320,
+  "w": 299,
+  "h": 356,
   "dsf": 2
  },
  "home_map": {

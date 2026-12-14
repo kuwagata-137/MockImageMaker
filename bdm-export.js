@@ -2,11 +2,13 @@
 // 流れ: 渡す形を確かめる → 元の図の中身を取り出す（bdm-state.js）→ 元の図を読む（bdmPlan。元の位置を使うかの判定）→ 組む（bdm-compose.js）→
 //       差し替える（bdm-inject.js）→ 出力した HTML を読み直して（planFromHtml）、渡した形と比べる（食い違いは warnings。始まり・終わりの読み違いなど）
 // 人の「MPD に出力…」（main の IPC）と AI の export_bdm（automation-render.js）が同じ関数を使う。元のファイルは書き換えない（文字を返すだけ）。
+// 業務フロー図の MPD への出力（v2.0.0 #v2-5）は、渡す形の keepOriginal・dropBoxes で、元の MPD の、工程と対応しない箱・グループ枠・補足を残す
+// （業務フロー図で削除した工程の箱は dropBoxes で外す。組み方は bdm-compose.js）。読み直して比べるときは、残した箱・追加したレーン・残した矢印を外す
 // Electron に触らない。node だけでテストできる
 'use strict';
 
 const { MaterialError } = require('./material-error');
-const { findBdmState, NOT_FOUND } = require('./bdm-state');
+const { findBdmState, extractBdmState, NOT_FOUND } = require('./bdm-state');
 const { injectBdmState } = require('./bdm-inject');
 const { composeBdmState, TYPE_OF_KIND } = require('./bdm-compose');
 const { bdmPlan, planFromHtml } = require('./bdm-swimlane');
@@ -59,7 +61,11 @@ function readExportPlan(plan) {
     .filter((e) => !pairs.has(`${e.from}\n${e.to}`) && pairs.add(`${e.from}\n${e.to}`))
     .map((e) => ({ from: e.from, to: e.to, label: typeof e.label === 'string' ? e.label : '', dashed: e.dashed === true }));
   const laneColors = plan.lanes.map((_, i) => (Array.isArray(plan.laneColors) ? readLaneColor(plan.laneColors[i]) : null));
-  return { name: typeof plan.name === 'string' ? cleanText(plan.name) : '', lanes: plan.lanes.slice(), laneColors, steps, edges };
+  const input = { name: typeof plan.name === 'string' ? cleanText(plan.name) : '', lanes: plan.lanes.slice(), laneColors, steps, edges };
+  if (plan.keepOriginal !== true) return input;
+  // 業務フロー図の MPD への出力で、元の MPD の、工程と対応しない箱・グループ枠・補足を残すための欄（true のときだけ働く）。
+  // dropBoxes は、業務フロー図で削除した工程の箱の id の並び。省ける欄なので、並びでなければ空の並びにし、並びの中の文字でない物は外す（bad_request にしない）
+  return { ...input, keepOriginal: true, dropBoxes: Array.isArray(plan.dropBoxes) ? plan.dropBoxes.filter((v) => typeof v === 'string' && v) : [] };
 }
 
 // 元の図の中身。図の中身の印がない本体だけの HTML は、空の図（向きは MultipurposeDiagramMaker の既定の縦）として扱う。
@@ -81,9 +87,18 @@ function readOriginal(state) {
   }
 }
 
+// 出力した HTML を読み直した案。kept（keepOriginal のときの、残した箱・追加したレーン・残した矢印の id）は、図の中身から外してから読む。
+// 残した箱の分だけで食い違いを知らせないため（列の番号・始まりと終わりの見分け・役割の並び・矢印を、工程の箱と工程どうしの矢印だけで比べる）
+function readBack(html, kept) {
+  if (!kept) return planFromHtml(html);
+  const state = extractBdmState(html);
+  const without = (list, ids) => (Array.isArray(list) ? list.filter((o) => !(isObject(o) && ids.has(o.id))) : list);
+  return bdmPlan({ ...state, lanes: without(state.lanes, kept.lanes), nodes: without(state.nodes, kept.nodes), edges: without(state.edges, kept.edges) });
+}
+
 const quoted = (text) => `「${cleanText(text).replace(/\s*\n\s*/g, ' ') || '（文字なし）'}」`;
 
-// 出力した HTML を読み直した案と、渡した形を比べる。食い違いの文の並び
+// 出力した HTML を読み直した案（readBack）と、渡した形を比べる。食い違いの文の並び
 function compareReadBack(read, plan, idOfKey) {
   const warnings = [];
   const roles = plan.lanes.map(cleanText); // 同じ名前の役割が 2 つあると、読み直しでは 1 つにまとまるので、食い違いとして知らせる
@@ -110,9 +125,9 @@ function compareReadBack(read, plan, idOfKey) {
 function exportBdmHtml(html, plan) {
   const input = readExportPlan(plan);
   const original = originalState(html);
-  const { state, idOfKey } = composeBdmState(original, input, readOriginal(original));
+  const { state, idOfKey, kept } = composeBdmState(original, input, readOriginal(original));
   const out = injectBdmState(html, state);
-  const warnings = compareReadBack(planFromHtml(out), input, idOfKey);
+  const warnings = compareReadBack(readBack(out, kept), input, idOfKey);
   return { html: out, warnings, counts: { lanes: state.lanes.length, steps: state.nodes.length, edges: state.edges.length } };
 }
 

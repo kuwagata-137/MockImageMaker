@@ -57,7 +57,7 @@ function fileFailure(err) {
   return new MaterialError('read_failed', '資料のファイルを読めませんでした。');
 }
 
-// 1 つ前の保存（designs.json.bak）の systems から { [システムの id]: [file, …] } を作る（読めない・形が違うときは空）
+// 1 つ前の保存（designs.json.bak）の systems と bizFlows（業務フロー図の元にした MPD。v2.0.0 #v2-5）から { [システムの id]: [file, …] } を作る（読めない・形が違うときは空）
 async function readPreviousGeneration(storage) {
   let state;
   try {
@@ -70,6 +70,11 @@ async function readPreviousGeneration(storage) {
     if (!system || typeof system.id !== 'string' || !SYSTEM_ID_PATTERN.test(system.id)) continue;
     const materials = Array.isArray(system.materials) ? system.materials : [];
     keep[system.id] = (keep[system.id] || []).concat(materials.map((m) => m && m.file).filter((f) => typeof f === 'string'));
+  }
+  for (const flow of Array.isArray(state && state.bizFlows) ? state.bizFlows : []) {
+    if (!flow || typeof flow.id !== 'string' || !SYSTEM_ID_PATTERN.test(flow.id)) continue;
+    const file = flow.source && flow.source.file;
+    keep[flow.id] = (keep[flow.id] || []).concat(typeof file === 'string' ? [file] : []);
   }
   return keep;
 }

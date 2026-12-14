@@ -21,8 +21,9 @@ const { MaterialError } = require('./material-error');
 
 const fsp = fs.promises;
 
-// システムの id は y- ＋英数字と -（ページの newId('y')）。資料のファイルの名前は m-<資料の id>.<拡張子>（storedName の形）
-const SYSTEM_ID_PATTERN = /^y-[A-Za-z0-9-]{1,80}$/;
+// システムの id は y- ＋英数字と -（ページの newId('y')）。業務フロー図（v2.0.0 #v2-5）の id は bf- ＋英数字と -（ページの newId('bf')。元にした MPD を置く）。
+// 資料のファイルの名前は m-<資料の id>.<拡張子>（storedName の形）
+const SYSTEM_ID_PATTERN = /^(?:y|bf)-[A-Za-z0-9-]{1,80}$/;
 const STORED_FILE_PATTERN = /^m-[A-Za-z0-9-]{1,80}\.[a-z0-9]{1,8}$/;
 const PART_SUFFIX = '.part';
 const HEAD_BYTES = 64 * 1024; // 種類を決めるために読む先頭の大きさ（HTML だけは全体）
