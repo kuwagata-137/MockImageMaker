@@ -42,9 +42,9 @@ async function exportSystem(page, out, { systemName, newStep, decision }) {
   await systemExportMenu(page, 'sys-export-doc');
   await page.waitForSelector('.modal [data-dpage]');
   await dialogOk(page);
-  const doc = await waitFile(path.join(out, `${systemName}_システム設計書.pdf`), '説明書の PDF');
+  const doc = await waitFile(path.join(out, `${systemName}_アプリ設計書.pdf`), '説明書の PDF');
   const d = await pdfHas(doc, [systemName, '出張申請', '社員マスタ', '新規申請', newStep, decision]);
-  report(!d.missing.length, 'システムの「出力」→「システム設計書を出力…」で説明書の PDF ができ、画面設計・作業・設計ノートの文字が入る',
+  report(!d.missing.length, 'アプリの「出力」→「アプリ設計書（PDF）を出力…」でアプリ設計書（PDF）ができ、画面設計・作業・設計ノートの文字が入る',
     d.missing.length ? `見つからない: ${d.missing.join('・')}` : `${d.pages} ページ`);
   await systemExportMenu(page, 'sys-export-mpd');
   await page.waitForSelector('.modal input[name="mpd-pick"]');

@@ -125,7 +125,7 @@ async function shootMpdExport(ctx) {
   await page.click('#toolbar [data-action="export"]');
   await page.waitForSelector('#sys-menu-root .sys-pop');
   const items = await page.$$eval('#sys-menu-root [role="menuitem"]', (bs) => bs.map((b) => `${b.querySelector('b').textContent}${b.disabled ? '（×）' : ''}`));
-  need(items.join() === 'システム設計書（PDF）を出力…,スイムレーン図を MPD に出力…', `小さなメニューの項目が違う: ${items.join()}`);
+  need(items.join() === 'アプリ設計書（PDF）を出力…,スイムレーン図を MPD に出力…', `小さなメニューの項目が違う: ${items.join()}`);
   await shot(page, '164_MPD_ツールバーの「出力」の小さなメニュー');
   await page.click('#sys-menu-root [data-action="sys-export-mpd"]');
   await page.waitForSelector('.modal .mpd-pick');
