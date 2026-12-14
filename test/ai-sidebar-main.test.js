@@ -62,7 +62,7 @@ test('起動の引数: 続けて指示した時は --resume に session_id を�
   const sid = '0b6e3c2a-1111-2222-3333-444455556666';
   const args = claudeArgs({ mcpConfigPath: 'mcp-config.json', sessionId: sid });
   assert.deepEqual(args.slice(-2), ['--resume', sid]);
-  for (const bad of ['a & del x', '"x"', '', null, 42, 'abc']) {
+  for (const bad of ['a & del x', '"x"', '', null, 42, 'abc', '--dangerously-skip-permissions', '-p', '--permission-mode=bypassPermissions', 'abcdefgh-ijkl', '0b6e3c2a-1111-2222-3333-444455556666 --x']) {
     assert.equal(claudeArgs({ mcpConfigPath: 'mcp-config.json', sessionId: bad }).includes('--resume'), false, String(bad));
   }
 });

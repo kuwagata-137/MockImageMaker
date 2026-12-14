@@ -17,7 +17,8 @@ const SERVER_NAME = 'mockimagemaker'; // サイドバーの MCP の設定だけ�
 const ALLOWED_TOOLS = `mcp__${SERVER_NAME}__*`;
 const RUN_TIMEOUT_MS = 10 * 60 * 1000; // 10 分で止める
 const STEP_CHARS = 120; // 進み具合の 1 行の字数
-const SESSION_RE = /^[0-9A-Za-z-]{8,80}$/;
+// 会話の id（Claude Code の session_id）は UUID の形だけを通す。ハイフンで始まる値が --resume の後ろで起動の引数として読まれないため（自動のセキュリティ検査の指摘）
+const SESSION_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 // サイドバーの Claude Code に読ませる MCP の設定。入口は「AI と連携」の登録の文と同じ（automation-connect.js の mcpServerEntry）。
 // 開発版と確かめの起動では、入口がこのアプリと同じ保存先につなぐように MIM_USER_DATA を渡す
