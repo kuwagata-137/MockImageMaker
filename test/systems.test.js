@@ -157,6 +157,7 @@ test('読み込みの直し: 足りない欄を補い、知らない欄は残す
   assert.deepEqual(plain({ ...y2, id: '' }), {
     id: '', name: '名前なし', description: '', target: 'kintone', createdAt: null, updatedAt: null, trashedAt: null,
     designIds: [], roles: [], swimlane: { steps: [], edges: [] }, materials: [], notes: emptyNotes(), revisions: [],
+    flowPos: {}, mapPos: {}, // アプリ画面遷移図・アプリ関連図のボックスの位置（v2.0.0 #v2-3。ないときは空のオブジェクト）
   });
   assert.deepEqual(plain(api.migrate(plain(state)).state), plain(state), '2 回通しても同じ');
 });
@@ -173,6 +174,7 @@ test('システムを作り、同じ画面設計を 2 つのシステムに入�
   assert.deepEqual(plain({ ...y, id: '', createdAt: '', updatedAt: '' }), {
     id: '', name: '出張申請システム', description: '出張の申請と精算をまとめる', target: 'kintone', createdAt: '', updatedAt: '', trashedAt: null,
     designIds: [], roles: [], swimlane: { steps: [], edges: [] }, materials: [], notes: emptyNotes(), revisions: [],
+    flowPos: {}, mapPos: {},
   });
   assert.equal(y.updatedAt, y.createdAt);
   const emp = api.actions.createDesign('社員マスタ', 'kintone');

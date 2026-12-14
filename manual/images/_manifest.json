@@ -407,10 +407,22 @@
   "h": 800,
   "dsf": 2
  },
+ "sys_appflow": {
+  "file": "sys_appflow.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "sys_appmap": {
+  "file": "sys_appmap.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
  "sys_doc": {
   "file": "sys_doc.png",
   "w": 704,
-  "h": 504,
+  "h": 530,
   "dsf": 2
  },
  "sys_exportmenu": {
