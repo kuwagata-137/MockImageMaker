@@ -14364,7 +14364,8 @@ function relOverviewHtml(y) {
 function relWalkHtml(y) {
   const scope = walkScope(store.state, y.target);
   const screens = scope.designs.reduce((n, d) => n + d.screens.length, 0);
-  const sum = [sysCount(scope.apps.length, 'アプリ', 'つ'), sysCount(scope.designs.length, '画面設計', 'つ'), sysCount(screens, '画面', 'つ')].join('・');
+  // 数の単位は「件」（ホーム画面のカードの数と同じ。「つ」は 10 以上で不自然なため）
+  const sum = [sysCount(scope.apps.length, 'アプリ', '件'), sysCount(scope.designs.length, '画面設計', '件'), sysCount(screens, '画面', '件')].join('・');
   const none = !scope.designs.length;
   // 縮小表示は、ホーム画面全体が高さ 360 に収まる倍率（0.45 まで）
   const home = walkHomeHtml(scope, walkHomeAt(store.state, y.target));
@@ -20585,6 +20586,7 @@ const walkAt = (w) => Object.fromEntries(WALK_AT_KEYS.filter((k) => w[k] != null
 function setWalkAt(at) {
   WALK_AT_KEYS.forEach((k) => { if (at[k] != null) walk[k] = at[k]; else delete walk[k]; });
   if (at.page) walk.home = at.target;
+  if (at.page && at.appId) walk.app = at.appId; // 最後に表示したアプリ（kintone のスペース・Salesforce のアプリ。walkAppPick）
 }
 let walkMsgTimer = null;
 const WALK_MSG_MS = 3500; // 帯の下の通知を表示しておく時間（お知らせ〔toast〕と同じ）
@@ -20746,7 +20748,7 @@ function markWalkBand(d, root) {
   const band = root.querySelector('.wk-fit > .screen > .screen-band');
   if (!band) return;
   const scope = walkScope(store.state, walkDesignTarget(d.id));
-  const app = walkAppOfDesign(scope, d.id);
+  const app = walkAppPick(scope, d.id);
   const mark = (el, kind, id) => { if (!el) return; el.classList.add('wk-go'); el.dataset.wgo = kind; if (id) el.dataset.id = id; };
   if (band.classList.contains('sfb')) {
     const tabs = bandTabsOf(d);
@@ -20762,7 +20764,7 @@ function markWalkBand(d, root) {
   if (crumb) crumb.innerHTML = `<span class="wk-go"${wgo('home')}>ポータル</span> ＞ ${space}<span class="wk-go"${wgo('design', d.id)}>${esc(d.name)}</span>`;
   mark(band.querySelector('.ktb-appname'), 'design', d.id);
   const icon = band.querySelector('.ktb-appicon');
-  if (icon) icon.style.background = walkDesignColor(scope, d).line;
+  if (icon) icon.style.background = (app ? app.color : walkDesignColor(scope, d)).line;
 }
 // 押せるアイテム（移動先のあるボタン・リンクの文字。移動先表示の札が付くもの）に wk-go を付ける（マウスを乗せると指の形のカーソルと薄い枠）
 function markWalkParts(d, s, root) {
@@ -20859,7 +20861,7 @@ function walkGoAt(kind, id) {
   if (kind === 'space') return { page: 'space', target, appId: id };
   if (kind === 'home') return id ? { page: 'home', target, appId: id } : walkHomeAt(store.state, target, walk.designId || null);
   if (kind === 'launcher') {
-    const app = id || walk.appId || (walkAppOfDesign(walkScope(store.state, target), walk.designId) || {}).id;
+    const app = id || walk.appId || (walkAppPick(walkScope(store.state, target), walk.designId) || {}).id;
     return { page: 'launcher', target, appId: app || null };
   }
   if (kind === 'tab') return walkTabAt(target, id);
@@ -20869,7 +20871,7 @@ function walkGoAt(kind, id) {
 function walkTabAt(target, name) {
   if (name === 'ホーム') return walkHomeAt(store.state, target, walk.designId || null);
   const scope = walkScope(store.state, target);
-  const app = walkAppOfDesign(scope, walk.designId);
+  const app = walkAppPick(scope, walk.designId);
   const hit = ((app && app.designs.find((d) => d.name === name)) || scope.designs.find((d) => d.name === name))
     || (walkDesign(walk.designId) && walkDesign(walk.designId).name === name ? walkDesign(walk.designId) : null);
   return hit ? walkGoAt('design', hit.id) : { msg: `タブ「${name}」と同じ名前の画面設計がありません` };
@@ -20929,6 +20931,9 @@ function walkScope(state, target) {
 }
 // その画面設計を入れている最初のアプリ（範囲の中。なければ null）
 const walkAppOfDesign = (scope, designId) => scope.apps.find((a) => a.designs.some((d) => d.id === designId)) || null;
+// 操作確認モードで、画面設計を入れているアプリ。2 つのアプリに入る画面設計は、最後に表示したアプリ（来たスペース・アプリ）を先にする
+const walkAppPick = (scope, designId) => (walk && walk.app && scope.apps.find((a) => a.id === walk.app && a.designs.some((d) => d.id === designId)))
+  || walkAppOfDesign(scope, designId);
 // 画面設計の色（入れている最初のアプリの色。（アプリ未登録）は灰色）
 const walkDesignColor = (scope, d) => (walkAppOfDesign(scope, d.id) || { color: WALK_LONE_COLOR }).color;
 // 画面設計を押した時に開く画面（小さなウィンドウでない最初の画面）
@@ -21048,7 +21053,7 @@ function walkHomeHtml(scope, at) {
 // ホーム画面の場所。Salesforce は、その画面設計を入れているアプリ（なければ最初のアプリ）のホーム
 function walkHomeAt(state, target, designId = null) {
   const scope = walkScope(state, target);
-  const app = scope.look === 'salesforce' ? (designId && walkAppOfDesign(scope, designId)) || scope.apps[0] || null : null;
+  const app = scope.look === 'salesforce' ? (designId && walkAppPick(scope, designId)) || scope.apps[0] || null : null;
   return { page: 'home', target, appId: app ? app.id : null };
 }
 // 場所の名前（帯の場所の文字と、［← 戻る］の文字）

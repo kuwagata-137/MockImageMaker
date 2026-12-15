@@ -2,6 +2,9 @@
 // v2.0.0 #v2-1「操作確認モード」のテスト: 画面設計の画面を、実際のアプリのように押して確かめる表示。
 // 始め方（ツールバー・アプリのメニュー）・帯・移動先の画面への切り替え（ほかの画面設計へも）・［← 戻る］・終わり方（ボタン・Esc）・
 // 移動先のないボタンなどの通知・保存データと元に戻すの履歴を変えないこと・前の版を見ている間・出力した HTML。
+// v2.1.0 で、帯の場所の文字の頭に「システム「…」／ 」が付き、帯に［⌂ ホーム画面に戻る］（data-walk="home"）が増えた。
+// ［← 戻る（…）］の文字は、前の場所がほかの画面設計の画面の時は「画面設計の名前 ／ 画面の名前」になった。
+// ホーム画面とシステム全体の操作確認モード・操作確認用 HTML の試験は test/system-walkthrough.test.js。
 // 画面設計の名前は架空の業務（顧客管理・商談）だけを使う。
 
 const test = require('node:test');
@@ -85,7 +88,7 @@ test('ツールバー: 「表示」の組に［▶ 操作確認］。画面を�
   assert.match(view, /commandItem\('操作確認', 'startWalkthrough'\)/);
 });
 
-test('始める: ウィンドウ全体に重ね、上の帯（画面設計と画面の名前・［← 戻る］・［操作確認を終了する］・案内）と、開いている画面だけを描く。赤い番号・吹き出し・移動先の札・選択の枠は描かない', async (t) => {
+test('始める: ウィンドウ全体に重ね、上の帯（システムと画面設計と画面の名前・［← 戻る］・［⌂ ホーム画面に戻る］・［操作確認を終了する］・案内）と、開いている画面だけを描く。赤い番号・吹き出し・移動先の札・選択の枠は描かない', async (t) => {
   const { app, api, A, a1, ids } = await boot(t);
   api.openDesign(A);
   api.selectPart(ids.own);
@@ -96,9 +99,15 @@ test('始める: ウィンドウ全体に重ね、上の帯（画面設計と画
   assert.equal(root.parentElement, app.document.body, '#app の外に重ねる');
   assert.ok($(app, '#app').hasAttribute('inert'), '後ろの編集の画面は押せない');
   assert.equal($(app, '#walk-root .wk-mark').textContent, '▶ 操作確認');
-  assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の一覧」');
+  assert.equal(where(app), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の一覧」');
   assert.equal(flat(backBtn(app).textContent), '← 戻る');
   assert.equal(backBtn(app).disabled, true, '最初の画面では［← 戻る］を押せない');
+  // ［⌂ ホーム画面に戻る］（v2.1.0）: 画面を描いている時は押せる。画面設計のシステムのホーム画面へ戻る
+  const home = $(app, '#walk-root [data-walk="home"]');
+  assert.equal(flat(home.textContent), '⌂ ホーム画面に戻る');
+  assert.equal(home.disabled, false, '画面を描いている時は押せる');
+  assert.equal(home.title, 'システム「kintone」のホーム画面に戻ります');
+  assert.deepEqual($$(app, '#wk-band [data-walk]').map((el) => el.dataset.walk), ['back', 'home', 'end'], '帯のボタンの並び');
   assert.equal(flat($(app, '#walk-root [data-walk="end"]').textContent), '操作確認を終了する');
   assert.equal(app.document.activeElement, $(app, '#walk-root [data-walk="end"]'));
   assert.equal($(app, '#walk-root .wk-guide').textContent, '移動先のあるボタンを押すと、その画面へ移ります');
@@ -112,21 +121,21 @@ test('始める: ウィンドウ全体に重ね、上の帯（画面設計と画
   assert.equal(api.ui.screenId, a1);
 });
 
-test('押す: 移動先の画面に切り替わり（ほかの画面設計の画面へも）、帯の名前と［← 戻る（前の画面の名前）］が変わる。［← 戻る］で移った順に戻る', async (t) => {
+test('押す: 移動先の画面に切り替わり（ほかの画面設計の画面へも）、帯の名前と［← 戻る（前の画面の名前。ほかの画面設計の画面からは「画面設計の名前 ／ 画面の名前」）］が変わる。［← 戻る］で移った順に戻る', async (t) => {
   const { app, api, A, ids } = await boot(t);
   api.openDesign(A);
   api.runCommand('startWalkthrough');
   pressPart(app, ids.own);
-  assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の詳細」');
+  assert.equal(where(app), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の詳細」');
   assert.equal(flat(backBtn(app).textContent), '← 戻る（顧客の一覧）');
   assert.equal(backBtn(app).disabled, false);
   pressPart(app, ids.other);
-  assert.equal(where(app), '画面設計「商談」／ 画面「商談の詳細」', 'ほかの画面設計の画面へも移り、移った先の画面設計の名前を帯に出す');
-  assert.equal(flat(backBtn(app).textContent), '← 戻る（顧客の詳細）');
+  assert.equal(where(app), 'システム「kintone」／ 画面設計「商談」／ 画面「商談の詳細」', 'ほかの画面設計の画面へも移り、移った先の画面設計の名前を帯に出す');
+  assert.equal(flat(backBtn(app).textContent), '← 戻る（顧客管理 ／ 顧客の詳細）', '前の画面がほかの画面設計の画面の時は、画面設計の名前も書く（v2.1.0）');
   click(backBtn(app));
-  assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の詳細」');
+  assert.equal(where(app), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の詳細」');
   assert.equal(api.runCommand('walkBack'), true, '命令でも戻る');
-  assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の一覧」');
+  assert.equal(where(app), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の一覧」');
   assert.equal(backBtn(app).disabled, true);
   // 編集の画面は、始めた時の画面設計のまま
   assert.equal(api.ui.designId, A);
@@ -139,7 +148,7 @@ test('通知: 移動先のないボタン・リンクの文字、URL、ない画
   const stay = (id, text) => {
     pressPart(app, id);
     assert.equal(message(app), text);
-    assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の一覧」', `${text}: 移らない`);
+    assert.equal(where(app), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の一覧」', `${text}: 移らない`);
   };
   stay(ids.none, 'このボタンには移動先がありません');
   stay(ids.noneLink, 'このリンクには移動先がありません');
@@ -246,7 +255,7 @@ test('前の版を見ている間も使える（見ている版の画面で確�
   assert.ok(api.walkState());
   assert.match($(app, `#wk-stage .part[data-part-id="${ids.own}"]`).textContent, /詳細を見る/, '見ている版のボタン名');
   pressPart(app, ids.own);
-  assert.equal(where(app), '画面設計「顧客管理」／ 画面「顧客の詳細」');
+  assert.equal(where(app), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の詳細」');
   key(app, 'Escape');
   assert.equal(api.store.isViewing, true);
   assert.equal(api.ui.viewRev, rev);
@@ -276,12 +285,12 @@ test('出力した HTML: 操作確認モードが使える。HTML に入って�
   const api2 = await v.api();
   assert.ok(api2.standaloneInfo());
   click(v.document.querySelector('#tb-walk'));
-  assert.equal(flat(v.document.querySelector('#wk-band .wk-where').textContent), '画面設計「顧客管理」／ 画面「顧客の一覧」');
+  assert.equal(flat(v.document.querySelector('#wk-band .wk-where').textContent), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の一覧」');
   click(v.document.querySelector(`#wk-stage .part[data-part-id="${ids.own}"]`));
-  assert.equal(v.document.querySelector('#wk-band .wk-where').textContent, '画面設計「顧客管理」／ 画面「顧客の詳細」');
+  assert.equal(v.document.querySelector('#wk-band .wk-where').textContent, 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の詳細」');
   click(v.document.querySelector(`#wk-stage .part[data-part-id="${ids.other}"]`));
   assert.equal(v.document.querySelector('#wk-msg').textContent, '画面設計「商談」の画面「商談の詳細」へ移ります（この HTML には入っていません）');
-  assert.equal(v.document.querySelector('#wk-band .wk-where').textContent, '画面設計「顧客管理」／ 画面「顧客の詳細」', '移らない');
+  assert.equal(v.document.querySelector('#wk-band .wk-where').textContent, 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の詳細」', '移らない');
   // 単体で開いた HTML の Ctrl+S・Ctrl+P は、操作確認モードの間は何もしない（保存と PDF の出力のウィンドウを表示しない）
   const ev = new v.window.KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
   v.document.dispatchEvent(ev);
