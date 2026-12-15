@@ -20,7 +20,7 @@
  "ai_connect": {
   "file": "ai_connect.png",
   "w": 784,
-  "h": 1356,
+  "h": 1592,
   "dsf": 2
  },
  "ai_rules": {
@@ -212,7 +212,7 @@
  "ed_table": {
   "file": "ed_table.png",
   "w": 279,
-  "h": 992,
+  "h": 1128,
   "dsf": 2
  },
  "ex_button": {
