@@ -1660,6 +1660,65 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .bigbtn.wk-start{min-width:44px}
 .bigbtn.wk-start .ico{color:#2563eb}
 .bigbtn.wk-start:disabled .ico{color:inherit}
+/* ホーム画面（v2.1.0）。操作確認モードで描くシステムの入口の画面（kintone のポータルとスペース・Salesforce のホームとアプリケーションランチャー・ほかのシステムの簡単なホーム）。
+   ロゴ・アイコン・字は写さない（帯は今の Salesforce・kintone の帯と同じ形。カードの中の見本は灰色の線と空の図で描く） */
+.wkh{display:flex;flex-direction:column}
+.wkh-body{flex:1 1 auto;display:flex;gap:16px;padding:16px 20px;align-items:flex-start;min-height:0;background:#f0f3f4}
+.wkh-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.wkh-main{flex:1 1 0}
+.wkh-side{flex:1.35 1 0}
+.wkh-card{background:#fff;border:1px solid #e3e7e8;border-radius:4px;overflow:hidden}
+.wkh-card>h4{margin:0;height:46px;padding:0 16px;font-size:14px;font-weight:700;color:#333;border-bottom:1px solid #e3e7e8;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.wkh-card>h4 small{margin-left:auto;font-weight:400;color:#888;font-size:12px}
+.wkh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px}
+.wkh-tile{display:flex;align-items:center;gap:10px;height:48px;padding:0 10px;border:1px solid #e3e7e8;border-radius:4px;background:#fff;font-size:13px;color:#333;min-width:0}
+.wkh-tile>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wkh-ic{width:26px;height:26px;border-radius:4px;flex:none;border:2px solid}
+.wkh-empty{padding:18px 16px;font-size:13px;color:#888}
+.wkh-lines{padding:16px;display:flex;flex-direction:column;gap:12px}
+.wkh-lines i{display:block;height:9px;border-radius:5px;background:#e8ecee}
+.wkh-list{list-style:none;margin:0;padding:6px 0}
+.wkh-list li{display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;font-size:13px;color:#0b5cab;white-space:nowrap;overflow:hidden}
+.wkh-list li>span{overflow:hidden;text-overflow:ellipsis}
+.wkh-list .wkh-ic{width:22px;height:22px}
+.wkh .wk-go{cursor:pointer}
+#walk-root .wkh .wk-go:hover{outline:2px solid rgba(96,165,250,.75);outline-offset:-2px}
+.look-kt.wkh .wkh-tile.wk-go:hover{background:#f5fafd}
+.look-kt.wkh .ktb-crumb .wk-go{color:#3498db}
+/* Salesforce のホーム（基礎的なもの）とアプリケーションランチャー */
+.look-sf.wkh .wkh-body{background:#eef4fb}
+.look-sf.wkh .wkh-main{flex:2 1 0}
+.look-sf.wkh .wkh-side{flex:1 1 0}
+.look-sf.wkh .wkh-card{border-color:#dddbda;border-radius:4px;box-shadow:0 2px 2px rgba(0,0,0,.06)}
+.look-sf.wkh .wkh-card>h4{border-bottom:none;color:#181818;font-size:15px}
+.look-sf.wkh .wkh-card>h4 .wkh-ic{width:24px;height:24px;border:none}
+.look-sf.wkh .wkh-chart{display:block;margin:0 16px 16px;width:calc(100% - 32px);height:220px}
+.look-sf.wkh .wkh-empty{color:#747474}
+.look-sf.wkh .sfb-tab.wk-go:hover,.look-sf.wkh .sfb-waffle.wk-go:hover{background:#f3f9fe}
+.wkh-dim{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(8,7,7,.55)}
+.wkh-launch{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:880px;background:#fff;border-radius:4px;box-shadow:0 2px 12px rgba(0,0,0,.28)}
+.wkh-launch>h3{margin:0;height:56px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:400;color:#181818;border-bottom:1px solid #e5e5e5;position:relative}
+.wkh-launch-x{position:absolute;right:14px;top:14px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#747474;border-radius:4px}
+.wkh-launch-search{margin:16px 24px 4px;height:32px;border:1px solid #c9c9c9;border-radius:4px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#747474;font-size:13px}
+.wkh-launch-search svg{width:15px;height:15px}
+.wkh-launch h5{margin:16px 24px 8px;font-size:14px;font-weight:700;color:#181818}
+.wkh-launch .wkh-grid{padding:0 24px}
+.wkh-launch .wkh-tile{height:64px;border-color:#dddbda}
+.wkh-launch .wkh-ic{width:36px;height:36px;border:none;color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center}
+.wkh-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 16px;padding:0 24px 24px}
+.wkh-items span{height:30px;display:flex;align-items:center;font-size:13px;color:#0b5cab;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* 画面の帯（ヘッダー）の押せる所（v2.1.0。操作確認モードの中でだけ印を付ける） */
+#walk-root .wk-go{cursor:pointer}
+#walk-root .screen-band .wk-go:hover{background:rgba(96,165,250,.16);border-radius:3px}
+/* システムの画面の入口［操作確認］（v2.1.0）。ホーム画面を 0.45 倍で描く（押せない） */
+.rel-walk{display:flex;gap:20px;align-items:flex-start;margin-top:8px}
+.rel-walk-thumb{flex:none;width:576px;height:360px;position:relative;overflow:hidden;border:1px solid #cbd5e1;border-radius:6px;background:#fff}
+.rel-walk-thumb>.screen{position:absolute;left:0;top:0;transform:scale(.45);transform-origin:0 0;pointer-events:none;box-shadow:none}
+.rel-walk-side{display:flex;flex-direction:column;gap:10px;align-items:flex-start;min-width:0}
+.rel-walk-side .sys-sum{margin:0;border-top:none;padding-top:0}
+/* ほかのシステムの簡単なホーム（標準の見た目） */
+.wkh-std .wkh-body{flex-direction:column;align-items:stretch;background:#f1f5f9}
+.wkh-std .wkh-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 /* 印刷用の文書（PDF・PNG。body に xp-doc を付ける） */
 body.xp-doc{display:block;height:auto;overflow:visible;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body.xp-doc .pg{box-shadow:none}
@@ -1709,7 +1768,7 @@ body.xp-doc .pg+.pg{break-before:page}
 // =============================================================================
 
 // ── 1. 版 ─────────────────────────────────────────────────────────────────────
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.1.0';
 // 出力する HTML（単体で開いて編集できる HTML）の材料にする、このアプリの script の文字。
 // document.currentScript は script を実行している間しか取れないので、いちばん初めに取っておく（style の文字は起動のときに取る）
 const APP_SCRIPT = document.currentScript ? document.currentScript.textContent : '';
@@ -13275,14 +13334,14 @@ async function onSystemAction(action, y) {
 // スイムレーン図の上の操作（足す・つなぐ・ドラッグ）と、右の欄の作業の設定は T6b で作る（T6a では、箱を押して選ぶだけ）
 const SYS_PANELS = ['overview', 'roles', 'swimlane', 'appflow', 'appmap', 'materials', 'notes', 'history']; // appflow・appmap は v2.0.0 #v2-3（アプリの図の区画）
 // 開ける入口（アプリの入口と、業務フロー図だけの入口 source。v2.0.0 #v2-5）
-const isSysPanel = (panel) => SYS_PANELS.includes(panel) || panel === 'source';
+const isSysPanel = (panel) => SYS_PANELS.includes(panel) || panel === 'source' || panel === 'walk'; // walk はシステムの画面だけ（v2.1.0）
 // 資料の入口（第 9 段階の後半）は、資料の窓口（デスクトップ版の preload.js の materialsAPI）があるときだけ出す（ブラウザ・単体で開いた HTML では、
 // ファイルを入れられず読めないため）。窓口がないときに資料の入口を選んだら、スイムレーン図にする
 // システムの画面（id が 'rel:システム'。v2.0.0 #v2-4）の入口は REL_PANELS だけ。ほかの入口を選んだら、アプリ相関図（'swimlane'）にする
 // 業務フロー図（id が 'bf-'。v2.0.0 #v2-5）の入口は BIZ_PANELS だけ。アプリの画面で業務フロー図の入口（source）を選んだら、スイムレーン図にする
 const shownSysPanel = (panel, id = ui.systemId) => (isRelationId(id) ? (REL_PANELS.includes(panel) ? panel : 'swimlane')
   : isBizFlowId(id) ? (BIZ_PANELS.includes(panel) ? panel : 'swimlane')
-  : panel === 'source' || (panel === 'materials' && !window.materialsAPI) ? 'swimlane' : panel);
+  : panel === 'source' || panel === 'walk' || (panel === 'materials' && !window.materialsAPI) ? 'swimlane' : panel);
 // ui.view を 'system'、ui.systemId を開くシステムにする。画面設計を開くときと同じく、元に戻すの履歴を空にし、AI の知らせを片付ける
 // （AI の元に戻すの履歴の決め方〔q66〕は、この 2 つの値で決まる）。ごみ箱のシステムは開かない。
 // 入口は panel か、同じアプリの間にそのシステムで最後に開いた入口（ui.sysPanels。保存しない）。初めて開くシステムはスイムレーン図。
@@ -14268,8 +14327,8 @@ async function restoreSystemRevisionWithConfirm(sysId, rowId) {
 // 題名は「<システムの名前>（システム）」。左の一覧は 概要・アプリ相関図・履歴 と、そのシステムのアプリの行（押すとアプリの画面）・「＋ アプリを追加する」。
 // アプリ相関図の描き方と操作（工程を追加する・接続する・整列する操作と、スペース・グループ・向き・拡大縮小）は、アプリのスイムレーン図と同じ関数（図の持ち主は relationOwner）。
 // 設計ノートは置かない（設計ノートは、資料からアプリを作るときの段階の記録で、アプリごとに持つため。Claude が決めた）
-const REL_PANELS = ['overview', 'swimlane', 'history'];
-const REL_MAIN = { overview: relOverviewHtml, swimlane: relSwimlaneHtml, history: relHistoryHtml };
+const REL_PANELS = ['overview', 'swimlane', 'walk', 'history'];
+const REL_MAIN = { overview: relOverviewHtml, swimlane: relSwimlaneHtml, walk: relWalkHtml, history: relHistoryHtml };
 // アプリ相関図の中身の数の文「工程 9 つ・矢印 8 本」（概要・履歴の行・戻す前の確認のウィンドウ）
 const relContentCounts = (c) => [sysCount(c.swimlane.steps.length, '工程', 'つ'), sysCount(c.swimlane.edges.length, '矢印', '本')].join('・');
 // 左の一覧: 入口 3 つ（アプリの画面の入口と同じ形）と、レーンの順のアプリの行（名前と画面設計の数）と「＋ アプリを追加する」
@@ -14282,6 +14341,7 @@ function relListHtml(y) {
       <b>${esc(a.name)}</b><small>画面設計 ${designsOfSystem(store.state, a).length} つ</small></button>`;
   return entry('overview', '✎', '概要', '名前と説明', 'システムの名前と説明を開きます')
     + entry('swimlane', '⇶', 'アプリ相関図', steps ? `工程 ${steps} つ` : '工程なし', 'アプリごとのレーンに、アプリどうしの受け渡しを並べた図を開きます')
+    + entry('walk', '▶', '操作確認', 'ホーム画面から', 'システムのホーム画面から、全部の画面設計の画面を押して確かめる操作確認モードを開きます（v2.1.0）')
     + entry('history', '◷', '履歴', sysHistoryNote(y), 'AI がアプリ相関図を変更する前の中身（自動で記録した行）を開きます')
     + `<div class="sl-sep"></div><div class="panel-title sys-dhead">${apps.length ? `アプリ ${apps.length} つ` : 'アプリ'}</div>`
     + (apps.length ? apps.map(row).join('') : '<p class="sys-dempty">まだアプリがありません。</p>')
@@ -14296,6 +14356,19 @@ function relOverviewHtml(y) {
     <div class="field"><span>名前</span><p class="rel-name">${esc(y.name)}</p></div>
     <label class="field"><span>説明</span><textarea data-sy="desc" style="height:160px" placeholder="例: 申請・承認・台帳のアプリで、申請番号を受け渡す">${esc(y.description)}</textarea></label>
     <p class="sys-sum">${esc(sum)}</p></div>`;
+}
+// 操作確認（v2.1.0）: ホーム画面の縮小表示と、範囲の数（アプリ・画面設計・画面）・［▶ 操作確認を始める］・［操作確認用 HTML を出力する］
+function relWalkHtml(y) {
+  const scope = walkScope(store.state, y.target);
+  const screens = scope.designs.reduce((n, d) => n + d.screens.length, 0);
+  const sum = [sysCount(scope.apps.length, 'アプリ', 'つ'), sysCount(scope.designs.length, '画面設計', 'つ'), sysCount(screens, '画面', 'つ')].join('・');
+  const none = !scope.designs.length;
+  return `<div class="itable" style="max-width:980px">${sysHead('操作確認', y)}
+    <p class="map-note">システムのホーム画面から、このシステムの全部の画面設計の画面を、実際のアプリのように押して確かめます。ホーム画面のアプリ・スペース・タブと、移動先のあるボタン・リンクの文字を押すと、その画面へ移ります。保存データは変わりません。</p>
+    <div class="rel-walk"><div class="rel-walk-thumb" aria-hidden="true">${walkHomeHtml(scope, walkHomeAt(store.state, y.target))}</div>
+    <div class="rel-walk-side"><p class="sys-sum">${esc(sum)}</p>
+    <button class="btn primary" data-action="sys-walk-start" title="ホーム画面から操作確認モードを始めます（アプリのメニューの「表示 > 操作確認」と同じ）">▶ 操作確認を始める</button>
+    <button class="btn" data-action="sys-walk-export"${none ? ' disabled title="このシステムには画面設計がないため、出力できません"' : ' title="操作確認モードだけを行う HTML ファイルを出力します（ブラウザで開くと、ホーム画面から始まります）"'}>操作確認用 HTML を出力する</button></div></div></div>`;
 }
 // アプリ相関図（たたき台 2）。アプリがないときは案内と「アプリを追加する」
 function relSwimlaneHtml(y) {
@@ -15348,6 +15421,7 @@ const NOTE_FIELD_SAVERS = {
 function sysSideHtml(y) {
   const hint = (t) => `<p class="hint">${t}</p>`;
   if (y.relation && ui.sysPanel === 'overview') return hint('説明は、欄を離れると保存します。システムの名前は、最初の画面の左の一覧の見出しです。'); // システムの画面（v2.0.0 #v2-4）
+  if (y.relation && ui.sysPanel === 'walk') return hint('操作確認モードの間は、保存データは変わりません。［操作確認を終了する］か Esc で、この画面に戻ります。'); // v2.1.0
   if (isBizFlow(y) && ['roles', 'source'].includes(ui.sysPanel)) return bizSideHintHtml(); // 業務フロー図（v2.0.0 #v2-5）
   switch (ui.sysPanel) {
     case 'appflow': case 'appmap': return appDiagramSideHtml(); // v2.0.0 #v2-3
@@ -15642,6 +15716,9 @@ function onSystemScreenClick(action, btn) {
   const id = btn.dataset.id;
   switch (action) {
     case 'sys-panel': openSystemPanel(btn.dataset.panel); return true;
+    // 操作確認（v2.1.0）: ホーム画面から始める・操作確認用 HTML を出力する
+    case 'sys-walk-start': if (y.relation) startSystemWalk(y.target); return true;
+    case 'sys-walk-export': if (y.relation) exportWalkthrough(y.target).catch(reportPageError); return true;
     // アプリの図（v2.0.0 #v2-3）: ボックスを自動で並べ直す・アプリ画面遷移図の向き
     case 'sys-appview-reset': actions.resetAppViewPos(y.id, btn.dataset.view); return true;
     case 'sys-appflow-orient': actions.setAppFlowOrient(y.id, btn.dataset.orient); return true;
@@ -20492,8 +20569,14 @@ function nudgePart(dx, dy) {
 // 移動先（ボタンとリンクの文字の props.to が 'screen'）のあるアイテムを押すと、移動先の画面に切り替わる（ほかの画面設計の画面へも）。
 // store に触らないので、保存データ・元に戻すの履歴・画面設計の更新日時は変わらない。前の版を見ている間は、見ている版の画面で確かめる（store.state を読む）。
 // 編集の画面は、始めた時のまま後ろに残し、終わる時は #walk-root を外すだけにする（始めた時の画面設計と画面に戻る）。
-// walk は { designId, screenId（今の画面）, trail（移った順の [{ designId, screenId }]。［← 戻る］で 1 つ戻る）}。始めていない時は null
+// walk は今の場所と trail（移った順の場所の並び。［← 戻る］で 1 つ戻る）。始めていない時は null。
+// 場所は、画面なら { designId, screenId }、ホーム画面（v2.1.0）なら { page（home・space・launcher）, target（システム）, appId（kintone のスペース・Salesforce のアプリ）}
 let walk = null;
+const WALK_AT_KEYS = ['page', 'target', 'appId', 'designId', 'screenId'];
+const walkAt = (w) => Object.fromEntries(WALK_AT_KEYS.filter((k) => w[k] != null).map((k) => [k, w[k]]));
+function setWalkAt(at) {
+  WALK_AT_KEYS.forEach((k) => { if (at[k] != null) walk[k] = at[k]; else delete walk[k]; });
+}
 let walkMsgTimer = null;
 const WALK_MSG_MS = 3500; // 帯の下の通知を表示しておく時間（お知らせ〔toast〕と同じ）
 const WALK_MIN_SCALE = 0.5; // 画面全体を描くとこの倍率より小さくなる縦に長い画面は、幅に合わせて描き、縦に送る（walkScale）
@@ -20512,10 +20595,22 @@ function walkScreen(at) {
 }
 
 // 操作確認モードを始める（ツールバーの［▶ 操作確認］・アプリのメニューの「表示 > 操作確認」。命令 startWalkthrough）。編集の画面で画面を開いている時だけ
+// システムの画面（v2.1.0）では、そのシステムのホーム画面から始める（startSystemWalk）
 function startWalkthrough() {
   if (walk) return;
+  if (ui.view === 'system' && isRelationId(ui.systemId)) { startSystemWalk(relationTargetOf(ui.systemId)); return; }
   if (ui.view !== 'editor' || ui.panel !== 'screen' || !currentScreen()) { toast('操作確認モードは、編集の画面で画面を開いてから始めてください。'); return; }
-  walk = { designId: ui.designId, screenId: currentScreen().id, trail: [] };
+  openWalkRoot({ designId: ui.designId, screenId: currentScreen().id });
+}
+// システムのホーム画面から操作確認モードを始める（v2.1.0。システムの画面の［▶ 操作確認を始める］。命令 startSystemWalk）
+function startSystemWalk(target) {
+  if (walk || !target) return;
+  openWalkRoot(walkHomeAt(store.state, target));
+}
+// #walk-root をウィンドウ全体に重ね、at の場所を描く
+function openWalkRoot(at) {
+  walk = { trail: [] };
+  setWalkAt(at);
   const root = document.createElement('div');
   root.id = 'walk-root';
   root.setAttribute('role', 'dialog');
@@ -20527,7 +20622,7 @@ function startWalkthrough() {
   document.body.appendChild(root);
   appEl().setAttribute('inert', ''); // 後ろの編集の画面は押せない・フォーカスが行かない
   renderWalk();
-  const end = $('#walk-root [data-walk="end"]');
+  const end = $('#walk-root [data-walk="end"]') || $('#walk-root [data-walk="home"]:not(:disabled)');
   if (end) end.focus();
 }
 // 操作確認モードを終わる（［操作確認を終了する］・Esc。命令 endWalkthrough）。後ろに残した編集の画面（始めた時の画面設計と画面）に戻る
@@ -20538,46 +20633,98 @@ function endWalkthrough() {
   const root = $('#walk-root');
   if (root) root.remove();
   appEl().removeAttribute('inert');
-  const btn = $('#tb-walk');
+  const btn = $('#tb-walk') || $('[data-action="sys-walk-start"]');
   if (btn && !btn.disabled) btn.focus();
 }
 // 1 つ前の画面に戻る（［← 戻る］。命令 walkBack）。最初の画面では何もしない
 function walkBack() {
   if (!walk || !walk.trail.length) return;
-  Object.assign(walk, walk.trail.pop());
+  setWalkAt(walk.trail.pop());
   hideWalkMessage();
   renderWalk();
 }
+// at の場所へ移る（今の場所を trail に積む。［← 戻る］で戻れる）
+function walkGoTo(at) {
+  walk.trail.push(walkAt(walk));
+  setWalkAt(at);
+  hideWalkMessage();
+  renderWalk();
+}
+// 今の場所のシステム（画面なら、その画面設計のシステム）
+// （操作確認用 HTML は、入れたシステム 1 つだけ）
+const walkCurrentTarget = () => (walk.page ? walk.target : isWalkOnly() ? standalone.target : appTargetOf((walkDesign(walk.designId) || {}).target));
+// ホーム画面に戻る（［⌂ ホーム画面に戻る］。命令 walkHome）。今の場所のシステムのホーム画面へ移る。ホーム画面を描いている時は何もしない
+function walkHome() {
+  if (!walk || walk.page === 'home') return;
+  walkGoTo(walkHomeAt(store.state, walkCurrentTarget(), walk.designId || null));
+}
+// 場所がまだあるか（画面は消えていないか。ホーム画面はいつもある）
+const walkAtAlive = (at) => !!(at.page ? at.target : walkScreen(at));
 
 // 帯と画面を描き直す。今の画面が消えた時（AI の変更・ほかのタブの変更）は、操作確認モードを終わる。戻る先から、消えた画面を外す
 function renderWalk() {
   if (!walk) return;
-  walk.trail = walk.trail.filter((at) => walkScreen(at));
-  const s = walkScreen(walk);
-  if (!s) {
+  walk.trail = walk.trail.filter(walkAtAlive);
+  if (!walkAtAlive(walk)) {
     endWalkthrough();
     toast('操作確認モードで開いていた画面がなくなったため、操作確認モードを終了しました。');
     return;
   }
-  const d = walkDesign(walk.designId);
-  $('#wk-band').innerHTML = walkBandHtml(d, s);
+  $('#wk-band').innerHTML = walkBandHtml();
   const stage = $('#wk-stage');
-  // 赤い番号は描かない（番号を外した写しで描く。小さなウィンドウの下に重ねる画面と同じ。underHtml）
-  stage.innerHTML = `<div class="wk-fit">${screenHtml(d, { ...s, parts: s.parts.map((p) => ({ ...p, no: null })) })}</div>`;
-  markWalkParts(d, s, stage);
+  if (walk.page) {
+    stage.innerHTML = `<div class="wk-fit">${walkHomeHtml(walkScope(store.state, walk.target), walk)}</div>`;
+  } else {
+    const d = walkDesign(walk.designId), s = walkScreen(walk);
+    // 赤い番号は描かない（番号を外した写しで描く。小さなウィンドウの下に重ねる画面と同じ。underHtml）
+    stage.innerHTML = `<div class="wk-fit">${screenHtml(d, { ...s, parts: s.parts.map((p) => ({ ...p, no: null })) })}</div>`;
+    markWalkParts(d, s, stage);
+    markWalkBand(d, stage);
+  }
   fitWalk();
   stage.scrollTop = 0;
   stage.scrollLeft = 0;
 }
-// 上の帯（「▶ 操作確認」・今の画面設計と画面・［← 戻る（前の画面の名前）］・［操作確認を終了する］・案内）
-function walkBandHtml(d, s) {
-  const prev = walk.trail.length ? walkScreen(walk.trail[walk.trail.length - 1]) : null;
-  const where = `画面設計「${d.name}」／ 画面「${s.name}」`;
+// 場所の文字（帯の真ん中）と、場所の名前（［← 戻る］の文字）
+function walkWhere(at) {
+  if (at.page) {
+    const scope = walkScope(store.state, at.target);
+    const app = scope.look === 'salesforce' && at.page === 'home' ? walkSfApp(scope, at.appId) : null;
+    return { where: `システム「${scope.label}」／ ${app ? `アプリ「${app.name}」／ ` : ''}${walkPlaceName(scope, at)}`, name: walkPlaceName(scope, at) };
+  }
+  const d = walkDesign(at.designId), s = walkScreen(at);
+  return { where: `システム「${targetLabel(appTargetOf(d.target))}」／ 画面設計「${d.name}」／ 画面「${s.name}」`, name: s.name };
+}
+// 上の帯（「▶ 操作確認」・今の場所・［← 戻る（前の場所の名前）］・［⌂ ホーム画面に戻る］・［操作確認を終了する］・案内）
+function walkBandHtml() {
+  const prev = walk.trail.length ? walkWhere(walk.trail[walk.trail.length - 1]) : null;
+  const { where } = walkWhere(walk);
   const back = prev ? `<button class="wk-btn" data-walk="back" title="${esc(`1 つ前の画面「${prev.name}」に戻ります`)}">← 戻る（${esc(prev.name)}）</button>`
     : '<button class="wk-btn" data-walk="back" disabled title="最初の画面のため、戻る画面はありません">← 戻る</button>';
-  return `<span class="wk-mark">▶ 操作確認</span><span class="wk-where" title="${esc(where)}">${esc(where)}</span>${back}`
-    + '<button class="wk-btn wk-end" data-walk="end" title="編集の画面に戻ります（Esc）">操作確認を終了する</button>'
+  const home = walk.page === 'home' ? '<button class="wk-btn" data-walk="home" disabled title="ホーム画面を表示しています">⌂ ホーム画面に戻る</button>'
+    : `<button class="wk-btn" data-walk="home" title="${esc(`システム「${targetLabel(walkCurrentTarget())}」のホーム画面に戻ります`)}">⌂ ホーム画面に戻る</button>`;
+  // 操作確認用 HTML（v2.1.0）は、操作確認モードだけを行うので、［操作確認を終了する］を出さない
+  const end = isWalkOnly() ? '' : '<button class="wk-btn wk-end" data-walk="end" title="編集の画面に戻ります（Esc）">操作確認を終了する</button>';
+  return `<span class="wk-mark">▶ 操作確認</span><span class="wk-where" title="${esc(where)}">${esc(where)}</span>${back}${home}${end}`
     + `<span class="wk-guide" title="${esc(WALK_GUIDE)}">${esc(WALK_GUIDE)}</span>`;
+}
+// 画面の帯（ヘッダー）の押せる所に印を付ける（v2.1.0。bandHtml の描き方は変えず、操作確認モードの中でだけ付ける）。
+// Salesforce: タブ（ホーム → ホーム画面、ほか → 同じ名前の画面設計）・アプリケーションランチャーの印。kintone: 場所の「ポータル」・アプリの名前
+function markWalkBand(d, root) {
+  const band = root.querySelector('.wk-fit > .screen > .screen-band');
+  if (!band) return;
+  const mark = (el, kind, id) => { if (!el) return; el.classList.add('wk-go'); el.dataset.wgo = kind; if (id) el.dataset.id = id; };
+  if (band.classList.contains('sfb')) {
+    const tabs = bandTabsOf(d);
+    band.querySelectorAll('.sfb-tab').forEach((el, i) => mark(el, 'tab', tabs[i]));
+    mark(band.querySelector('.sfb-waffle'), 'launcher');
+    return;
+  }
+  if (band.classList.contains('ktb')) {
+    const crumb = band.querySelector('.ktb-crumb');
+    if (crumb) crumb.innerHTML = `<span class="wk-go"${wgo('home')}>ポータル</span> ＞ <span class="wk-go"${wgo('design', d.id)}>${esc(d.name)}</span>`;
+    mark(band.querySelector('.ktb-appname'), 'design', d.id);
+  }
 }
 // 押せるアイテム（移動先のあるボタン・リンクの文字。移動先表示の札が付くもの）に wk-go を付ける（マウスを乗せると指の形のカーソルと薄い枠）
 function markWalkParts(d, s, root) {
@@ -20632,26 +20779,62 @@ function walkTarget(state, d, p) {
   return { msg: `この${kind}の移動先の画面が見つかりません` };
 }
 // 操作確認モードの中を押した時。帯のボタン（data-walk）は命令にし、画面のアイテムは pressWalkPart
+const WALK_BAND_CMDS = { back: 'walkBack', home: 'walkHome', end: 'endWalkthrough' };
 function onWalkClick(e) {
   const btn = e.target.closest('[data-walk]');
   if (btn) {
-    if (!btn.disabled) runCommand(btn.dataset.walk === 'back' ? 'walkBack' : 'endWalkthrough');
+    if (!btn.disabled) runCommand(WALK_BAND_CMDS[btn.dataset.walk] || 'endWalkthrough');
     return;
   }
+  const go = e.target.closest('#wk-stage [data-wgo]');
+  if (go) { pressWalkGo(go.dataset.wgo, go.dataset.id || ''); return; }
   const el = e.target.closest('#wk-stage .part[data-part-id]');
   if (el) pressWalkPart(el.dataset.partId);
 }
 // アイテムを押した時: 移動先の画面に切り替えるか、帯の下に通知を表示する（ボタンとリンクの文字のほかのアイテムは何もしない）
 function pressWalkPart(partId) {
-  const d = walk && walkDesign(walk.designId);
+  const d = walk && !walk.page && walkDesign(walk.designId);
   const p = d && findPart(walkScreen(walk), partId);
   const r = p ? walkTarget(store.state, d, p) : null;
   if (!r) return;
   if (r.msg) { showWalkMessage(r.msg); return; }
-  walk.trail.push({ designId: walk.designId, screenId: walk.screenId });
-  Object.assign(walk, r.go);
-  hideWalkMessage();
-  renderWalk();
+  walkGoTo(r.go);
+}
+// ホーム画面と帯の押せる所（data-wgo）を押した時（v2.1.0）。移る先の場所か、帯の下の通知
+function pressWalkGo(kind, id) {
+  if (!walk) return;
+  if (kind === 'close') { if (walk.trail.length) walkBack(); else walkGoTo(walkHomeAt(store.state, walkCurrentTarget())); return; }
+  const r = walkGoAt(kind, id);
+  if (r.msg) { showWalkMessage(r.msg); return; }
+  walkGoTo(r);
+}
+// 押した所の行き先。design は画面設計の最初の画面、space は kintone のスペース、launcher は Salesforce のアプリケーションランチャー、
+// home はホーム画面（id は Salesforce のアプリ）、tab は Salesforce の帯のタブ（id はタブの名前）。行けない時は { msg }
+function walkGoAt(kind, id) {
+  const target = walkCurrentTarget();
+  if (kind === 'design') {
+    const d = walkDesign(id);
+    const s = d && walkFirstScreen(d);
+    if (s) return { designId: d.id, screenId: s.id };
+    return { msg: d ? `画面設計「${d.name}」には画面がありません` : 'この画面設計は見つかりません' };
+  }
+  if (kind === 'space') return { page: 'space', target, appId: id };
+  if (kind === 'home') return id ? { page: 'home', target, appId: id } : walkHomeAt(store.state, target, walk.designId || null);
+  if (kind === 'launcher') {
+    const app = id || walk.appId || (walkAppOfDesign(walkScope(store.state, target), walk.designId) || {}).id;
+    return { page: 'launcher', target, appId: app || null };
+  }
+  if (kind === 'tab') return walkTabAt(target, id);
+  return { msg: '' };
+}
+// Salesforce の帯のタブ（画面の帯）。「ホーム」はホーム画面、ほかは同じ名前の画面設計（今の画面設計を入れているアプリの中を先に、次に範囲全体から探す）
+function walkTabAt(target, name) {
+  if (name === 'ホーム') return walkHomeAt(store.state, target, walk.designId || null);
+  const scope = walkScope(store.state, target);
+  const app = walkAppOfDesign(scope, walk.designId);
+  const hit = ((app && app.designs.find((d) => d.name === name)) || scope.designs.find((d) => d.name === name))
+    || (walkDesign(walk.designId) && walkDesign(walk.designId).name === name ? walkDesign(walk.designId) : null);
+  return hit ? walkGoAt('design', hit.id) : { msg: `タブ「${name}」と同じ名前の画面設計がありません` };
 }
 // 帯の下の通知（数秒で消す）
 function showWalkMessage(text) {
@@ -20671,8 +20854,9 @@ function hideWalkMessage() {
 function runWalkCommand(cmd) {
   switch (cmd) {
     case 'walkBack': walkBack(); return true;
-    case 'endWalkthrough': endWalkthrough(); return true;
-    case 'startWalkthrough': return true; // もう始めている
+    case 'walkHome': walkHome(); return true;
+    case 'endWalkthrough': if (!isWalkOnly()) endWalkthrough(); return true; // 操作確認用 HTML（v2.1.0）は終わらない
+    case 'startWalkthrough': case 'startSystemWalk': return true; // もう始めている
   }
   showWalkMessage(WALK_BLOCKED);
   return true;
@@ -20681,6 +20865,157 @@ function runWalkCommand(cmd) {
 function onWalkKey(e) {
   if (e.key === 'Escape') { e.preventDefault(); runCommand('endWalkthrough'); return; }
   if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'z', 'y'].includes(String(e.key || '').toLowerCase())) e.preventDefault();
+}
+
+// ── ホーム画面（v2.1.0。v2.1.0_開発計画.md の 2-2）──
+// 操作確認モードで描く、システムの入口の画面。今のデータ（アプリと画面設計）から組み立て、編集はできない（store に触らない）。
+// kintone はポータル（お知らせ・未処理・スペース・アプリ）とスペースの画面（スペースのお知らせ・スレッド・関連アプリ）、
+// Salesforce はアプリのホーム（四半期の実績・アシスタント・今日の ToDo・最近使ったデータ）とアプリケーションランチャー、ほかのシステムは標準の見た目の簡単なホーム。
+// モックイメージメーカーのアプリを kintone のスペース・Salesforce のアプリとして描き、画面設計を kintone のアプリ・Salesforce のタブとして描く。
+// 説明文（概要・メモ）は描かない（開発者向けの説明文を、使う人の画面に表示しないため）。押せる所には wk-go と data-wgo（押した時の行き先の種類）・data-id を付ける
+const WALK_HOME_W = 1280;
+const WALK_HOME_H = 800;
+const WALK_LONE_COLOR = { line: '#94a3b8', fill: '#f1f5f9', text: '#475569' };
+const walkHomeLook = (target) => (target === 'kintone' || target === 'salesforce' ? target : 'standard');
+
+// 操作確認の範囲（システム 1 つ）。apps はアプリ相関図のレーンの順のアプリ（ごみ箱を除く。色はその順の AFLOW_COLORS）、
+// lone はそのシステムの（アプリ未登録）の画面設計、designs は範囲の画面設計（2 つのアプリに入るものも 1 つ。apps の順、その後に lone）
+function walkScope(state, target) {
+  const apps = relationOwner(state, target).roles.map((r) => findSystem(state, r.id)).filter((y) => y && !y.trashedAt)
+    .map((y, i) => ({ id: y.id, name: y.name, color: AFLOW_COLORS[i % AFLOW_COLORS.length], designs: designsOfSystem(state, y) }));
+  const lone = loneDesigns(state).filter((d) => appTargetOf(d.target) === target);
+  const seen = new Set();
+  const designs = [...apps.flatMap((a) => a.designs), ...lone].filter((d) => !seen.has(d.id) && seen.add(d.id));
+  return { target, label: targetLabel(target), look: walkHomeLook(target), apps, lone, designs };
+}
+// その画面設計を入れている最初のアプリ（範囲の中。なければ null）
+const walkAppOfDesign = (scope, designId) => scope.apps.find((a) => a.designs.some((d) => d.id === designId)) || null;
+// 画面設計の色（入れている最初のアプリの色。（アプリ未登録）は灰色）
+const walkDesignColor = (scope, d) => (walkAppOfDesign(scope, d.id) || { color: WALK_LONE_COLOR }).color;
+// 画面設計を押した時に開く画面（小さなウィンドウでない最初の画面）
+const walkFirstScreen = (d) => d.screens.find((s) => !isWindowScreen(s)) || d.screens[0] || null;
+// Salesforce のホームで描くアプリ（appId のアプリ。なければ最初のアプリ。アプリがなければ（アプリ未登録）の画面設計をタブにする）
+function walkSfApp(scope, appId) {
+  return scope.apps.find((a) => a.id === appId) || scope.apps[0]
+    || { id: null, name: scope.lone.length ? LONE_GROUP_NAME : scope.label, color: WALK_LONE_COLOR, designs: scope.lone };
+}
+
+const wgo = (kind, id) => ` data-wgo="${kind}"${id ? ` data-id="${esc(id)}"` : ''}`;
+const wkhIc = (c) => `<i class="wkh-ic" style="border-color:${c.line};background:${c.fill}"></i>`;
+const wkhTile = (kind, id, c, name) => `<div class="wkh-tile wk-go"${wgo(kind, id)} title="${esc(name)}">${wkhIc(c)}<span>${esc(name)}</span></div>`;
+const wkhGrid = (tiles, empty) => (tiles.length ? `<div class="wkh-grid">${tiles.join('')}</div>` : `<div class="wkh-empty">${esc(empty)}</div>`);
+const wkhCard = (title, inner, { note = '', icon = '' } = {}) => `<section class="wkh-card"><h4>${icon ? `<i class="wkh-ic" style="background:${icon}"></i>` : ''}`
+  + `${esc(title)}${note ? `<small>${esc(note)}</small>` : ''}</h4>${inner}</section>`;
+const wkhLines = (n) => `<div class="wkh-lines">${[92, 78, 85, 60].slice(0, n).map((w) => `<i style="width:${w}%"></i>`).join('')}</div>`;
+const WKH_HEAD = 47; // カードの見出しの高さ（下の線を含む）
+// 3 列（標準は 4 列）のタイルの並びの高さ（1 行 48・間 10・上下 12）。タイルがない時は「〜はありません」の行
+const wkhGridH = (n, cols = 3) => (n ? 24 + Math.ceil(n / cols) * 58 - 10 : 52);
+// ホーム画面の .screen（幅 1280。高さは中身に合わせ、800 より低くしない。fitWalk が倍率を決める）
+const wkhScreen = (cls, h, inner) => `<div class="screen wkh ${cls}" style="width:${WALK_HOME_W}px;height:${Math.max(WALK_HOME_H, Math.ceil(h))}px">${inner}</div>`;
+
+// kintone の帯の 1 行目（ロゴの箱・場所・検索・アイコン。今の kintone の帯と同じ形）
+function walkKtTop(crumb) {
+  const I = BAND_ICONS;
+  return `<div class="ktb-top"><span class="ktb-logo">ロゴ</span><span class="ktb-crumb">${crumb}</span>`
+    + `<span class="ktb-search">${I.search}<span>検索</span></span><span class="ktb-icons">${I.bell}${I.gear}${I.help}</span></div>`;
+}
+// kintone のポータル。左にお知らせ（見本の線）と未処理、右にスペース（アプリ）とアプリ（範囲の画面設計）
+function walkKtPortalHtml(scope) {
+  const spaces = scope.apps.map((a) => wkhTile('space', a.id, a.color, a.name));
+  const apps = scope.designs.map((d) => wkhTile('design', d.id, walkDesignColor(scope, d), d.name));
+  const band = `<div class="screen-band ktb">${walkKtTop('ポータル')}<div class="ktb-app"><span class="ktb-appicon"></span><span class="ktb-appname">ポータル</span></div></div>`;
+  const left = wkhCard('お知らせ', wkhLines(4)) + wkhCard('未処理', '<div class="wkh-empty">未処理のレコードはありません</div>');
+  const right = wkhCard('スペース', wkhGrid(spaces, 'スペースはありません'), { note: `${spaces.length} 件` })
+    + wkhCard('アプリ', wkhGrid(apps, 'アプリはありません'), { note: `${apps.length} 件` });
+  const h = 88 + 32 + 16 + 2 * WKH_HEAD + Math.max(100 + 52, wkhGridH(spaces.length) + wkhGridH(apps.length));
+  return wkhScreen('look-kt', h, `${band}<div class="wkh-body"><div class="wkh-col wkh-main">${left}</div><div class="wkh-col wkh-side">${right}</div></div>`);
+}
+// kintone のスペースの画面（アプリ 1 つ）。場所の「ポータル」でポータルに戻る。右の関連アプリは、そのアプリの画面設計
+function walkKtSpaceHtml(scope, appId) {
+  const a = scope.apps.find((x) => x.id === appId);
+  if (!a) return walkKtPortalHtml(scope);
+  const crumb = `<span class="wk-go"${wgo('home')}>ポータル</span> ＞ ${esc(a.name)}`;
+  const band = `<div class="screen-band ktb">${walkKtTop(crumb)}<div class="ktb-app"><span class="ktb-appicon" style="background:${a.color.line}"></span>`
+    + `<span class="ktb-appname">${esc(a.name)}</span><span class="ktb-view">スペース</span></div></div>`;
+  const tiles = a.designs.map((d) => wkhTile('design', d.id, a.color, d.name));
+  const left = wkhCard('スペースのお知らせ', wkhLines(3)) + wkhCard('スレッド', wkhLines(2));
+  const right = wkhCard('関連アプリ', wkhGrid(tiles, 'このスペースにアプリはありません'), { note: `${tiles.length} 件` });
+  const h = 88 + 32 + Math.max(16 + 2 * WKH_HEAD + 76 + 54, WKH_HEAD + wkhGridH(tiles.length));
+  return wkhScreen('look-kt', h, `${band}<div class="wkh-body"><div class="wkh-col wkh-main">${left}</div><div class="wkh-col wkh-side">${right}</div></div>`);
+}
+
+// Salesforce の帯（今の Salesforce の帯と同じ 2 行の形）。アプリケーションランチャーの印・アプリの名前・タブ「ホーム」とアプリの画面設計の名前
+function walkSfBandHtml(app) {
+  const I = BAND_ICONS;
+  const tabs = [`<span class="sfb-tab on wk-go"${wgo('home', app.id)}>ホーム</span>`]
+    .concat(app.designs.slice(0, BAND_TABS_MAX - 1).map((d) => `<span class="sfb-tab wk-go"${wgo('design', d.id)}>${esc(d.name)} <small>▾</small></span>`));
+  return `<div class="screen-band sfb"><div class="sfb-top"><span class="sfb-logo">ロゴ</span><span class="sfb-search">${I.search}<span>検索…</span></span>`
+    + `<span class="sfb-icons">${I.star}${I.plus}${I.help}${I.gear}${I.bell}<span class="sfb-avatar"></span></span></div>`
+    + `<div class="sfb-nav"><span class="sfb-waffle wk-go"${wgo('launcher', app.id)} title="アプリケーションランチャー">${I.waffle}</span>`
+    + `<span class="sfb-app">${esc(app.name)}</span>${tabs.join('')}</div></div>`;
+}
+// 四半期の実績の空の図（目盛りの線・軸・目標の点線）
+const WALK_SF_CHART = `<svg class="wkh-chart" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">`
+  + [30, 80, 130].map((y) => `<line x1="40" y1="${y}" x2="590" y2="${y}" stroke="#e5e5e5"/>`).join('')
+  + '<line x1="40" y1="60" x2="590" y2="60" stroke="#ba0517" stroke-dasharray="6 5"/>'
+  + '<path d="M40 20V180H590" fill="none" stroke="#c9c9c9"/></svg>';
+// Salesforce のホームの中身（帯と本文）と高さ
+function walkSfHomeInner(scope, app) {
+  const recent = app.designs.map((d) => `<li class="wk-go"${wgo('design', d.id)} title="${esc(d.name)}">${wkhIc(app.color)}<span>${esc(d.name)}</span></li>`);
+  const main = wkhCard('四半期の実績', WALK_SF_CHART, { icon: '#06a59a', note: '完了 0 ／ 目標 0' })
+    + wkhCard('アシスタント', '<div class="wkh-empty">表示する項目はありません</div>', { icon: '#0176d3' });
+  const side = wkhCard('今日の ToDo', '<div class="wkh-empty">今日の ToDo はありません</div>', { icon: '#3ba755' })
+    + wkhCard('最近使ったデータ', recent.length ? `<ul class="wkh-list">${recent.join('')}</ul>` : '<div class="wkh-empty">最近使ったデータはありません</div>', { icon: '#9050e9' });
+  const h = 88 + 32 + Math.max(16 + 2 * WKH_HEAD + 236 + 52, 16 + 2 * WKH_HEAD + 52 + (recent.length ? 12 + recent.length * 36 : 52));
+  return { html: `${walkSfBandHtml(app)}<div class="wkh-body"><div class="wkh-col wkh-main">${main}</div><div class="wkh-col wkh-side">${side}</div></div>`, h };
+}
+function walkSfHomeHtml(scope, appId) {
+  const { html, h } = walkSfHomeInner(scope, walkSfApp(scope, appId));
+  return wkhScreen('look-sf', h, html);
+}
+// アプリケーションランチャー（ホームに重ねる窓）。すべてのアプリケーション（アプリ。押すとそのアプリのホーム）と、すべての項目（範囲の画面設計）
+function walkSfLauncherHtml(scope, appId) {
+  const base = walkSfHomeInner(scope, walkSfApp(scope, appId));
+  const head = (name) => esc([...String(name)][0] || '');
+  const tiles = scope.apps.map((a) => `<div class="wkh-tile wk-go"${wgo('home', a.id)} title="${esc(a.name)}"><i class="wkh-ic" style="background:${a.color.line}">${head(a.name)}</i><span>${esc(a.name)}</span></div>`);
+  const items = scope.designs.map((d) => `<span class="wk-go"${wgo('design', d.id)} title="${esc(d.name)}">${esc(d.name)}</span>`);
+  const dlg = '<div class="wkh-dim"></div><div class="wkh-launch" role="dialog" aria-label="アプリケーションランチャー">'
+    + `<h3>アプリケーションランチャー<span class="wkh-launch-x wk-go"${wgo('close')} title="閉じる">✕</span></h3>`
+    + `<div class="wkh-launch-search">${BAND_ICONS.search}<span>アプリケーションおよび項目を検索...</span></div>`
+    + `<h5>すべてのアプリケーション</h5>${tiles.length ? `<div class="wkh-grid">${tiles.join('')}</div>` : '<div class="wkh-empty">アプリケーションはありません</div>'}`
+    + `<h5>すべての項目</h5>${items.length ? `<div class="wkh-items">${items.join('')}</div>` : '<div class="wkh-empty">項目はありません</div>'}</div>`;
+  const dlgH = 56 + 52 + 2 * 38 + (tiles.length ? Math.ceil(tiles.length / 3) * 74 - 10 : 52) + (items.length ? Math.ceil(items.length / 3) * 32 + 24 : 52);
+  return wkhScreen('look-sf', Math.max(base.h, 40 + dlgH + 40), base.html + dlg);
+}
+
+// ほかのシステムの簡単なホーム（標準の見た目）。帯「システムの名前 ／ ホーム」と、アプリごとの画面設計のタイル
+function walkStdHomeHtml(scope) {
+  const card = (name, ds, c) => wkhCard(name, wkhGrid(ds.map((d) => wkhTile('design', d.id, c, d.name)), '画面設計はありません'), { note: `${ds.length} 件` });
+  const cards = scope.apps.map((a) => card(a.name, a.designs, a.color));
+  if (scope.lone.length) cards.push(card(LONE_GROUP_NAME, scope.lone, WALK_LONE_COLOR));
+  if (!cards.length) cards.push(wkhCard('アプリ', '<div class="wkh-empty">画面設計はありません</div>'));
+  const counts = [...scope.apps.map((a) => a.designs.length), ...(scope.lone.length ? [scope.lone.length] : [])];
+  const h = 40 + 32 + counts.reduce((sum, n) => sum + WKH_HEAD + wkhGridH(n, 4) + 16, 0) + (counts.length ? 0 : WKH_HEAD + 52);
+  return wkhScreen('wkh-std', h, `<div class="screen-band">${esc(scope.label)} ／ ホーム</div><div class="wkh-body">${cards.join('')}</div>`);
+}
+
+// ホーム画面の HTML（at は操作確認モードの場所。page は home・space・launcher、appId は kintone のスペース・Salesforce のアプリ）
+function walkHomeHtml(scope, at) {
+  if (scope.look === 'kintone') return at.page === 'space' ? walkKtSpaceHtml(scope, at.appId) : walkKtPortalHtml(scope);
+  if (scope.look === 'salesforce') return at.page === 'launcher' ? walkSfLauncherHtml(scope, at.appId) : walkSfHomeHtml(scope, at.appId);
+  return walkStdHomeHtml(scope);
+}
+// ホーム画面の場所。Salesforce は、その画面設計を入れているアプリ（なければ最初のアプリ）のホーム
+function walkHomeAt(state, target, designId = null) {
+  const scope = walkScope(state, target);
+  const app = scope.look === 'salesforce' ? (designId && walkAppOfDesign(scope, designId)) || scope.apps[0] || null : null;
+  return { page: 'home', target, appId: app ? app.id : null };
+}
+// 場所の名前（帯の場所の文字と、［← 戻る］の文字）
+function walkPlaceName(scope, at) {
+  if (at.page === 'space') { const a = scope.apps.find((x) => x.id === at.appId); return `スペース「${a ? a.name : ''}」`; }
+  if (at.page === 'launcher') return 'アプリケーションランチャー';
+  return scope.look === 'kintone' ? 'ポータル' : 'ホーム';
 }
 
 // ── 8. 出力と取り込み ─────────────────────────────────────────────────────
@@ -22059,6 +22394,65 @@ function standaloneHtml(title, payload) {
 }
 const buildStandaloneHtml = (d, state, opts = {}) => standaloneHtml(d.name, standalone ? resavePayload(d, state) : embedPayload(d, state, opts));
 
+// ── 操作確認用 HTML（v2.1.0。v2.1.0_開発計画.md の 2-4）──
+// システム 1 つの範囲の画面設計とアプリを埋め込み、開くとホーム画面から操作確認モードで始まる HTML。編集・保存はできない（MemoryAdapter）。
+// 画面設計は改訂履歴の行と版の写しを外し、アプリは名前と画面設計の並びだけを入れる（説明・役割・スイムレーン図・資料・設計ノート・履歴は入れない）。
+// アプリはホーム画面の並び（アプリ相関図のレーンの順）で入れる（レーンの並びの記録は入れないので、systems の順がそのまま並びになる）。
+// 範囲の外の画面設計の名前と画面（移動先表示と同じ screenPeers の形）は、範囲の画面設計のボタンとリンクの文字の移動先だけを入れる
+const WALK_EMBED_FORMAT = 'mockimagemaker-walkthrough';
+function walkPayload(state, target) {
+  const scope = walkScope(state, target);
+  const ids = new Set(scope.designs.map((d) => d.id));
+  const designs = scope.designs.map((d) => {
+    const c = withoutSnapshots(d);
+    c.revisions = [];
+    refreshRefNames(c, state);
+    return c;
+  });
+  const systems = scope.apps.map((a) => {
+    const y = findSystem(state, a.id);
+    return { id: y.id, name: y.name, target: y.target, createdAt: y.createdAt, updatedAt: y.updatedAt, designIds: a.designs.map((d) => d.id) };
+  });
+  const peers = new Map();
+  scope.designs.forEach((d) => d.screens.forEach((s) => s.parts.forEach((p) => {
+    const t = moveTargetOf(p, d.id);
+    if (!t || ids.has(t.designId) || peers.has(t.designId)) return;
+    const x = findDesign(state, t.designId);
+    if (x) peers.set(x.id, { id: x.id, name: x.name, screens: x.screens.map((sc) => ({ id: sc.id, name: sc.name })), refs: [], ...(x.trashedAt ? { trashed: true } : {}) });
+  })));
+  return {
+    format: WALK_EMBED_FORMAT, schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION, exportedAt: nowIso(), target, label: scope.label,
+    data: { schemaVersion: SCHEMA_VERSION, settings: { customTargets: builtinTarget(target) ? [] : [target], mapPos: {} }, designs, systems },
+    screenPeers: [...peers.values()],
+  };
+}
+const walkHtmlTitle = (target) => `${targetLabel(target)}_操作確認`;
+const buildWalkHtml = (state, target) => standaloneHtml(walkHtmlTitle(target), walkPayload(state, target));
+// 操作確認用 HTML を出力する（システムの画面の［操作確認用 HTML を出力する］）。デスクトップ版は保存のウィンドウ、ブラウザは saveHtmlInBrowser
+async function exportWalkthrough(target) {
+  if (!walkScope(store.state, target).designs.length) { toast('このシステムには画面設計がないため、操作確認用 HTML を出力できません。'); return null; }
+  const html = buildWalkHtml(store.state, target);
+  const name = safeFileName(walkHtmlTitle(target)) + '.html';
+  const api = window.exportAPI;
+  const res = api ? await api.saveHtml({ name, html }) : await saveHtmlInBrowser(html, name);
+  reportExport(res, '操作確認用 HTML');
+  return res;
+}
+// 操作確認用 HTML を開いた時の store（createStandaloneStore から）。standalone.walkOnly で、編集の画面を開かず、ホーム画面から操作確認モードで始める
+function createWalkStore(payload, fail) {
+  const target = cleanName(payload.target, TARGET_MAX);
+  standalone = { walkOnly: true, target, designId: null, peers: [], screenPeers: normalizeScreenPeers(payload.screenPeers), exportedAt: str(payload.exportedAt), baseUpdatedAt: '', baseHash: '', savedJson: '', savedOnce: false };
+  let migrated;
+  try {
+    migrated = migrate(payload.data);
+  } catch (e) {
+    return fail('この HTML に入っている画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。');
+  }
+  if (!target) return fail('この HTML に入っているシステムの名前を読めませんでした。');
+  return { store: new Store(new MemoryAdapter(), migrated.state), blockReason: migrated.blockReason, failed: false };
+}
+const isWalkOnly = () => !!(standalone && standalone.walkOnly);
+
 // HTML の文字を保存する（ブラウザ）。Chrome・Edge は保存の窓で場所と名前を選ぶ（文字を先に作ってから窓を開き、すぐ書く。
 // 引継書 7-1: 選んだファイルは書くまで空になり、書き込みの許可は押してから約 5 秒しか求められない）。ほかのブラウザはダウンロード
 async function saveHtmlInBrowser(html, name) {
@@ -22108,6 +22502,7 @@ function createStandaloneStore(el) {
   } catch (e) {
     return fail('この HTML に入っている画面設計のデータを読めませんでした（' + (e.message || e) + '）。');
   }
+  if (isObj(payload) && payload.format === WALK_EMBED_FORMAT) return createWalkStore(payload, fail); // 操作確認用 HTML（v2.1.0）
   if (!isObj(payload) || payload.format !== EMBED_FORMAT) return fail('この HTML に入っている画面設計のデータの形が分かりません。');
   standalone = { designId: null, peers: normalizePeers(payload.peers), screenPeers: normalizeScreenPeers(payload.screenPeers), exportedAt: str(payload.exportedAt), baseUpdatedAt: str(payload.baseUpdatedAt), baseHash: str(payload.baseHash), savedJson: '', savedOnce: false };
   let migrated;
@@ -22587,6 +22982,7 @@ function parseExportedHtml(text) {
   } catch (_) {
     return { error: 'HTML に入っている画面設計のデータが壊れています。' };
   }
+  if (isObj(payload) && payload.format === WALK_EMBED_FORMAT) return { error: 'この HTML は操作確認用 HTML のため、取り込めません。' }; // v2.1.0
   if (!isObj(payload) || payload.format !== EMBED_FORMAT) return { error: 'モックイメージメーカーで出力した HTML ではありません。' };
   const v = Number(payload.schemaVersion);
   if (!Number.isInteger(v) || v < 1) return { error: 'HTML に入っている画面設計のデータの版が正しくありません。' };
@@ -27888,6 +28284,7 @@ async function boot() {
   if (window.menuAPI) window.menuAPI.onCommand(runCommand);
   if (window.materialsAPI && typeof window.materialsAPI.onSaveDialog === 'function') window.materialsAPI.onSaveDialog(onMaterialSaveDialog);
   if (!embedded) renderHome();
+  else if (isWalkOnly()) { if (!created.failed) startSystemWalk(standalone.target); } // 操作確認用 HTML（v2.1.0）は、ホーム画面から始める
   else if (!created.blockReason) openDesign(standalone.designId);
   bindAiEvents();
   exposeForTest();
@@ -27950,6 +28347,9 @@ function exposeForTest() {
     CRM_SAMPLE, buildCrmSample, articlesHeight,
     moveBadgeText, moveBadgeHtml, moveBadgePlan, moveBadgeWidth, toggleMoveTargets, MOVE_BADGE_URL_MAX,
     startWalkthrough, endWalkthrough, walkBack, walkTarget, walkScale, walkState: () => walk, WALK_GUIDE, WALK_MIN_SCALE,
+    // システム全体の操作確認モードと操作確認用 HTML（v2.1.0）
+    startSystemWalk, walkHome, walkScope, walkHomeHtml, walkHomeAt, pressWalkGo, walkPayload, buildWalkHtml, exportWalkthrough, WALK_EMBED_FORMAT,
+    isWalkOnly: () => isWalkOnly(),
     standaloneInfo: () => standalone, appScript: () => APP_SCRIPT, appStyle: () => APP_STYLE,
     BROWSER_PDF_NOTE, PRINT_FRAME_ID, printDocInBrowser, setBrowserPrint: (fn) => { browserPrint = fn || printDocInBrowser; },
     setMaterialWaitMs: (ms) => { materialWaitMs = ms; },
