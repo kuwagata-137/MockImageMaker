@@ -124,8 +124,9 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .share-tag:hover{background:#dcfce7}
 .sys-temp .home-head h1{white-space:normal;min-width:0;overflow-wrap:anywhere}
 
-/* 縮小画像（画面を同じ HTML で描いて縮める） */
-.thumb{position:relative;overflow:hidden;background:#fff;border:1px solid #cbd5e1;flex-shrink:0}
+/* 縮小画像（画面を同じ HTML で描いて縮める）。contain:strict は、縮める前の画面の幅（1280 など）を箱の外の幅に数えさせないため
+   （数えると、画面遷移図のページのある PDF で、印刷が全部のページを約 0.66 倍に縮めていた。v2.1.0 の受入修正。overflow:hidden だけでは防げない） */
+.thumb{position:relative;overflow:hidden;background:#fff;border:1px solid #cbd5e1;flex-shrink:0;contain:strict}
 .thumb-scale{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 
 /* ── 小さな窓（名前を聞く・確かめる）────────────────── */
