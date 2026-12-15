@@ -407,6 +407,12 @@
   "h": 800,
   "dsf": 2
  },
+ "rel_walk": {
+  "file": "rel_walk.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
  "rv_add": {
   "file": "rv_add.png",
   "w": 1104,
@@ -603,6 +609,12 @@
   "file": "vd_pdf_screen.png",
   "w": 1122,
   "h": 792,
+  "dsf": 2
+ },
+ "walk_portal": {
+  "file": "walk_portal.jpg",
+  "w": 1280,
+  "h": 800,
   "dsf": 2
  },
  "win_page": {

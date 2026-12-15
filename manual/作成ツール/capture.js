@@ -1496,6 +1496,31 @@ const CHAPTERS = {
     await rest();
     // 番号は枠の中の左上の空いた所に置く（枠の角に置くと、切り抜きにウィンドウの題名の字が半分だけ入り、下の辺に置くと「戻る」の字に重なる）
     await shot('rel_back', { clip: { sel: '#toolbar .rgroup', text: 'システムへ戻る' }, pad: 6, anno: [{ box: '#tb-home', n: 1, pad: 2, at: 'tl', bdx: 14, bdy: 14 }] });
+    // 7.15 システム全体の操作確認（v2.1.0）: システムの画面に戻り、左の一覧の「操作確認」
+    await click('#tb-home');
+    await sleep(400);
+    await click('#sys-list .sys-entry[data-panel="walk"]');
+    await sleep(400);
+    await hideToast();
+    await rest();
+    await shot('rel_walk', { anno: [
+      { box: '#sys-list .sys-entry[data-panel="walk"]', n: 1, pad: 2, at: 'tr', bdx: -10 },
+      { box: '#sys-view [data-action="sys-walk-start"]', n: 2, pad: 3, at: 'tl' },
+      { box: '#sys-view [data-action="sys-walk-export"]', n: 3, pad: 3, at: 'tr' },
+      { box: '#sys-view .rel-walk-thumb', n: 4, pad: 2, at: 'tl' },
+    ] });
+    // ［▶ 操作確認を始める］で kintone のポータルから始める
+    await click('#sys-view [data-action="sys-walk-start"]');
+    await sleep(500);
+    await hideToast();
+    await rest();
+    await shot('walk_portal', { anno: [
+      { box: '#wk-band [data-walk="home"]', n: 1, pad: 2 },
+      { box: { sel: '#wk-stage .wkh-side .wkh-card', i: 0 }, n: 2, pad: 2, at: 'tl' }, // 右の列の上: スペース
+      { box: { sel: '#wk-stage .wkh-side .wkh-card', i: 1 }, n: 3, pad: 2, at: 'tl' }, // 右の列の下: アプリ
+    ] });
+    await page.keyboard.press('Escape');
+    await sleep(300);
   },
 
   // 8 章 業務フロー図（v2.0.0 #v2-5）。MPD の窓口の身代わりを置いて撮る（ファイルは読まない・書かない）

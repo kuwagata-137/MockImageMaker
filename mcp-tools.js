@@ -1,7 +1,7 @@
 // mcp-tools.js — AI の入口（mcp-server.js）が出す MCP の道具の一覧（第 7 段階。第 8 段階で 3 つ、第 9 段階の前半でシステムの 7 つ、後半で資料の 3 つ、
 // 第 10 段階の前半で設計ノートの 3 つ、後半で説明書の 1 つ〔export_system_doc〕、第 11 段階で MPD への出力の 1 つ〔export_bdm〕、
 // 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕、v2.0.0 #v2-4 でアプリ相関図の 2 つ〔get_app_relation・set_app_relation〕、
-// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕を追加して 41 個。設計書の 9-2）
+// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕を追加して 42 個。設計書の 9-2）
 // 名前・日本語の説明・入力の形（mcp-schemas.js）・読むだけか・時間がかかるか、を決める。道具の中身はページの「AI の窓口」にある。
 // read_guide だけは入口の中で返す（local。アプリが動いていなくても読めるように）。
 // slow の道具は、アプリの側（automation-main.js の SLOW_TOOLS）でも時間切れを 5 分にしている。2 か所を同じにする。
@@ -23,6 +23,8 @@ const TARGET_VALUES = '"kintone"・"Salesforce"・"Claude で作るアプリ" �
 const targetField = (text) => z.string().optional().describe(text);
 // アプリ相関図（get_app_relation・set_app_relation・get_view_image の target。v2.0.0 #v2-4）で指すシステム
 const RELATION_TARGET = z.string().describe(`システムの名前（${TARGET_VALUES}）。そのシステムのアプリ相関図を指す`);
+// 操作確認用 HTML（export_walkthrough。v2.1.0 段階 D）を出力するシステム
+const WALK_TARGET = z.string().describe(`システムの名前（${TARGET_VALUES}）。そのシステムの操作確認用 HTML を出力する`);
 
 const TOOLS = [
   read('read_guide', '手引きを読む',
@@ -61,15 +63,18 @@ const TOOLS = [
     '図の画像（PNG。長い辺を 1568 ドットまでに縮める）を返す。view: "map"（関連図。ルックアップと取り込みで関連する画面設計）・' +
     '"process"（ステータスの流れ）・"screenflow"（画面遷移図）・"swimlane"（アプリのスイムレーン図）・' +
     '"app_screenflow"（アプリ画面遷移図。アプリの全部の画面設計の画面を、画面設計ごとの色の枠で囲んで 1 枚に描き、画面設計をまたぐ移動先も描く）・' +
-    '"app_map"（アプリ関連図。アプリの画面設計どうしと、関連する画面設計の関連図）。作った流れや画面の移動を見て確かめるときに使う。' +
-    '"swimlane"・"app_screenflow"・"app_map" はアプリの図なので system（アプリ）を書き、ほかの図は画面設計の図なので design を書く。"swimlane" で system の代わりに target（システム）を書くと、そのシステムのアプリ相関図を返し、flow（業務フロー図）を書くと、その業務フロー図を返す。' +
-    '縮めると文字が読めない大きい図は、返事に areas（範囲の数）が付く。area（1〜areas）を書くと、その範囲を縮めずに返す（範囲は左上から右へ、次に下の段へ数える）。',
+    '"app_map"（アプリ関連図。アプリの画面設計どうしと、関連する画面設計の関連図）・' +
+    '"home"（ホーム画面。システムの入口の画面〔kintone はポータル、Salesforce はホーム〕を、操作確認モードと同じ描き方で描く）。作った流れや画面の移動を見て確かめるときに使う。' +
+    '"swimlane"・"app_screenflow"・"app_map" はアプリの図なので system（アプリ）を書き、"map"・"process"・"screenflow" は画面設計の図なので design を書く。"swimlane" で system の代わりに target（システム）を書くと、そのシステムのアプリ相関図を返し、flow（業務フロー図）を書くと、その業務フロー図を返す。' +
+    '"home" は target（システム）を書く。system（アプリ）も書くと、kintone はそのアプリのスペースの画面、Salesforce はそのアプリのホームを返す（省くと、kintone はポータル、Salesforce はアプリ相関図のレーンの順で最初のアプリのホーム）。' +
+    '"home" の返事は、画面の場所の名前 place・描いたアプリ system（kintone のポータルにはない）・アプリの数 apps・画面設計の数 designs。' +
+    '縮めると文字が読めない大きい図は、返事に areas（範囲の数）が付く。area（1〜areas）を書くと、その範囲を縮めずに返す（範囲は左上から右へ、次に下の段へ数える。"home" は範囲に分けない）。',
     {
       design: S.design.optional().describe('画面設計の id か名前（view が "map"・"process"・"screenflow" のとき）'),
-      system: S.system.optional().describe('アプリの id か名前（view が "swimlane"・"app_screenflow"・"app_map" のとき）'),
-      target: RELATION_TARGET.optional().describe(`システムの名前（view が "swimlane" のとき、system の代わりに書くと、そのシステムのアプリ相関図を返す。${TARGET_VALUES}）`),
+      system: S.system.optional().describe('アプリの id か名前（view が "swimlane"・"app_screenflow"・"app_map" のとき。view が "home" のときは省ける）'),
+      target: RELATION_TARGET.optional().describe(`システムの名前（view が "home" のときは必ず書く。view が "swimlane" のとき、system の代わりに書くと、そのシステムのアプリ相関図を返す。${TARGET_VALUES}）`),
       flow: S.system.optional().describe('業務フロー図の id か名前（view が "swimlane" のとき、system の代わりに書くと、その業務フロー図を返す）'),
-      view: z.enum(['map', 'process', 'screenflow', 'swimlane', 'app_screenflow', 'app_map']).describe('図の種類'),
+      view: z.enum(['map', 'process', 'screenflow', 'swimlane', 'app_screenflow', 'app_map', 'home']).describe('図の種類（"home" はホーム画面）'),
       area: z.number().int().min(1).optional().describe('大きい図の範囲の番号（1 から。返事の areas まで）。省くと図の全体を、長い辺 1568 ドットまでに縮めて返す'),
     }, { slow: true }),
   read('get_catalog', 'アイテムのカタログ',
@@ -271,6 +276,14 @@ const TOOLS = [
     'レーンは役割の順、シェイプは工程（列の順に流れの向きへ並べる。縦の図は上から、横の図は左から）、矢印は矢印。その MPD から読んだ工程は、元の位置と見た目をそのまま使う。図の向き・用紙・見た目は元の図のまま。役割のある工程がないスイムレーン図は断る（役割の見つからない工程は入れず、返事の droppedSteps に数を書く）。ごみ箱のアプリも出力できる。' +
     '返事はレーン・工程・矢印の数・書いたファイルの場所 files・フォルダ folder・注意 warnings（出力したファイルを読み直したときの食い違い。例: 始まりのシェイプが、種類「作業」の工程として読まれる）。',
     materialInputs.exportBdm, { slow: true }),
+  // 操作確認用 HTML（v2.1.0 段階 D。v2.1.0_開発計画.md の 2-5）。ファイルを書くので読むだけにしない（ページの AI_TOOLS では write: false。export_design と同じ）
+  write('export_walkthrough', '操作確認用 HTML を出力する',
+    'システム（target）の操作確認用 HTML（ホーム画面から操作確認モードで始まり、ボタン・リンクの文字を押して画面を移ることだけができる 1 つの HTML ファイル。編集・保存はできない）を出力し、' +
+    '決めたフォルダ（ドキュメント\\モックイメージメーカー\\AI の出力）に書いたファイルの場所を返す。ファイルの名前は <システムの名前>_操作確認.html で、同じ名前のファイルがあれば番号を付ける。' +
+    '入れるのは、そのシステムのアプリ（ごみ箱を除く）に入っている画面設計と、そのシステムの（アプリ未登録）の画面設計（改訂履歴は入れない）。入れる画面設計がないシステムは断る。' +
+    'ホーム画面は get_view_image（view "home"）で見られる。' +
+    '返事はシステムの名前 target・アプリの一覧 apps（id・名前・画面設計の数）・（アプリ未登録）の画面設計の数 unassigned・画面設計の数 designs・書いたファイルの場所 files・フォルダ folder。',
+    { target: WALK_TARGET }, { slow: true }),
 ];
 
 const TOOL_NAMES = TOOLS.map((t) => t.name);
