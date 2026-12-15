@@ -2,6 +2,8 @@
 // 役割:
 //  - 起動ごとに乱数の名前のパイプ（Windows は名前付きパイプ、ほかは Unix ソケット）と合言葉を作って待ち受け、<userData>/automation.json に書く
 //  - つないだ客の最初の 1 行（hello）で合言葉と protocol を確かめる。合言葉が違えば何も返さずに切る
+//  - hello で toolset: true を名乗った入口には、hello の返事でツールセット（ツールの一覧と手引き。mcp-toolset.js）を渡す。
+//    ツールセットを受け取れない古い入口の版が違う時は、つなぐが、その入口へのすべての返事に注意文を入れる（automation-version.js。2026-12-15 の再発防止）
 //  - 頼みは全部の客をまたいで 1 本の列に並べ、1 つずつ onRequest（ページの AI の窓口への橋）に渡し、返事に id を付けて返す
 //  - 1 つの頼みに時間切れを付ける（ふつう 60 秒・isSlow の頼み〔出力など〕は 5 分）
 //  - AI の出力を、同じ名前のファイルを上書きせずに書く（writeUnique）
@@ -14,6 +16,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const P = require('./automation-protocol');
+const V = require('./automation-version');
 
 const fsp = fs.promises;
 const IS_WIN = process.platform === 'win32';
@@ -73,8 +76,10 @@ function answerFor(id, outcome) {
   return { id, ...rest, ok: rest.ok === true };
 }
 
+// serverName: AI のアプリに登録する名前（注意文に入れる。開発版は mockimagemaker-dev）。
+// toolset: hello の返事で入口に渡すツールセットを返す関数（mcp-toolset.js の ownToolset。ないときは渡さない）
 function createAutomationServer({
-  dir, appVersion, onRequest, onClientsChanged, onStatus, isSlow,
+  dir, appVersion, serverName, toolset, onRequest, onClientsChanged, onStatus, isSlow,
   helloTimeoutMs = 5000, requestTimeoutMs = 60000, slowTimeoutMs = 300000, queueGraceMs = QUEUE_GRACE_MS, maxLineBytes = P.MAX_LINE_BYTES,
 } = {}) {
   if (!dir) throw new TypeError('dir が要ります。');
@@ -83,12 +88,18 @@ function createAutomationServer({
   let server = null;
   let info = null; // { pipe, token }
   let starting = null;
-  const conns = new Set(); // { socket, ready, closing, session, client, timer }
+  const conns = new Set(); // { socket, ready, closing, session, client, timer, entry, versionState, adapts, notice }
   let queue = []; // 待っている頼み { conn, id, tool, args, session, client, queuedAt }
   let running = null; // 実行中の頼み
 
   const readyConns = () => [...conns].filter((c) => c.ready);
-  const clients = () => readyConns().map((c) => ({ session: c.session, client: c.client }));
+  // つながっている入口。version・execPath・script は入口が hello で知らせた版と場所（古い入口は null）。
+  // versionState は automation-version.js の entryVersionState（'same'・'older'・'newer'・'unknown'）。
+  // adapts は、入口がこのアプリのツールセットを受け取って、ツールの一覧を合わせられるか（合わせられない入口の版が違えば、人に対処を頼む）
+  const clients = () => readyConns().map((c) => ({
+    session: c.session, client: c.client, version: c.entry.version, execPath: c.entry.execPath, script: c.entry.script,
+    versionState: c.versionState, adapts: c.adapts,
+  }));
   const clientCount = () => readyConns().length;
   const inflight = () => queue.length + (running ? 1 : 0);
 
@@ -101,7 +112,9 @@ function createAutomationServer({
     }
   }
 
+  // 版の違う古い入口には、依頼への返事（type のないもの）に注意文を入れる
   function reply(conn, obj) {
+    if (conn.notice && obj && obj.type === undefined) obj = V.withVersionNotice(obj, conn.notice);
     try {
       P.sendLine(conn.socket, obj);
     } catch (err) {
@@ -138,7 +151,7 @@ function createAutomationServer({
       job.cancel = () => resolve(STOPPED);
     });
     const work = Promise.resolve()
-      .then(() => onRequest({ tool: job.tool, args: job.args, session: job.session, client: job.client }))
+      .then(() => onRequest({ tool: job.tool, args: job.args, session: job.session, client: job.client, validate: job.validate }))
       .then((value) => ({ value }), (error) => ({ error }));
     const outcome = await Promise.race([work, limit]);
     clearTimeout(timer);
@@ -175,8 +188,23 @@ function createAutomationServer({
     conn.ready = true;
     conn.session = msg.session === undefined ? null : msg.session;
     conn.client = msg.client === undefined ? null : msg.client;
-    reply(conn, { type: 'hello', ok: true, appVersion, protocol: P.PROTOCOL });
+    conn.entry = V.entryFromHello(msg);
+    conn.versionState = V.entryVersionState(conn.entry.version, appVersion);
+    const set = conn.entry.toolset ? toolsetFor() : null;
+    conn.adapts = !!set;
+    // 注意文は、toolset: true を名乗らない古い入口にだけ入れる（名乗った入口は、受け取れなければ自分で返事の先頭に付ける。mcp-server.js）
+    conn.notice = conn.entry.toolset ? '' : V.versionNotice({ entryVersion: conn.entry.version, appVersion, serverName });
+    reply(conn, { type: 'hello', ok: true, appVersion, protocol: P.PROTOCOL, ...(set ? { toolset: set } : {}) });
     clientsChanged();
+  }
+
+  function toolsetFor() {
+    try {
+      return toolset ? toolset() || null : null;
+    } catch (err) {
+      log('ツールセットを作れませんでした', errText(err));
+      return null;
+    }
   }
 
   function badRequest(conn, id, message) {
@@ -200,6 +228,7 @@ function createAutomationServer({
       args: msg.args || {},
       session: msg.session === undefined ? conn.session : msg.session,
       client: msg.client === undefined ? conn.client : msg.client,
+      validate: msg.validate === true, // 入口がアプリのツールセットで動いていて、入力を確かめていない（onRequest の側で確かめる）
       queuedAt: Date.now(),
     });
     pump();
@@ -222,7 +251,7 @@ function createAutomationServer({
 
   function onConnection(socket) {
     if (!server) return socket.destroy(); // 止めている途中に届いたつながり
-    const conn = { socket, ready: false, closing: false, session: null, client: null, timer: null };
+    const conn = { socket, ready: false, closing: false, session: null, client: null, timer: null, entry: V.entryFromHello(null), versionState: 'same', adapts: false, notice: '' };
     conns.add(conn);
     socket.on('error', (err) => log('接続の失敗', errText(err)));
     socket.on('close', () => onClose(conn));

@@ -178,7 +178,7 @@ test('ボタンの移動先の欄: なし・画面・URL。画面を選ぶと、
   const b = add('button');
   const props = () => api.currentScreen().parts.find((p) => p.id === b.id).props;
   const opts = (sel) => plain($$(app, `#side-settings ${sel} option`).map((o) => o.textContent));
-  assert.deepEqual(opts('[data-pf="props.to"]'), ['（なし）', '画面', 'URL を書く']);
+  assert.deepEqual(opts('[data-pf="props.to"]'), ['（なし）', '画面', '前の画面に戻る', 'URL を書く']); // 前の画面に戻る（v2.1.0 の受入修正）
   assert.equal(side('[data-pf="props.designId"]'), null);
   setValue(side('[data-pf="props.to"]'), 'screen');
   assert.deepEqual(opts('[data-pf="props.designId"]'), ['この画面設計（顧客管理）', '経費精算', '売上管理']);

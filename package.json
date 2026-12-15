@@ -1,7 +1,7 @@
 {
   "name": "mockimagemaker",
   "productName": "MockImageMaker",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "description": "モックイメージメーカー — 業務アプリの画面設計（モック）を描いてベンダーと共有するデスクトップアプリ",
   "main": "main.js",
@@ -40,12 +40,13 @@
       "output": "dist"
     },
     "files": [
-      "mock_v2.0.1.html",
+      "mock_v2.1.0.html",
       "main.js",
       "preload.js",
       "storage.js",
       "export.js",
       "automation-protocol.js",
+      "automation-version.js",
       "automation.js",
       "automation-main.js",
       "automation-render.js",
@@ -57,6 +58,8 @@
       "mcp-schemas.js",
       "mcp-guide.js",
       "mcp-writing-rules.js",
+      "mcp-toolset.js",
+      "mcp-entry-tools.js",
       "ai-sidebar-*.js",
       "material-*.js",
       "materials-main.js",

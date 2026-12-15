@@ -20,7 +20,7 @@
  "ai_connect": {
   "file": "ai_connect.png",
   "w": 784,
-  "h": 1356,
+  "h": 1592,
   "dsf": 2
  },
  "ai_rules": {
@@ -212,7 +212,7 @@
  "ed_table": {
   "file": "ed_table.png",
   "w": 279,
-  "h": 992,
+  "h": 1128,
   "dsf": 2
  },
  "ex_button": {
@@ -350,7 +350,7 @@
  "portal_set": {
   "file": "portal_set.png",
   "w": 279,
-  "h": 448,
+  "h": 360,
   "dsf": 2
  },
  "rec_frame_set": {
@@ -403,6 +403,12 @@
  },
  "rel_overview": {
   "file": "rel_overview.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "rel_walk": {
+  "file": "rel_walk.jpg",
   "w": 1280,
   "h": 800,
   "dsf": 2
@@ -603,6 +609,18 @@
   "file": "vd_pdf_screen.png",
   "w": 1122,
   "h": 792,
+  "dsf": 2
+ },
+ "walk_list": {
+  "file": "walk_list.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "walk_portal": {
+  "file": "walk_portal.jpg",
+  "w": 1280,
+  "h": 800,
   "dsf": 2
  },
  "win_page": {

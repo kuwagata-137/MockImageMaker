@@ -14,6 +14,8 @@ const DEVICES = ['pc', 'tablet', 'phone'];
 // 見た目（第 12 段階）と画面の項目の出し方。ページの LOOKS・ITEM_VIEWS（get_catalog の looks・itemViews）と同じ
 const LOOKS = ['standard', 'salesforce', 'kintone'];
 const ITEM_VIEWS = ['input', 'show'];
+// 画面種別（v2.1.0）。ページの SCREEN_KINDS と同じ
+const SCREEN_KINDS = ['list', 'add', 'detail', 'edit', 'home', 'other'];
 const BAND_TABS_MAX = 12;
 // 小さなウィンドウの位置とヘッダーの形（第 16 段階）。ページの WINDOW_POS・HEADER_KINDS（get_catalog の window.positions・headerKinds）と同じ
 const WINDOW_POS = ['center', 'bottomRight', 'right'];
@@ -42,8 +44,19 @@ const S = {
     z.string(),
     obj({ screen: z.union([z.string(), z.number()]).describe('画面の id か名前'), design: opt(z.union([z.string(), z.number()]).describe('ほかの画面設計の画面のとき、その画面設計の id か名前')) }),
     obj({ url: z.string() }),
+    obj({ back: z.literal(true).describe('前の画面に戻る') }),
     z.null(),
-  ]).describe('ボタン・リンクの移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・URL（{ "url": "https://…" }）・null（なし）'),
+  ]).describe('ボタン・リンクの移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・URL（{ "url": "https://…" }）・'
+    + '前の画面に戻る（{ "back": true }。開いた元によって戻り先が変わる［保存］［キャンセル］など）・null（なし）'),
+  // 移動先（ステータスの操作の after など。v2.1.0 の受入修正）。to と同じ書き方。get_flow などで読んだ { screenId, designId } の形でも書ける
+  screenRef: z.union([
+    z.string(), z.number(),
+    obj({
+      screen: opt(z.union([z.string(), z.number()]).describe('画面の id か名前')), design: opt(z.union([z.string(), z.number()]).describe('ほかの画面設計の画面のとき、その画面設計の id か名前')),
+      screenId: opt(z.string()), designId: opt(z.string()),
+    }),
+    z.null(),
+  ]).describe('移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・null（なし）'),
   labelPos: z.enum(['top', 'left']).describe('項目名の位置: "top"（入力欄の上）・"left"（入力欄の左）'),
   rows: z.number().int().min(1).max(20).describe('表のサンプルの行数（1〜20）'),
   current: z.string().describe('ステータス表示・進捗バーで、サンプルとして表示するステータス'),
@@ -161,6 +174,9 @@ const screenOps = z.discriminatedUnion('op', [
     screen: S.screen, name: opt(z.string()), device: opt(z.enum(DEVICES).describe('機器: "pc"・"tablet"・"phone"')), height: opt(z.number().max(MAX_SCREEN_HEIGHT).describe(`画面の高さ（ドット。${MAX_SCREEN_HEIGHT} まで）`)),
     showHeader: opt(z.boolean().describe('ヘッダーを表示する')), tablePos: opt(z.enum(['right', 'bottom']).describe('設定一覧の位置')),
     itemView: opt(z.enum(ITEM_VIEWS).describe('項目の表示: "input"（入力欄で表示。入力欄の枠）・"show"（値だけ表示。値と下の線。詳細の画面に使う）')),
+    kind: opt(z.enum(SCREEN_KINDS).describe('画面種別: "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"home"（ホーム）・"other"（その他）。'
+      + '操作確認で、レコード一覧の行（→ 詳細）・［＋］（→ 追加）・鉛筆（→ 編集）・アプリやタブ（→ 一覧）を押した時に移る画面を決める。'
+      + '"home" の画面は、Salesforce のアプリのホーム（ダッシュボードなど）に表示する（kintone と標準の見た目では "other" と同じ）')),
     overlay: opt(z.union([S.overlay, z.null()]).describe('小さなウィンドウ（ほかの画面の上に開くウィンドウ）にする・位置と大きさを変更する。null でふつうの画面に戻す（アイテムはそのまま）。'
       + '初めて下に重ねる画面を選ぶと、今のアイテムをウィンドウの中の左上へ移す。ウィンドウの画面の機器は、下に重ねる画面と同じ')),
     headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（業務アプリのヘッダー。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),
@@ -209,8 +225,12 @@ const processOps = z.discriminatedUnion('op', [
   op('add_action', {
     name: z.string().describe('操作の名前（例 "承認する"）'), from: stateRef('前のステータス'), to: stateRef('次のステータス'),
     role: opt(z.string().describe('操作できる人（例 "上長"）')), cond: opt(z.string().describe('条件（例 "金額が 10 万円まで"）')),
+    after: opt(S.screenRef.describe('実行後移動先（操作を実行した後に移る画面。例 最後の承認の後の一覧の画面）。省くと、ボタンの移動先（なければ同じ画面）')),
   }, '操作（ステータスを進めるボタン）を追加する（いちばん下）'),
-  op('update_action', { action: actionRef, name: opt(z.string()), from: opt(stateRef('前のステータス')), to: opt(stateRef('次のステータス')), role: opt(z.string()), cond: opt(z.string()) }, '操作を変更する'),
+  op('update_action', {
+    action: actionRef, name: opt(z.string()), from: opt(stateRef('前のステータス')), to: opt(stateRef('次のステータス')), role: opt(z.string()), cond: opt(z.string()),
+    after: opt(S.screenRef.describe('実行後移動先（操作を実行した後に移る画面。null で外す）')),
+  }, '操作を変更する'),
   op('move_action', { action: actionRef, ...where }, '操作を並べ替える（before・after・index のどれか）'),
   op('delete_action', { action: actionRef }, '操作を消す'),
 ]);

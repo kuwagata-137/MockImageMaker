@@ -57,7 +57,7 @@ async function startAutomation(t, { win, background = false }) {
     await automation.stop();
     removeDir(dir);
   });
-  return { automation, quits: () => quits };
+  return { automation, quits: () => quits, dir };
 }
 
 test('人の窓を最小化しているだけなら、AI のつながりが 0 でも終わる時計を回さない', async (t) => {
@@ -226,4 +226,42 @@ test('export_bdm の仕上げ: 資料の窓口がなければ unavailable。bdmE
   assert.deepEqual(failed, noSteps);
   const thrown = await createRenderFinisher({ app, renderer: {}, headless: true, materials: { bdmExport: async () => { throw new Error('壊れた'); } } }).finish(bdmPage());
   assert.deepEqual([thrown.ok, thrown.error.code], [false, 'render_failed']);
+});
+
+// 版のずれの対策（2026-12-15。mcp-toolset.js）: toolset: true を名乗った入口に、hello の返事で自分のツールセットを渡す。
+// 入口が入力を確かめていない頼み（validate: true）は、ページへ送る前に、自分の mcp-tools.js の形で確かめる
+test('ツールセット: hello の返事で mcp-tools.js のツールの一覧と手引きを渡し、validate: true の依頼の入力を、ページへ送る前に確かめる', async (t) => {
+  const net = require('net');
+  const P = require('../automation-protocol');
+  const { TOOLS } = require('../mcp-tools');
+  const sent = [];
+  const win = fakeWindow();
+  win.webContents.send = (ch, msg) => sent.push([ch, msg]);
+  const { dir } = await startAutomation(t, { win });
+  let info = null;
+  for (let i = 0; i < 100 && !info; i++) {
+    info = P.readAutomationFile(dir);
+    if (!info) await delay(20);
+  }
+  assert.ok(info, 'automation.json ができる');
+  const socket = net.connect(info.pipe);
+  t.after(() => socket.destroy());
+  const inbox = [];
+  P.readLines(socket, (m) => inbox.push(m));
+  await new Promise((r) => socket.once('connect', r));
+  const next = async () => {
+    for (let i = 0; i < 200 && !inbox.length; i++) await delay(20);
+    return inbox.shift();
+  };
+  P.sendLine(socket, { type: 'hello', token: info.token, protocol: P.PROTOCOL, session: 's', client: 'c', version: '1.00', toolset: true });
+  const hello = await next();
+  assert.equal(hello.ok, true);
+  assert.deepEqual(hello.toolset.tools.map((x) => x.name), TOOLS.map((x) => x.name));
+  assert.equal(hello.toolset.version, '1.00');
+  assert.equal(typeof hello.toolset.guides.overview.text, 'string');
+  P.sendLine(socket, { id: 1, tool: 'list_designs', args: { quary: '顧客' }, validate: true });
+  const bad = await next();
+  assert.deepEqual([bad.ok, bad.error.code], [false, 'invalid_args']);
+  assert.match(bad.error.message, /^Input validation error: Invalid arguments for tool list_designs: .*quary/s);
+  assert.deepEqual(sent.filter(([ch]) => ch === 'ai:request'), [], 'ページへは送らない');
 });

@@ -24,7 +24,7 @@ const { initAutomation } = require('./automation-main');
 const { initTray } = require('./automation-tray');
 const { initAiSidebar } = require('./ai-sidebar-main');
 
-const APP_HTML = 'mock_v2.0.1.html';
+const APP_HTML = 'mock_v2.1.0.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';
@@ -158,7 +158,8 @@ function buildAppMenu() {
         commandItem('縮小', 'zoomOut', 'CmdOrCtrl+-'),
         commandItem('表示を 100% に戻す', 'zoomReset', 'CmdOrCtrl+0'),
         { type: 'separator' },
-        // ツールバーの「表示」の組の［移動先を表示する］（押すたびに表示する・隠すを切り替える）と［▶ 操作確認］と同じ（v2.0.0 #v2-1）
+        // ツールバーの「表示」の組の［移動先を表示する］（押すたびに表示する・隠すを切り替える）と［▶ 操作確認］と同じ（v2.0.0 #v2-1）。
+        // 「操作確認」は、システムの画面で選ぶと、そのシステムのホーム画面から始める（v2.1.0）
         commandItem('移動先を表示する', 'toggleMoveTargets'),
         commandItem('操作確認', 'startWalkthrough'),
         { type: 'separator' },

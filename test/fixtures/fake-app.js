@@ -7,7 +7,7 @@ const { createAutomationServer } = require('../../automation');
 
 const server = createAutomationServer({
   dir: process.env.MIM_USER_DATA,
-  appVersion: 'fake',
+  appVersion: require('../../package.json').version, // 入口と同じ版（違うと、入口が返事の先頭に注意文を付ける）
   onRequest: async (r) => ({
     ok: true,
     result: { ...r, argv: process.argv.slice(2), runAsNode: process.env.ELECTRON_RUN_AS_NODE === undefined ? null : process.env.ELECTRON_RUN_AS_NODE, pid: process.pid },

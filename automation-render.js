@@ -1,4 +1,5 @@
-// automation-render.js — AI の画面の画像・図の画像と出力（get_screen_image・get_view_image・export_design・export_system_doc〔第 10 段階の後半〕・export_bdm〔第 11 段階〕）と資料を読む（read_material）の、main の側の仕上げ（第 7 段階の T6）
+// automation-render.js — AI の画面の画像・図の画像と出力（get_screen_image・get_view_image・export_design・export_system_doc〔第 10 段階の後半〕・export_bdm〔第 11 段階〕・
+// export_walkthrough〔v2.1.0 段階 D。render kind は export_design の HTML と同じ 'files'〕）と資料を読む（read_material）の、main の側の仕上げ（第 7 段階の T6）
 // ページの AI の窓口は、ファイルに書かず、印刷用の HTML（render）を返す。ここでそれを PNG・PDF にする。
 //  - 画面の画像（render.kind 'image'）: PNG（長い辺を 1568 ピクセルまでに縮める）にして、返事の image（base64）に入れる
 //  - 出力（'pdf'・'png'・'files'）: 決めたフォルダ（ドキュメント\モックイメージメーカー\AI の出力）に書き、場所を返事の files に入れる。
