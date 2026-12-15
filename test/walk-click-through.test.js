@@ -1,8 +1,8 @@
 'use strict';
 // v2.1.0 段階 6（v2.1.0_開発計画.md の 11 章）: 通しの動作確認。
-// 見本の kintone と Salesforce のシステムで、ホーム画面から、画面に出ている押せる所（data-wgo・移動先のあるアイテム・レコード一覧の行）を
+// 見本の kintone と Salesforce のシステムで、ホーム画面から、画面に表示されている押せる所（data-wgo・移動先のあるアイテム・レコード一覧の行）を
 // 順に全部押して、たどれる場所を全部回る。回った後に、画面一覧の判定（walkReach）で「たどり着ける」画面を、全部表示できたかを確かめる。
-// 押すと何も起きない所がないこと（移るか、帯の下の通知が出る）も確かめる。操作確認用 HTML でも同じ。
+// 押すと何も起きない所がないこと（移るか、帯の下の通知が表示される）も確かめる。操作確認用 HTML でも同じ。
 // 見本は架空の業務（顧客管理・案件管理・取引先・商談など）だけを使う。
 
 const test = require('node:test');
@@ -75,21 +75,36 @@ function clickThrough(a, api) {
   while (queue.length) {
     const at = queue.shift();
     const n = (() => { api.walkGoTo(at); return goes(a).length; })();
+    // el を押して、移った先を覚える。移らず（同じ場所へ移った時は戻る先が 1 つ増える）、通知も表示されず、開いた窓もない時は「何も起きない」
+    const pressOne = (el) => {
+      const before = key(api.walkAtOf());
+      const trail = api.walkState().trail.length;
+      const label = (el.textContent || el.dataset.wgo || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      const fit = a.document.querySelector('#wk-stage .wk-fit');
+      click(el);
+      pressed += 1;
+      const after = api.walkAtOf();
+      // 戻る先の数が変わった時（［キャンセル］で戻った時）と、今の場所を描き直した時（今の場所と同じ場所へ移る所。戻る先は積まない。検査の B1）も移った
+      const moved = key(after) !== before || api.walkState().trail.length !== trail || a.document.querySelector('#wk-stage .wk-fit') !== fit;
+      // 開いた窓: Salesforce のクイックビュー（.wsf-quick）と「さらに表示」のメニュー（.wsf-more-menu）・kintone のサイドメニュー（.wkk-menu）・閉じる印のある窓
+      const opened = '#wk-stage .wsf-quick, #wk-stage .wsf-more-menu, #wk-stage .wkk-menu, #wk-stage [data-wgo="close"]';
+      if (!moved && !msgOf(a) && !a.document.querySelector(opened)) silent.push(`${before} の「${label}」`);
+      if (!seenAt.has(key(after))) { seenAt.add(key(after)); queue.push(after); }
+    };
+    const quickItems = () => [...a.document.querySelectorAll('#wk-stage .wsf-quick [data-wgo], #wk-stage .wsf-more-menu [data-wgo]')];
     for (let i = 0; i < n; i++) {
       api.walkGoTo(at);
       const el = goes(a)[i];
       if (!el) continue;
-      const before = key(api.walkAtOf());
-      const trail = api.walkState().trail.length;
-      const label = (el.textContent || el.dataset.wgo || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-      click(el);
-      pressed += 1;
-      const after = api.walkAtOf();
-      // 移らず（同じ場所へ移った時は戻る先が 1 つ増える）、通知も出ず、開いた窓もない時は「何も起きない」
-      const moved = key(after) !== before || api.walkState().trail.length > trail;
-      // 開いた窓: Salesforce のクイックビュー（.wsf-quick）・kintone のサイドメニュー（.wkk-menu）・閉じる印のある窓
-      if (!moved && !msgOf(a) && !a.document.querySelector('#wk-stage .wsf-quick, #wk-stage .wkk-menu, #wk-stage [data-wgo="close"]')) silent.push(`${before} の「${label}」`);
-      if (!seenAt.has(key(after))) { seenAt.add(key(after)); queue.push(after); }
+      pressOne(el);
+      // 開いたクイックビュー（Salesforce の 3×3 の点）と「さらに表示」のメニューの中も押す。アプリの切り替えは、3×3 の点 → アプリの行の 2 回で行う（v2.1.0 の受入修正）
+      const m = quickItems().length;
+      for (let j = 0; j < m; j++) {
+        api.walkGoTo(at);
+        click(goes(a)[i]);
+        const q = quickItems()[j];
+        if (q) pressOne(q);
+      }
     }
   }
   return { visited: [...seenAt].map((k) => JSON.parse(k)), pressed, silent };

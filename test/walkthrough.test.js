@@ -109,7 +109,8 @@ test('始める: ウィンドウ全体に重ね、上の帯（システムと画
   assert.equal(home.title, 'システム「kintone」のホーム画面に戻ります');
   assert.deepEqual($$(app, '#wk-band [data-walk]').map((el) => el.dataset.walk), ['back', 'home', 'list', 'end'], '帯のボタンの並び（v2.1.0 で［画面一覧］を追加した）');
   assert.equal(flat($(app, '#walk-root [data-walk="end"]').textContent), '操作確認を終了する');
-  assert.equal(app.document.activeElement, $(app, '#walk-root [data-walk="end"]'));
+  // 始めた時は、画面の欄にフォーカスを置く（Space・PageDown・矢印キーで欄を送れる。v2.1.0 の検査役の B4。前は［操作確認を終了する］だった）
+  assert.equal(app.document.activeElement, $(app, '#wk-stage'));
   assert.equal($(app, '#walk-root .wk-guide').textContent, '移動先のあるボタンを押すと、その画面へ移ります');
   assert.equal($$(app, '#wk-stage .screen').length, 1);
   assert.equal($$(app, '#wk-stage .part').length, api.currentScreen().parts.length);
@@ -261,7 +262,8 @@ test('前の版を見ている間も使える（見ている版の画面で確�
   assert.equal(api.ui.viewRev, rev);
 });
 
-test('倍率（walkScale）: 画面全体が収まる倍率（100% より大きくしない）。全体を描くと 50% より小さくなる縦に長い画面は、幅に合わせた倍率にして縦に送る', async (t) => {
+// v2.1.0 の受入修正から、操作確認モードは 100% で始まり、walkScale は［⊡ 全体を表示］の倍率に使う（倍率の操作の試験は test/walk-zoom.test.js）
+test('［⊡ 全体を表示］の倍率（walkScale）: 画面全体が収まる倍率（100% より大きくしない）。全体を描くと 50% より小さくなる縦に長い画面は、幅に合わせた倍率にして縦に送る', async (t) => {
   const { api } = await boot(t);
   assert.equal(api.WALK_MIN_SCALE, 0.5);
   assert.equal(api.walkScale(1280, 800, 1216, 668), Math.min(1216 / 1280, 668 / 800));

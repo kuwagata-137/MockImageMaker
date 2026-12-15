@@ -44,8 +44,19 @@ const S = {
     z.string(),
     obj({ screen: z.union([z.string(), z.number()]).describe('画面の id か名前'), design: opt(z.union([z.string(), z.number()]).describe('ほかの画面設計の画面のとき、その画面設計の id か名前')) }),
     obj({ url: z.string() }),
+    obj({ back: z.literal(true).describe('前の画面に戻る') }),
     z.null(),
-  ]).describe('ボタン・リンクの移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・URL（{ "url": "https://…" }）・null（なし）'),
+  ]).describe('ボタン・リンクの移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・URL（{ "url": "https://…" }）・'
+    + '前の画面に戻る（{ "back": true }。開いた元によって戻り先が変わる［保存］［キャンセル］など）・null（なし）'),
+  // 移動先（ステータスの操作の after など。v2.1.0 の受入修正）。to と同じ書き方。get_flow などで読んだ { screenId, designId } の形でも書ける
+  screenRef: z.union([
+    z.string(), z.number(),
+    obj({
+      screen: opt(z.union([z.string(), z.number()]).describe('画面の id か名前')), design: opt(z.union([z.string(), z.number()]).describe('ほかの画面設計の画面のとき、その画面設計の id か名前')),
+      screenId: opt(z.string()), designId: opt(z.string()),
+    }),
+    z.null(),
+  ]).describe('移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・null（なし）'),
   labelPos: z.enum(['top', 'left']).describe('項目名の位置: "top"（入力欄の上）・"left"（入力欄の左）'),
   rows: z.number().int().min(1).max(20).describe('表のサンプルの行数（1〜20）'),
   current: z.string().describe('ステータス表示・進捗バーで、サンプルとして表示するステータス'),
@@ -214,8 +225,12 @@ const processOps = z.discriminatedUnion('op', [
   op('add_action', {
     name: z.string().describe('操作の名前（例 "承認する"）'), from: stateRef('前のステータス'), to: stateRef('次のステータス'),
     role: opt(z.string().describe('操作できる人（例 "上長"）')), cond: opt(z.string().describe('条件（例 "金額が 10 万円まで"）')),
+    after: opt(S.screenRef.describe('実行後移動先（操作を実行した後に移る画面。例 最後の承認の後の一覧の画面）。省くと、ボタンの移動先（なければ同じ画面）')),
   }, '操作（ステータスを進めるボタン）を追加する（いちばん下）'),
-  op('update_action', { action: actionRef, name: opt(z.string()), from: opt(stateRef('前のステータス')), to: opt(stateRef('次のステータス')), role: opt(z.string()), cond: opt(z.string()) }, '操作を変更する'),
+  op('update_action', {
+    action: actionRef, name: opt(z.string()), from: opt(stateRef('前のステータス')), to: opt(stateRef('次のステータス')), role: opt(z.string()), cond: opt(z.string()),
+    after: opt(S.screenRef.describe('実行後移動先（操作を実行した後に移る画面。null で外す）')),
+  }, '操作を変更する'),
   op('move_action', { action: actionRef, ...where }, '操作を並べ替える（before・after・index のどれか）'),
   op('delete_action', { action: actionRef }, '操作を消す'),
 ]);

@@ -174,11 +174,12 @@ test('walkScope: アプリはアプリ相関図のレーンの順（覚えてい
   assert.deepEqual(cl.designs.map((d) => d.id), ['d-lend', 'd-return']);
   const none = plain(api.walkScope(api.store.state, '社内ポータル'));
   assert.deepEqual([none.look, none.apps.length, none.designs.length], ['standard', 0, 0]);
-  // ホーム画面の場所: Salesforce は、その画面設計を入れているアプリ（なければ最初のアプリ）のホーム
+  // ホーム画面の場所: Salesforce は、アプリの最初の画面（v2.1.0 の受入修正。ホームの画面がないアプリは、先頭のタブの画面設計の一覧の画面。
+  // app は表示するアプリ、home は来たシステム）。アプリは、その画面設計を入れているアプリ（なければ最初のアプリ）
   assert.deepEqual(plain(api.walkHomeAt(api.store.state, 'kintone')), { page: 'home', target: 'kintone', appId: null });
-  assert.deepEqual(plain(api.walkHomeAt(api.store.state, 'salesforce')), { page: 'home', target: 'salesforce', appId: 'y-sfa' });
-  assert.equal(api.walkHomeAt(api.store.state, 'salesforce', 'd-case').appId, 'y-svc');
-  assert.equal(api.walkHomeAt(api.store.state, 'salesforce', 'd-camp').appId, 'y-sfa', '（アプリ未登録）の画面設計は最初のアプリ');
+  assert.deepEqual(plain(api.walkHomeAt(api.store.state, 'salesforce')), { designId: 'd-acc', screenId: 's-acc-list', home: 'salesforce', app: 'y-sfa' });
+  assert.deepEqual(plain(api.walkHomeAt(api.store.state, 'salesforce', 'd-case')), { designId: 'd-case', screenId: 's-case-list', home: 'salesforce', app: 'y-svc' });
+  assert.equal(api.walkHomeAt(api.store.state, 'salesforce', 'd-camp').app, 'y-sfa', '（アプリ未登録）の画面設計は最初のアプリ');
 });
 
 // ── システムの画面の入口 ──
@@ -255,7 +256,7 @@ test('kintone: 入口から始める → ポータル（共通ヘッダー・お
   assert.equal(bandBtn(a, 'home').disabled, true, 'ホーム画面では［⌂ ホーム画面に戻る］を押せない');
   assert.equal(bandBtn(a, 'home').title, 'ホーム画面を表示しています');
   assert.ok(bandBtn(a, 'end'), 'アプリの中では［操作確認を終了する］がある');
-  assert.equal(a.document.activeElement, bandBtn(a, 'end'));
+  assert.equal(a.document.activeElement, a.document.querySelector('#wk-stage'), '始めた時は画面の欄にフォーカス（v2.1.0 の検査役の B4）');
   assert.equal(guide(a), GUIDE.kintone, '帯の右の案内は、kintone のホーム画面の案内');
   // ポータル: 共通ヘッダー（ロゴの箱・ユーザー名・検索欄「全体検索」）・カバー画像の帯「ポータル」と、左にお知らせ・通知、右にスペース・アプリ。
   // 未処理は、ステータスの項目がある画面設計がないので描かない。説明文は描かない
@@ -305,7 +306,10 @@ test('kintone: 入口から始める → ポータル（共通ヘッダー・お
   assert.equal(guide(a), GUIDE.screen, '画面設計の画面では、今までどおりの案内');
   const page = $(a, '#wk-stage .wk-fit > .wk-page');
   assert.ok(page && page.firstElementChild.classList.contains('wkk-head'), '共通ヘッダーを画面の上に置く');
-  assert.equal(page.style.height, '888px', '共通ヘッダー 88 と画面 800');
+  // 画面の高さは、中身の下端で終える（800 の画面の下の大きな空白を詰める。受入修正 C4）
+  const pageScreenH = parseFloat($(a, '#wk-stage .wk-page > .screen').style.height);
+  assert.ok(pageScreenH < 800, `画面の下の空白を詰める（${pageScreenH}）`);
+  assert.equal(page.style.height, `${88 + pageScreenH}px`, '共通ヘッダー 88 と画面の高さ');
   assert.equal($(a, '#wk-stage .wk-page > .screen > .screen-band.wkk-band').style.height, '', 'アプリの帯の高さ（88）は CSS のまま');
   // アプリの帯: 1 行目にアプリのアイコン（アプリの色）と画面設計の名前。2 行目にパンくず「家 ＞ スペース: 〇〇 ＞ アプリ: 〇〇」と、右端の操作。
   // 2 つのアプリに入る画面設計（顧客管理）のスペースは、来たスペース（最後に表示したアプリ。営業管理）
@@ -420,11 +424,13 @@ test('kintone の共通ヘッダー: ポータル・スペースの画面・画�
   assert.equal($(a, '#wk-stage .wkk-head'), null);
   assert.ok($(a, '#wk-stage .wk-fit > .screen > .screen-band.sfb'));
   click(bandBtn(a, 'back'));
-  // スマホの画面には置かない（アプリの帯は描き直す）
+  // スマホの画面には置かない。アプリの帯（パソコンの帯）も描かず、機器の札「スマホ」と画面設計の名前と画面の名前を描く（検査の B8）
   press(a, 'design', 'd-old', '#wk-stage .wkk-c-app');
   assert.equal($(a, '#wk-stage .wkk-head'), null);
-  assert.ok($(a, '#wk-stage .wk-fit > .screen > .screen-band.wkk-band'));
-  assert.deepEqual(crumbs(a), ['アプリ: 古い申請']);
+  assert.equal($(a, '#wk-stage .wkk-band'), null);
+  const mob = $(a, '#wk-stage .wk-fit > .screen > .screen-band.wk-mob');
+  assert.deepEqual([...mob.children].map((el) => el.textContent), ['スマホ', '古い申請', '申請の一覧']);
+  assert.equal(mob.style.height, '88px', '帯の高さは変えない（帯の下のアイテムの位置を変えないため）');
   // Salesforce のシステムのホーム画面にも置かない
   api.runCommand('endWalkthrough');
   api.startSystemWalk('salesforce');
@@ -553,86 +559,74 @@ test('kintone のアプリの帯の 2 行目: 右端に［レコードを追加�
 });
 
 // ── Salesforce ──
-test('Salesforce: ホーム（最初のアプリ）→ タブで画面設計（帯のアプリ名は画面設計を入れているアプリ）→ 画面の帯のタブ（同じ名前の画面設計。今のアプリを先に探す。ない名前は通知）→ アプリケーションランチャー（アプリのタイル・すべての項目・✕）', async (t) => {
+test('Salesforce: 始めた時は最初のアプリの最初の画面（ホームの画面がないアプリは、タブ「ホーム」を置かず、先頭のタブの一覧の画面）→ タブで画面設計 → ロゴ → アプリケーションランチャー（アプリのタイル・すべての項目・✕）', async (t) => {
   const { app: a, api } = await boot(t);
   api.startSystemWalk('salesforce');
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' });
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ ホーム');
-  assert.ok($(a, '#wk-stage .screen.wkh.look-sf'));
-  // 高さ: 帯 88・上下の余白 24・左の列（四半期パフォーマンス 246・ニュース 196・今日の行動 166・主要な商談 3 行 190・間 3 つ 36）
-  assert.equal(homeHeight(a), 946);
-  assert.equal(guide(a), GUIDE.salesforce, '帯の右の案内は、Salesforce のホーム画面の案内');
+  // v2.1.0 の受入修正: 製品と同じく、アプリを開くとナビゲーションバーの先頭の項目を表示する（アプリを選んでいない状態はない）
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' });
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「取引先」／ 画面「取引先の一覧」');
+  assert.equal(guide(a), GUIDE.screen);
   assert.equal($(a, '#wk-stage .sfb-app').textContent, '営業支援');
   const tabs = () => $$(a, '#wk-stage .sfb-tab').map((el) => [flat(el.textContent), el.dataset.wgo, el.dataset.id]);
-  assert.deepEqual(tabs(), [['ホーム', 'home', 'y-sfa'], ['取引先', 'design', 'd-acc'], ['商談', 'design', 'd-opp']]);
-  assert.deepEqual($$(a, '#wk-stage .sfb-tab').map((el) => !!el.querySelector('.wsf-chev')), [false, true, true], 'タブは「名前 ∨」の形（「ホーム」には ∨ がない）');
-  assert.ok($(a, '#wk-stage .sfb-tab').classList.contains('on'), 'タブ「ホーム」に下線');
-  assert.deepEqual(sfTitles(a), ['四半期パフォーマンス', 'ニュース', '今日の行動', '今日の ToDo', '最近使ったデータ', '主要な商談', 'アシスタント']);
-  assert.deepEqual(goIds(a, 'design', '#wk-stage .wsf-recent'), ['d-acc', 'd-opp', 'd-case'], '最近使ったデータ（今のアプリの画面設計を先に。詳細の画面がない画面設計は並べない）');
-  assert.equal(bandBtn(a, 'home').disabled, true);
-  // タブ → 画面設計の最初の画面
-  press(a, 'design', 'd-acc', '#wk-stage .sfb-nav');
-  assert.equal(where(a), 'システム「Salesforce」／ 画面設計「取引先」／ 画面「取引先の一覧」');
-  assert.equal(flat(bandBtn(a, 'back').textContent), '← 戻る（ホーム）');
-  assert.equal(guide(a), GUIDE.screen);
-  assert.equal($(a, '#wk-stage .sfb-app').textContent, '営業支援', '画面の帯のアプリ名は、画面設計を入れているアプリの名前（画面設計の名前「取引先」ではない）');
-  // 画面の帯（Salesforce。v2.1.0 段階 4）: ナビゲーションバーはホームと同じ作り方（「ホーム」と、画面設計を入れているアプリの画面設計。今の画面設計のタブに下線）。
-  // 画面設計ごとのタブ（bandTabs）は使わない。ヘッダーもホーム画面と同じ形（ロゴ → ホーム、検索欄とアイコン → 試作品に入っていない所）
-  assert.deepEqual(tabs(), [['ホーム', 'home', 'y-sfa'], ['取引先', 'design', 'd-acc'], ['商談', 'design', 'd-opp']]);
-  assert.deepEqual($$(a, '#wk-stage .sfb-tab.on').map((el) => el.dataset.id), ['d-acc'], '今の画面設計のタブに下線');
-  assert.deepEqual($$(a, '#wk-stage .sfb-tab').map((el) => !!el.querySelector('.wsf-chev')), [false, true, true], '画面の帯のタブも「名前 ∨」の形');
+  assert.deepEqual(tabs(), [['取引先', 'design', 'd-acc'], ['商談', 'design', 'd-opp']], 'ホームの画面がないアプリには、タブ「ホーム」を置かない');
+  assert.deepEqual($$(a, '#wk-stage .sfb-tab.on').map((el) => el.dataset.id), ['d-acc'], '先頭のタブに下線');
+  assert.equal($(a, '#wk-stage .sfb-tab.on').getAttribute('style'), 'border-bottom-color:#3b82f6', '下線はアプリの色');
+  assert.deepEqual($$(a, '#wk-stage .sfb-tab').map((el) => !!el.querySelector('.wsf-chev')), [true, true], 'タブは「名前 ∨」の形');
+  assert.deepEqual(sfTitles(a), [], '標準のホームの形（四半期パフォーマンスなど）は描かない');
+  assert.equal(bandBtn(a, 'home').disabled, true, 'アプリの最初の画面では［⌂ ホーム画面に戻る］を押せない');
+  assert.equal(bandBtn(a, 'home').title, 'アプリの最初の画面を表示しています');
+  // タブ → 画面設計の一覧の画面
+  press(a, 'design', 'd-opp', '#wk-stage .sfb-nav');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「商談」／ 画面「商談の一覧」');
+  assert.equal(flat(bandBtn(a, 'back').textContent), '← 戻る（取引先 ／ 取引先の一覧）');
+  assert.equal(bandBtn(a, 'home').disabled, false);
+  assert.equal(bandBtn(a, 'home').title, 'アプリ「営業支援」の最初の画面（ナビゲーションバーの先頭の項目）に戻ります');
+  // 画面の帯（Salesforce。v2.1.0 段階 4）: ナビゲーションバーはアプリごとに 1 つ（今の画面設計のタブに下線）。
+  // 画面設計ごとのタブ（bandTabs）は使わない。ヘッダーもホーム画面と同じ形（ロゴ → アプリの最初の画面、検索欄とアイコン → 試作品に入っていない所）
+  assert.deepEqual(tabs(), [['取引先', 'design', 'd-acc'], ['商談', 'design', 'd-opp']]);
+  assert.deepEqual($$(a, '#wk-stage .sfb-tab.on').map((el) => el.dataset.id), ['d-opp'], '今の画面設計のタブに下線');
   assert.deepEqual(goIds(a, 'tab'), [], '画面設計ごとのタブ（bandTabs）は使わない');
   assert.deepEqual(goIds(a, 'quick'), ['']);
   assert.deepEqual(goIds(a, 'home', '#wk-stage .sfb-top'), [''], 'ロゴ');
   assert.deepEqual(goIds(a, 'none', '#wk-stage .sfb-top'), ['検索', 'お気に入り', 'グローバルアクション', 'ヘルプ', '設定', '通知', 'ユーザーメニュー']);
   assert.equal(flat($(a, '#wk-stage .sfb-search').textContent), '検索...');
-  press(a, 'home', 'y-sfa', '#wk-stage .sfb-nav');
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' }, 'タブ「ホーム」→ その画面設計を入れているアプリのホーム');
-  click(bandBtn(a, 'back'));
   press(a, 'home', null, '#wk-stage .sfb-top');
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' }, 'ロゴ → その画面設計を入れているアプリのホーム');
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' }, 'ロゴ → 今のアプリの最初の画面');
   click(bandBtn(a, 'back'));
-  // 3×3 の点 → クイックビュー →［すべて表示］→ ランチャー（後ろは、その画面設計を入れているアプリのホーム）
+  // 3×3 の点 → クイックビュー →［すべて表示］→ ランチャー（後ろは、今のアプリの最初の画面）
   openLauncher(a);
   assert.deepEqual(place(api), { page: 'launcher', target: 'salesforce', appId: 'y-sfa' });
   assert.equal(where(a), 'システム「Salesforce」／ アプリケーションランチャー');
   assert.equal(guide(a), GUIDE.salesforce);
   assert.equal($(a, '#wk-stage .wsf-launch h3').textContent, 'アプリケーションランチャー');
   assert.equal($(a, '#wk-stage .sfb-app').textContent, '営業支援');
+  assert.ok($(a, '#wk-stage .wsf-homescr .wsf-launch'), 'ランチャーの後ろは、アプリの最初の画面（取引先の一覧）');
   assert.deepEqual(goIds(a, 'home', '#wk-stage .wsf-launch'), ['y-sfa', 'y-svc'], 'すべてのアプリケーション');
   assert.deepEqual($$(a, '#wk-stage .wsf-launch .wsf-tile b').map((el) => el.textContent), ['営業支援', 'サービス']);
   assert.deepEqual(goIds(a, 'design', '#wk-stage .wsf-items'), SF_DESIGNS, 'すべての項目（範囲の画面設計）');
-  // ✕ → 1 つ前の場所（取引先の一覧）
+  // ✕ → 1 つ前の場所（商談の一覧）
   press(a, 'close');
-  assert.equal(where(a), 'システム「Salesforce」／ 画面設計「取引先」／ 画面「取引先の一覧」');
-  // アプリのタイル → そのアプリのホーム
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「商談」／ 画面「商談の一覧」');
+  // アプリのタイル → そのアプリの最初の画面（サービスは、先頭のタブの問い合わせの一覧）
   openLauncher(a);
   press(a, 'home', 'y-svc', '#wk-stage .wsf-launch');
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ ホーム');
-  assert.deepEqual(tabs().map((x) => x[2]), ['y-svc', 'd-case', 'd-opp2']);
-  // 画面の帯のタブ: 画面設計ごとのタブ（問い合わせ・商談・取引先・レポート）ではなく、今のアプリ（サービス）のタブ
-  press(a, 'design', 'd-case', '#wk-stage .sfb-nav');
+  assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' });
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「問い合わせ」／ 画面「問い合わせの一覧」');
   assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス');
-  assert.deepEqual(tabs(), [['ホーム', 'home', 'y-svc'], ['問い合わせ', 'design', 'd-case'], ['商談', 'design', 'd-opp2']]);
+  // 画面の帯のタブ: 画面設計ごとのタブ（問い合わせ・商談・取引先・レポート）ではなく、今のアプリ（サービス）のタブ
+  assert.deepEqual(tabs(), [['問い合わせ', 'design', 'd-case'], ['商談', 'design', 'd-opp2']]);
+  assert.equal($(a, '#wk-stage .sfb-tab.on').getAttribute('style'), 'border-bottom-color:#16a34a', '下線はサービスの色');
   press(a, 'design', 'd-opp2', '#wk-stage .sfb-nav');
   assert.deepEqual(place(api), { designId: 'd-opp2', screenId: 's-opp2' }, '同じ名前の画面設計が 2 つある時も、今のアプリの画面設計');
   assert.deepEqual($$(a, '#wk-stage .sfb-tab.on').map((el) => el.dataset.id), ['d-opp2']);
-  click(bandBtn(a, 'back'));
-  // ランチャー（後ろはサービスのホーム）→ すべての項目の（アプリ未登録）の画面設計 → ［⌂ ホーム画面に戻る］は最初のアプリのホーム
-  openLauncher(a);
-  assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス');
-  press(a, 'design', 'd-camp', '#wk-stage .wsf-items');
-  assert.equal(where(a), 'システム「Salesforce」／ 画面設計「キャンペーン」／ 画面「キャンペーンの一覧」');
-  assert.equal($(a, '#wk-stage .sfb-app').textContent, '（アプリ未登録）', 'アプリに入っていない画面設計は、（アプリ未登録）のナビゲーションバー');
-  assert.deepEqual(tabs(), [['ホーム', 'home', undefined], ['キャンペーン', 'design', 'd-camp']]);
   click(bandBtn(a, 'home'));
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ ホーム');
+  assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' }, '［⌂ ホーム画面に戻る］→ 今のアプリの最初の画面');
 });
 
-test('アプリケーションランチャーで［⌂ ホーム画面に戻る］を押すと、後ろに表示しているアプリのホームへ移る', async (t) => {
+test('アプリケーションランチャーで［⌂ ホーム画面に戻る］を押すと、後ろに表示しているアプリの最初の画面へ移る', async (t) => {
   const { app: a, api } = await boot(t);
   api.startSystemWalk('salesforce');
-  // ホームのアプリをサービスに切り替えてから、ランチャーを開く
+  // アプリをサービスに切り替えてから、ランチャーを開く
   openLauncher(a);
   press(a, 'home', 'y-svc', '#wk-stage .wsf-launch');
   openLauncher(a);
@@ -640,33 +634,86 @@ test('アプリケーションランチャーで［⌂ ホーム画面に戻る�
   assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス');
   assert.equal(bandBtn(a, 'home').disabled, false, 'ランチャーでは押せる');
   click(bandBtn(a, 'home'));
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-svc' });
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ ホーム');
+  assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' });
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「問い合わせ」／ 画面「問い合わせの一覧」');
   assert.equal(flat(bandBtn(a, 'back').textContent), '← 戻る（アプリケーションランチャー）');
   click(bandBtn(a, 'back'));
   assert.equal(where(a), 'システム「Salesforce」／ アプリケーションランチャー');
-  // 画面設計の画面から開いたランチャー（後ろは、その画面設計を入れているアプリ）
-  press(a, 'design', 'd-case', '#wk-stage .wsf-items');
-  openLauncher(a);
-  assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス');
-  click(bandBtn(a, 'home'));
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ ホーム');
-  // 最初のアプリのホームから開いたランチャー
-  openLauncher(a);
+  // 最初のアプリの最初の画面から開いたランチャー
   press(a, 'home', 'y-sfa', '#wk-stage .wsf-launch');
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' });
   openLauncher(a);
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, '営業支援');
   click(bandBtn(a, 'home'));
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ ホーム');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「取引先」／ 画面「取引先の一覧」');
+});
+
+// アプリの切り替え（v2.1.0 の受入修正。指摘 6「Salesforceはアプリを切り替えても画面が変わらない。」）: 営業支援はダッシュボード（画面種別がホームの画面）、サービスはホームの画面がない
+test('Salesforce のアプリの切り替え: アプリを切り替えると、ナビゲーションバーのアプリ名・タブ・下線の色と中身の画面が変わる。ホームの画面がないアプリは一覧の画面から始まる。今のアプリにない画面設計は一時タブ（「*」）で開き、アプリを切り替えると消える', async (t) => {
+  const { app: a, api } = await boot(t, dashboardState());
+  api.startSystemWalk('salesforce');
+  const tabs = () => $$(a, '#wk-stage .sfb-nav .sfb-tab').map((el) => flat(el.textContent) + (el.classList.contains('on') ? '（下線）' : ''));
+  const before = { app: $(a, '#wk-stage .sfb-app').textContent, tabs: tabs(), dash: !!$(a, '#wk-stage .wsf-homescr .part[data-part-id="p-graph"]') };
+  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' }, '始めた時: 最初のアプリ（営業支援）のホーム');
+  assert.deepEqual(before, { app: '営業支援', tabs: ['ホーム（下線）', '取引先', '商談', 'ダッシュボード'], dash: true });
+  assert.equal($(a, '#wk-stage .sfb-tab.on').getAttribute('style'), 'border-bottom-color:#3b82f6');
+  // クイックビューでサービスへ: ホームの画面がないので、タブ「ホーム」を置かず、先頭のタブ（問い合わせ）の一覧の画面
+  press(a, 'quick');
+  press(a, 'home', 'y-svc', '#wk-stage .wsf-quick');
+  assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' });
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス');
+  assert.deepEqual(tabs(), ['問い合わせ（下線）', '商談']);
+  assert.equal($(a, '#wk-stage .sfb-tab.on').getAttribute('style'), 'border-bottom-color:#16a34a', '下線はアプリの色');
+  assert.equal($(a, '#wk-stage .wsf-homescr'), null, '中身はダッシュボードではない');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「問い合わせ」／ 画面「問い合わせの一覧」');
+  // 今のアプリにない画面設計（取引先）をランチャーのすべての項目で開く: アプリは変わらず、末尾の一時タブ
+  openLauncher(a);
+  press(a, 'design', 'd-acc', '#wk-stage .wsf-items');
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' });
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス', 'アプリは変えない');
+  assert.deepEqual(tabs(), ['問い合わせ', '商談', '*取引先（下線）']);
+  assert.ok($(a, '#wk-stage .sfb-tab.sfb-temp[data-id="d-acc"]'), '一時タブの印');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「取引先」／ 画面「取引先の一覧」');
+  // 一時タブは、アプリの中で移っても残る。一時タブを押すと、その画面設計の一覧の画面
+  press(a, 'design', 'd-opp2', '#wk-stage .sfb-nav');
+  assert.deepEqual(tabs(), ['問い合わせ', '商談（下線）', '*取引先']);
+  press(a, 'design', 'd-acc', '#wk-stage .sfb-nav');
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' });
+  // アプリを切り替えると、一時タブを消す
+  press(a, 'quick');
+  press(a, 'home', 'y-sfa', '#wk-stage .wsf-quick');
+  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' });
+  assert.deepEqual(tabs(), ['ホーム（下線）', '取引先', '商談', 'ダッシュボード']);
+  press(a, 'quick');
+  press(a, 'home', 'y-svc', '#wk-stage .wsf-quick');
+  assert.deepEqual(tabs(), ['問い合わせ（下線）', '商談'], 'サービスに戻っても、一時タブはない');
+  // ［← 戻る］は、前に表示したアプリのまま戻る
+  click(bandBtn(a, 'back'));
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, '営業支援');
 });
 
 // ── Salesforce のホーム・クイックビュー・アプリケーションランチャー（v2.1.0 段階 4。v2.1.0_開発計画.md の 3-2・5-4〜5-6）──
-test('Salesforce のホーム: 実際の画面と同じ部位（ヘッダー・四半期パフォーマンス・ニュース・2 列の格子・アシスタント）。レコード名は詳細の画面へ、見本の所は「この試作品には入っていません」', async (t) => {
-  const { app: a, api } = await boot(t);
+// 標準のホームの形（四半期パフォーマンスなど）は、タブの画面設計がないアプリだけに使う（v2.1.0 の受入修正）。画面設計のないアプリ「マーケティング」を最初に置いた見本
+function emptyAppFirstState(state = sampleState()) {
+  state.systems.unshift(plain(app('y-mkt', 'マーケティング', 'salesforce', [])));
+  return state;
+}
+test('Salesforce の標準のホーム（画面設計のないアプリ）: 実際の画面と同じ部位（ヘッダー・四半期パフォーマンス・ニュース・2 列の格子・アシスタント）。レコード名は詳細の画面へ、見本の所は「この試作品には入っていません」', async (t) => {
+  const { app: a, api } = await boot(t, emptyAppFirstState());
   api.startSystemWalk('salesforce');
-  const home = { page: 'home', target: 'salesforce', appId: 'y-sfa' };
-  // ヘッダー: 検索欄「検索...」、ロゴ → 今のアプリのホーム、検索欄とアイコン → 試作品に入っていない所
+  const home = { page: 'home', target: 'salesforce', appId: 'y-mkt' };
+  assert.deepEqual(place(api), home);
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「マーケティング」／ ホーム');
+  assert.ok($(a, '#wk-stage .screen.wkh.look-sf'));
+  // 高さ: 帯 88・上下の余白 24・左の列（四半期パフォーマンス 246・ニュース 196・今日の行動 166・主要な商談 3 行 190・間 3 つ 36）
+  assert.equal(homeHeight(a), 946);
+  assert.equal(guide(a), GUIDE.salesforce, '帯の右の案内は、Salesforce のホーム画面の案内');
+  assert.deepEqual($$(a, '#wk-stage .sfb-nav .sfb-tab').map((el) => [flat(el.textContent), el.dataset.wgo, el.dataset.id, el.classList.contains('on')]),
+    [['ホーム', 'home', 'y-mkt', true]], 'タブは「ホーム」だけ（下線）');
+  assert.equal(bandBtn(a, 'home').disabled, true);
+  // ヘッダー: 検索欄「検索...」、ロゴ → 今のアプリの最初の画面、検索欄とアイコン → 試作品に入っていない所
   assert.equal(flat($(a, '#wk-stage .sfb-search').textContent), '検索...');
-  assert.deepEqual(goIds(a, 'home', '#wk-stage .sfb-top'), ['y-sfa'], 'ロゴ');
+  assert.deepEqual(goIds(a, 'home', '#wk-stage .sfb-top'), ['y-mkt'], 'ロゴ');
   assert.deepEqual(goIds(a, 'none', '#wk-stage .sfb-top'), ['検索', 'お気に入り', 'グローバルアクション', 'ヘルプ', '設定', '通知', 'ユーザーメニュー']);
   assert.deepEqual(goIds(a, 'quick', '#wk-stage .sfb-nav'), ['']);
   // 左の広い列と右の列
@@ -712,20 +759,23 @@ test('Salesforce のホーム: 実際の画面と同じ部位（ヘッダー・�
   none('.wsf-as-x', 'カードを閉じる操作は、この試作品には入っていません');
   assert.deepEqual(place(api), home);
   assert.equal(bandBtn(a, 'back').disabled, true, '見本の所は戻る先に積まない');
-  // ロゴ: サービスのホームでは、サービスのホームのまま（最初のアプリのホームへ移らない）
+  // ロゴ: サービスでは、サービスの最初の画面（問い合わせの一覧。最初のアプリへ移らない）
   openLauncher(a);
   press(a, 'home', 'y-svc', '#wk-stage .wsf-launch');
-  press(a, 'home', 'y-svc', '#wk-stage .sfb-top');
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-svc' });
+  press(a, 'design', 'd-opp2', '#wk-stage .sfb-nav');
+  press(a, 'home', null, '#wk-stage .sfb-top');
+  assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' });
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス');
 });
 
-test('Salesforce のクイックビュー: 3×3 の点で開き（場所は変わらない）、もう一度押すか外を押すと閉じる。アプリの行 → そのアプリのホーム、［すべて表示］→ アプリケーションランチャーのウィンドウ（題名・検索欄・タイル 3 列・すべての項目）', async (t) => {
+test('Salesforce のクイックビュー: 3×3 の点で開き（場所は変わらない）、もう一度押すか外を押すと閉じる。アプリの行 → そのアプリの最初の画面、［すべて表示］→ アプリケーションランチャーのウィンドウ（題名・検索欄・タイル 3 列・すべての項目）', async (t) => {
   const { app: a, api } = await boot(t);
   api.startSystemWalk('salesforce');
   const quick = () => $(a, '#wk-stage .wsf-quick');
   press(a, 'quick');
   assert.ok(quick(), 'クイックビューを開く');
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' }, '場所は変わらない');
+  assert.ok($(a, '#wk-stage .wk-fit .screen > .wsf-quick'), '画面設計の画面（アプリの最初の画面）に重ねる');
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' }, '場所は変わらない');
   assert.equal(bandBtn(a, 'back').disabled, true, '戻る先に積まない');
   assert.equal(flat($(a, '#wk-stage .wsf-quick-search').textContent), 'アプリケーションおよび項目を検索...');
   assert.equal($(a, '#wk-stage .wsf-quick h5').textContent, 'アプリケーション');
@@ -735,19 +785,17 @@ test('Salesforce のクイックビュー: 3×3 の点で開き（場所は変�
   press(a, 'quick');
   assert.equal(quick(), null, 'もう一度押すと閉じる');
   press(a, 'quick');
-  click($(a, '#wk-stage .wsf-perf h4'));
+  click($(a, '#wk-stage .sfb-app'));
   assert.equal(quick(), null, '外を押すと閉じる');
   press(a, 'quick');
   click($(a, '#wk-stage .wsf-quick-search'));
   assert.ok(quick(), '中の検索欄を押しても閉じない');
   assert.equal(message(a), '検索は、この試作品には入っていません');
   press(a, 'home', 'y-svc', '#wk-stage .wsf-quick');
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ ホーム');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「問い合わせ」／ 画面「問い合わせの一覧」');
   assert.equal(quick(), null);
-  // 画面設計の画面: 帯の 3×3 の点でも開き、［すべて表示］で、画面設計を入れているアプリを後ろにしたアプリケーションランチャー
-  press(a, 'design', 'd-case', '#wk-stage .sfb-nav');
+  // ［すべて表示］で、今のアプリ（サービス）の最初の画面を後ろにしたアプリケーションランチャー
   press(a, 'quick');
-  assert.ok($(a, '#wk-stage .wk-fit .screen > .wsf-quick'), '画面設計の画面に重ねる');
   press(a, 'launcher', null, '#wk-stage .wsf-quick');
   assert.deepEqual(place(api), { page: 'launcher', target: 'salesforce', appId: 'y-svc' });
   assert.equal(flat(bandBtn(a, 'back').textContent), '← 戻る（問い合わせ ／ 問い合わせの一覧）');
@@ -761,6 +809,7 @@ test('Salesforce のクイックビュー: 3×3 の点で開き（場所は変�
   assert.equal(message(a), '検索は、この試作品には入っていません');
   press(a, 'design', 'd-acc', '#wk-stage .wsf-items');
   assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' }, 'すべての項目 → 一覧の画面');
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス', '今のアプリに入っていない画面設計を開いても、アプリは変わらない（一時タブ）');
   click(bandBtn(a, 'back'));
   press(a, 'close');
   assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' }, '✕ → 開く前の画面');
@@ -780,7 +829,7 @@ test('Salesforce のホームのレコード名: 画面設計の最初の文字�
       props: { columns: [{ id: 'c-opp', ref: { itemId: 'i-opp', name: '商談名' } }, { id: 'c-cust', ref: { itemId: 'i-cust', name: '取引先名' } }] },
       view: { rows: 3, samples: { 'c-opp': ['空調の入れ替え', '照明の工事'], 'c-cust': ['見本商事', '架空工業'] }, widths: {} } },
   ];
-  const { app: a, api } = await boot(t, state);
+  const { app: a, api } = await boot(t, emptyAppFirstState(state)); // 標準のホームは、画面設計のないアプリ（マーケティング）
   api.startSystemWalk('salesforce');
   const names = (sel) => $$(a, `#wk-stage ${sel} [data-wgo="design"]`).map((el) => el.textContent);
   assert.deepEqual(names('.wsf-recent'), ['取引先', '空調の入れ替え', '問い合わせ'], '入力欄のサンプル値を先に');
@@ -805,34 +854,51 @@ test('Salesforce のホームのレコード名: 画面設計の最初の文字�
 });
 
 // ── Salesforce のナビゲーションバー・お客さま向けのポータルサイト・アプリのホームにした画面（v2.1.0 段階 4）──
-const sfTabIds = (a) => $$(a, '#wk-stage .sfb-nav .sfb-tab').map((el) => el.dataset.id || '');
-test('Salesforce のナビゲーションバー: 画面設計の画面もホームと同じタブ（アプリの画面設計）。アプリに画面設計を追加すると、すべての画面のタブに出る。上限を超えても、今の画面設計のタブは末尾に表示する', async (t) => {
+const sfTabIds = (a) => $$(a, '#wk-stage .sfb-nav .sfb-tab:not(.sfb-more)').map((el) => el.dataset.id || '');
+// 「さらに表示 ▾」にまとめたタブ（ない時は null）
+const sfMoreIds = (a) => { const el = $(a, '#wk-stage .sfb-nav .sfb-more'); return el ? el.dataset.id.split(' ') : null; };
+test('Salesforce のナビゲーションバー: 画面設計の画面もホームと同じタブ（アプリの画面設計）。幅に収まらないタブは「さらに表示 ▾」のメニューにまとめ、メニューから選んだタブはナビゲーションバーの末尾に表示する。アプリに画面設計を追加すると、すべての画面のタブに表示される', async (t) => {
   const state = sampleState();
   const extra = Array.from({ length: 12 }, (_, i) => design(`d-x${i + 1}`, `見積${i + 1}`, 'salesforce', 'salesforce', [screen(`s-x${i + 1}`, `見積${i + 1}の一覧`)]));
   state.designs.push(...plain(extra));
   state.systems.find((y) => y.id === 'y-sfa').designIds.push(...extra.map((d) => d.id));
   const { app: a, api } = await boot(t, state);
   api.startSystemWalk('salesforce');
-  const first11 = ['d-acc', 'd-opp', ...extra.slice(0, 9).map((d) => d.id)];
-  assert.deepEqual(sfTabIds(a), ['y-sfa', ...first11], 'ホーム: 「ホーム」と、アプリの画面設計 11 件（BAND_TABS_MAX は 12）');
+  // 幅 1280 には 12 件まで並ぶ（字の数から決めた幅の見積もり）。残りの 2 件は「さらに表示 ▾」にまとめる（検査の A7。前は 12 件で打ち切っていた）
+  const first12 = ['d-acc', 'd-opp', ...extra.slice(0, 10).map((d) => d.id)];
+  assert.deepEqual(sfTabIds(a), first12, 'アプリの最初の画面（取引先の一覧）: 幅に収まるタブ');
+  assert.deepEqual(sfMoreIds(a), ['d-x11', 'd-x12']);
+  assert.equal(flat($(a, '#wk-stage .sfb-more').textContent), 'さらに表示', '末尾のタブ「さらに表示 ∨」');
   press(a, 'design', 'd-opp', '#wk-stage .sfb-nav');
-  assert.deepEqual(sfTabIds(a), ['y-sfa', ...first11], '画面設計の画面も、ホームと同じタブ');
+  assert.deepEqual(sfTabIds(a), first12, 'ほかの画面設計の画面も、同じタブ');
   assert.deepEqual($$(a, '#wk-stage .sfb-tab.on').map((el) => el.dataset.id), ['d-opp']);
-  // 上限の外の画面設計（見積12）: 11 件目の代わりに末尾に表示し、下線を付ける
-  openLauncher(a);
-  press(a, 'design', 'd-x12', '#wk-stage .wsf-items');
-  assert.deepEqual(sfTabIds(a), ['y-sfa', ...first11.slice(0, 10), 'd-x12']);
+  // 「さらに表示 ▾」→ まとめたタブのメニュー（移らない）。外を押すと閉じる
+  const menu = '#wk-stage .wk-fit .screen > .wsf-more-menu';
+  press(a, 'more', null, '#wk-stage .sfb-nav');
+  assert.deepEqual(goIds(a, 'design', menu), ['d-x11', 'd-x12']);
+  assert.deepEqual($$(a, `${menu} [data-wgo]`).map((el) => el.textContent), ['見積11', '見積12']);
+  assert.deepEqual(place(api), { designId: 'd-opp', screenId: 's-opp' }, '場所は変わらない');
+  click($(a, '#wk-stage .sfb-app'));
+  assert.equal($(a, menu), null, '外を押すと閉じる');
+  press(a, 'more', null, '#wk-stage .sfb-nav');
+  press(a, 'more', null, '#wk-stage .sfb-nav');
+  assert.equal($(a, menu), null, 'もう一度押すと閉じる');
+  // メニューから選んだタブ（見積12）は、ナビゲーションバーの末尾に下線を付けて表示する（入りきらないタブ〔見積10〕はメニューへ）
+  press(a, 'more', null, '#wk-stage .sfb-nav');
+  press(a, 'design', 'd-x12', menu);
+  assert.deepEqual(place(api), { designId: 'd-x12', screenId: 's-x12' });
+  assert.deepEqual(sfTabIds(a), [...first12.slice(0, 11), 'd-x12']);
+  assert.deepEqual(sfMoreIds(a), ['d-x10', 'd-x11']);
   assert.equal($(a, '#wk-stage .sfb-tab.on').dataset.id, 'd-x12');
   api.runCommand('endWalkthrough');
-  // サービスのアプリに画面設計（キャンペーン）を追加すると、サービスのホームと画面設計の画面のタブに出る
+  // サービスのアプリに画面設計（キャンペーン）を追加すると、サービスの最初の画面と画面設計の画面のタブに表示される
   api.actions.addDesignsToSystem('y-svc', ['d-camp']);
   api.startSystemWalk('salesforce');
   openLauncher(a);
   press(a, 'home', 'y-svc', '#wk-stage .wsf-launch');
-  assert.deepEqual(sfTabIds(a), ['y-svc', 'd-case', 'd-opp2', 'd-camp']);
-  press(a, 'design', 'd-case', '#wk-stage .sfb-nav');
-  assert.deepEqual(sfTabIds(a), ['y-svc', 'd-case', 'd-opp2', 'd-camp']);
+  assert.deepEqual(sfTabIds(a), ['d-case', 'd-opp2', 'd-camp']);
   press(a, 'design', 'd-camp', '#wk-stage .sfb-nav');
+  assert.deepEqual(sfTabIds(a), ['d-case', 'd-opp2', 'd-camp']);
   assert.equal($(a, '#wk-stage .sfb-app').textContent, 'サービス', '2 つ目のアプリから来た時は、来たアプリのナビゲーションバー');
 });
 
@@ -845,11 +911,9 @@ test('お客さま向けのポータルサイトの画面設計（一覧の画�
   state.designs.find((d) => d.id === 'd-acc').screens[0].parts = [button('p-site', 'サイトを開く', toScreen('d-site', 's-site'), 120)];
   const { app: a, api } = await boot(t, state);
   api.startSystemWalk('salesforce');
-  assert.deepEqual(sfTabIds(a), ['y-sfa', 'd-acc', 'd-opp'], 'ホームのタブに並べない');
-  for (const sel of ['.wsf-recent', '.wsf-deals', '.wsf-assist']) assert.ok(!goIds(a, 'design', `#wk-stage ${sel}`).includes('d-site'), sel);
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' }, 'アプリの最初の画面は、先頭のタブ（お客さまサイトではない）');
+  assert.deepEqual(sfTabIds(a), ['d-acc', 'd-opp'], 'タブに並べない');
   // 移動先のボタン → お客さまポータルのヘッダーの画面（Salesforce の帯ではないので、タブはない）
-  press(a, 'design', 'd-acc', '#wk-stage .sfb-nav');
-  assert.deepEqual(sfTabIds(a), ['y-sfa', 'd-acc', 'd-opp'], '画面設計の画面のタブにも並べない');
   pressPart(a, 'p-site');
   assert.deepEqual(place(api), { designId: 'd-site', screenId: 's-site' });
   assert.equal($(a, '#wk-stage .sfb-nav'), null, 'お客さまポータルの画面には、ナビゲーションバーがない');
@@ -861,8 +925,14 @@ test('お客さま向けのポータルサイトの画面設計（一覧の画�
   assert.deepEqual(place(api), { designId: 'd-site', screenId: 's-site' });
   // 詳細の画面がお客さまポータルでなくても、一覧の画面で決める（詳細の画面は Salesforce の帯。タブには並べない）
   api.walkGoTo({ designId: 'd-site', screenId: 's-site-det' });
-  assert.deepEqual(sfTabIds(a), ['y-sfa', 'd-acc', 'd-opp', 'd-site'], '今の画面設計のタブは、下線を付けて末尾に表示する');
+  assert.deepEqual(sfTabIds(a), ['d-acc', 'd-opp', 'd-site'], '今の画面設計のタブは、下線を付けて末尾に表示する');
   assert.equal($(a, '#wk-stage .sfb-tab.on').dataset.id, 'd-site');
+  assert.equal($(a, '#wk-stage .sfb-tab.sfb-temp'), null, 'アプリに入っている画面設計なので、一時タブではない');
+  // 標準のホーム（画面設計のないアプリ）のレコードの行にも並べない
+  api.runCommand('endWalkthrough');
+  const e = await boot(t, emptyAppFirstState(state));
+  e.api.startSystemWalk('salesforce');
+  for (const sel of ['.wsf-recent', '.wsf-deals', '.wsf-assist']) assert.ok(!goIds(e.app, 'design', `#wk-stage ${sel}`).includes('d-site'), sel);
 });
 
 // アプリ「営業支援」に、画面種別がホームの画面を持つ画面設計「ダッシュボード」を追加した見本（グラフ・取引先へのボタン・商談のレコード一覧）。
@@ -921,26 +991,26 @@ test('Salesforce のアプリのホーム: 画面種別がホームの画面が�
   press(a, 'close');
   click(bandBtn(a, 'home'));
   assert.ok($(a, '#wk-stage .wsf-homescr'));
-  // ホームの画面がないアプリ（サービス）は、標準のホーム
+  // ホームの画面がないアプリ（サービス）は、先頭のタブ（問い合わせ）の一覧の画面。標準のホームの形は使わない（v2.1.0 の受入修正）
   openLauncher(a);
   press(a, 'home', 'y-svc', '#wk-stage .wsf-launch');
+  assert.deepEqual(place(api), { designId: 'd-case', screenId: 's-case-list' });
   assert.equal($(a, '#wk-stage .wsf-homescr'), null);
-  assert.equal(sfTitles(a)[0], '四半期パフォーマンス');
+  assert.deepEqual(sfTitles(a), []);
 });
 
 test('標準のホームのレコードの行（最近使ったデータ・主要な商談・アシスタント・今日の ToDo）には、詳細の画面がない画面設計（ダッシュボード・一覧だけの画面設計）を並べない。並べた行は押すと詳細の画面へ移る', async (t) => {
-  const { app: a, api } = await boot(t, dashboardState({ detail: false }));
+  // 標準のホームの形は、画面設計のないアプリ（マーケティング）だけに使う（v2.1.0 の受入修正）
+  const { app: a, api } = await boot(t, emptyAppFirstState(dashboardState({ detail: false })));
   api.startSystemWalk('salesforce');
-  openLauncher(a);
-  press(a, 'home', 'y-svc', '#wk-stage .wsf-launch');
-  assert.equal($(a, '#wk-stage .wsf-homescr'), null, 'サービスは標準のホーム');
+  assert.equal($(a, '#wk-stage .wsf-homescr'), null, 'マーケティングは標準のホーム');
   const rows = ['.wsf-recent', '.wsf-deals', '.wsf-assist', '.wsf-todo'];
   const ids = (sel) => goIds(a, 'design', `#wk-stage ${sel}`);
   for (const sel of rows) {
     for (const id of ['d-dash', 'd-opp2', 'd-camp']) assert.ok(!ids(sel).includes(id), `${sel} に ${id} を並べない`);
   }
-  assert.deepEqual(ids('.wsf-recent'), ['d-case', 'd-acc', 'd-opp'], '今のアプリ（サービス）の画面設計を先に');
-  // 並べた行は、どれを押しても詳細の画面へ移る（「詳細の画面がありません」の通知を出さない）
+  assert.deepEqual(ids('.wsf-recent'), ['d-acc', 'd-opp', 'd-case'], '範囲の画面設計（詳細の画面があるもの）');
+  // 並べた行は、どれを押しても詳細の画面へ移る（「詳細の画面がありません」の通知を表示しない）
   const home = place(api);
   for (const sel of rows) {
     $$(a, `#wk-stage ${sel} [data-wgo="design"]`).forEach((_, i) => {
@@ -951,10 +1021,10 @@ test('標準のホームのレコードの行（最近使ったデータ・主�
       assert.equal(api.walkState().screenId, api.screenOfKind(api.store.state.designs.find((d) => d.id === el.dataset.id), 'detail').id);
     });
   }
-  // 並べる画面設計がない時は、今の空の表示
+  // 並べる画面設計がない時は、今の空の表示（サービスは画面設計のないアプリにし、キャンペーンは（アプリ未登録）のまま）
   const empty = dashboardState({ detail: false });
   empty.designs = empty.designs.filter((d) => d.target !== 'salesforce' || d.id === 'd-dash' || d.id === 'd-camp');
-  empty.systems.forEach((y) => { if (y.target === 'salesforce') y.designIds = y.id === 'y-svc' ? ['d-camp'] : ['d-dash']; });
+  empty.systems.forEach((y) => { if (y.target === 'salesforce') y.designIds = y.id === 'y-svc' ? [] : ['d-dash']; });
   const e = await boot(t, empty);
   e.api.startSystemWalk('salesforce');
   assert.ok($(e.app, '#wk-stage .wsf-homescr'), '営業支援のホームはダッシュボード');
@@ -983,11 +1053,15 @@ test('画面種別がホームの画面: AI の get_view_image（view "home"）�
   assert.ok($(k.app, '#wk-stage .screen.wkh.look-kt'));
   press(k.app, 'design', 'd-dash');
   assert.deepEqual(place(k.api), { designId: 'd-dash', screenId: 's-dash' });
-  // Salesforce のアプリに入っている標準の見た目の画面設計の、画面種別がホームの画面は、ホームに表示しない
+  // Salesforce のアプリに入っている標準の見た目の画面設計の、画面種別がホームの画面は、ホームに表示しない（アプリの最初の画面は、先頭のタブの一覧の画面）
   const s = await boot(t, dashboardState({ look: 'standard' }));
   s.api.startSystemWalk('salesforce');
+  assert.deepEqual(place(s.api), { designId: 'd-acc', screenId: 's-acc-list' });
   assert.equal($(s.app, '#wk-stage .wsf-homescr'), null);
-  assert.equal(sfTitles(s.app)[0], '四半期パフォーマンス');
+  // ホームの画面がないアプリの縮小表示と AI の画像は、アプリの最初の画面（先頭のタブの一覧の画面）の絵
+  const html2 = s.api.walkHomeHtml(s.api.walkScope(s.api.store.state, 'salesforce'), s.api.walkHomeAt(s.api.store.state, 'salesforce'));
+  assert.match(html2, /class="screen wkh look-sf wsf-homescr"/);
+  assert.match(html2, /<span class="sfb-tab wk-go on" style="border-bottom-color:#3b82f6" data-wgo="design" data-id="d-acc">取引先/);
 });
 
 test('スペースの画面を表示している間に、そのアプリが範囲からなくなると（ごみ箱へ移した時など）、操作確認モードを終わらずにポータルを表示する。戻る先からも、そのスペースを外す', async (t) => {
@@ -1047,7 +1121,7 @@ test('アプリのメニューの「表示 > 操作確認」: システムの画
   const { app: a, api } = await boot(t);
   api.openSystem('rel:salesforce');
   assert.equal(api.runCommand('startWalkthrough'), true);
-  assert.deepEqual(place(api), { page: 'home', target: 'salesforce', appId: 'y-sfa' });
+  assert.deepEqual(place(api), { designId: 'd-acc', screenId: 's-acc-list' }, '最初のアプリ（営業支援）の最初の画面');
   api.runCommand('endWalkthrough');
   api.openSystem('y-sales');
   api.runCommand('startWalkthrough');
@@ -1071,7 +1145,12 @@ test('編集の画面の［▶ 操作確認］から始めた時も、［⌂ ホ
   click(bandBtn(a, 'end'));
   assert.equal(api.ui.view, 'editor');
   assert.equal(api.ui.designId, 'd-deal');
-  assert.equal(fromEditor('d-case'), 'システム「Salesforce」／ アプリ「サービス」／ ホーム');
+  // Salesforce は、画面設計を入れているアプリ（サービス）の最初の画面（先頭のタブの問い合わせの一覧。v2.1.0 の受入修正）
+  assert.equal(fromEditor('d-opp2'), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「問い合わせ」／ 画面「問い合わせの一覧」');
+  api.runCommand('endWalkthrough');
+  api.openDesign('d-case');
+  click($(a, '#tb-walk'));
+  assert.equal(bandBtn(a, 'home').disabled, true, '問い合わせの一覧は、サービスの最初の画面なので押せない');
   api.runCommand('endWalkthrough');
   assert.equal(fromEditor('d-equip'), 'システム「kintone」／ ポータル', '（アプリ未登録）の画面設計は、画面設計の欄「システム」のホーム画面');
   api.runCommand('endWalkthrough');
@@ -1103,13 +1182,13 @@ test('2 つのシステムのアプリに入る画面設計: 最後に表示し�
   const state = sampleState();
   state.systems.find((y) => y.id === 'y-svc').designIds.push('d-sfin');
   const { app: a, api } = await boot(t, state);
-  // Salesforce のホームから（ランチャーのすべての項目）
+  // Salesforce の最初の画面から（ランチャーのすべての項目）。今のアプリ（営業支援）に入っていないので、アプリは変えずに一時タブで開く（v2.1.0 の受入修正）
   api.startSystemWalk('salesforce');
   openLauncher(a);
   press(a, 'design', 'd-sfin', '#wk-stage .wsf-items');
-  assert.equal(where(a), 'システム「Salesforce」／ 画面設計「問い合わせ受付」／ 画面「受付の一覧」');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「問い合わせ受付」／ 画面「受付の一覧」');
   click(bandBtn(a, 'home'));
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「サービス」／ ホーム', '画面設計を入れている Salesforce のアプリのホーム');
+  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「取引先」／ 画面「取引先の一覧」', '今の Salesforce のアプリの最初の画面');
   api.runCommand('endWalkthrough');
   // kintone のポータルから
   api.startSystemWalk('kintone');
@@ -1126,16 +1205,119 @@ test('2 つのシステムのアプリに入る画面設計: 最後に表示し�
   assert.equal(where(a), 'システム「kintone」／ ポータル');
 });
 
-test('範囲の外とごみ箱の画面設計: アプリの中では範囲の外の画面設計へも今までどおり移り、帯のシステムの名前も変わる（［⌂ ホーム画面に戻る］は移った先のシステム）。ごみ箱の画面設計へは移らない', async (t) => {
+test('範囲の外とごみ箱の画面設計: システムの操作確認では、範囲の外のシステムの画面へは移らずに、帯の下で知らせる（操作確認用 HTML と同じ）。ごみ箱の画面設計へは移らない。画面設計の画面だけの操作確認モードは今までどおり移る', async (t) => {
   const { app: a, api } = await boot(t);
   api.startSystemWalk('kintone');
   press(a, 'design', 'd-cust');
   pressPart(a, 'p-gone');
   assert.equal(message(a), '画面設計「旧顧客」はごみ箱にあるため、その画面へは移りません');
   pressPart(a, 'p-acc');
-  assert.equal(where(a), 'システム「Salesforce」／ 画面設計「取引先」／ 画面「取引先の一覧」');
-  click(bandBtn(a, 'home'));
-  assert.equal(where(a), 'システム「Salesforce」／ アプリ「営業支援」／ ホーム');
+  assert.equal(message(a), '画面設計「取引先」の画面「取引先の一覧」へ移ります（システム「kintone」の操作確認には入っていません）', '検査の B6');
+  assert.deepEqual(place(api), { designId: 'd-cust', screenId: 's-cust-list' }, '移らない');
+  assert.equal(bandBtn(a, 'back').disabled, false, '戻る先は、ホーム画面のまま（積まない）');
+  assert.equal(api.walkState().trail.length, 1);
+  // Salesforce の範囲から kintone の画面設計（問い合わせ受付は Salesforce の見た目だが、kintone のアプリに入る）へも移らない
+  api.runCommand('endWalkthrough');
+  const s = sampleState();
+  s.designs.find((d) => d.id === 'd-acc').screens[0].parts = [button('p-in', '問い合わせ受付を開く', toScreen('d-sfin', 's-sfin'), 120)];
+  const b = await boot(t, s);
+  b.api.startSystemWalk('salesforce');
+  pressPart(b.app, 'p-in');
+  assert.equal(message(b.app), '画面設計「問い合わせ受付」の画面「受付の一覧」へ移ります（システム「Salesforce」の操作確認には入っていません）');
+  // 画面設計の画面だけの操作確認モード（編集の画面の［▶ 操作確認］）は、ホーム画面から始めていないので、今までどおり移る
+  b.api.runCommand('endWalkthrough');
+  b.api.openDesign('d-acc');
+  click($(b.app, '#tb-walk'));
+  pressPart(b.app, 'p-in');
+  assert.deepEqual(place(b.api), { designId: 'd-sfin', screenId: 's-sfin' });
+});
+
+// ── 帯の受入修正（検査の A6・B3・B7・B8）と、筋書き S4（追加と保存）──
+// 見た目が標準の画面設計: kintone のアプリ「営業管理」に 作業メモ、Salesforce のアプリ「営業支援」に 経費（一覧・追加・詳細・編集の 4 画面）
+function formState() {
+  const state = sampleState();
+  const top = { id: 'p-top', type: 'button', x: 40, y: 40, w: 160, h: 40, label: '絞り込み', props: { style: 'normal', action: '' } };
+  state.designs.push(plain(design('d-memo', '作業メモ', 'kintone', 'standard', [
+    screen('s-memo-list', '作業メモの一覧', [top]), screen('s-memo-add', '作業メモの追加'), screen('s-memo-det', '作業メモの詳細'), screen('s-memo-edit', '作業メモの編集'),
+  ])));
+  state.designs.push(plain(design('d-exp', '経費', 'salesforce', 'standard', [
+    screen('s-exp-list', '経費の一覧'), screen('s-exp-add', '経費の新規登録'), screen('s-exp-det', '経費の詳細'), screen('s-exp-edit', '経費の編集'),
+  ])));
+  state.systems.find((y) => y.id === 'y-sales').designIds.push('d-memo');
+  state.systems.find((y) => y.id === 'y-sfa').designIds.push('d-exp');
+  return state;
+}
+const ktTools = (a) => $$(a, '#wk-stage .wkk-tools [data-wgo]').map((el) => [el.dataset.wgo, el.dataset.sk || '', el.textContent || el.title]);
+test('筋書き S4（kintone）: 見た目が標準の画面設計にも kintone のアプリの帯を描く（帯の下のアイテムは 48 下へ）。一覧 →［＋］→ 追加の画面の帯は［キャンセル］［保存］→［保存］で詳細 → 鉛筆で編集 →［キャンセル］で前の画面', async (t) => {
+  const { app: a, api } = await boot(t, formState());
+  api.startSystemWalk('kintone');
+  press(a, 'space', 'y-sales');
+  press(a, 'design', 'd-memo');
+  assert.deepEqual(place(api), { designId: 'd-memo', screenId: 's-memo-list' });
+  // 検査の A6: 標準の帯ではなく、kintone のアプリの帯（共通ヘッダーも置く）。帯の高さの差（88 − 40）だけ、帯の下のアイテムを下へずらす
+  assert.ok($(a, '#wk-stage .wk-page > .wkk-head'));
+  assert.ok($(a, '#wk-stage .wk-page > .screen > .wk-sysband.look-kt > .screen-band.wkk-band'));
+  assert.deepEqual(crumbs(a), ['スペース: 営業管理', 'アプリ: 作業メモ']);
+  assert.equal($(a, '#wk-stage .part[data-part-id="p-top"]').style.top, '88px');
+  assert.equal(api.store.state.designs.find((d) => d.id === 'd-memo').screens[0].parts[0].y, 40, '保存データは変えない');
+  assert.deepEqual(ktTools(a), [['design', 'add', 'レコードを追加する'], ['none', '', 'アプリの設定'], ['none', '', 'オプション']]);
+  // ［＋］→ 追加の画面。帯は［キャンセル］［保存］だけ（検査の B3）
+  press(a, 'design', 'd-memo', '#wk-stage .wkk-tools', 'add');
+  assert.deepEqual(place(api), { designId: 'd-memo', screenId: 's-memo-add' });
+  assert.deepEqual(ktTools(a), [['back', '', 'キャンセル'], ['design', 'detail', '保存']]);
+  // ［保存］→ 同じ画面設計の詳細の画面
+  press(a, 'design', 'd-memo', '#wk-stage .wkk-tools', 'detail');
+  assert.deepEqual(place(api), { designId: 'd-memo', screenId: 's-memo-det' });
+  assert.deepEqual(ktTools(a).map((x) => x[2]), ['レコードを追加する', 'レコードを編集する', 'アプリの設定', 'オプション']);
+  // 鉛筆 → 編集の画面（［キャンセル］［保存］）→［キャンセル］→ 前の画面（詳細）
+  press(a, 'design', 'd-memo', '#wk-stage .wkk-tools', 'edit');
+  assert.deepEqual(place(api), { designId: 'd-memo', screenId: 's-memo-edit' });
+  assert.deepEqual(ktTools(a).map((x) => x[2]), ['キャンセル', '保存']);
+  press(a, 'back', null, '#wk-stage .wkk-tools');
+  assert.deepEqual(place(api), { designId: 'd-memo', screenId: 's-memo-det' });
+  assert.deepEqual(goIds(a, 'back', '#wk-stage .wkk-tools'), [], '詳細の画面には［キャンセル］がない');
+  // 追加の画面の［キャンセル］→ 前の画面（詳細から［＋］で開いた時は、詳細）
+  press(a, 'design', 'd-memo', '#wk-stage .wkk-tools', 'add');
+  press(a, 'back', null, '#wk-stage .wkk-tools');
+  assert.deepEqual(place(api), { designId: 'd-memo', screenId: 's-memo-det' });
+});
+
+test('筋書き S4（Salesforce）: 見た目が標準の画面設計にも Salesforce のヘッダーとナビゲーションバーを描く。追加の画面の下の行は［キャンセル］［保存 & 新規］［保存］、編集の画面は［キャンセル］［保存］', async (t) => {
+  const { app: a, api } = await boot(t, formState());
+  api.startSystemWalk('salesforce');
+  press(a, 'design', 'd-exp', '#wk-stage .sfb-nav');
+  assert.deepEqual(place(api), { designId: 'd-exp', screenId: 's-exp-list' });
+  assert.ok($(a, '#wk-stage .wk-fit > .screen > .wk-sysband.look-sf > .screen-band.sfb'), '検査の A6');
+  assert.equal($(a, '#wk-stage .sfb-app').textContent, '営業支援');
+  assert.deepEqual(sfTabIds(a), ['d-acc', 'd-opp', 'd-exp']);
+  assert.equal($(a, '#wk-stage .sfb-tab.on').dataset.id, 'd-exp');
+  assert.equal($(a, '#wk-stage .wsf-formbar'), null, '一覧の画面には下の行を置かない');
+  const bar = () => $$(a, '#wk-stage .wk-fit > .screen > .wsf-formbar [data-wgo]').map((el) => [el.textContent, el.dataset.wgo, el.dataset.sk || '']);
+  api.walkGoTo({ designId: 'd-exp', screenId: 's-exp-add' });
+  assert.deepEqual(bar(), [['キャンセル', 'back', ''], ['保存 & 新規', 'design', 'add'], ['保存', 'design', 'detail']]);
+  press(a, 'design', 'd-exp', '#wk-stage .wsf-formbar', 'add');
+  assert.deepEqual(place(api), { designId: 'd-exp', screenId: 's-exp-add' }, '保存 & 新規 → 新しい追加の画面');
+  press(a, 'design', 'd-exp', '#wk-stage .wsf-formbar', 'detail');
+  assert.deepEqual(place(api), { designId: 'd-exp', screenId: 's-exp-det' }, '保存 → 詳細の画面');
+  assert.equal($(a, '#wk-stage .wsf-formbar'), null);
+  api.walkGoTo({ designId: 'd-exp', screenId: 's-exp-edit' });
+  assert.deepEqual(bar(), [['キャンセル', 'back', ''], ['保存', 'design', 'detail']]);
+  press(a, 'back', null, '#wk-stage .wsf-formbar');
+  assert.deepEqual(place(api), { designId: 'd-exp', screenId: 's-exp-det' }, 'キャンセル → 前の画面');
+});
+
+test('画面種別がホームの画面だけの画面設計はタブに並べない（検査の B7）。スマホとタブレットの画面には、パソコンの帯を描かず、機器の札を付ける（検査の B8）', async (t) => {
+  const state = dashboardState({ detail: false });
+  Object.assign(state.designs.find((d) => d.id === 'd-opp').screens[0], { device: 'tablet', width: 768, height: 1024 });
+  const { app: a, api } = await boot(t, state);
+  api.startSystemWalk('salesforce');
+  assert.deepEqual(sfTabIds(a), ['y-sfa', 'd-acc', 'd-opp'], 'ダッシュボードのタブはない（タブ「ホーム」と同じ中身のため）');
+  openLauncher(a);
+  assert.ok(goIds(a, 'design', '#wk-stage .wsf-items').includes('d-dash'), 'アプリケーションランチャーのすべての項目には並ぶ');
+  press(a, 'close');
+  press(a, 'design', 'd-opp', '#wk-stage .sfb-nav');
+  assert.equal($(a, '#wk-stage .sfb-nav'), null, 'タブレットの画面には、ナビゲーションバーを描かない');
+  assert.deepEqual($$(a, '#wk-stage .screen-band.wk-mob > *').map((el) => el.textContent), ['タブレット', '商談', '商談の一覧']);
 });
 
 test('保存データ・元に戻すの履歴・更新日時は変わらない。操作確認モードの間は、戻る・ホーム画面に戻る・終わるのほかの命令を受けない', async (t) => {
@@ -1166,6 +1348,9 @@ test('保存データ・元に戻すの履歴・更新日時は変わらない�
   api.startSystemWalk('salesforce');
   openLauncher(a);
   press(a, 'design', 'd-case', '#wk-stage .wsf-items');
+  press(a, 'design', 'd-opp', '#wk-stage .sfb-nav');
+  press(a, 'quick');
+  press(a, 'home', 'y-svc', '#wk-stage .wsf-quick');
   press(a, 'design', 'd-opp2', '#wk-stage .sfb-nav');
   api.runCommand('endWalkthrough');
   assert.equal(JSON.stringify(api.store.state), before, '保存データは変わらない');
@@ -1241,21 +1426,21 @@ test('操作確認用 HTML（kintone）: 開くとホーム画面から操作確
   assert.equal(where(v), 'システム「kintone」／ スペース「日報管理」');
 });
 
-test('操作確認用 HTML（Salesforce）: 最初のアプリのホームから始まり、タブとアプリケーションランチャーで移れる', async (t) => {
+test('操作確認用 HTML（Salesforce）: 最初のアプリの最初の画面から始まり、タブとアプリケーションランチャーで移れる', async (t) => {
   const { api } = await boot(t);
   const v = bootApp({ html: api.buildWalkHtml(api.store.state, 'salesforce'), url: 'https://localhost/vendor/Salesforce_操作確認.html' });
   t.after(() => v.close());
   const api2 = await v.api();
-  assert.equal(where(v), 'システム「Salesforce」／ アプリ「営業支援」／ ホーム');
+  assert.equal(where(v), 'システム「Salesforce」／ アプリ「営業支援」／ 画面設計「取引先」／ 画面「取引先の一覧」');
   openLauncher(v);
   assert.deepEqual(goIds(v, 'home', '#wk-stage .wsf-launch'), ['y-sfa', 'y-svc']);
   assert.deepEqual(goIds(v, 'design', '#wk-stage .wsf-items'), SF_DESIGNS);
   press(v, 'home', 'y-svc', '#wk-stage .wsf-launch');
-  press(v, 'design', 'd-case', '#wk-stage .sfb-nav');
+  assert.deepEqual(place(api2), { designId: 'd-case', screenId: 's-case-list' });
   press(v, 'design', 'd-opp2', '#wk-stage .sfb-nav');
   assert.deepEqual(place(api2), { designId: 'd-opp2', screenId: 's-opp2' });
   click(bandBtn(v, 'home'));
-  assert.equal(where(v), 'システム「Salesforce」／ アプリ「サービス」／ ホーム');
+  assert.equal(where(v), 'システム「Salesforce」／ アプリ「サービス」／ 画面設計「問い合わせ」／ 画面「問い合わせの一覧」');
 });
 
 test('操作確認用 HTML は取り込めない: parseExportedHtml と［HTML を取り込む］の命令（importHtmlText）は「この HTML は操作確認用 HTML のため、取り込めません。」で断る', async (t) => {

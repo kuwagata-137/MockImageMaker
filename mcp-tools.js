@@ -1,7 +1,7 @@
 // mcp-tools.js — AI の入口（mcp-server.js）が出す MCP の道具の一覧（第 7 段階。第 8 段階で 3 つ、第 9 段階の前半でシステムの 7 つ、後半で資料の 3 つ、
 // 第 10 段階の前半で設計ノートの 3 つ、後半で説明書の 1 つ〔export_system_doc〕、第 11 段階で MPD への出力の 1 つ〔export_bdm〕、
 // 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕、v2.0.0 #v2-4 でアプリ相関図の 2 つ〔get_app_relation・set_app_relation〕、
-// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕・段階 5 で check_walkthrough の 1 つを追加して 42 個。設計書の 9-2）
+// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕・段階 5 で check_walkthrough の 1 つを追加して 43 個。設計書の 9-2）
 // 名前・日本語の説明・入力の形（mcp-schemas.js）・読むだけか・時間がかかるか、を決める。道具の中身はページの「AI の窓口」にある。
 // read_guide だけは入口の中で返す（local。アプリが動いていなくても読めるように）。
 // slow の道具は、アプリの側（automation-main.js の SLOW_TOOLS）でも時間切れを 5 分にしている。2 か所を同じにする。
@@ -37,10 +37,11 @@ const TOOLS = [
     '画面設計の一覧（id・名前・システム target・画面と項目の数・最新の版・更新日時 updatedAt）を返す。query で名前を検索できる。',
     { query: z.string().optional().describe('名前に含まれる文字'), trashed: z.boolean().optional().describe('ごみ箱にある画面設計も出す'), cursor: S.cursor }),
   read('get_design', '画面設計の中身',
-    '画面設計の中身の要約を返す: 名前・システム target・説明・データベースの項目の一覧（設定の文つき。kintone の欄を書いた項目とテーブルの列は kintone）・画面の一覧（id・名前・機器・大きさ・アイテムの数）・改訂履歴の行・取り込まれている項目・画面遷移図の向き flowOrientation（horizontal 横向き・vertical 縦向き）・更新日時 updatedAt。',
+    '画面設計の中身の要約を返す: 名前・システム target・説明・データベースの項目の一覧（設定の文つき。kintone の欄を書いた項目とテーブルの列は kintone。テーブルは、行移動先 rowTo も）・画面の一覧（id・名前・機器・大きさ・アイテムの数）・改訂履歴の行・取り込まれている項目・画面遷移図の向き flowOrientation（horizontal 横向き・vertical 縦向き）・更新日時 updatedAt。',
     { design: S.design, cursor: S.cursor }),
   read('get_screen', '画面の中身',
-    '画面 1 つの中身を返す: アイテム（id・赤い番号・種類・項目名・位置と大きさ・設定の文。表はサンプルの行数 rows と列名ごとのサンプル値 samples も）・吹き出し・設定一覧の文。' +
+    '画面 1 つの中身を返す: アイテム（id・赤い番号・種類・項目名・位置と大きさ・設定の文。表はサンプルの行数 rows と列名ごとのサンプル値 samples も。' +
+    'ボタン・リンクの移動先 to と、移動先の欄〔条件別移動先 routes・行移動先 rowTo（表）と lineTargets（ツリー）・タブ移動先 tabTargets・タイル移動先 tileTargets〕は、書いてあるときだけ。props に書くときと同じ形）・吹き出し・設定一覧の文。' +
     '多いときは、アイテム・吹き出し・設定一覧の行の順に分けて返し、nextCursor を付ける（cursor に渡すと続きを読める。全部の数は partsTotal・calloutsTotal・tableTotal）。',
     { design: S.design, screen: S.screen, cursor: S.cursor }),
   read('get_screen_image', '画面の画像',
@@ -55,9 +56,10 @@ const TOOLS = [
       area: z.number().int().min(1).optional().describe('縦に長い画面の範囲の番号（1 から。返事の areas まで）。省くと画面の全体を、長い辺 1568 ドットまでに縮めて返す'),
     }, { slow: true }),
   read('get_flow', 'ステータスの流れと画面遷移図',
-    'ステータスの流れ（ステータスの並びと、ステータスを進める操作。前のステータス・次のステータス・操作できる人・条件）と、' +
-    '画面の遷移（ボタン・リンクごとの移動先と、ほかの画面設計から移ってくるもの）を表の形で返す。' +
-    '多いときは、操作・移動先・移ってくるもの の順に分けて nextCursor を付ける（全部の数は actionsTotal・movesTotal・incomingTotal）。',
+    'ステータスの流れ（ステータスの並びと、ステータスを進める操作。前のステータス・次のステータス・操作できる人・条件・実行後移動先 after）と、' +
+    '画面の遷移（ボタン・リンクごとの移動先と、移動先の欄〔条件別移動先 routes・行移動先 rowTo（表）と lineTargets（ツリー）・タブ移動先 tabTargets・タイル移動先 tileTargets〕を書いたアイテム、ほかの画面設計から移ってくるもの）を表の形で返す。' +
+    '多いときは、操作・移動先・移ってくるもの の順に分けて nextCursor を付ける（全部の数は actionsTotal・movesTotal・incomingTotal）。' +
+    '移ってくるもの incoming の part は、移る元のアイテムの種類 type・文字 label と、移動先の欄から移ってくる時の欄 via（"route" 条件別移動先・"row" 表の行移動先・"tab" タブ移動先・"tile" タイル移動先・"line" ツリーの行移動先・"after" 実行後移動先）。',
     { design: S.design, cursor: S.cursor }),
   read('get_view_image', '図の画像',
     '図の画像（PNG。長い辺を 1568 ドットまでに縮める）を返す。view: "map"（関連図。ルックアップと取り込みで関連する画面設計）・' +
@@ -66,7 +68,8 @@ const TOOLS = [
     '"app_map"（アプリ関連図。アプリの画面設計どうしと、関連する画面設計の関連図）・' +
     '"home"（ホーム画面。システムの入口の画面〔kintone はポータル、Salesforce はホーム〕を、操作確認モードと同じ描き方で描く）。作った流れや画面の移動を見て確かめるときに使う。' +
     '"swimlane"・"app_screenflow"・"app_map" はアプリの図なので system（アプリ）を書き、"map"・"process"・"screenflow" は画面設計の図なので design を書く。"swimlane" で system の代わりに target（システム）を書くと、そのシステムのアプリ相関図を返し、flow（業務フロー図）を書くと、その業務フロー図を返す。' +
-    '"home" は target（システム）を書く。system（アプリ）も書くと、kintone はそのアプリのスペースの画面、Salesforce はそのアプリのホームを返す（省くと、kintone はポータル、Salesforce はアプリ相関図のレーンの順で最初のアプリのホーム）。' +
+    '"home" は target（システム）を書く。system（アプリ）も書くと、kintone はそのアプリのスペースの画面、Salesforce はそのアプリの最初の画面（画面種別がホームの画面があればその画面。ない時はナビゲーションバーの先頭の画面設計の一覧の画面）を返す' +
+    '（省くと、kintone はポータル、Salesforce はアプリ相関図のレーンの順で最初のアプリの最初の画面。操作確認を始めた時に最初に表示する画面と同じ）。' +
     '"home" の返事は、画面の場所の名前 place・描いたアプリ system（kintone のポータルにはない）・アプリの数 apps・画面設計の数 designs。' +
     '縮めると文字が読めない大きい図は、返事に areas（範囲の数）が付く。area（1〜areas）を書くと、その範囲を縮めずに返す（範囲は左上から右へ、次に下の段へ数える。"home" は範囲に分けない）。',
     {
@@ -157,14 +160,15 @@ const TOOLS = [
     '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。',
     { design: S.design, screen: S.screen, expect: S.expect, layout, mode: z.enum(['append', 'replace']).optional().describe('既定は "append"') }),
   write('edit_parts', 'アイテムを変更する',
-    'アイテムを変更する（表のサンプル値 samples も）・位置と大きさを数で変更する・ずらす・消す・赤い番号を振り直す・揃える・表の中身を変える・番号を付け外しする（ops に並べて 1 回で行う）。',
+    'アイテムを変更する（表のサンプル値 samples も）・位置と大きさを数で変更する・ずらす・消す・赤い番号を振り直す・揃える・表の中身を変える・番号を付け外しする（ops に並べて 1 回で行う）。' +
+    '移動先は、ボタン・リンクは to と props.routes（条件別移動先）、表は props.rowTo（行移動先）、タブは props.tabTargets（タブ移動先）、タイルは props.tileTargets（タイル移動先）、ツリーは props.lineTargets（行移動先）に書く（get_catalog の parts[].props）。',
     { design: S.design, screen: S.screen, expect: S.expect, ops: partOps }),
   write('edit_callouts', '吹き出しを変更する',
     '吹き出しを追加する・変更する・動かす・消す（ops に並べて 1 回で行う）。',
     { design: S.design, screen: S.screen, expect: S.expect, ops: calloutOps }),
   write('edit_process', 'ステータスと操作を変更する',
     'ステータスの流れ（kintone のプロセス管理に当たる）を変更する: ステータスの並び（申請 → 承認待ち → 承認済み など）と、ステータスを進める操作' +
-    '（例「承認する」: 承認待ち → 承認済み。操作できる人・条件つき）を追加する・変更する・消す・並べ替える（ops に並べて 1 回で行う）。ステータスと操作は id か名前で指す。',
+    '（例「承認する」: 承認待ち → 承認済み。操作できる人・条件・実行後移動先 after つき）を追加する・変更する・消す・並べ替える（ops に並べて 1 回で行う）。ステータスと操作は id か名前で指す。',
     { design: S.design, expect: S.expect, ops: processOps }),
   write('create_system', 'アプリを作る',
     '新しいアプリ（1 つの業務のまとまり。例 "出張申請システム"）を作る。target でアプリのシステム（kintone・Salesforce など）を決める。作ったアプリの id を返す。続けて update_system で役割を追加し、add_to_system・create_design で画面設計を追加し、set_swimlane で業務の流れを書く。',
@@ -290,8 +294,10 @@ const TOOLS = [
     'たどり着ける画面は、範囲の画面設計の一覧の画面（画面種別 kind が "list" の画面。ない時は最初の画面）と、そこから 移動先を付けたボタン・リンクの文字・' +
     'レコード一覧の行（→ 同じ画面設計の詳細の画面）・関連レコード一覧の行（→ 関連先の詳細の画面）・kintone のアプリの帯の［＋］（→ 追加の画面）と詳細の画面の鉛筆（→ 編集の画面）でたどれる画面。' +
     'たどり着けない画面は、業務の流れでその画面を開くボタン・リンクの文字に移動先を付ける（edit_parts・layout_screen の to）か、画面種別（edit_screen の kind）を直すと、たどり着ける。' +
-    '返事はシステムの名前 target・範囲の画面の数 screens・たどり着けない画面 unreachable（画面設計の id と名前・画面の id と名前・画面種別）・' +
-    'レコード一覧の行があるのに詳細の画面がない画面設計 noDetail（id と名前）。',
+    '返事はシステムの名前 target・範囲の画面の数 screens・たどり着けない画面 unreachable（画面設計の id と名前・画面の id と名前・画面種別・たどり着けない理由 reason）・' +
+    'レコード一覧の行があるのに詳細の画面がない画面設計 noDetail（id と名前）。' +
+    'reason は 1 つの理由を書いた説明文で、直し方は read_guide の "overview" の 11（移動先を付けた画面もたどり着けない・範囲外の画面設計にだけ移動先がある・説明文に名前だけがある・' +
+    '同じ画面種別の画面がほかにもある・レコード一覧がない・どこからも移動先がない の 6 つ）。',
     { target: z.string().describe(`システムの名前（${TARGET_VALUES}）`) }),
 ];
 

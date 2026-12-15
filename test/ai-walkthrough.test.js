@@ -114,14 +114,17 @@ test('get_view_image（view "home"）: kintone は target だけならポータ�
   assert.match(r.render.html, /class="wkk-head"/, 'ポータルの画像にも共通ヘッダーを描く');
 });
 
-test('get_view_image（view "home"）: Salesforce は target だけなら最初のアプリのホーム、system を書くとそのアプリのホーム。ほかのシステムは簡単なホーム', async (t) => {
+test('get_view_image（view "home"）: Salesforce は target だけなら最初のアプリの最初の画面、system を書くとそのアプリの最初の画面。ほかのシステムは簡単なホーム', async (t) => {
   const { call } = await boot(t);
+  // v2.1.0 の受入修正: アプリの最初の画面は、ナビゲーションバーの先頭の項目（ホームの画面がないアプリは、先頭のタブの画面設計の一覧の画面）
   const first = ok(await call('get_view_image', { view: 'home', target: 'Salesforce' }));
-  assert.deepEqual(first.result, { target: 'Salesforce', view: 'home', place: 'ホーム', system: { id: 'y-acc', name: '取引先管理', updatedAt: OLD }, apps: 2, designs: 2 });
-  assert.match(first.render.html, /四半期パフォーマンス/);
+  assert.deepEqual(first.result, { target: 'Salesforce', view: 'home', place: '画面設計「取引先」／ 画面「一覧」', system: { id: 'y-acc', name: '取引先管理', updatedAt: OLD }, apps: 2, designs: 2 });
+  assert.doesNotMatch(first.render.html, /class="wsf-card wsf-perf"/, '画面設計があるアプリには、標準のホームの形（四半期パフォーマンスなど）を使わない');
+  assert.match(first.render.html, /class="screen wkh look-sf wsf-homescr"/, '先頭のタブ（取引先）の一覧の画面');
   assert.match(first.render.html, /<span class="sfb-app">取引先管理<\/span>/);
   const other = ok(await call('get_view_image', { view: 'home', target: 'Salesforce', system: 'y-case' }));
   assert.equal(other.result.system.name, '問い合わせ管理');
+  assert.equal(other.result.place, '画面設計「問い合わせ」／ 画面「一覧」');
   assert.match(other.render.html, /<span class="sfb-app">問い合わせ管理<\/span>/);
   const proto = ok(await call('get_view_image', { view: 'home', target: '試作システム' }));
   assert.deepEqual(proto.result, { target: '試作システム', view: 'home', place: 'ホーム', apps: 0, designs: 1 });

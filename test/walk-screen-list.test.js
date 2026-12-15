@@ -41,7 +41,7 @@ async function boot(t) {
 }
 const listBtn = (app) => $(app, '#wk-band [data-walk="list"]');
 
-test('画面一覧: 帯のボタンに「確かめた画面の数／範囲の画面の数」。押すと右の欄を開閉する', async (t) => {
+test('画面一覧: 帯のボタンに「確認済みの画面の数／範囲の画面の数」。押すと右の欄を開閉する', async (t) => {
   const { app, api, d, A, B } = await boot(t);
   api.startSystemWalk('kintone');
   const total = d(A).screens.length + d(B).screens.length;
@@ -51,7 +51,7 @@ test('画面一覧: 帯のボタンに「確かめた画面の数／範囲の画
   assert.equal($(app, '#wk-list').hidden, false);
   assert.equal(listBtn(app).getAttribute('aria-pressed'), 'true');
   assert.ok($(app, '#walk-root').classList.contains('wl-open'));
-  assert.match(flat($(app, '#wk-list .wl-head').textContent), new RegExp(`確かめた画面 0／${total}`));
+  assert.match(flat($(app, '#wk-list .wl-head').textContent), new RegExp(`確認済み 0／${total}`));
   click(listBtn(app));
   assert.equal($(app, '#wk-list').hidden, true);
   assert.equal($(app, '#walk-root').classList.contains('wl-open'), false);
@@ -65,7 +65,7 @@ test('画面一覧: たどり着けない画面に「つながっていない」
   assert.ok(row(memo).querySelector('.wl-lost'), 'メモ（その他）はつながっていない');
   assert.equal(row(list).querySelector('.wl-lost'), null, '一覧はホーム画面からたどれる');
   assert.equal(row(detail).querySelector('.wl-lost'), null, '詳細はレコード一覧の行からたどれる');
-  assert.match(flat($(app, '#wk-list .wl-note').textContent), /たどり着けない画面が 1 件あります/);
+  assert.match(flat($(app, '#wk-list .wl-note').textContent), /たどり着けない画面が 1 件あり、一覧で「つながっていない」を付けています。/);
   // 行を押す → その画面へ
   click(row(memo));
   const w = api.walkState();

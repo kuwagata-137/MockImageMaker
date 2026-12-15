@@ -51,6 +51,47 @@ test('紫の札: AI がつながっている間だけ、いちばん上の帯の
   app.close();
 });
 
+test('版の違う AI の入口（2026-12-15）: 紫の札にオレンジの印を付け、「AI と連携」のウィンドウに入口の版と場所の一覧と対処方法を表示する', async () => {
+  const { app, $, $$, click, ai } = await boot({ ai: fakeAiAPI({ claudeCommand: 'claude mcp remove --scope user mockimagemaker-dev 2>$null; claude mcp add --scope user mockimagemaker-dev node x', claudeRemoveCommand: 'claude mcp remove --scope user mockimagemaker-dev', json: '{}', dev: true, serverName: 'mockimagemaker-dev' }) });
+  const good = { session: 's-1', client: 'claude-code', version: '2.1.0', execPath: 'C:\\p\\node.exe', script: 'C:\\r\\mcp-server.js', versionState: 'same', adapts: true };
+  const adapted = { ...good, session: 's-3', version: '2.0.9', versionState: 'older' }; // 版が違っても、ツールの一覧を合わせた入口は知らせない
+  ai.statusCb({ clients: [good, adapted] });
+  assert.equal($('#ai-chip').classList.contains('stale'), false);
+  assert.equal($('#ai-chip .ai-chip-warn'), null);
+  ai.statusCb({ clients: [good, { session: 's-2', client: 'claude-code', version: null, execPath: null, script: null, versionState: 'unknown', adapts: false }, adapted] });
+  assert.equal($('#ai-chip').classList.contains('stale'), true);
+  assert.equal(text($('#ai-chip .ai-chip-warn')), '⚠ AI の入口の版が違います');
+  assert.match($('#ai-chip').title, /押すと、対処方法を表示します/);
+  click('#ai-chip');
+  await tick();
+  const rows = $$('.aic-entry-table tbody tr').map((tr) => [...tr.children].map(text));
+  assert.deepEqual(rows, [
+    ['Claude Code', 'v2.1.0', 'C:\\r\\mcp-server.jsC:\\p\\node.exe', '✓ 版一致'],
+    ['Claude Code', '古い版', '不明（古い版の入口は、場所を知らせません）', '⚠ 入口が旧版'],
+    ['Claude Code', 'v2.0.9', 'C:\\r\\mcp-server.jsC:\\p\\node.exe', '✓ ツールの一覧を更新済み'],
+  ]);
+  assert.deepEqual($$('.aic-entry-table tbody tr:first-child .aic-path').map(text), ['C:\\r\\mcp-server.js', 'C:\\p\\node.exe'], '入口の場所は mcp-server.js と、動かしているプログラムを 1 行ずつ');
+  assert.deepEqual($$('.aic-entry-table tbody tr').map((tr) => tr.className), ['', 'stale', '']);
+  assert.match(text($('.aic-entries h3')), /動いているモックイメージメーカー：v\d+\.\d+\.\d+/);
+  assert.match(text($('.aic-fix')), /入口が旧版の時: ① AI のアプリで新しいセッション（会話）を始めます。Claude Code の端末版では、\/mcp から mockimagemaker-dev を接続し直しても直せます。② 新しいセッションでも直らない時は、下の「Claude Code に登録する」にある登録コマンドを PowerShell で実行してから/);
+  assert.doesNotMatch(text($('.aic-fix')), /モックイメージメーカーが旧版の時/);
+  assert.match(text($('#dialog-root .modal')), /何回実行してもかまいません。 ?インストールする場所を変えた時や、新しいセッションを始めても AI が使えるツールの数が合わない時は、この文を実行し直してください。/);
+  // 「連携を解除する」の欄（登録のコマンドと同じ形）。コピーのボタンで解除のコマンドをコピーする
+  assert.match(text($('#dialog-root .modal')), /連携を解除する下の文をコピーする PowerShell に下の文を貼り付けて実行すると、Claude Code からモックイメージメーカーの登録を削除します。/);
+  assert.equal(text($('[data-code="remove"]')), 'claude mcp remove --scope user mockimagemaker-dev');
+  $('[data-copy="remove"]').click();
+  await tick();
+  assert.deepEqual(ai.copied, ['claude mcp remove --scope user mockimagemaker-dev']);
+  // ウィンドウを開いている間も描き直す。モックイメージメーカーの方が古い時は「起動し直す」
+  ai.statusCb({ clients: [{ ...good, version: '9.0.0', versionState: 'newer', adapts: false }] });
+  assert.equal(text($('.aic-entry-table tbody tr .aic-state')), '⚠ モックイメージメーカーが旧版');
+  assert.match(text($('.aic-fix')), /^AI の入口の版が違います。.*モックイメージメーカーが旧版の時: モックイメージメーカーを終了して.*起動し直します。$/);
+  ai.statusCb({ clients: [] });
+  assert.equal($('.aic-entries'), null, 'AI が連携していない時は一覧を表示しない');
+  assert.equal($('#ai-chip').hidden, true);
+  app.close();
+});
+
 test('「AI と連携」の窓: main の登録の文を出し、コピーできる。ブラウザで開いたとき（aiAPI がない）は出さない。開いている間も AI の書く頼みは通る', async () => {
   const { app, T, call, $, $$, ai } = await boot();
   T.runCommand('aiConnect');

@@ -47,10 +47,22 @@ async function openWalkPanel(page, target) {
   await page.click('#sys-list .sys-entry[data-panel="walk"]');
   await W.sleep(150);
 }
+// 始めた時の画面は、ホーム画面（.wkh）か、Salesforce のアプリの最初の画面（画面設計の一覧の画面。v2.1.0 の受入修正）
 async function startWalk(page) {
   await page.click('[data-action="sys-walk-start"]');
-  await page.waitForSelector('#walk-root .wkh');
+  await page.waitForSelector('#walk-root #wk-stage .screen');
   await W.sleep(150);
+}
+// Salesforce のナビゲーションバーの今の状態（アプリ名と、タブの文字。下線のタブに「（下線）」を付ける）
+const sfNav = (page) => page.evaluate(() => ({
+  app: (document.querySelector('#wk-stage .sfb-app') || {}).textContent || '',
+  tabs: [...document.querySelectorAll('#wk-stage .sfb-nav .sfb-tab')].map((el) => el.textContent.trim() + (el.classList.contains('on') ? '（下線）' : '')).join('・'),
+}));
+async function expectNav(page, want, label) {
+  const n = await sfNav(page);
+  const ok = n.app === want.app && n.tabs === want.tabs;
+  if (!ok) fails.push(label);
+  console.log(`${ok ? 'OK' : 'NG'} ${label}: アプリ「${n.app}」・タブ「${n.tabs}」（期待「${want.app}」「${want.tabs}」）`);
 }
 async function endWalk(page) {
   await page.keyboard.press('Escape');
@@ -110,59 +122,69 @@ async function shootKintone(page) {
   await page.mouse.move(5, 790);
   await shot(page, '12_kintoneの通知から詳細の画面（レコードを編集する）');
   await W.clickAt(page, '#wk-stage .wkk-crumb .wkk-cr-home');
-  // アプリの中では、範囲の外（Salesforce の取引先）へ移るボタンで、その画面へ移る（帯のシステムの名前も変わる）
+  // アプリの中でも、範囲の外（Salesforce の取引先）へ移るボタンでは移らずに、帯の下で知らせる（操作確認用 HTML と同じ。検査の B6）
   await W.clickAt(page, '#wk-stage .wkk-c-app [data-wgo="design"]', '備品貸出');
   await W.clickAt(page, '#wk-stage .part.wk-go', '取引先を見る');
-  await expectWhere(page, 'システム「Salesforce」／ 画面設計「取引先」', 'アプリの中で範囲の外のボタンを押すと移る');
+  await expectMsg(page, '（システム「kintone」の操作確認には入っていません）', 'アプリの中で範囲の外のボタンを押すと知らせる');
+  await expectWhere(page, 'システム「kintone」／ 画面設計「備品貸出」', 'アプリの中で範囲の外のボタンを押しても移らない');
   await endWalk(page);
 }
 
-// 05〜07・09: Salesforce（ホーム・アプリケーションランチャー・画面設計の画面の帯のタブ・幅 1264 の帯）
+// 05〜07・09: Salesforce（アプリの最初の画面・アプリの切り替え・アプリケーションランチャー・一時タブ・画面設計の画面の帯のタブ・幅 1264 の帯）
 async function shootSalesforce(page) {
   await openWalkPanel(page, 'salesforce');
   await startWalk(page);
-  // アプリ「営業」のホームは、画面種別がホームの画面（ダッシュボード）。上はホームと同じヘッダーとナビゲーションバー（v2.1.0 段階 4）
+  // アプリ「営業」は、画面種別がホームの画面（ダッシュボード）を持つので、タブ「ホーム」を置き、その画面から始まる（v2.1.0 段階 4・受入修正）。
+  // 画面設計「ダッシュボード」は、画面種別がホームの画面だけなので、タブに並べない（検査の B7）
   await expectWhere(page, 'システム「Salesforce」／ アプリ「営業」／ ホーム', '05c ダッシュボードのホーム');
   const dash = await page.evaluate(() => ({
     scr: !!document.querySelector('#wk-stage .screen.wsf-homescr'),
     tabs: [...document.querySelectorAll('#wk-stage .sfb-nav .sfb-tab')].map((el) => el.textContent.trim() + (el.classList.contains('on') ? '（下線）' : '')),
     graphs: document.querySelectorAll('#wk-stage .part.pt-graph').length,
   }));
-  const dashOk = dash.scr && dash.graphs === 5 && dash.tabs.join('・') === 'ホーム（下線）・取引先・商談・ダッシュボード';
+  const dashOk = dash.scr && dash.graphs === 5 && dash.tabs.join('・') === 'ホーム（下線）・取引先・商談';
   if (!dashOk) fails.push('05c ダッシュボードのホーム');
   console.log(`${dashOk ? 'OK' : 'NG'} 05c ダッシュボードのホーム:`, JSON.stringify(dash));
   await shot(page, '05c_ダッシュボードのホーム');
-  // 標準のホーム（ホームの画面がないアプリ「サポート」）: クイックビューのアプリの行で移る
+  // アプリの切り替え: クイックビューのアプリの行で「サポート」へ。ホームの画面がないので、タブ「ホーム」を置かず、先頭のタブ（ケース）の一覧の画面から始まる
   await W.clickAt(page, '#wk-stage .sfb-waffle.wk-go');
   await W.clickAt(page, '#wk-stage .wsf-quick li.wk-go', 'サポート');
-  await expectWhere(page, 'システム「Salesforce」／ アプリ「サポート」／ ホーム', '05 ホーム');
-  await shot(page, '05_Salesforceのホーム');
-  await shootFullSize(page, '05b_Salesforceのホーム（等倍）');
+  await expectWhere(page, 'システム「Salesforce」／ アプリ「サポート」／ 画面設計「ケース」／ 画面「一覧」', '05 サポートの最初の画面');
+  await expectNav(page, { app: 'サポート', tabs: 'ケース（下線）' }, '05 サポートのナビゲーションバー');
+  await shot(page, '05_アプリの切り替え（サポートの最初の画面）');
+  await shootFullSize(page, '05b_アプリの切り替え（サポートの最初の画面・等倍）');
   // 3×3 の点 → クイックビュー（場所は変わらない）→［すべて表示］→ アプリケーションランチャーのウィンドウ（v2.1.0 段階 4）
   await W.clickAt(page, '#wk-stage .sfb-waffle.wk-go');
   const quickOk = !!(await W.rectOf(page, '#wk-stage .wsf-quick'));
   if (!quickOk) fails.push('06 クイックビューが開かない');
   console.log(`${quickOk ? 'OK' : 'NG'} 06 3×3 の点でクイックビューが開く`);
-  await expectWhere(page, 'システム「Salesforce」／ アプリ「サポート」／ ホーム', '06 クイックビューを開いても場所は変わらない');
+  await expectWhere(page, 'アプリ「サポート」／ 画面設計「ケース」', '06 クイックビューを開いても場所は変わらない');
   await shot(page, '06a_クイックビュー');
   await W.clickAt(page, '#wk-stage .wsf-quick-all .wk-go', 'すべて表示');
   await expectWhere(page, 'アプリケーションランチャー', '06 アプリケーションランチャー');
   await shot(page, '06_アプリケーションランチャー');
+  // すべての項目の「取引先」（アプリ「営業」の画面設計）: アプリはサポートのまま、ナビゲーションバーの末尾の一時タブ「*取引先」で開く
   await W.clickAt(page, '#wk-stage .wsf-items .wk-go', '取引先');
-  await expectWhere(page, '画面設計「取引先」／ 画面「一覧」', '07 取引先の一覧');
+  await expectWhere(page, 'アプリ「サポート」／ 画面設計「取引先」／ 画面「一覧」', '07 一時タブで取引先の一覧');
+  await expectNav(page, { app: 'サポート', tabs: 'ケース・*取引先（下線）' }, '07 一時タブ');
+  await shot(page, '07a_一時タブ（サポートで取引先を開いた所）');
+  await page.mouse.move(5, 790); // 帯から離す
+  await shootNarrowBand(page); // ［← 戻る（アプリケーションランチャー）］がいちばん長い所で撮る
+  // クイックビューで「営業」へ切り替えると、一時タブを消し、ダッシュボードのホーム
+  await W.clickAt(page, '#wk-stage .sfb-waffle.wk-go');
+  await W.clickAt(page, '#wk-stage .wsf-quick li.wk-go', '営業');
+  await expectWhere(page, 'システム「Salesforce」／ アプリ「営業」／ ホーム', '07 営業へ切り替える');
+  await expectNav(page, { app: '営業', tabs: 'ホーム（下線）・取引先・商談' }, '07 営業へ切り替えると一時タブを消す');
+  await W.clickAt(page, '#wk-stage .sfb-nav .sfb-tab.wk-go', '取引先');
+  await expectWhere(page, 'アプリ「営業」／ 画面設計「取引先」／ 画面「一覧」', '07 取引先の一覧');
   const tab = await W.rectOf(page, '#wk-stage .screen-band .sfb-tab.wk-go', '商談');
   if (!tab) throw new Error('帯のタブ「商談」に押せる印が付いていない');
   await page.mouse.move(tab.x, tab.y);
   await shot(page, '07_Salesforceの画面設計の画面（帯のタブにマウスを乗せた所）');
-  await page.mouse.move(5, 790); // 帯から離す
-  await shootNarrowBand(page); // ［← 戻る（アプリケーションランチャー）］がいちばん長い所で撮る
   await W.clickAt(page, '#wk-stage .screen-band .sfb-tab.wk-go', '商談');
   await expectWhere(page, '画面設計「商談」／ 画面「一覧」', '07 タブ「商談」で商談の一覧へ');
-  // ナビゲーションバーは、ホームと同じタブ（アプリ「営業」の画面設計）。今の画面設計のタブに下線
-  const tabs = await page.evaluate(() => [...document.querySelectorAll('#wk-stage .sfb-nav .sfb-tab')].map((el) => el.textContent.trim() + (el.classList.contains('on') ? '（下線）' : '')).join('・'));
-  const tabsOk = tabs === 'ホーム・取引先・商談（下線）・ダッシュボード';
-  if (!tabsOk) fails.push('07 画面設計の画面のタブ');
-  console.log(`${tabsOk ? 'OK' : 'NG'} 07 画面設計の画面のタブ: ${tabs}`);
+  // ナビゲーションバーは、アプリ「営業」のタブ。今の画面設計のタブに下線
+  await expectNav(page, { app: '営業', tabs: 'ホーム・取引先・商談（下線）' }, '07 画面設計の画面のタブ');
   await W.clickAt(page, '#wk-stage .screen-band .sfb-tab.wk-go', 'ホーム');
   await expectWhere(page, 'システム「Salesforce」／ アプリ「営業」／ ホーム', '07 タブ「ホーム」でダッシュボードのホームへ');
   await endWalk(page);

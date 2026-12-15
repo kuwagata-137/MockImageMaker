@@ -37,6 +37,26 @@ test('画面の名前から決める画面種別: 一覧・追加・詳細・編
   assert.equal(api.screenKindOf({ name: '顧客の一覧', kind: 'zzz' }), 'list', '知らない値は、名前から決める');
 });
 
+// v2.1.0 の受入修正: 名前に「確認」がある画面と、項目の表示が「値だけ表示」（itemView 'show'）の画面は詳細。規則は 一覧 → 編集 → 詳細・確認 → 追加 → ホーム の順
+test('画面種別の規則の順: 「確認」は詳細。「登録」と「確認」・「登録」と「詳細」の両方がある時は詳細。項目の表示が「値だけ表示」の画面は、追加かその他になる時も詳細', async (t) => {
+  const { api } = await boot(t);
+  const cases = [
+    ['確認', 'detail'], ['申請内容の確認', 'detail'], ['登録内容の確認', 'detail'], ['新規登録の確認', 'detail'], ['入力確認', 'detail'],
+    ['登録の詳細', 'detail'], ['登録済み顧客の詳細', 'detail'],
+    ['確認待ちの一覧', 'list'], ['確認済みリスト', 'list'], ['確認内容を編集', 'edit'],
+    ['顧客の登録', 'add'], ['ホーム', 'home'],
+  ];
+  cases.forEach(([name, kind]) => assert.equal(api.screenKindFromName(name), kind, name));
+  const of = (name, extra = {}) => api.screenKindOf({ name, itemView: 'show', ...extra });
+  assert.equal(of('画面 2'), 'detail', '名前でその他になる画面');
+  assert.equal(of('顧客の登録'), 'detail', '名前で追加になる画面');
+  assert.equal(of('顧客の一覧'), 'list', '一覧はそのまま');
+  assert.equal(of('顧客の編集'), 'edit', '編集はそのまま');
+  assert.equal(of('営業のホーム'), 'home', 'ホームはそのまま');
+  assert.equal(of('顧客の登録', { kind: 'add' }), 'add', '画面種別を設定した画面は、設定のまま');
+  assert.equal(api.screenKindOf({ name: '顧客の登録', itemView: 'input' }), 'add', '入力欄で表示の画面は名前のまま');
+});
+
 test('ひな形から作った画面は、ひな形の画面種別を持つ。白紙は持たず、名前から決める', async (t) => {
   const { api } = await boot(t);
   const D = api.actions.createDesign('顧客管理', 'kintone');
