@@ -2,7 +2,8 @@
 // 役割:
 //  - パイプの受け口を起動のすぐ後に始め、頼みを preload の aiAPI（IPC の ai:request・ai:response）でページの AI の窓口へ渡す。
 //    ページの準備（ai:ready）を最大 30 秒待つ。ページを読み直したら、待っている頼みを失敗にする
-//  - AI のつながりの数をページへ知らせる（ai:status。窓の上の帯の紫の札に使う）。つながりと窓の見え方の変わり目をタスクトレイに知らせる
+//  - AI のつながりの数をページへ知らせる（ai:status。窓の上の帯の紫の札に使う）。つながりと窓の見え方の変わり目をタスクトレイに知らせる。
+//    つながりには、入口の版と場所・版の状態（versionState・adapts。ツールの一覧を合わせられない入口を札・タスクトレイ・「AI と連携」のウィンドウで知らせる）も入れる
 //  - 「AI とつなぐ」の窓の登録の文（automation-connect.js）とコピー（IPC の ai:connect-info・ai:copy）
 //  - アプリが終わる時を決める（設計書 7-5）: AI のつながりが 0 で窓が見えていなければ 30 秒の時計を回し、実行中の頼みがなければ終わる。
 //    AI がつながっている間の窓の × は、終わらずに窓を隠す。「ファイル > 終了」は隠さずに終わる
@@ -11,8 +12,9 @@
 
 const { createAutomationServer } = require('./automation');
 const { createRenderFinisher } = require('./automation-render');
-const { connectInfo } = require('./automation-connect');
+const { connectInfo, SERVER_NAME } = require('./automation-connect');
 const { readWritingRules, saveWritingRules } = require('./mcp-writing-rules');
+const { ownToolset, validateToolArgs } = require('./mcp-toolset');
 
 const READY_WAIT_MS = 30000; // ページの準備を待つ時間
 const IDLE_QUIT_MS = 30000; // AI のつながりが 0 で窓が見えていないとき、終わるまでの時間
@@ -88,8 +90,14 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
     resolve(msg.res && typeof msg.res === 'object' ? msg.res : fail('internal', 'モックイメージメーカーの画面からの返事の形が正しくありません。'));
   });
 
-  async function onRequest({ tool, args, session, client }) {
+  // validate: 入口がこのアプリのツールセットで動いていて、入力を確かめていない依頼（ここで、このアプリの形で確かめる。mcp-toolset.js）
+  async function onRequest({ tool, args, session, client, validate }) {
     if (quitting) return fail('quitting', 'モックイメージメーカーを終了しているところです。少し待ってから、もう一度依頼してください。');
+    if (validate) {
+      const checked = await validateToolArgs(tool, args);
+      if (!checked.ok) return fail('invalid_args', checked.message);
+      args = checked.args;
+    }
     if (!(await waitReady())) return fail('not_ready', 'モックイメージメーカーの画面の準備ができませんでした。もう一度依頼してください。');
     const wc = page.wc;
     if (!wc || wc.isDestroyed()) return fail('page_reloaded', 'モックイメージメーカーのウィンドウが閉じました。もう一度依頼してください。');
@@ -105,6 +113,8 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
   const server = createAutomationServer({
     dir: app.getPath('userData'),
     appVersion,
+    serverName: app.isPackaged ? SERVER_NAME : `${SERVER_NAME}-dev`, // 注意文に入れる登録の名前（automation-connect.js の mcpServerEntry と同じ）
+    toolset: () => ownToolset(appVersion), // 入口に渡すツールの一覧と手引き（入口は、自分のものと違えば置き換える）
     onRequest,
     isSlow: (tool) => SLOW_TOOLS.has(tool),
     onClientsChanged: () => {

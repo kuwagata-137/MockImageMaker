@@ -21,6 +21,7 @@ const REPO = path.join(__dirname, '..');
 const ENTRY = path.join(REPO, 'mcp-server.js');
 const BASE = path.join(REPO, '.devdata');
 const CLIENT_NAME = 'mcp-test';
+const ENTRY_VERSION = require('../package.json').version;
 const NOOP_APP = JSON.stringify([process.execPath, '-e', '0', '--']); // 起動しても何もしない身代わり
 let dirSeq = 0;
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,10 +60,10 @@ async function openEntry(t, userData, env = {}) {
 const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
 const textOf = (res) => res.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
-// アプリの代わりの受け口（このテストの中で動かす）
+// アプリの代わりの受け口（このテストの中で動かす）。版は入口と同じ package.json の version（版の違う場面は opts.appVersion で変える）
 async function startApp(t, dir, onRequest, opts = {}) {
   const calls = [];
-  const srv = createAutomationServer({ dir, appVersion: 'test', onRequest: async (r) => { calls.push(r); return onRequest(r, calls.length); }, ...opts });
+  const srv = createAutomationServer({ dir, appVersion: ENTRY_VERSION, onRequest: async (r) => { calls.push(r); return onRequest(r, calls.length); }, ...opts });
   await srv.start();
   t.after(() => srv.stop());
   return { srv, calls };
@@ -239,6 +240,158 @@ test('合言葉が違うと、つなげないまま時間内に断る', async (t
   assert.equal(r.isError, true);
   assert.match(textOf(r), /"code":"no_app"/);
   assert.equal(srv.clientCount(), 0);
+});
+
+// 版のずれの対策（2026-12-15。モックイメージメーカーを入れ替えても、前から動いているセッションの入口が古いツールの一覧で動き続けた不具合の再発防止。
+// automation-version.js・mcp-toolset.js・mcp-entry-tools.js）
+test('版の照合: 入口は hello に自分の版と場所を入れる。版が同じなら注意文を付けない', async (t) => {
+  const dir = makeDir(t);
+  const { srv } = await startApp(t, dir, () => ({ ok: true, result: { n: 1 } }));
+  const client = await openEntry(t, dir);
+  const r = await call(client, 'list_designs');
+  assert.deepEqual(r.content.map((c) => c.type), ['text']);
+  assert.deepEqual(JSON.parse(textOf(r)), { n: 1 });
+  const [entry] = srv.clients();
+  assert.deepEqual([entry.version, entry.versionState, entry.script, entry.execPath], [ENTRY_VERSION, 'same', ENTRY, process.execPath]);
+});
+
+// 新しい版のモックイメージメーカーのツールセットの身代わり（自分のものに、ツール 1 つ・説明の変更・手引き 1 つを追加する）
+function newerToolset() {
+  const { buildToolset } = require('../mcp-toolset');
+  const ts = JSON.parse(JSON.stringify(buildToolset('99.0.0')));
+  ts.tools.find((x) => x.name === 'list_designs').description = '新しい版の説明';
+  ts.tools.push({ name: 'new_tool', title: '新しいツール', description: '新しい版で追加したツール', inputSchema: { type: 'object', properties: { x: { type: 'string' } }, additionalProperties: false }, readOnly: true, slow: false, local: false });
+  ts.guides.newtopic = { title: '新しい手引き', text: '# 新しい手引き' };
+  ts.tools.find((x) => x.name === 'read_guide').inputSchema.properties.topic.enum.push('newtopic');
+  ts.instructions = '新しい版の instructions';
+  return ts;
+}
+// 入口が送る notifications/tools/list_changed を数える
+function countListChanged(client) {
+  const { ToolListChangedNotificationSchema } = require('@modelcontextprotocol/sdk/types.js');
+  const seen = { n: 0 };
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { seen.n++; });
+  return seen;
+}
+const waitUntil = async (cond, what) => {
+  for (let i = 0; i < 150 && !cond(); i++) await delay(20);
+  assert.ok(cond(), what);
+};
+
+test('版のずれの対策: つないだモックイメージメーカーのツールセットが違えば一覧を置き換え、list_changed を送る。新しいツールは入力を確かめずに送り（validate）、注意文は付けない', async (t) => {
+  const dir = makeDir(t);
+  const set = newerToolset();
+  const { srv, calls } = await startApp(t, dir, () => ({ ok: true, result: { n: 1 } }), { appVersion: '99.0.0', toolset: () => set });
+  const client = await openEntry(t, dir, { MIM_APP_CMD: NOOP_APP });
+  const changed = countListChanged(client);
+  assert.ok(client.getServerCapabilities().tools.listChanged, 'initialize で tools.listChanged: true を宣言する');
+  // automation.json の版が違うので、入口は始める前につないでツールセットを受け取り、切っている
+  assert.deepEqual((await client.listTools()).tools.map((x) => x.name), set.tools.map((x) => x.name));
+  assert.equal(client.getInstructions(), '新しい版の instructions', 'instructions も合わせる（始める前につないだ時だけ）');
+  await waitUntil(() => srv.clientCount() === 0, '受け取った後は切る（紫の札は最初の依頼から）');
+  const r = await call(client, 'new_tool', { x: 'a' });
+  assert.equal(r.isError, undefined, textOf(r));
+  assert.deepEqual(r.content.map((c) => c.type), ['text'], '注意文を付けない');
+  assert.deepEqual([calls[0].tool, calls[0].validate], ['new_tool', true]);
+  assert.equal(changed.n, 0, '最初から合っているので list_changed は要らない');
+  const g = await call(client, 'read_guide', { topic: 'newtopic' });
+  assert.equal(textOf(g), '# 新しい手引き');
+  assert.ok((await client.listResources()).resources.some((x) => x.uri === 'mim://guide/newtopic'));
+  // モックイメージメーカーを、ツールセットを渡さない古い版（入口と同じ版）で起動し直した: 自分の一覧に戻し、list_changed を送る
+  await srv.stop();
+  await startApp(t, dir, () => ({ ok: true, result: { from: 2 } }));
+  assert.deepEqual(JSON.parse(textOf(await call(client, 'list_designs'))), { from: 2 });
+  await waitUntil(() => changed.n === 1, 'list_changed が届く');
+  assert.deepEqual((await client.listTools()).tools.map((x) => x.name), TOOLS.map((x) => x.name), '古いモックイメージメーカーの時は置き換えない');
+  assert.equal((await client.listResources()).resources.some((x) => x.uri === 'mim://guide/newtopic'), false);
+});
+
+test('版のずれの対策: 動いている途中でモックイメージメーカーが入れ替わったら、次の依頼でつなぎ直した時に一覧を置き換えて list_changed を送る', async (t) => {
+  const dir = makeDir(t);
+  const a1 = await startApp(t, dir, () => ({ ok: true, result: { from: 1 } }), { toolset: () => require('../mcp-toolset').ownToolset(ENTRY_VERSION) });
+  const client = await openEntry(t, dir);
+  const changed = countListChanged(client);
+  assert.deepEqual(JSON.parse(textOf(await call(client, 'list_designs'))), { from: 1 });
+  assert.equal(changed.n, 0, '同じツールセットなら置き換えない');
+  await a1.srv.stop();
+  const set = newerToolset();
+  await startApp(t, dir, () => ({ ok: true, result: { from: 2 } }), { appVersion: '99.0.0', toolset: () => set });
+  assert.deepEqual(JSON.parse(textOf(await call(client, 'list_designs'))), { from: 2 });
+  await waitUntil(() => changed.n === 1, 'list_changed が届く');
+  const { tools } = await client.listTools();
+  assert.equal(tools.find((x) => x.name === 'list_designs').description, '新しい版の説明');
+  assert.ok(tools.some((x) => x.name === 'new_tool'));
+  // 置き換えた一覧のツールの入力は、モックイメージメーカーが確かめる（入口は確かめずに送る）
+  const bad = await call(client, 'list_designs', { quary: 'x' });
+  assert.equal(bad.isError, undefined, '身代わりのモックイメージメーカーは確かめないので通る');
+});
+
+test('版のずれの対策: list_changed を送った後、AI のアプリが tools/list を呼び直さないまま依頼したら、返事の先頭に注意文を付ける。呼び直した後は付けない', async (t) => {
+  const { LIST_STALE_NOTICE } = require('../mcp-entry-tools');
+  const dir = makeDir(t);
+  const a1 = await startApp(t, dir, () => ({ ok: true, result: { from: 1 } }), { toolset: () => require('../mcp-toolset').ownToolset(ENTRY_VERSION) });
+  const client = await openEntry(t, dir);
+  const changed = countListChanged(client);
+  assert.deepEqual((await call(client, 'list_designs')).content.map((c) => c.type), ['text']);
+  await a1.srv.stop();
+  await startApp(t, dir, () => ({ ok: true, result: { from: 2 } }), { appVersion: '99.0.0', toolset: () => newerToolset() });
+  const first = await call(client, 'list_designs');
+  assert.deepEqual(first.content.map((c) => c.type), ['text'], 'list_changed を送るきっかけになった依頼（届いた時はまだ送っていない）には付けない');
+  await waitUntil(() => changed.n === 1, 'list_changed が届く');
+  // tools/list を呼び直さない AI のアプリ（Claude デスクトップアプリなど）
+  const stale = await call(client, 'list_designs');
+  assert.equal(stale.content[0].text, LIST_STALE_NOTICE);
+  assert.match(LIST_STALE_NOTICE, /^注意: .*新しいセッション（会話）を始めてください。$/);
+  assert.deepEqual(JSON.parse(stale.content[1].text), { from: 2 });
+  const guide = await call(client, 'read_guide', { topic: 'newtopic' });
+  assert.equal(guide.content[0].text, LIST_STALE_NOTICE, 'read_guide にも付ける');
+  await client.listTools();
+  const fresh = await call(client, 'list_designs');
+  assert.deepEqual(fresh.content.map((c) => c.type), ['text'], 'tools/list を呼び直した後は付けない');
+  assert.deepEqual(JSON.parse(textOf(fresh)), { from: 2 });
+});
+
+test('版の照合: ツールセットを渡さない古いモックイメージメーカーで版が違う時だけ、すべてのツールの返事の先頭に注意文を付ける（失敗・read_guide も）', async (t) => {
+  const dir = makeDir(t);
+  await startApp(t, dir, (r) => (r.tool === 'get_design'
+    ? { ok: false, error: { code: 'not_found', message: '画面設計がありません。' } }
+    : { ok: true, result: { n: 1 }, image: 'iVBORw0KGgo=' }), { appVersion: '0.0.1' });
+  const client = await openEntry(t, dir);
+  const ok = await call(client, 'get_screen_image', { design: 'd1', screen: 's1' });
+  assert.deepEqual(ok.content.map((c) => c.type), ['text', 'image', 'text']);
+  assert.match(ok.content[0].text, new RegExp(`^注意: AI の入口（v${ENTRY_VERSION.replace(/\./g, '\\.')}）と、動いているモックイメージメーカー（v0\\.0\\.1）の版が違います。モックイメージメーカーが、更新する前の古い版のまま動いています。モックイメージメーカーを終了して`));
+  assert.match(ok.content[0].text, /起動し直してください。起動し直した後は、そのまま依頼を続けられます。$/);
+  assert.deepEqual(JSON.parse(ok.content[2].text), { n: 1 });
+  const bad = await call(client, 'get_design', { design: 'x' });
+  assert.equal(bad.isError, true);
+  assert.equal(bad.content[0].text, ok.content[0].text);
+  assert.match(bad.content[1].text, /^画面設計がありません。\n/);
+  const guide = await call(client, 'read_guide', { topic: 'overview' });
+  assert.equal(guide.content[0].text, ok.content[0].text, 'アプリにつながなくても返す read_guide にも付ける（つないだ後）');
+});
+
+test('版の照合: 自分のツールセットの一覧は、今までの McpServer と同じ JSON Schema。モックイメージメーカーの側の入力の確認も同じ文言', async () => {
+  const { ownToolset, validateToolArgs } = require('../mcp-toolset');
+  const ts = ownToolset(ENTRY_VERSION);
+  const zodToJson = require('@modelcontextprotocol/sdk/server/zod-json-schema-compat.js').toJsonSchemaCompat;
+  const { normalizeObjectSchema } = require('@modelcontextprotocol/sdk/server/zod-compat.js');
+  for (const tool of TOOLS) {
+    assert.deepEqual(ts.tools.find((x) => x.name === tool.name).inputSchema, zodToJson(normalizeObjectSchema(tool.input), { strictUnions: true, pipeStrategy: 'input' }), tool.name);
+  }
+  const bad = await validateToolArgs('list_designs', { quary: 'x' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /^Input validation error: Invalid arguments for tool list_designs: .*quary/s);
+  assert.deepEqual(await validateToolArgs('list_designs', { query: 'x' }), { ok: true, args: { query: 'x' } });
+  assert.deepEqual(await validateToolArgs('unknown_tool', { a: 1 }), { ok: true, args: { a: 1 } }, '知らないツールはページの AI の窓口が断る');
+});
+
+test('版の照合: 版を知らせない古い入口（v1.06〜v2.1.0 の toToolResult は今と同じ）でも、アプリが result とエラーメッセージに入れた注意文が AI に届く', () => {
+  const { toToolResult } = require('../mcp-server');
+  const { withVersionNotice } = require('../automation-version');
+  const ok = toToolResult(withVersionNotice({ id: 1, ok: true, result: { designs: [] } }, '注意: X'));
+  assert.equal(ok.content[0].text, '{"versionWarning":"注意: X","designs":[]}');
+  const bad = toToolResult(withVersionNotice({ id: 2, ok: false, error: { code: 'not_found', message: 'ありません。' } }, '注意: X'));
+  assert.equal(bad.content[0].text, '注意: X\nありません。\n{"code":"not_found"}');
 });
 
 test('protocol が違うと「アプリの版が変わりました」と返し、アプリを起動し直さない', async (t) => {

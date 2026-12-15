@@ -25,10 +25,17 @@ const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 // Claude Code に登録する文（PowerShell）。--env は後ろの値をいくつでも受け取るので、--scope の前に置き、サーバーの名前を
 // --env の値と取られないようにする。「--」は使わない（PowerShell では、claude の呼び方によって「--」が消えることがあるため）
+// 先に今の登録を削除してから登録する（2026-12-15）。登録が古い版のファイルを指したままだと、入口だけが古いツールの一覧で動くため、
+// 何回実行しても、今動いているモックイメージメーカーを指すようにする。登録がない時の remove の失敗は 2>$null で隠し、「;」で add へ進む
 function claudeAddCommand(entry) {
   const env = Object.entries(entry.env).map(([k, v]) => `--env ${k}=${v} `).join('');
   const command = entry.command === 'node' ? 'node' : psQuote(entry.command);
-  return `claude mcp add ${env}--scope user ${entry.name} ${command} ${entry.args.map(psQuote).join(' ')}`;
+  return `${claudeRemoveCommand(entry)} 2>$null; claude mcp add ${env}--scope user ${entry.name} ${command} ${entry.args.map(psQuote).join(' ')}`;
+}
+
+// Claude Code の連携を解除する文（PowerShell。「AI と連携」のウィンドウの「連携を解除する」。2026-12-15）
+function claudeRemoveCommand(entry) {
+  return `claude mcp remove --scope user ${entry.name}`;
 }
 
 // ほかの AI のアプリ（MCP に対応したもの）の設定に書く JSON
@@ -37,10 +44,10 @@ function mcpConfigJson(entry) {
   return JSON.stringify({ mcpServers: { [entry.name]: server } }, null, 2);
 }
 
-// 「AI とつなぐ」の窓に渡す中身 { dev, serverName, claudeCommand, json }
+// 「AI とつなぐ」の窓に渡す中身 { dev, serverName, claudeCommand, claudeRemoveCommand, json }
 function connectInfo(where) {
   const entry = mcpServerEntry(where);
-  return { dev: !where.packaged, serverName: entry.name, claudeCommand: claudeAddCommand(entry), json: mcpConfigJson(entry) };
+  return { dev: !where.packaged, serverName: entry.name, claudeCommand: claudeAddCommand(entry), claudeRemoveCommand: claudeRemoveCommand(entry), json: mcpConfigJson(entry) };
 }
 
-module.exports = { connectInfo, mcpServerEntry, claudeAddCommand, mcpConfigJson, SERVER_NAME };
+module.exports = { connectInfo, mcpServerEntry, claudeAddCommand, claudeRemoveCommand, mcpConfigJson, SERVER_NAME };

@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('zlib');
 const { trayModel, trayIconPng, iconPixels, ICON_SIZES } = require('../automation-tray');
-const { connectInfo, claudeAddCommand, mcpServerEntry } = require('../automation-connect');
+const { connectInfo, claudeAddCommand, claudeRemoveCommand, mcpServerEntry } = require('../automation-connect');
 
 test('トレイのアイコン: AI がつながっている間と、窓が見えていない間だけ出す（q48 の表）', () => {
   const cc = [{ session: 's-1', client: 'claude-code' }];
@@ -28,6 +28,31 @@ test('トレイのアイコン: AI がつながっている間と、窓が見え
   const two = trayModel({ clients: [...cc, { client: 'cursor' }, { client: '' }], visible: true });
   assert.equal(two.connected, '連携している AI：Claude Code・cursor・AI');
   assert.ok(trayModel({ clients: Array.from({ length: 20 }, () => ({ client: 'x'.repeat(40) })), visible: false }).tooltip.length <= 127, 'Windows の上限 127 字');
+});
+
+test('トレイ: 版の違う AI の入口がつながっている間は、ツールチップとメニューに通知する（2026-12-15）', () => {
+  const same = trayModel({ clients: [{ client: 'claude-code', versionState: 'same' }], visible: true });
+  assert.equal(same.staleWarning, '', '版が同じなら通知しない');
+  assert.equal(trayModel({ clients: [{ client: 'claude-code' }], visible: true }).staleWarning, '', 'versionState がない（前の形の）つながりも通知しない');
+  assert.equal(trayModel({ clients: [{ client: 'claude-code', versionState: 'older', adapts: true }], visible: true }).staleWarning, '', 'ツールの一覧を合わせた入口は通知しない');
+  const old = trayModel({ clients: [{ client: 'claude-code', versionState: 'unknown' }, { client: 'cursor', versionState: 'same' }], visible: true });
+  assert.equal(old.staleWarning, '⚠ AI の入口の版が違います（Claude Code）。対処方法を表示する…');
+  assert.equal(old.tooltip, 'モックイメージメーカー\nAI と連携しています（Claude Code・cursor）\nAI の入口の版が違います。［AI と連携］で対処方法を確認してください。');
+  assert.equal(trayModel({ clients: [{ client: 'claude-code', versionState: 'newer' }], visible: false }).tooltip.split('\n').length, 4, '窓が閉じている時の行も残す');
+  assert.ok(trayModel({ clients: Array.from({ length: 20 }, () => ({ client: 'x'.repeat(40), versionState: 'older' })), visible: false }).tooltip.length <= 127);
+});
+
+test('「AI と連携」の登録コマンド: 先に今の登録を削除してから登録する。何回実行しても、今動いているモックイメージメーカーを指す（2026-12-15）', () => {
+  for (const packaged of [true, false]) {
+    const entry = mcpServerEntry({ packaged, execPath: 'C:\\p\\MockImageMaker.exe', resourcesPath: 'C:\\p\\resources', root: 'C:\\r' });
+    const [remove, add, ...rest] = claudeAddCommand(entry).split('; ');
+    assert.deepEqual(rest, [], '2 つの文を「;」でつなぐ（remove が失敗しても add へ進む）');
+    assert.equal(remove, `claude mcp remove --scope user ${entry.name} 2>$null`, '登録がない時の失敗の文は 2>$null で表示しない');
+    assert.match(add, new RegExp(`^claude mcp add .*--scope user ${entry.name} `));
+    // 「連携を解除する」の文言（「AI と連携」のウィンドウ）
+    assert.equal(claudeRemoveCommand(entry), `claude mcp remove --scope user ${entry.name}`);
+    assert.equal(connectInfo({ packaged, execPath: 'C:\\p\\MockImageMaker.exe', resourcesPath: 'C:\\p\\resources', root: 'C:\\r' }).claudeRemoveCommand, claudeRemoveCommand(entry));
+  }
 });
 
 // PNG の中身を読む（IHDR の大きさと、IDAT をほどいた画素）
@@ -68,8 +93,8 @@ test('「AI と連携」の登録の文: インストールした版は MockImag
   const info = connectInfo(where);
   assert.equal(info.dev, false);
   assert.equal(info.serverName, 'mockimagemaker');
-  // --env を --scope の前に置く（--env は後ろの値をいくつでも取るため）。「--」は使わない。' は '' にする
-  assert.equal(info.claudeCommand, "claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user mockimagemaker 'C:\\Users\\o''neil\\AppData\\Local\\Programs\\mockimagemaker\\MockImageMaker.exe' 'C:\\Users\\o''neil\\AppData\\Local\\Programs\\mockimagemaker\\resources\\app.asar\\mcp-server.js'");
+  // 先に今の登録を削除する（2026-12-15）。--env を --scope の前に置く（--env は後ろの値をいくつでも取るため）。「--」は使わない。' は '' にする
+  assert.equal(info.claudeCommand, "claude mcp remove --scope user mockimagemaker 2>$null; claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user mockimagemaker 'C:\\Users\\o''neil\\AppData\\Local\\Programs\\mockimagemaker\\MockImageMaker.exe' 'C:\\Users\\o''neil\\AppData\\Local\\Programs\\mockimagemaker\\resources\\app.asar\\mcp-server.js'");
   assert.doesNotMatch(info.claudeCommand, / -- /);
   const json = JSON.parse(info.json);
   assert.deepEqual(json, { mcpServers: { mockimagemaker: { command: where.execPath, args: [`${where.resourcesPath}\\app.asar\\mcp-server.js`], env: { ELECTRON_RUN_AS_NODE: '1' } } } });
@@ -78,9 +103,9 @@ test('「AI と連携」の登録の文: インストールした版は MockImag
 test('「AI と連携」の登録の文: 開発版は別の名前（mockimagemaker-dev）で、node で作業フォルダの入口を動かす', () => {
   const info = connectInfo({ packaged: false, execPath: 'E', resourcesPath: 'R', root: 'C:\\work\\MockImageMaker' });
   assert.equal(info.dev, true);
-  assert.equal(info.claudeCommand, "claude mcp add --scope user mockimagemaker-dev node 'C:\\work\\MockImageMaker\\mcp-server.js'");
+  assert.equal(info.claudeCommand, "claude mcp remove --scope user mockimagemaker-dev 2>$null; claude mcp add --scope user mockimagemaker-dev node 'C:\\work\\MockImageMaker\\mcp-server.js'");
   assert.deepEqual(JSON.parse(info.json), { mcpServers: { 'mockimagemaker-dev': { command: 'node', args: ['C:\\work\\MockImageMaker\\mcp-server.js'] } } });
-  assert.equal(claudeAddCommand(mcpServerEntry({ packaged: false, root: 'D:\\a b' })), "claude mcp add --scope user mockimagemaker-dev node 'D:\\a b\\mcp-server.js'");
+  assert.equal(claudeAddCommand(mcpServerEntry({ packaged: false, root: 'D:\\a b' })), "claude mcp remove --scope user mockimagemaker-dev 2>$null; claude mcp add --scope user mockimagemaker-dev node 'D:\\a b\\mcp-server.js'");
 });
 
 test('「AI と連携」の登録の文: 場所は、動いている OS でなく、渡された場所の形（Windows は「\\」・ほかは「/」）でつなぐ', () => {
