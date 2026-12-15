@@ -1817,6 +1817,22 @@ const LOOKS = [
 ];
 // 画面の項目の出し方（q108）。show は表示の形（入力欄の枠の代わりに、値と下の線で描く。詳細の画面に使う）
 const ITEM_VIEWS = { input: '入力欄で表示', show: '値だけ表示' };
+// 画面種別（v2.1.0）。操作確認モードで、製品の標準の移り方（レコード一覧の行 → 詳細・［＋］→ 追加 など）の移る先を決める。
+// 画面の欄 kind に持つ。持たない画面（v2.0.1 までの画面設計）は、画面の名前から決める（データの形の版は上げない。古い版のアプリでも知らない欄として残る）
+const SCREEN_KINDS = { list: '一覧', add: '追加', detail: '詳細', edit: '編集', other: 'その他' };
+// ひな形から作った画面の画面種別（書いていないひな形は、画面の名前から決める）
+const TEMPLATE_KINDS = { list: 'list', input: 'add', detail: 'detail', crmDetail: 'detail', crmCase: 'detail', crmKanban: 'list' };
+function screenKindFromName(name) {
+  const n = String(name == null ? '' : name);
+  if (/一覧|リスト/.test(n)) return 'list';
+  if (/編集/.test(n)) return 'edit';
+  if (/新規|登録|追加|入力/.test(n)) return 'add';
+  if (/詳細/.test(n)) return 'detail';
+  return 'other';
+}
+const screenKindOf = (s) => (s && own(SCREEN_KINDS, s.kind) ? s.kind : screenKindFromName(s && s.name));
+// 画面設計の中で、画面種別が kind の最初の画面（小さなウィンドウも含む。ない時は null）
+const screenOfKind = (d, kind) => (d && d.screens.find((s) => screenKindOf(s) === kind)) || null;
 const BAND_TABS_MAX = 12; // Salesforce の帯のタブの数の上限（Claude が決めた。パソコンの幅にこれより多くは並ばない）
 const FIRST_SCREEN_NAME = '画面 1';
 
@@ -2572,6 +2588,7 @@ function placePartIn(sc, design, { type, x, y, w, h, itemId = null, tableKind = 
 // underId は、小さなウィンドウのひな形で下に重ねる画面の id（templateUnderId）
 function screenFromTemplate(design, templateId, name, underId = '') {
   const sc = createScreenData(name);
+  if (own(TEMPLATE_KINDS, templateId)) sc.kind = TEMPLATE_KINDS[templateId]; // 画面種別（v2.1.0）
   const items = [];
   const put = (type, x, y, opts = {}) => placePartIn(sc, design, { type, x, y, ...opts });
   const button = (x, y, label, style = 'primary') => put('button', x, y, { label, props: { style } });
@@ -4591,11 +4608,12 @@ function normalizeScreen(src, i, items = []) {
   dropBadFrameRefs(parts);
   // 第 16 段階の欄は、ふつうの値でないときだけ持つ: 下に重ねる画面（ない・形の違うものは外す。指す先の画面は normalizeDesign で確かめる）・
   // ヘッダーの形（お客さまポータルのときだけ）・下線を付けるメニュー
-  const { overlay, headerKind, portalMenu, ...rest } = s;
+  const { overlay, headerKind, portalMenu, kind, ...rest } = s;
   const ov = normalizeOverlay(overlay);
   const menu = cleanName(str(portalMenu), TARGET_MAX);
   return {
     ...rest,
+    ...(own(SCREEN_KINDS, kind) ? { kind } : {}), // 画面種別（v2.1.0）。知らない値は外す（画面の名前から決める）
     ...(ov ? { overlay: ov } : {}),
     ...(headerKind === 'portal' ? { headerKind } : {}),
     ...(menu ? { portalMenu: menu } : {}),
@@ -6848,7 +6866,7 @@ const actions = {
     });
     return done;
   },
-  // patch は { name, device, height, showHeader, tablePos, itemView, overlay, headerKind, portalMenu } のどれか。
+  // patch は { name, device, height, showHeader, tablePos, itemView, kind, overlay, headerKind, portalMenu } のどれか。
   // overlay は下に重ねる画面とウィンドウの位置と大きさ（{ under, pos, w, h, foot } の一部。第 16 段階）。小さなウィンドウの画面の機器の種類は、下の画面に合わせる（device は使わない）
   updateScreen(designId, screenId, patch) {
     return mutateDesign(designId, (d) => {
@@ -6871,6 +6889,7 @@ const actions = {
       if ('showHeader' in patch) sc = { ...sc, showHeader: !!patch.showHeader };
       if ('tablePos' in patch) sc = { ...sc, tablePos: patch.tablePos === 'bottom' ? 'bottom' : 'right' };
       if ('itemView' in patch) sc = { ...sc, itemView: patch.itemView === 'show' ? 'show' : 'input' };
+      if ('kind' in patch && own(SCREEN_KINDS, patch.kind)) sc = { ...sc, kind: patch.kind }; // 画面種別（v2.1.0）
       if (isObj(patch.overlay)) sc = withOverlay(d, sc, patch.overlay);
       // ヘッダーの形（第 16 段階）。帯の高さが変わる分だけ、帯の下のアイテムと吹き出しをずらす。下線を付けるメニューは、空なら外す（画面の名前と同じメニューに付く）
       if ('headerKind' in patch) sc = withHeaderKind(d, sc, patch.headerKind === 'portal' ? 'portal' : 'app');
@@ -18266,6 +18285,8 @@ function renderScreenSettings(d, el) {
     <section>
       <div class="panel-title">画面の設定</div>
       <label class="field"><span>画面の名前</span><input type="text" data-field="screen-name" maxlength="${NAME_MAX}" value="${esc(s.name)}"></label>
+      <label class="field"><span>画面種別</span><select data-field="screen-kind">${Object.entries(SCREEN_KINDS).map(([v, l]) => `<option value="${v}"${screenKindOf(s) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="hint">操作確認で、レコード一覧の行や［＋］などを押した時に移る画面を、この種別で決めます。</span></label>
       ${overlaySettingsHtml(d, s)}
       <div class="field"><span>機器の種類</span><div class="seg">${devices}</div>${win ? '<span class="hint">下に重ねる画面と同じ機器にします。</span>' : ''}</div>
       <div class="field"><span>高さ</span><span class="height-value" id="side-height">${s.height} ドット</span>
@@ -19010,6 +19031,7 @@ function saveSideField(e) {
     if (list.join('\n') !== d.bandTabs.join('\n')) commitKeepSide(() => actions.updateDesignInfo(d.id, { bandTabs: list }));
   }
   if (field === 'item-view' && v !== s.itemView) actions.updateScreen(d.id, s.id, { itemView: v });
+  if (field === 'screen-kind' && v !== screenKindOf(s)) actions.updateScreen(d.id, s.id, { kind: v });
   if (field === 'device' && v !== s.device) actions.updateScreen(d.id, s.id, { device: v });
   if (field === 'screen-header') actions.updateScreen(d.id, s.id, { showHeader: e.target.checked });
   if (field === 'table-pos' && v !== s.tablePos) actions.updateScreen(d.id, s.id, { tablePos: v });
@@ -23919,13 +23941,15 @@ function aiGetDesign(args) {
 }
 // 画面の小さなウィンドウとヘッダーの形（get_design・get_screen・edit_screen の返事。第 16 段階）。ふつうの画面には欄を出さない。
 // overlay は { under: 下に重ねる画面の名前, underId, pos, width, height, foot, x, y }（width・height・x・y は描くウィンドウの位置と大きさ）
+// 画面の返事に加える欄: 画面種別（v2.1.0。いつも）・小さなウィンドウ・お客さまポータルのヘッダー
 function aiScreenExtras(d, s) {
+  const kind = { kind: screenKindOf(s) };
   if (isWindowScreen(s)) {
     const u = underScreenOf(d, s);
     const r = windowRect(s);
-    return { overlay: { under: u ? u.name : null, underId: s.overlay.under, pos: s.overlay.pos, width: r.w, height: r.h, foot: s.overlay.foot, x: r.x, y: r.y } };
+    return { ...kind, overlay: { under: u ? u.name : null, underId: s.overlay.under, pos: s.overlay.pos, width: r.w, height: r.h, foot: s.overlay.foot, x: r.x, y: r.y } };
   }
-  return isPortalScreen(s) ? { headerKind: 'portal', portalMenu: portalMenuOf(d, s) } : {};
+  return isPortalScreen(s) ? { ...kind, headerKind: 'portal', portalMenu: portalMenuOf(d, s) } : kind;
 }
 function aiPartSummary(d, sc, raw, ctx) {
   const p = resolvePart(d, raw);
@@ -24160,6 +24184,7 @@ function aiGetCatalog() {
       firstRowGap: AI_FIRST_ROW_Y_NOHEADER, footPadding: WIN_FOOT_PAD, footGap: WIN_FOOT_GAP,
     },
     itemViews: { ...ITEM_VIEWS },
+    screenKinds: { ...SCREEN_KINDS },
     // kintone の種類（第 13 段階）。parts はその種類を選べる部品の種類、defaultFor は選ばないときにその種類になる部品の種類。
     // auto は kintone が値を入れる種類（テーブルの列では選べない）
     kintoneTypes: Object.entries(KINTONE_TYPES).map(([type, k]) => ({
@@ -25312,8 +25337,12 @@ function aiScreenOp(tx, op) {
         if (!own(ITEM_VIEWS, op.itemView)) throw aiBad('itemView は "input"（入力欄で表示）か "show"（値だけ表示。詳細の画面に使う）です。');
         patch.itemView = op.itemView;
       }
+      if (op.kind !== undefined) {
+        if (!own(SCREEN_KINDS, op.kind)) throw aiBad('kind は "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"other"（その他）です。');
+        patch.kind = op.kind;
+      }
       Object.assign(patch, aiWindowAndHeader(d(), sc, op));
-      if (!Object.keys(patch).length) throw aiBad('変更する欄（name・device・height・showHeader・tablePos・itemView・overlay・headerKind・portalMenu）を 1 つ以上書いてください。');
+      if (!Object.keys(patch).length) throw aiBad('変更する欄（name・device・height・showHeader・tablePos・itemView・kind・overlay・headerKind・portalMenu）を 1 つ以上書いてください。');
       actions.updateScreen(id, sc.id, patch);
       const s = findScreen(id, sc.id);
       aiWindowWarnings(tx, d(), s, patch);
@@ -28425,6 +28454,7 @@ function exposeForTest() {
     restoreRevisionWithConfirm, openDiffListDialog, editorDiff, todayDay,
     revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
+    SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind,
     SWIM_KINDS, createSystemData, normalizeSystem, findSystem, systemsOf, designsOfSystem, loneDesigns, withAppTargets, appTargetOf, targetExists, APP_TARGET_DEFAULT,
     MATERIAL_KINDS, MATERIAL_KIND_NAMES, normalizeMaterials, isLegacyMaterial, fmtMaterialSize,
     NOTE_STAGES, NOTE_STAGE_NAMES, NOTE_STATES, NOTE_STATE_NAMES, NOTE_TEXT_MAX, normalizeNotes, noteQuestionDecided,

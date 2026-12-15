@@ -14,6 +14,8 @@ const DEVICES = ['pc', 'tablet', 'phone'];
 // 見た目（第 12 段階）と画面の項目の出し方。ページの LOOKS・ITEM_VIEWS（get_catalog の looks・itemViews）と同じ
 const LOOKS = ['standard', 'salesforce', 'kintone'];
 const ITEM_VIEWS = ['input', 'show'];
+// 画面種別（v2.1.0）。ページの SCREEN_KINDS と同じ
+const SCREEN_KINDS = ['list', 'add', 'detail', 'edit', 'other'];
 const BAND_TABS_MAX = 12;
 // 小さなウィンドウの位置とヘッダーの形（第 16 段階）。ページの WINDOW_POS・HEADER_KINDS（get_catalog の window.positions・headerKinds）と同じ
 const WINDOW_POS = ['center', 'bottomRight', 'right'];
@@ -161,6 +163,8 @@ const screenOps = z.discriminatedUnion('op', [
     screen: S.screen, name: opt(z.string()), device: opt(z.enum(DEVICES).describe('機器: "pc"・"tablet"・"phone"')), height: opt(z.number().max(MAX_SCREEN_HEIGHT).describe(`画面の高さ（ドット。${MAX_SCREEN_HEIGHT} まで）`)),
     showHeader: opt(z.boolean().describe('ヘッダーを表示する')), tablePos: opt(z.enum(['right', 'bottom']).describe('設定一覧の位置')),
     itemView: opt(z.enum(ITEM_VIEWS).describe('項目の表示: "input"（入力欄で表示。入力欄の枠）・"show"（値だけ表示。値と下の線。詳細の画面に使う）')),
+    kind: opt(z.enum(SCREEN_KINDS).describe('画面種別: "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"other"（その他）。'
+      + '操作確認で、レコード一覧の行（→ 詳細）・［＋］（→ 追加）・鉛筆（→ 編集）・アプリやタブ（→ 一覧）を押した時に移る画面を決める')),
     overlay: opt(z.union([S.overlay, z.null()]).describe('小さなウィンドウ（ほかの画面の上に開くウィンドウ）にする・位置と大きさを変更する。null でふつうの画面に戻す（アイテムはそのまま）。'
       + '初めて下に重ねる画面を選ぶと、今のアイテムをウィンドウの中の左上へ移す。ウィンドウの画面の機器は、下に重ねる画面と同じ')),
     headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（業務アプリのヘッダー。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),

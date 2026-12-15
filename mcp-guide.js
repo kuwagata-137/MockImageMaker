@@ -36,6 +36,8 @@ const OVERVIEW = `# モックイメージメーカーの使い方（AI 向け）
 - 画面: 画面設計の中の 1 枚。機器（pc パソコン 幅 1280・tablet タブレット 幅 768・phone スマホ 幅 375）と高さを持つ。いちばん上にヘッダーが付く（表示しないこともできる）。
   ヘッダーは、標準の見た目では紺色の 1 行（業務アプリ名 ／ 画面の名前。高さ 40）、Salesforce と kintone の見た目では白い 2 行（高さ 88）。
   項目の表示（itemView）は "input"（入力欄で表示。入力欄の枠）か "show"（値だけ表示。値と下の線。詳細の画面に使う）で、edit_screen で画面ごとに選ぶ。
+  画面種別（kind。v2.1.0）は "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"other"（その他）で、操作確認でレコード一覧の行（→ 詳細）・［＋］（→ 追加）・鉛筆（→ 編集）・
+  アプリやタブ（→ 一覧）を押した時に移る画面を決める。ひな形 "list"・"input"・"detail" などで作った画面は決まっている。そのほかは画面の名前から決まる（「一覧」→ 一覧、「新規」「登録」→ 追加 など）。違う時は edit_screen の kind で直す。
 - ヘッダーの形（headerKind）: "app"（業務アプリのヘッダー。見た目で決まる）か "portal"（お客さまポータル。お客さま向けの Web サイトのヘッダー。見た目によらず高さ 72）。edit_screen で画面ごとに選ぶ。
   お客さまポータルのヘッダーのサイト名・メニュー・右上のボタンは、update_design の portal で画面設計に 1 か所だけ書き、画面ごとには下線を付けるメニュー（portalMenu）を選ぶ。
   メニューを書かないときは、ヘッダーの形が "portal" の画面の名前を並び順に並べる。
@@ -328,7 +330,7 @@ const CATALOG = `# アイテムのカタログ
 - headerKinds: ヘッダーの形（edit_screen の headerKind）と、お客さまポータルのヘッダーの高さ（bandHeight）・最初の行（firstRowY）。window: 小さなウィンドウの位置（positions）・見出しの行と下のボタンの行の高さ・
   最初の大きさ（size）・最小の大きさ（minSize）・幅と高さの上限の計算に使う数（room）。
 - itemTypes: edit_items の add に書ける項目の種類。templates: add_screen の template に書けるひな形。devices: 機器。targets: システム（create_design・update_design・create_system・update_system の target に書ける名前）。callout: 吹き出しの色（color）と線の先（tip）。layout: 並べ方の数（read_guide の "layout"）。
-- looks: 見た目（create_design・update_design の look）と、見た目ごとのヘッダーの高さ（bandHeight）・ヘッダーがある画面の並べ方の最初の行（firstRowY）。itemViews: 画面の項目の表示（edit_screen の itemView）。
+- looks: 見た目（create_design・update_design の look）と、見た目ごとのヘッダーの高さ（bandHeight）・ヘッダーがある画面の並べ方の最初の行（firstRowY）。itemViews: 画面の項目の表示（edit_screen の itemView）。screenKinds: 画面種別（edit_screen の kind。v2.1.0）。
 - kintoneTypes: 項目とテーブルの列の kintone の欄に書ける kintone の種類（type・名前・選べるアイテムの種類 parts・選ばないとその種類になるアイテムの種類 defaultFor・kintone が値を入れるか auto）。read_guide の "kintone"。
 - maxScreenHeight: AI の依頼で伸ばせる画面の高さの上限（20000 ドット）。edit_screen の height・edit_parts の move・並べ方で、これを超えて画面を伸ばす依頼は断られる。
 - スイムレーン図の工程の種類（set_swimlane の kind）: "start"（始まり）・"task"（作業。既定）・"input"（システムへの入力）・"decision"（判断）・"doc"（書類）・"end"（終わり）。

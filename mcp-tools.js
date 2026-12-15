@@ -151,7 +151,7 @@ const TOOLS = [
       device: z.enum(['pc', 'tablet', 'phone']).optional().describe('機器（既定は "pc"。copyOf のときは複製する画面と同じ機器）'), layout: layout.optional(),
     }),
   write('edit_screen', '画面を変更する',
-    '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・小さなウィンドウ（overlay）を変更する・並べ替える・画面を消す（ops に並べて 1 回で行う）。',
+    '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・画面種別（kind）・小さなウィンドウ（overlay）を変更する・並べ替える・画面を消す（ops に並べて 1 回で行う）。',
     { design: S.design, expect: S.expect, ops: screenOps }),
   write('layout_screen', 'アイテムを並べて置く',
     '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。',
