@@ -48,7 +48,7 @@ const PACKAGED = ((process.argv.find((a) => a.startsWith('--packaged=')) || '').
 const ONLY = ((process.argv.find((a) => a.startsWith('--only=')) || '').slice(7)) || null; // 'materials'（場面 D）か 'notes'（場面 E）だけを確かめる
 if (ONLY && !['materials', 'notes'].includes(ONLY)) { console.error('--only= は materials か notes'); process.exit(2); }
 const wants = (scene) => !ONLY || ONLY === scene; // scene: 'materials'（場面 D）・'notes'（場面 E）。場面 A〜C は --only= がないときだけ
-const TOOL_COUNT = 42; // 入口の道具の数（第 10 段階の前半で設計ノートの 3 個が増えて 33 個、後半で説明書の export_system_doc が増えて 34 個、第 11 段階で export_bdm が増えて 35 個、第 13 段階で get_kintone_app が増えて 36 個、v2.0.0 #v2-4 で get_app_relation・set_app_relation が増えて 38 個、#v2-5 で業務フロー図の 3 個が増えて 41 個、v2.1.0 段階 D で export_walkthrough が増えて 42 個）
+const TOOL_COUNT = 43; // 入口の道具の数（第 10 段階の前半で設計ノートの 3 個が増えて 33 個、後半で説明書の export_system_doc が増えて 34 個、第 11 段階で export_bdm が増えて 35 個、第 13 段階で get_kintone_app が増えて 36 個、v2.0.0 #v2-4 で get_app_relation・set_app_relation が増えて 38 個、#v2-5 で業務フロー図の 3 個が増えて 41 個、v2.1.0 段階 D で export_walkthrough が増えて 42 個）
 const PKG_DIR = PACKAGED ? path.resolve(ROOT, PACKAGED) : null;
 const PKG_EXE = PKG_DIR ? path.join(PKG_DIR, 'MockImageMaker.exe') : null;
 // アプリの起動の文（2 つ目の起動と、入口がアプリを起動するときの差し替え）
@@ -237,7 +237,7 @@ async function phaseA() {
   // 第 8 段階の道具（ステータスの移り方と画面の移り方）
   const tl = await client.listTools();
   const NEW_TOOLS = ['edit_process', 'get_flow', 'get_view_image', 'list_systems', 'get_system', 'create_system', 'update_system', 'add_to_system', 'remove_from_system', 'set_swimlane',
-    'list_materials', 'read_material', 'swimlane_from_bdm', 'get_notes', 'update_notes', 'set_stage', 'export_system_doc', 'export_bdm', 'get_kintone_app', 'export_walkthrough'];
+    'list_materials', 'read_material', 'swimlane_from_bdm', 'get_notes', 'update_notes', 'set_stage', 'export_system_doc', 'export_bdm', 'get_kintone_app', 'export_walkthrough', 'check_walkthrough'];
   check(`A. 道具は ${TOOL_COUNT} 個（第 8 段階の edit_process・get_flow・get_view_image と、第 9 段階のシステムの 7 個・資料の 3 個、第 10 段階の設計ノートの 3 個・説明書の 1 個、第 11 段階の MPD への出力の 1 個、第 13 段階の kintone のアプリの形の 1 個、v2.1.0 段階 D の操作確認用 HTML の 1 個を含む）`,
     tl.tools.length === TOOL_COUNT && NEW_TOOLS.every((n) => tl.tools.some((x) => x.name === n)), `${tl.tools.length} 個`);
   await tool(client, 'edit_process', { design: made.id, ops: [
@@ -352,6 +352,11 @@ async function checkWalkthrough(client, ys) {
   check('A. get_view_image（home）は PNG で、長い辺が 1568 以下。返事に描いたアプリと場所の名前（v2.1.0 段階 D）',
     !hi.isError && hb.subarray(1, 4).toString() === 'PNG' && Math.max(hw, hh) <= 1568 && hw >= 1000 && hr.place === 'ホーム' && hr.system && hr.system.id === ys.id,
     `${hw} × ${hh} ／ place ${hr.place}`);
+  // v2.1.0 段階 5: check_walkthrough（画面一覧と同じ判定）。返事の形だけを確かめる（判定は test/walk-screen-list.test.js）
+  const cw = await tool(client, 'check_walkthrough', { target: 'Salesforce' });
+  check('A. check_walkthrough は、範囲の画面の数・たどり着けない画面・詳細の画面がない画面設計を返す（v2.1.0 段階 5）',
+    cw.target === 'Salesforce' && typeof cw.screens === 'number' && cw.screens > 0 && Array.isArray(cw.unreachable) && Array.isArray(cw.noDetail),
+    `画面 ${cw.screens}・たどり着けない ${(cw.unreachable || []).length}・詳細なし ${(cw.noDetail || []).length}`);
 }
 
 async function phaseB() {

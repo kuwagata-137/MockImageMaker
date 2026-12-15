@@ -108,15 +108,17 @@ test('get_view_image（view "home"）: kintone は target だけならポータ�
   assert.ok(r.render.height >= 800 + 48, `高さ ${r.render.height}`);
   const space = ok(await call('get_view_image', { view: 'home', target: 'kintone', system: '訪問アプリ' }));
   assert.deepEqual(space.result, { target: 'kintone', view: 'home', place: 'スペース「訪問アプリ」', system: { id: 'y-visit', name: '訪問アプリ', updatedAt: OLD }, apps: 2, designs: 3 });
-  assert.match(space.render.html, /スペースのお知らせ/);
-  assert.match(space.render.html, /関連アプリ/);
+  // スペースの画面（v2.1.0 段階 3。計画の 5-3）: スペースのお知らせの本文と、右の列の［スレッド］［ピープル］［関連リンク］
+  assert.match(space.render.html, /訪問アプリのスペースです。/);
+  for (const title of ['スレッド', 'ピープル', '関連リンク']) assert.ok(space.render.html.includes(`<span class="wkk-card-t">${title}</span>`), title);
+  assert.match(r.render.html, /class="wkk-head"/, 'ポータルの画像にも共通ヘッダーを描く');
 });
 
 test('get_view_image（view "home"）: Salesforce は target だけなら最初のアプリのホーム、system を書くとそのアプリのホーム。ほかのシステムは簡単なホーム', async (t) => {
   const { call } = await boot(t);
   const first = ok(await call('get_view_image', { view: 'home', target: 'Salesforce' }));
   assert.deepEqual(first.result, { target: 'Salesforce', view: 'home', place: 'ホーム', system: { id: 'y-acc', name: '取引先管理', updatedAt: OLD }, apps: 2, designs: 2 });
-  assert.match(first.render.html, /四半期の実績/);
+  assert.match(first.render.html, /四半期パフォーマンス/);
   assert.match(first.render.html, /<span class="sfb-app">取引先管理<\/span>/);
   const other = ok(await call('get_view_image', { view: 'home', target: 'Salesforce', system: 'y-case' }));
   assert.equal(other.result.system.name, '問い合わせ管理');

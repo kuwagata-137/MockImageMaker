@@ -19,17 +19,20 @@ async function boot(t) {
   return { app, api, call };
 }
 
-test('画面の名前から決める画面種別: 一覧・追加・詳細・編集・その他', async (t) => {
+test('画面の名前から決める画面種別: 一覧・追加・詳細・編集・ホーム・その他', async (t) => {
   const { api } = await boot(t);
   const cases = [
     ['一覧', 'list'], ['顧客の一覧', 'list'], ['商談リスト', 'list'],
     ['新規登録', 'add'], ['顧客の登録', 'add'], ['明細の追加', 'add'], ['入力', 'add'],
     ['詳細', 'detail'], ['顧客の詳細', 'detail'],
     ['編集', 'edit'], ['顧客の詳細を編集', 'edit'],
-    ['画面 1', 'other'], ['ホーム', 'other'], ['', 'other'],
+    // ホーム（v2.1.0 段階 4）: 名前に「ホーム」がある時だけ。「ダッシュボード」はその他
+    ['ホーム', 'home'], ['営業のホーム', 'home'], ['ダッシュボード', 'other'],
+    ['画面 1', 'other'], ['', 'other'],
   ];
   cases.forEach(([name, kind]) => assert.equal(api.screenKindFromName(name), kind, name));
-  assert.deepEqual(Object.keys(api.SCREEN_KINDS), ['list', 'add', 'detail', 'edit', 'other']);
+  assert.deepEqual(Object.keys(api.SCREEN_KINDS), ['list', 'add', 'detail', 'edit', 'home', 'other']);
+  assert.equal(api.SCREEN_KINDS.home, 'ホーム');
   assert.equal(api.screenKindOf({ name: '顧客の一覧', kind: 'detail' }), 'detail', '欄 kind があれば、名前より先');
   assert.equal(api.screenKindOf({ name: '顧客の一覧', kind: 'zzz' }), 'list', '知らない値は、名前から決める');
 });
@@ -74,7 +77,7 @@ test('右のパネルの選択欄「画面種別」で変えると、元に戻�
   const s = () => api.currentScreen();
   const sel = () => app.document.querySelector('#side-settings [data-field="screen-kind"]');
   assert.ok(sel(), '画面の設定に選択欄がある');
-  assert.deepEqual([...sel().options].map((o) => o.textContent), ['一覧', '追加', '詳細', '編集', 'その他']);
+  assert.deepEqual([...sel().options].map((o) => o.textContent), ['一覧', '追加', '詳細', '編集', 'ホーム', 'その他']);
   assert.equal(sel().value, 'other', '最初の画面「画面 1」はその他');
   const before = api.store.state.designs[0].updatedAt;
   change(sel(), 'other');
@@ -103,4 +106,18 @@ test('AI: get_design・get_screen は kind を返し、edit_screen の kind で�
   assert.equal(sc.result.kind, 'detail');
   const bad = await call('edit_screen', { design: D, expect: d().updatedAt, ops: [{ op: 'update', screen: '顧客の一覧', kind: 'zzz' }] });
   assert.equal(bad.ok, false);
+  assert.match(bad.error.message, /"home"（ホーム）/, '断る文に、ホームも書く');
+  // ホーム（v2.1.0 段階 4）にも変えられる
+  const home = await call('edit_screen', { design: D, expect: d().updatedAt, ops: [{ op: 'update', screen: '顧客の一覧', kind: 'home' }] });
+  assert.equal(home.ok, true, JSON.stringify(home.error));
+  assert.equal(d().screens[0].kind, 'home');
+});
+
+test('AI の入口の入力の形と説明: edit_screen の kind に "home" があり、手引きにホームの段落がある（v2.1.0 段階 4）', () => {
+  const { GUIDES } = require('../mcp-guide');
+  const { TOOLS } = require('../mcp-tools');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'mcp-schemas.js'), 'utf8');
+  assert.match(src, /const SCREEN_KINDS = \['list', 'add', 'detail', 'edit', 'home', 'other'\];/);
+  assert.ok(Object.values(GUIDES).some((g) => String(g.text).includes('"home"（ホーム）の画面は、Salesforce のアプリのホームに表示する')), '手引き');
+  assert.match(JSON.stringify(TOOLS.find((x) => x.name === 'edit_screen')), /home\\" にすると Salesforce のアプリのホームに表示する/, 'edit_screen の説明');
 });

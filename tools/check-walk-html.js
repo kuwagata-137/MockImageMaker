@@ -25,10 +25,10 @@ async function expectBand(page, label, want) {
 
 async function walkThrough(page) {
   await expectBand(page, '1 開くとホーム画面（ポータル）から始まる', { where: 'システム「kintone」／ ポータル', backOn: false, homeOn: false });
-  await W.clickAt(page, '#wk-stage .wkh-tile[data-wgo="space"]', '営業管理');
+  await W.clickAt(page, '#wk-stage .wkk-c-space [data-wgo="space"]', '営業管理');
   await expectBand(page, '2 スペース「営業管理」へ移る', { where: 'システム「kintone」／ スペース「営業管理」', back: '← 戻る（ポータル）', homeOn: true });
-  await W.clickAt(page, '#wk-stage .wkh-tile[data-wgo="design"]', '顧客管理');
-  await expectBand(page, '3 関連アプリ「顧客管理」で画面設計の最初の画面へ移る', { where: 'システム「kintone」／ 画面設計「顧客管理」／ 画面「一覧」', back: '← 戻る（スペース「営業管理」）' });
+  await W.clickAt(page, '#wk-stage .wkk-c-app [data-wgo="design"]', '顧客管理');
+  await expectBand(page, '3 スペースの［アプリ］の「顧客管理」で画面設計の一覧の画面へ移る', { where: 'システム「kintone」／ 画面設計「顧客管理」／ 画面「一覧」', back: '← 戻る（スペース「営業管理」）' });
   await W.clickAt(page, '#wk-stage .part.wk-go', '新規登録');
   await expectBand(page, '4 ボタン［新規登録］で同じ画面設計のほかの画面へ移る', { where: 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の登録」', back: '← 戻る（一覧）' });
   await W.clickAt(page, '#wk-band [data-walk="back"]');
@@ -39,7 +39,7 @@ async function walkThrough(page) {
   await W.sleep(200);
   await expectBand(page, '7 Esc を押しても操作確認モードは終わらない', { where: 'システム「kintone」／ ポータル' });
   // 範囲の外（Salesforce の取引先）へ移るボタンは、移らずに通知を表示する
-  await W.clickAt(page, '#wk-stage .wkh-tile[data-wgo="design"]', '備品貸出');
+  await W.clickAt(page, '#wk-stage .wkk-c-app [data-wgo="design"]', '備品貸出');
   await W.clickAt(page, '#wk-stage .part.wk-go', '取引先を見る');
   const b = await W.bandState(page);
   check(b.where === 'システム「kintone」／ 画面設計「備品貸出」／ 画面「一覧」' && b.msg.includes('この HTML には入っていません'),

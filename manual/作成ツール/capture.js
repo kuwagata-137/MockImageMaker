@@ -1516,8 +1516,20 @@ const CHAPTERS = {
     await rest();
     await shot('walk_portal', { anno: [
       { box: '#wk-band [data-walk="home"]', n: 1, pad: 2 },
-      { box: { sel: '#wk-stage .wkh-side .wkh-card', i: 0 }, n: 2, pad: 2, at: 'tl' }, // 右の列の上: スペース
-      { box: { sel: '#wk-stage .wkh-side .wkh-card', i: 1 }, n: 3, pad: 2, at: 'tl' }, // 右の列の下: アプリ
+      { box: '#wk-stage .wkk-c-space', n: 2, pad: 2, at: 'tl' }, // 右の列: スペース
+      { box: '#wk-stage .wkk-c-app', n: 3, pad: 2, at: 'tl' }, // 右の列: アプリ
+    ] });
+    // 画面一覧（v2.1.0 段階 5）: 上の帯の［画面一覧］で右の欄を開き、最初の画面設計の画面を 1 つ表示してから撮る（✓ が 1 つ付く）
+    await click('#wk-band [data-walk="list"]');
+    await sleep(300);
+    await click({ sel: '#wk-list .wl-screen', i: 0 });
+    await sleep(400);
+    await hideToast();
+    await rest();
+    await shot('walk_list', { anno: [
+      { box: '#wk-band [data-walk="list"]', n: 1, pad: 2 },
+      { box: '#wk-list .wl-head', n: 2, pad: 2, at: 'l', bdx: -30 },
+      { box: { sel: '#wk-list .wl-screen', i: 0 }, n: 3, pad: 1, at: 'l', bdx: -30 },
     ] });
     await page.keyboard.press('Escape');
     await sleep(300);

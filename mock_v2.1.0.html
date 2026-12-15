@@ -1640,6 +1640,30 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .xp-probe{position:absolute;left:-100000px;top:0;visibility:hidden;pointer-events:none}
 /* 操作確認モード（v2.0.0 #v2-1）。ウィンドウ全体に重ね、上の帯と、開いている画面だけを描く。ウィンドウ（.modal-overlay の 40）とお知らせ（#toast の 50）より下 */
 #walk-root{position:fixed;inset:0;z-index:35;display:flex;flex-direction:column;background:#334155}
+/* 画面一覧（v2.1.0）。帯の下の右に開く欄。開いている間は、画面を欄の左に収める */
+#walk-root.wl-open .wk-stage{margin-right:320px}
+/* 右のパネルを案内する文（pph-guide）は、作る人向けの文なので、操作確認モード（試作品）では表示しない（場所は残す） */
+#walk-root .pph-guide{visibility:hidden}
+.wk-list{position:absolute;top:44px;right:0;bottom:0;width:320px;overflow:auto;background:#fff;color:#1e293b;font-size:13px;box-shadow:-2px 0 8px rgba(0,0,0,.3);z-index:1}
+.wk-list[hidden]{display:none}
+.wl-head{position:sticky;top:0;display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:12px 14px;background:#f8fafc;border-bottom:1px solid #e2e8f0}
+.wl-head b{font-size:14px}
+.wl-head span{color:#475569;white-space:nowrap}
+.wl-note{margin:10px 14px 0;padding:8px 10px;background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;color:#78350f;font-size:12px;line-height:1.6}
+.wl-empty{padding:16px 14px;color:#64748b}
+.wl-group{padding:6px 0 10px}
+.wl-app{padding:8px 14px 4px;font-weight:700;color:#0f172a}
+.wl-design{padding:6px 14px 2px 24px;color:#334155;font-weight:600}
+.wl-screen{display:flex;align-items:center;gap:6px;width:100%;padding:5px 14px 5px 30px;border:0;background:none;text-align:left;font:inherit;color:#1e293b;cursor:pointer}
+.wl-screen:hover{background:#eff6ff}
+.wl-screen.on{background:#dbeafe}
+.wl-check{flex:none;align-self:flex-start;width:16px;color:#16a34a;font-weight:700}
+.wl-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.wl-line{display:flex;align-items:center;gap:6px;width:100%;min-width:0}
+.wl-name{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wl-kind{flex:none;color:#64748b}
+.wl-lost{flex:none;padding:0 6px;border-radius:9px;background:#fee2e2;color:#b91c1c;white-space:nowrap}
+.wk-btn[aria-pressed="true"]{background:#1e3a8a;border-color:#93c5fd}
 .wk-band{flex:none;display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;background:#0f172a;color:#f8fafc;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .wk-mark{flex:none;font-weight:700;white-space:nowrap}
 .wk-where{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e2e8f0}
@@ -1649,6 +1673,9 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wk-btn.wk-end{background:#f8fafc;border-color:#f8fafc;color:#0f172a;font-weight:600}
 .wk-btn.wk-end:hover{background:#e2e8f0}
 .wk-guide{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;font-size:12px}
+/* 幅が狭い時は案内文を、さらに狭い時は場所の文字の「システム「…」／」を表示しない（全文は title。v2.1.0 の検査の A1） */
+@media (max-width:1560px){.wk-guide{display:none}}
+@media (max-width:1400px){.wk-where .wk-sys{display:none}}
 .wk-stage{flex:1 1 auto;min-height:0;overflow:auto;display:flex;position:relative;padding:24px}
 .wk-fit{flex:none;margin:auto;position:relative;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.35)}
 .wk-fit>.screen{position:absolute;left:0;top:0;transform-origin:0 0}
@@ -1675,39 +1702,227 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wkh-tile>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wkh-ic{width:26px;height:26px;border-radius:4px;flex:none;border:2px solid}
 .wkh-empty{padding:18px 16px;font-size:13px;color:#888}
-.wkh-lines{padding:16px;display:flex;flex-direction:column;gap:12px}
-.wkh-lines i{display:block;height:9px;border-radius:5px;background:#e8ecee}
 .wkh-list{list-style:none;margin:0;padding:6px 0}
 .wkh-list li{display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;font-size:13px;color:#0b5cab;white-space:nowrap;overflow:hidden}
 .wkh-list li>span{overflow:hidden;text-overflow:ellipsis}
 .wkh-list .wkh-ic{width:22px;height:22px}
 .wkh .wk-go{cursor:pointer}
 #walk-root .wkh .wk-go:hover{outline:2px solid rgba(96,165,250,.75);outline-offset:-2px}
-.look-kt.wkh .wkh-tile.wk-go:hover{background:#f5fafd}
-#walk-root .ktb-crumb .wk-go{color:#3498db}
-#walk-root .ktb-crumb .wk-go:hover{text-decoration:underline}
-/* Salesforce のホーム（基礎的なもの）とアプリケーションランチャー */
-.look-sf.wkh .wkh-body{background:#eef4fb}
-.look-sf.wkh .wkh-main{flex:2 1 0}
-.look-sf.wkh .wkh-side{flex:1 1 0}
-.look-sf.wkh .wkh-card{border-color:#dddbda;border-radius:4px;box-shadow:0 2px 2px rgba(0,0,0,.06)}
-.look-sf.wkh .wkh-card>h4{border-bottom:none;color:#181818;font-size:15px}
-.look-sf.wkh .wkh-card>h4 .wkh-ic{width:24px;height:24px;border:none}
-.look-sf.wkh .wkh-chart{display:block;margin:0 16px 16px;width:calc(100% - 32px);height:220px}
-.look-sf.wkh .wkh-empty{color:#747474}
+/* kintone の共通ヘッダー・ポータル・スペースの画面・アプリの帯（v2.1.0 段階 3。v2.1.0_開発計画.md の 5-1〜5-3）。色と大きさは kintone ヘルプの画像に合わせた。
+   ロゴは点線の「ロゴ」の箱、アイコンは形と色を似せた SVG、写真（カバー画像・顔写真）は色の面と丸で描く。画面設計の画面は、共通ヘッダーと画面を .wk-page に入れる */
+.wk-fit>.wk-page{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#fff}
+.wk-page>.screen{box-shadow:none}
+.wkk-head{position:relative;z-index:2;flex:none;height:88px;font-size:13px;line-height:normal}
+.wkk-top{height:48px;display:flex;align-items:center;padding:0 20px;background:#fecb2b}
+.wkk-logo{width:104px;height:30px;display:flex;align-items:center;justify-content:center;border:1.5px dashed rgba(0,0,0,.38);border-radius:4px;color:#5c4700;font-size:11px}
+.wkk-user{margin-left:auto;width:240px;height:48px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#d8ad25;color:#fff;font-weight:600;white-space:nowrap}
+.wkk-user>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wkk-user>.wkk-face{width:30px;height:30px;flex:none}
+.wkk-user>svg:last-child{width:14px;height:14px;flex:none}
+.wkk-nav{height:40px;display:flex;align-items:center;padding:0 20px 0 4px;background:#4b4b4b}
+.wkk-nav-r{margin-left:auto;display:flex;align-items:center}
+.wkk-hb{width:38px;height:40px;display:flex;align-items:center;justify-content:center;color:#9a9a9a}
+.wkk-hb svg{width:22px;height:22px}
+.wkk-search{margin-left:10px;width:240px;height:32px;display:flex;background:#fff;color:#999;font-size:12px}
+.wkk-search>span{flex:1;display:flex;align-items:center;padding:0 10px}
+.wkk-search>i{width:38px;display:flex;align-items:center;justify-content:center;background:#eee;color:#777}
+.wkk-search svg{width:17px;height:17px}
+.look-kt.wkh{background:#d4d7d7}
+.wkk-cover{flex:none;height:56px;position:relative;display:flex;align-items:flex-end;padding:0 0 10px 16px;color:#fff;background-image:radial-gradient(circle at 14% 30%,rgba(255,255,255,.3) 0 30px,transparent 31px),radial-gradient(circle at 46% 95%,rgba(255,255,255,.2) 0 44px,transparent 45px),radial-gradient(circle at 74% 8%,rgba(0,0,0,.14) 0 40px,transparent 41px)}
+.wkk-cover>b{font-size:18px;font-weight:400;text-shadow:0 1px 3px rgba(0,0,0,.55);white-space:nowrap}
+.wkk-cover-r{position:absolute;right:0;top:0;bottom:0;display:flex}
+.wkk-more{width:52px;display:flex;align-items:center;justify-content:center;background:rgba(55,55,55,.6);color:#fff;font-size:15px;letter-spacing:1px}
+.wkk-pub,.wkk-fav{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 10px;background:rgba(0,0,0,.22);color:#fff;font-size:10px;line-height:1.25;text-align:center;white-space:nowrap}
+.wkk-fav svg{width:14px;height:14px}
+.wkk-body{display:flex;gap:12px;padding:12px;align-items:flex-start}
+.wkk-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.wkk-main{flex:3 1 0}
+.wkk-side{flex:2 1 0}
+.wkk-card{background:#fff;overflow:hidden}
+.wkk-card-h{height:40px;display:flex;align-items:center;border-bottom:1px solid #ecefef;font-size:15px;font-weight:400;color:#333;white-space:nowrap}
+.wkk-card-ic{width:40px;height:39px;flex:none;display:flex;align-items:center;justify-content:center}
+.wkk-card-ic svg{width:24px;height:24px}
+.wkk-card-t{flex:1;min-width:0;padding-left:14px;overflow:hidden;text-overflow:ellipsis}
+.wkk-card-a{width:40px;height:39px;flex:none;display:flex;align-items:center;justify-content:center;color:#b5b9b9}
+.wkk-card-a svg{width:20px;height:20px}
+.wkk-row{height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px;color:#333;white-space:nowrap}
+.wkk-row-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wkk-row time{color:#999;font-size:11px;font-style:italic}
+.wkk-ic{width:22px;height:22px;flex:none}
+.wkk-rows.alt-b>:nth-child(even){background:#f2f9fe}
+.wkk-rows.alt-g>:nth-child(even){background:#f2f4f6}
+.wkk-none{height:36px;display:flex;align-items:center;padding:0 12px;font-size:13px;color:#888}
+.wkk-drop{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#f7f9fa;border-bottom:1px solid #ecefef;color:#3498db;font-size:12px}
+.wkk-drop svg,.wkk-note-all svg{width:14px;height:14px}
+.wkk-ic-wrap{position:relative;display:flex}
+.wkk-badge{position:absolute;left:-6px;top:-5px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e74c3c;color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center}
+.wkk-info{height:76px;padding:16px 20px;font-size:14px;line-height:22px;color:#333;overflow:hidden}
+.wkk-info-f{height:32px;display:flex;align-items:center;gap:14px;padding:0 20px;border-top:1px solid #ecefef;color:#999;font-size:12px}
+.wkk-note-bar{height:34px;display:flex;align-items:stretch;background:#f7f9fa;border-bottom:1px solid #ecefef}
+.wkk-note-all{flex:1;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#3498db;font-size:12px}
+.wkk-tab{width:64px;display:flex;align-items:center;justify-content:center;color:#3498db;font-size:12px}
+.wkk-tab.on{background:#3498db;color:#fff}
+.wkk-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.wkk-note{height:96px;display:flex;gap:10px;padding:12px;border-bottom:1px solid #ecefef;overflow:hidden}
+.wkk-note:nth-child(odd){border-right:1px solid #ecefef}
+.wkk-note-ic{width:36px;height:36px;flex:none}
+.wkk-note-b{min-width:0;display:flex;flex-direction:column;font-size:12px;line-height:17px;color:#333}
+.wkk-note-b>*{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wkk-note-b b{font-size:13px}
+.wkk-note-b small,.wkk-note-b time{color:#888;font-size:11px}
+.wkk-people{height:104px;padding:10px 14px}
+.wkk-people small{display:block;margin-bottom:8px;color:#555;font-size:12px}
+.wkk-people>div{display:flex;gap:18px}
+.wkk-person{display:flex;flex-direction:column;align-items:center;gap:4px;color:#333;font-size:11px;white-space:nowrap}
+.wkk-person>.wkk-face{width:38px;height:38px}
+.wkk-link-ic{display:block;background:linear-gradient(135deg,#8abc00,#c9e669)}
+.wkk-dim{position:absolute;left:0;right:0;top:88px;bottom:0;z-index:3;background:rgba(0,0,0,.3)}
+.wkk-menu{position:absolute;left:0;top:88px;bottom:0;z-index:4;width:300px;overflow:hidden auto;background:#fff;box-shadow:2px 0 10px rgba(0,0,0,.3);font-size:13px;line-height:normal}
+.wkk-menu-h{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 16px;border-bottom:1px solid #ecefef;color:#333;font-size:14px;font-weight:700}
+.wkk-menu-x{width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:#888;font-size:16px}
+.wkk-menu h5{height:30px;display:flex;align-items:center;margin-top:8px;padding:0 16px;background:#f7f9fa;color:#888;font-size:12px;font-weight:700}
+.wkk-home-ic{display:flex;align-items:center;justify-content:center;color:#888}
+.wkk-home-ic svg{width:18px;height:18px}
+.look-kt .screen-band.wkk-band{background:#fff}
+.wkk-app{height:42px;display:flex;align-items:center;gap:8px;padding-right:12px;background:#d4d7d7}
+.wkk-app-ic{width:48px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;background:#fff}
+.wkk-app-ic>.wkk-ic{width:30px;height:30px}
+.wkk-app-n{flex:1;min-width:0;padding-left:8px;overflow:hidden;color:#333;font-size:16px;font-weight:700;white-space:nowrap;text-overflow:ellipsis}
+.wkk-crumb{height:46px;display:flex;align-items:center;padding-right:12px;border-bottom:1px solid #e3e7e8;background:#fff;color:#888;font-size:13px;white-space:nowrap;overflow:hidden}
+.wkk-tools{margin-left:auto;flex:none;display:flex;align-items:center;gap:8px;padding-left:12px}
+.wkk-tool{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:3px;color:#a8a8a8}
+.wkk-tool svg{width:20px;height:20px}
+.wkk-add{border-radius:50%;background:#f0f0f0}
+.wkk-add svg{width:16px;height:16px}
+.wkk-edit{border:1px solid #d3d8d8;background:#fff}
+.wkk-menu-sec{margin-top:8px;border-top:1px solid #ecefef}
+.wkk-cr-home{width:40px;height:45px;flex:none;display:flex;align-items:center;justify-content:center;color:#888}
+.wkk-cr-home svg{width:16px;height:16px}
+.wkk-sep{width:12px;height:45px;flex:none}
+.wkk-cr{min-width:0;padding:0 12px;overflow:hidden;text-overflow:ellipsis}
+.wkk-cr .wk-go{color:#3498db}
+/* kintone の画面の押せる所にマウスを乗せた時（枠ではなく、実際の画面と同じく色を変える） */
+#walk-root .look-kt.wkh .wk-go:hover{outline:none}
+#walk-root .wkk-hb.wk-go:hover{color:#fff}
+#walk-root .wkk-search.wk-go:hover>i{color:#333}
+#walk-root .wkk-logo.wk-go:hover{background:rgba(255,255,255,.3)}
+#walk-root .wkk-user.wk-go:hover{background:#cfa31c}
+#walk-root .wkk-row.wk-go:hover,#walk-root .wkk-note.wk-go:hover,#walk-root .wkk-drop.wk-go:hover,#walk-root .wkk-note-all.wk-go:hover,#walk-root .wkk-tab.wk-go:hover,#walk-root .wkk-people.wk-go:hover{background:#e3f1fb}
+#walk-root .wkk-card-a.wk-go:hover,#walk-root .wkk-menu-x.wk-go:hover{color:#3498db}
+#walk-root .wkk-more.wk-go:hover,#walk-root .wkk-fav.wk-go:hover{background:rgba(0,0,0,.45)}
+#walk-root .wkk-band .wkk-tool.wk-go:hover{background:#e3f1fb;color:#3498db}
+#walk-root .wkk-band .wkk-cr .wk-go:hover{background:none;text-decoration:underline}
+/* Salesforce のホーム・クイックビュー・アプリケーションランチャー（v2.1.0 段階 4。v2.1.0_開発計画.md の 5-4〜5-6）。
+   実際の画面（Lightning の Sales アプリのホーム）と同じ部位・並び・文言にする。ロゴ・アイコン・字は写さない（形と色を似せる）。
+   カードの高さは、中身の行の数から決めて style に書く（walkSfHomeInner。jsdom では要素の大きさを測れないため） */
+.look-sf.wkh>.screen-band{flex:none}
 .look-sf.wkh .sfb-tab.wk-go:hover,.look-sf.wkh .sfb-waffle.wk-go:hover{background:#f3f9fe}
-.wkh-dim{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(8,7,7,.55)}
-.wkh-launch{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:880px;background:#fff;border-radius:4px;box-shadow:0 2px 12px rgba(0,0,0,.28)}
-.wkh-launch>h3{margin:0;height:56px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:400;color:#181818;border-bottom:1px solid #e5e5e5;position:relative}
-.wkh-launch-x{position:absolute;right:14px;top:14px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#747474;border-radius:4px}
-.wkh-launch-search{margin:16px 24px 4px;height:32px;border:1px solid #c9c9c9;border-radius:4px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#747474;font-size:13px}
-.wkh-launch-search svg{width:15px;height:15px}
-.wkh-launch h5{margin:16px 24px 8px;font-size:14px;font-weight:700;color:#181818}
-.wkh-launch .wkh-grid{padding:0 24px}
-.wkh-launch .wkh-tile{height:64px;border-color:#dddbda}
-.wkh-launch .wkh-ic{width:36px;height:36px;border:none;color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center}
-.wkh-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 16px;padding:0 24px 24px}
-.wkh-items span{height:30px;display:flex;align-items:center;font-size:13px;color:#0b5cab;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wsf-body{flex:1 1 auto;display:flex;gap:12px;padding:12px;align-items:flex-start;min-height:0;background:#f3f3f3}
+.wsf-main{flex:2 1 0;min-width:0;display:flex;flex-direction:column;gap:12px}
+.wsf-side{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:12px}
+.wsf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.wsf-card{box-sizing:border-box;background:#fff;border:1px solid #dddbda;border-radius:4px;box-shadow:0 2px 2px rgba(0,0,0,.06);overflow:hidden;display:flex;flex-direction:column;color:#181818;font-size:13px}
+.wsf-card>h4{flex:none;margin:0;height:44px;padding:0 16px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;white-space:nowrap}
+.wsf-card>h4>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.wsf-head-r{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:400;color:#747474}
+.wsf-ibtn{flex:none;width:30px;height:30px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#747474;background:#fff}
+.wsf-ibtn svg{width:14px;height:14px}
+.wsf-link,.wsf-rel{color:#0b5cab}
+.wsf-sub{color:#747474;font-size:12px}
+.wsf-rel{font-size:12px}
+.wsf-foot{flex:none;height:34px;margin-top:auto;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #e5e5e5}
+.wsf-foot>span:first-child{color:#0b5cab}
+.wsf-empty{box-sizing:border-box;height:52px;padding:0 16px;display:flex;align-items:center;font-size:13px;color:#747474}
+/* 四半期パフォーマンス（金額の行・グラフ・凡例） */
+.wsf-stats{flex:none;height:30px;padding:0 16px;display:flex;align-items:center;gap:20px;white-space:nowrap}
+.wsf-stat{display:flex;align-items:baseline;gap:6px}
+.wsf-stat small{font-size:11px;color:#747474}
+.wsf-stat b{font-size:15px;font-weight:400}
+.wsf-pen{display:flex;margin-left:-12px;color:#747474}
+.wsf-pen svg{width:14px;height:14px}
+.wsf-chart{flex:none;display:block;width:100%;height:140px}
+.wsf-legend{flex:none;height:24px;display:flex;align-items:center;justify-content:center;gap:20px;font-size:12px;color:#444}
+.wsf-legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+/* ニュース（記事のカード 3 枚・左右の矢印） */
+.wsf-news-row{flex:none;height:118px;box-sizing:border-box;padding:0 16px 8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wsf-article{box-sizing:border-box;border:1px solid #dddbda;border-radius:4px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;overflow:hidden;min-width:0}
+.wsf-article small{display:flex;justify-content:space-between;color:#747474;font-size:11px}
+.wsf-art-ic{display:flex;gap:6px}
+.wsf-art-ic svg{width:12px;height:12px}
+.wsf-article b{font-size:13px;line-height:17px;max-height:34px;overflow:hidden}
+.wsf-article p{margin:0;font-size:12px;line-height:16px;color:#444;max-height:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wsf-article em{margin-top:auto;font-style:normal;font-size:11px;color:#747474}
+.wsf-arrows{display:flex;gap:6px}
+.wsf-arrows .wsf-ibtn{width:24px;height:24px;border-radius:50%}
+.wsf-arrows .wsf-ibtn svg{width:12px;height:12px}
+/* 今日の行動・今日の ToDo・最近使ったデータ・主要な商談の行 */
+.wsf-rows{flex:none;list-style:none;margin:0;padding:0 16px}
+.wsf-rows li{box-sizing:border-box;display:flex;align-items:flex-start;gap:12px;overflow:hidden;white-space:nowrap}
+.wsf-rows li>div{min-width:0;display:flex;flex-direction:column;gap:2px}
+.wsf-rows li>div>*{overflow:hidden;text-overflow:ellipsis}
+.wsf-ev li,.wsf-todo li{height:44px;padding-top:4px}
+.wsf-time{flex:none;width:44px;color:#444}
+.wsf-check{flex:none;width:14px;height:14px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:2px;margin-top:2px;background:#fff}
+.wsf-recent li{height:34px;align-items:center}
+.wsf-recent li>.wsf-link{overflow:hidden;text-overflow:ellipsis}
+.wsf-deals li{height:46px;padding-top:4px}
+.wsf-no{flex:none;width:22px;font-size:15px;color:#444}
+.wsf-appic,.wsf-objic{flex:none;width:24px;height:24px;border-radius:4px;color:#fff;font-size:12px;font-style:normal;display:flex;align-items:center;justify-content:center}
+/* アシスタント（右の列。カード＝色付きのアイコン・見出し・×・レコード名・ボタン） */
+.wsf-assist ul{list-style:none;margin:0;padding:0}
+.wsf-assist li{box-sizing:border-box;padding:10px 16px;border-top:1px solid #e5e5e5;display:flex;flex-direction:column;overflow:hidden}
+.wsf-as-top{flex:none;height:24px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.wsf-as-top>span{overflow:hidden;text-overflow:ellipsis}
+.wsf-as-x{margin-left:auto;display:flex;color:#747474}
+.wsf-as-x svg{width:14px;height:14px}
+.wsf-asic{flex:none;width:20px;height:20px;border-radius:4px;color:#fff;display:flex;align-items:center;justify-content:center}
+.wsf-asic svg{width:13px;height:13px}
+.wsf-assist li>.wsf-link{margin-top:6px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wsf-assist li>.wsf-sub{line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wsf-as-btn{flex:none;margin-top:auto;height:28px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#0b5cab}
+.wsf-as-none{height:200px;box-sizing:border-box;padding:20px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;color:#444;line-height:1.6}
+.wsf-as-none svg{flex:none;width:120px;height:80px}
+/* ヘッダー（操作確認モードの中。お気に入りの ★▼ の 2 つ組・アイコン）とタブの ∨ */
+.wsf-hic{display:flex;align-items:center}
+.wsf-fav{display:flex;align-items:center;height:26px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:4px}
+.wsf-fav>i{display:flex;align-items:center;justify-content:center;height:100%;padding:0 4px}
+.wsf-fav>i+i{border-left:1px solid #c9c9c9}
+.sfb-icons .wsf-fav svg{width:14px;height:14px}
+.sfb-icons .wsf-fav>i+i svg{width:11px;height:11px}
+.sfb-tab .wsf-chev{display:flex;color:#747474}
+.sfb-tab .wsf-chev svg{width:12px;height:12px}
+/* クイックビュー（3×3 の点の下に開く小さなウィンドウ。ホームと画面設計の画面の .screen に重ねる） */
+.wsf-quick{position:absolute;left:8px;top:84px;z-index:30;width:320px;max-height:440px;box-sizing:border-box;background:#fff;border:1px solid #dddbda;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.24);display:flex;flex-direction:column;font-size:13px;font-weight:400;color:#181818;overflow:hidden}
+.wsf-quick-search{flex:none;margin:12px 12px 4px;height:32px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:4px;display:flex;align-items:center;gap:8px;padding:0 10px;color:#747474;white-space:nowrap}
+.wsf-quick-search svg{width:14px;height:14px;flex:none}
+.wsf-quick h5{flex:none;margin:8px 12px 4px;font-size:12px;font-weight:700;color:#444}
+.wsf-quick ul{list-style:none;margin:0;padding:0;overflow:hidden}
+.wsf-quick li{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;white-space:nowrap}
+.wsf-quick li>span{overflow:hidden;text-overflow:ellipsis}
+.wsf-quick-all{flex:none;height:40px;display:flex;align-items:center;padding:0 12px;border-top:1px solid #e5e5e5}
+.wsf-quick-all>span{color:#0b5cab}
+#walk-root .wsf-quick .wk-go:hover{background:#f3f3f3}
+/* アプリケーションランチャーのウィンドウ（［すべて表示］で開く。後ろはアプリのホーム） */
+.wsf-dim{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(8,7,7,.55)}
+.wsf-launch{position:absolute;left:80px;right:80px;top:64px;background:#fff;border-radius:4px;box-shadow:0 2px 12px rgba(0,0,0,.28);color:#181818;font-size:13px}
+.wsf-launch-x{position:absolute;right:0;top:-40px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:#fff}
+.wsf-launch-x svg{width:22px;height:22px}
+.wsf-launch-head{height:64px;box-sizing:border-box;padding:0 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #e5e5e5}
+.wsf-launch-head h3{margin:0;font-size:20px;font-weight:400;white-space:nowrap}
+.wsf-launch-search{margin-left:auto;width:400px;height:32px;box-sizing:border-box;border:1px solid #c9c9c9;border-radius:4px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#747474;white-space:nowrap}
+.wsf-launch-search svg{width:14px;height:14px;flex:none}
+.wsf-launch-body{padding:0 24px 24px}
+.wsf-launch h5{margin:0;height:40px;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700}
+.wsf-launch h5 svg{width:12px;height:12px}
+.wsf-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wsf-tile{box-sizing:border-box;height:88px;border:1px solid #dddbda;border-radius:4px;padding:12px 12px 12px 6px;display:flex;align-items:flex-start;gap:8px;overflow:hidden;min-width:0}
+.wsf-grip{flex:none;display:flex;width:8px;height:16px;margin-top:14px}
+.wsf-tile .wsf-appic{width:44px;height:44px;font-size:18px}
+.wsf-tile>div{min-width:0;display:flex;flex-direction:column;gap:4px;padding-top:4px}
+.wsf-tile b{font-weight:400;font-size:14px;color:#0b5cab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wsf-tile small{font-size:12px;color:#747474}
+.wsf-items{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 16px}
+.wsf-items>span{height:32px;display:flex;align-items:center;color:#0b5cab;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* 画面の帯（ヘッダー）の押せる所（v2.1.0。操作確認モードの中でだけ印を付ける） */
 #walk-root .wk-go{cursor:pointer}
 #walk-root .screen-band .wk-go:hover{background:rgba(96,165,250,.16);border-radius:3px}
@@ -1821,7 +2036,8 @@ const LOOKS = [
 const ITEM_VIEWS = { input: '入力欄で表示', show: '値だけ表示' };
 // 画面種別（v2.1.0）。操作確認モードで、製品の標準の移り方（レコード一覧の行 → 詳細・［＋］→ 追加 など）の移る先を決める。
 // 画面の欄 kind に持つ。持たない画面（v2.0.1 までの画面設計）は、画面の名前から決める（データの形の版は上げない。古い版のアプリでも知らない欄として残る）
-const SCREEN_KINDS = { list: '一覧', add: '追加', detail: '詳細', edit: '編集', other: 'その他' };
+// home（ホーム。v2.1.0 段階 4）は、Salesforce のアプリのホームに表示する画面（ダッシュボードなど）。kintone と標準の見た目では、その他と同じ扱い
+const SCREEN_KINDS = { list: '一覧', add: '追加', detail: '詳細', edit: '編集', home: 'ホーム', other: 'その他' };
 // ひな形から作った画面の画面種別（書いていないひな形は、画面の名前から決める）
 const TEMPLATE_KINDS = { list: 'list', input: 'add', detail: 'detail', crmDetail: 'detail', crmCase: 'detail', crmKanban: 'list' };
 function screenKindFromName(name) {
@@ -1830,6 +2046,7 @@ function screenKindFromName(name) {
   if (/編集/.test(n)) return 'edit';
   if (/新規|登録|追加|入力/.test(n)) return 'add';
   if (/詳細/.test(n)) return 'detail';
+  if (/ホーム/.test(n)) return 'home'; // 名前に「ホーム」がある時だけ（「ダッシュボード」は、その他のまま）
   return 'other';
 }
 const screenKindOf = (s) => (s && own(SCREEN_KINDS, s.kind) ? s.kind : screenKindFromName(s && s.name));
@@ -7926,7 +8143,7 @@ function partInnerHtml(p, t, marks = false) {
       const names = (pr.items || []).map((id, i) => [p.itemNames ? p.itemNames[id] : '', (pr.values || [])[i]]);
       const chips = names.length
         ? names.map(([n, val]) => `<span class="f"><small>${esc(n || '（項目なし）')}</small>${esc(val || 'すべて')}<i>▼</i></span>`).join('')
-        : '<span class="pph">（絞り込む項目を選んでください）</span>';
+        : '<span class="pph pph-guide">（絞り込む項目を選んでください）</span>';
       return `${outNo()}<div class="pfilter"><span>絞り込み:</span>${chips}</div>`;
     }
     case 'pager': {
@@ -7985,7 +8202,7 @@ function partInnerHtml(p, t, marks = false) {
       const names = p.itemNames || {};
       const fields = (pr.items || []).map((id, i) => `<div><small>${esc(names[id] || '（項目なし）')}</small><span>${esc((pr.values || [])[i] || '')}</span></div>`).join('');
       return `${outNo()}<div class="prhead"><div class="prh-top">${ic}<div><small>${esc(pr.kind || p.designName || '')}</small><b>${esc(pr.name)}</b></div></div>`
-        + `<div class="prh-fields">${fields || '<span class="pph">主な項目は右のパネルで選びます</span>'}</div></div>`;
+        + `<div class="prh-fields">${fields || '<span class="pph pph-guide">主な項目は右のパネルで選びます</span>'}</div></div>`;
     }
     case 'activity': return activityHtml(p);
     case 'tree': return treeHtml(p);
@@ -8317,7 +8534,7 @@ function activityHtml(p) {
   const btns = pr.buttons === false ? ''
     : `<div class="pac-btns">${ACTIVITY_BUTTONS.map((b) => `<span>${b}</span>`).join('')}</div><div class="pac-filter">絞り込み: すべての期間・すべての活動</div>`;
   return `<div class="pframe pact"><div class="pfr-head">${partNoHtml(p)}<b>${esc(p.label)}</b></div>${btns}`
-    + `<div class="pac-body">${body || '<span class="pph">右のパネルに活動を書くと、ここに並びます</span>'}</div></div>`;
+    + `<div class="pac-body">${body || '<span class="pph pph-guide">右のパネルに活動を書くと、ここに並びます</span>'}</div></div>`;
 }
 
 // ツリー（第 14 段階。画像 q119 の案A）の行。1 行に 1 つで、行の頭の空白で段を下げる（半角の空白 2 つで 1 段。全角の空白とタブは 1 つで半角 2 つ分）。
@@ -8354,7 +8571,7 @@ function treeHtml(p) {
     return `<div class="ptr-row${r.path === pr.current ? ' on' : ''}" style="padding-left:${8 + r.depth * 16}px"><i class="ptr-tw">${r.closed ? '▸' : r.open ? '▾' : ''}</i>`
       + `${pr.folder === false ? '' : `<span class="ptr-fd">${TREE_FOLDER}</span>`}<span class="ptr-name">${esc(c ? c[1] : r.name)}</span>${c ? `<small>（${c[2]}）</small>` : ''}</div>`;
   }).join('');
-  return `${partNoHtml(p, p.x >= 28 ? ' pno-out pno-top' : ' pno-corner')}<div class="ptree">${rows || '<span class="pph">右のパネルにツリーの行を書きます</span>'}</div>`;
+  return `${partNoHtml(p, p.x >= 28 ? ' pno-out pno-top' : ' pno-corner')}<div class="ptree">${rows || '<span class="pph pph-guide">右のパネルにツリーの行を書きます</span>'}</div>`;
 }
 
 // カレンダー（第 15 段階。画像 q125）の日付。2026-10-22・2026/10/22・2026年10月22日 を、その日の 0 時（UTC）にする。ない日付（2 月 30 日）は null
@@ -8567,7 +8784,7 @@ function tileMenuHtml(p) {
   const tiles = parseTiles((p.props || {}).tiles).map((t, i) => `<div class="ptm"><span class="pfr-ic fc-${TILE_COLORS[i % 4]} ptm-ic">`
     + `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TILE_ICONS[i % 4]}</svg></span>`
     + `<b>${esc(t.title)}</b>${t.desc ? `<small>${esc(t.desc)}</small>` : ''}</div>`).join('');
-  return `${partNoHtml(p, p.x >= 28 ? ' ptm-no' : ' pno-corner')}<div class="ptm-row">${tiles || '<span class="pph">タイルは右のパネルで書きます</span>'}</div>`;
+  return `${partNoHtml(p, p.x >= 28 ? ' ptm-no' : ' pno-corner')}<div class="ptm-row">${tiles || '<span class="pph pph-guide">タイルは右のパネルで書きます</span>'}</div>`;
 }
 // 記事の一覧。外の枠と見出しの行はグループ枠と同じ形。説明を出す形は 題名（リンクの色）・説明・分類の札と日付、出さない形は 日付・題名 の 1 行
 function articlesHtml(p) {
@@ -8576,7 +8793,7 @@ function articlesHtml(p) {
     ? `<div class="pat-i short"><small>${esc(r.date)}</small><a>${esc(r.title)}</a></div>`
     : `<div class="pat-i"><a>${esc(r.title)}</a>${r.desc ? `<p>${esc(r.desc)}</p>` : ''}<small>${r.kind ? `<em>${esc(r.kind)}</em>` : ''}${esc(r.date)}</small></div>`)).join('');
   return `<div class="pframe pat"><div class="pfr-head">${partNoHtml(p)}<b>${esc(p.label)}</b></div>`
-    + `<div class="pat-list">${list || '<span class="pph">記事は右のパネルで書きます</span>'}</div>${pr.more === false ? '' : '<div class="pat-more">すべて表示</div>'}</div>`;
+    + `<div class="pat-list">${list || '<span class="pph pph-guide">記事は右のパネルで書きます</span>'}</div>${pr.more === false ? '' : '<div class="pat-more">すべて表示</div>'}</div>`;
 }
 // チャット（画像 q130 の案A）。右の吹き出しにする人（props.me）の文は右の青い吹き出し、ほかの人の文は丸い印（話す人の名前の頭の 2 字）と名前の付いた左の吹き出し。
 // 下に入力欄と「送信」。見出しの行を出さない形（小さなウィンドウの中いっぱいに置くとき）は、番号を左上に重ねる
@@ -20611,7 +20828,13 @@ function setWalkAt(at) {
   WALK_AT_KEYS.forEach((k) => { if (at[k] != null) walk[k] = at[k]; else delete walk[k]; });
   if (at.page) walk.home = at.target;
   if (at.page && at.appId) walk.app = at.appId; // 最後に表示したアプリ（kintone のスペース・Salesforce のアプリ。walkAppPick）
+  delete walk.ktMenu; // ほかの画面へ移ったら、kintone のサイドメニューを閉じる（v2.1.0 段階 3）
+  // 確かめた画面（画面一覧の ✓。保存しない）。Salesforce のアプリのホームにした画面（画面種別がホーム。v2.1.0 段階 4）も入れる
+  const hs = walkHomeScreenAt(at);
+  const seenKey = at.designId && at.screenId ? walkScreenKey(at.designId, at.screenId) : hs ? walkScreenKey(hs.d.id, hs.s.id) : null;
+  if (seenKey) (walk.seen || (walk.seen = new Set())).add(seenKey);
 }
+const walkScreenKey = (designId, screenId) => `${designId}:${screenId}`;
 let walkMsgTimer = null;
 const WALK_MSG_MS = 3500; // 帯の下の通知を表示しておく時間（お知らせ〔toast〕と同じ）
 const WALK_MIN_SCALE = 0.5; // 画面全体を描くとこの倍率より小さくなる縦に長い画面は、幅に合わせて描き、縦に送る（walkScale）
@@ -20657,7 +20880,8 @@ function openWalkRoot(at) {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', '操作確認');
-  root.innerHTML = '<div class="wk-band" id="wk-band"></div><div class="wk-msg" id="wk-msg" role="status" hidden></div><div class="wk-stage" id="wk-stage"></div>';
+  root.innerHTML = '<div class="wk-band" id="wk-band"></div><div class="wk-msg" id="wk-msg" role="status" hidden></div><div class="wk-stage" id="wk-stage"></div>'
+    + '<div class="wk-list" id="wk-list" hidden></div>';
   root.addEventListener('click', onWalkClick);
   root.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false }); // ブラウザ全体の拡大縮小にしない
   document.body.appendChild(root);
@@ -20728,16 +20952,19 @@ function renderWalk() {
   const stage = $('#wk-stage');
   if (walk.page) {
     stage.innerHTML = `<div class="wk-fit">${walkHomeHtml(walkScope(store.state, walk.target), walk)}</div>`;
+    const hs = walkHomeScreenAt(walk); // Salesforce のアプリのホームにした画面（画面種別がホーム。v2.1.0 段階 4）は、アイテムを押せるようにする
+    if (hs) markWalkParts(hs.d, hs.s, stage);
   } else {
     const d = walkDesign(walk.designId), s = walkScreen(walk);
     // 赤い番号は描かない（番号を外した写しで描く。小さなウィンドウの下に重ねる画面と同じ。underHtml）
-    stage.innerHTML = `<div class="wk-fit">${screenHtml(d, { ...s, parts: s.parts.map((p) => ({ ...p, no: null })) })}</div>`;
+    stage.innerHTML = `<div class="wk-fit">${walkPageHtml(d, s, screenHtml(d, { ...s, parts: s.parts.map((p) => ({ ...p, no: null })) }))}</div>`;
     markWalkParts(d, s, stage);
     markWalkBand(d, stage);
   }
   fitWalk();
   stage.scrollTop = 0;
   stage.scrollLeft = 0;
+  renderWalkList(); // 画面一覧（v2.1.0。開いている時だけ描き直す）
 }
 // 場所の文字（帯の真ん中）と、場所の名前（［← 戻る］の文字）
 // from（今の場所）を渡すと、name は［← 戻る（…）］の文字。前の場所が今と別の画面設計の画面なら「画面設計の名前 ／ 画面の名前」（同じ名前の画面と区別するため）
@@ -20762,33 +20989,36 @@ function walkBandHtml() {
   // 操作確認用 HTML（v2.1.0）は、操作確認モードだけを行うので、［操作確認を終了する］を出さない
   const end = isWalkOnly() ? '' : '<button class="wk-btn wk-end" data-walk="end" title="編集の画面に戻ります（Esc）">操作確認を終了する</button>';
   const guide = walk.page ? WALK_HOME_GUIDES[walkScope(store.state, walk.target).look] : WALK_GUIDE;
-  return `<span class="wk-mark">▶ 操作確認</span><span class="wk-where" title="${esc(where)}">${esc(where)}</span>${back}${home}${end}`
+  // ［画面一覧（確かめた画面の数／範囲の画面の数）］（v2.1.0）。押すと右の欄を開閉する
+  const sum = walkListSummary(walkScope(store.state, walkCurrentTarget()));
+  const list = `<button class="wk-btn" data-walk="list" aria-pressed="${walk.listOpen ? 'true' : 'false'}" title="確かめた画面と、ホーム画面からたどり着けない画面の一覧を開きます">`
+    + `画面一覧 ${sum.seen}／${sum.total}</button>`;
+  // 幅が狭い時は、案内文と、場所の文字の「システム「…」／」を表示しない（CSS の @media。全文は title で読める。検査の A1）
+  const sys = where.match(/^(システム「[^」]*」／ )([\s\S]*)$/);
+  const whereHtml = sys ? `<span class="wk-sys">${esc(sys[1])}</span>${esc(sys[2])}` : esc(where);
+  return `<span class="wk-mark" title="${esc(guide)}">▶ 操作確認</span><span class="wk-where" title="${esc(where)}">${whereHtml}</span>${back}${home}${list}${end}`
     + `<span class="wk-guide" title="${esc(guide)}">${esc(guide)}</span>`;
 }
 // 画面の帯（ヘッダー）の押せる所に印を付ける（v2.1.0。bandHtml の描き方は変えず、操作確認モードの中でだけ付ける）。
-// Salesforce: タブ（ホーム → ホーム画面、ほか → 同じ名前の画面設計）・アプリケーションランチャーの印。kintone: 場所の「ポータル」・アプリの名前
-// 画面設計を入れているアプリ（範囲の中）があれば、Salesforce の帯のアプリ名をそのアプリの名前にし、kintone の場所にスペースの段を追加し、アプリのアイコンをアプリの色にする
+// Salesforce: ヘッダー（ロゴ → ホーム画面）・ナビゲーションバー（3×3 の点 → クイックビュー、アプリの名前、タブ「ホーム」とアプリの画面設計）を、ホーム画面と同じ形に描き直す。
+// kintone: 実際のアプリの帯の形に描き直す（walkKtBand）。画面設計を入れているアプリ（範囲の中）があれば、kintone のパンくずにスペースの段を追加し、アプリのアイコンをアプリの色にする
 function markWalkBand(d, root) {
-  const band = root.querySelector('.wk-fit > .screen > .screen-band');
+  const band = root.querySelector('.wk-fit > .screen > .screen-band, .wk-fit > .wk-page > .screen > .screen-band');
   if (!band) return;
   const scope = walkScope(store.state, walkDesignTarget(d.id));
   const app = walkAppPick(scope, d.id);
-  const mark = (el, kind, id) => { if (!el) return; el.classList.add('wk-go'); el.dataset.wgo = kind; if (id) el.dataset.id = id; };
   if (band.classList.contains('sfb')) {
-    const tabs = bandTabsOf(d);
-    band.querySelectorAll('.sfb-tab').forEach((el, i) => mark(el, 'tab', tabs[i]));
-    mark(band.querySelector('.sfb-waffle'), 'launcher');
-    const name = band.querySelector('.sfb-app');
-    if (name && app) name.textContent = app.name;
+    // ヘッダーとナビゲーションバーは、ホーム画面と同じ作り方で描き直す（v2.1.0 段階 4）。ロゴ → ホーム、検索欄とアイコン → 試作品に入っていない所。
+    // タブは画面設計ごとのタブ（bandTabs）ではなく、「ホーム」と、画面設計を入れているアプリの画面設計（実際の Salesforce と同じく、アプリごとに 1 つ。
+    // アプリに画面設計を追加すると、すべての画面のタブに出る）。今の画面設計のタブに下線。kintone などのホームへは「ホーム」のタブで、そのシステムのホームへ移る
+    const nav = walkSfNavApp(scope, d);
+    const top = band.querySelector('.sfb-top');
+    if (top) top.outerHTML = walkSfTopHtml();
+    const bar = band.querySelector('.sfb-nav');
+    if (bar) bar.outerHTML = walkSfNavHtml(nav, walkSfTabsHtml(nav, d, scope.look === 'salesforce' ? nav.id : ''));
     return;
   }
-  if (!band.classList.contains('ktb')) return;
-  const crumb = band.querySelector('.ktb-crumb');
-  const space = app ? `<span class="wk-go"${wgo('space', app.id)}>${esc(app.name)}</span> ＞ ` : '';
-  if (crumb) crumb.innerHTML = `<span class="wk-go"${wgo('home')}>ポータル</span> ＞ ${space}<span class="wk-go"${wgo('design', d.id)}>${esc(d.name)}</span>`;
-  mark(band.querySelector('.ktb-appname'), 'design', d.id);
-  const icon = band.querySelector('.ktb-appicon');
-  if (icon) icon.style.background = (app ? app.color : walkDesignColor(scope, d)).line;
+  if (band.classList.contains('ktb')) walkKtBand(band, d, walkScreen(walk), scope, app);
 }
 // 押せるアイテム（移動先のあるボタン・リンクの文字。移動先表示の札が付くもの）に wk-go を付ける（マウスを乗せると指の形のカーソルと薄い枠）。
 // レコード一覧の行（かんばんのカード）は同じ画面設計の詳細の画面へ、関連レコード一覧の行は関連先の画面設計の詳細の画面へ移る印を付ける（v2.1.0。製品の標準の移り方）
@@ -20825,11 +21055,12 @@ function walkScale(w, h, availW, availH) {
   const whole = Math.min(byWidth, availH / h);
   return whole >= WALK_MIN_SCALE ? whole : byWidth;
 }
-// 画面を倍率に合わせて縮める（描いた時と、ウィンドウの大きさを変えた時）。.wk-fit を縮めた後の大きさにし、真ん中に置く
+// 画面を倍率に合わせて縮める（描いた時と、ウィンドウの大きさを変えた時）。.wk-fit を縮めた後の大きさにし、真ん中に置く。
+// kintone の共通ヘッダーを置いた画面（.wk-page。v2.1.0 段階 3）は、共通ヘッダーと画面を合わせた大きさで縮める
 function fitWalk() {
   const stage = $('#wk-stage');
   const fit = stage && stage.querySelector('.wk-fit');
-  const el = fit && fit.querySelector('.screen');
+  const el = fit && fit.firstElementChild; // .screen か .wk-page
   if (!el) return;
   const cs = getComputedStyle(stage);
   const pad = (a, b) => (parseFloat(cs[a]) || 0) + (parseFloat(cs[b]) || 0);
@@ -20861,22 +21092,28 @@ function walkTarget(state, d, p) {
   return { msg: `この${kind}の移動先の画面が見つかりません` };
 }
 // 操作確認モードの中を押した時。帯のボタン（data-walk）は命令にし、画面のアイテムは pressWalkPart
-const WALK_BAND_CMDS = { back: 'walkBack', home: 'walkHome', end: 'endWalkthrough' };
+const WALK_BAND_CMDS = { back: 'walkBack', home: 'walkHome', list: 'walkList', end: 'endWalkthrough' };
 function onWalkClick(e) {
+  closeWalkQuickOutside(e.target); // Salesforce のクイックビュー（v2.1.0 段階 4）は、外を押すと閉じる
   const btn = e.target.closest('[data-walk]');
   if (btn) {
     if (!btn.disabled) runCommand(WALK_BAND_CMDS[btn.dataset.walk] || 'endWalkthrough');
     return;
   }
+  const row = e.target.closest('#wk-list [data-wl-design]'); // 画面一覧の画面の行（v2.1.0）
+  if (row) { pressWalkListRow(row.dataset.wlDesign, row.dataset.wlScreen); return; }
   const go = e.target.closest('#wk-stage [data-wgo]');
   if (go) { pressWalkGo(go.dataset.wgo, go.dataset.id || '', go.dataset.sk || ''); return; }
   const el = e.target.closest('#wk-stage .part[data-part-id]');
   if (el) pressWalkPart(el.dataset.partId);
 }
 // アイテムを押した時: 移動先の画面に切り替えるか、帯の下に通知を表示する（ボタンとリンクの文字のほかのアイテムは何もしない）
+// （Salesforce のアプリのホームにした画面〔画面種別がホーム。v2.1.0 段階 4〕のアイテムも同じ）
 function pressWalkPart(partId) {
-  const d = walk && !walk.page && walkDesign(walk.designId);
-  const p = d && findPart(walkScreen(walk), partId);
+  if (!walk) return;
+  const hs = walk.page ? walkHomeScreenAt(walk) : { d: walkDesign(walk.designId), s: walkScreen(walk) };
+  const d = hs && hs.d;
+  const p = d && findPart(hs.s, partId);
   const r = p ? walkTarget(store.state, d, p) : null;
   if (!r) return;
   if (r.msg) { showWalkMessage(r.msg); return; }
@@ -20886,6 +21123,10 @@ function pressWalkPart(partId) {
 function pressWalkGo(kind, id, sk = '') {
   if (!walk) return;
   if (kind === 'close') { if (walk.trail.length) walkBack(); else walkGoTo(walkHomeAt(store.state, walkCurrentTarget())); return; }
+  // kintone の共通ヘッダーの［サイドメニュー］（☰）・サイドメニューの ✕・暗くした所: サイドメニューを開く・閉じる（移らない。v2.1.0 段階 3）
+  if (kind === 'menu') { walk.ktMenu = !walk.ktMenu; hideWalkMessage(); renderWalk(); return; }
+  // Salesforce の 3×3 の点: クイックビューを開く・閉じる（移らない。v2.1.0 段階 4）
+  if (kind === 'quick') { hideWalkMessage(); toggleWalkQuick(); return; }
   const r = walkGoAt(kind, id, sk);
   if (r.msg) { showWalkMessage(r.msg); return; }
   walkGoTo(r);
@@ -20902,7 +21143,6 @@ function walkGoAt(kind, id, sk = '') {
     const app = id || walk.appId || (walkAppPick(walkScope(store.state, target), walk.designId) || {}).id;
     return { page: 'launcher', target, appId: app || null };
   }
-  if (kind === 'tab') return walkTabAt(target, id);
   return { msg: '' };
 }
 // 画面設計の画面種別 sk（既定は一覧）の画面へ移る先（v2.1.0。製品の標準の移り方）。一覧の画面がない時は最初の画面。
@@ -20917,15 +21157,6 @@ function walkDesignAt(id, sk = '') {
   const s = screenOfKind(d, kind) || (kind === 'list' ? walkFirstScreen(d) : null);
   if (s) return { designId: d.id, screenId: s.id };
   return { msg: d.screens.length ? `画面設計「${d.name}」には、画面種別が${SCREEN_KINDS[kind]}の画面がありません` : `画面設計「${d.name}」には画面がありません` };
-}
-// Salesforce の帯のタブ（画面の帯）。「ホーム」はホーム画面、ほかは同じ名前の画面設計（今の画面設計を入れているアプリの中を先に、次に範囲全体から探す）
-function walkTabAt(target, name) {
-  if (name === 'ホーム') return walkHomeAt(store.state, target, walk.designId || null);
-  const scope = walkScope(store.state, target);
-  const app = walkAppPick(scope, walk.designId);
-  const hit = ((app && app.designs.find((d) => d.name === name)) || scope.designs.find((d) => d.name === name))
-    || (walkDesign(walk.designId) && walkDesign(walk.designId).name === name ? walkDesign(walk.designId) : null);
-  return hit ? walkGoAt('design', hit.id) : { msg: `タブ「${name}」と同じ名前の画面設計がありません` };
 }
 // 帯の下の通知（数秒で消す）
 function showWalkMessage(text) {
@@ -20946,6 +21177,7 @@ function runWalkCommand(cmd) {
   switch (cmd) {
     case 'walkBack': walkBack(); return true;
     case 'walkHome': walkHome(); return true;
+    case 'walkList': toggleWalkList(); return true;
     case 'endWalkthrough': if (!isWalkOnly()) endWalkthrough(); return true; // 操作確認用 HTML（v2.1.0）は終わらない
     case 'startWalkthrough': case 'startSystemWalk': return true; // もう始めている
   }
@@ -20958,10 +21190,113 @@ function onWalkKey(e) {
   if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'z', 'y'].includes(String(e.key || '').toLowerCase())) e.preventDefault();
 }
 
+// ── 画面一覧（v2.1.0。v2.1.0_開発計画.md の 6 章）──
+// 範囲の全部の画面を、アプリ（kintone はスペース）→ 画面設計 → 画面の順に並べ、確かめた画面（✓）と、ホーム画面から押してたどり着けない画面
+// （「つながっていない」）を表示する。画面の行を押すと、その画面へ移る（移った順に積むので［← 戻る］で戻れる）。開閉は保存しない
+
+// ホーム画面から押してたどり着ける画面の key（walkScreenKey）の集まり。たどり着ける画面は、範囲の画面設計の一覧の画面（ホーム画面のアプリ・タブ・
+// アプリケーションランチャーの項目から移る）と、そこから 移動先を付けたボタン・リンクの文字・レコード一覧の行（→ 詳細）・関連レコード一覧の行
+// （→ 関連先の詳細）・kintone のアプリの帯の［＋］（→ 追加）と詳細の画面の鉛筆（→ 編集）でたどれる画面。範囲の外の画面設計へは、たどらない。
+// ホーム画面の通知・最近使ったデータなどから詳細の画面へ移る所は、表示する件数に上限があるため、判定に入れない（Claude の判断）
+function walkReach(scope) {
+  const inScope = new Map(scope.designs.map((d) => [d.id, d]));
+  const reach = new Set();
+  const queue = [];
+  const push = (d, s) => {
+    if (!d || !s) return;
+    const k = walkScreenKey(d.id, s.id);
+    if (reach.has(k)) return;
+    reach.add(k);
+    queue.push([d, s]);
+  };
+  const byKind = (d, kind) => screenOfKind(d, kind) || (kind === 'list' ? walkFirstScreen(d) : null);
+  scope.designs.forEach((d) => push(d, byKind(d, 'list')));
+  // Salesforce のアプリのホームにした画面（画面種別がホーム。v2.1.0 段階 4）も起点にする（アプリがない時は（アプリ未登録）のホーム）
+  if (scope.look === 'salesforce') {
+    (scope.apps.length ? scope.apps : [walkSfApp(scope, null)]).forEach((a) => { const hs = walkSfHomeScreen(a); if (hs) push(hs.d, hs.s); });
+  }
+  while (queue.length) {
+    const [d, s] = queue.shift();
+    s.parts.forEach((p) => {
+      if (hasMoveTarget(p) && p.props.to === 'screen' && p.props.screenId) {
+        const o = inScope.get(p.props.designId || d.id);
+        if (o) push(o, o.screens.find((x) => x.id === p.props.screenId));
+      }
+      const rd = inScope.get(walkRowDesign(d, p));
+      if (rd) push(rd, byKind(rd, 'detail'));
+    });
+    if (scope.look === 'kintone') {
+      push(d, byKind(d, 'add'));
+      if (screenKindOf(s) === 'detail') push(d, byKind(d, 'edit'));
+    }
+  }
+  return reach;
+}
+// 画面一覧の行の並び: [{ name, designs: [{ d, screens: [{ s, seen, reach }] }] }]。2 つのアプリに入る画面設計は、最初のアプリにだけ並べる
+function walkListGroups(scope) {
+  const reach = walkReach(scope);
+  const seen = (walk && walk.seen) || new Set();
+  const listed = new Set();
+  const row = (d) => ({ d, screens: d.screens.map((s) => ({ s, seen: seen.has(walkScreenKey(d.id, s.id)), reach: reach.has(walkScreenKey(d.id, s.id)) })) });
+  const take = (ds) => ds.filter((d) => !listed.has(d.id) && listed.add(d.id)).map(row);
+  const groups = scope.apps.map((a) => ({ name: a.name, designs: take(a.designs) }));
+  if (scope.lone.length) groups.push({ name: LONE_GROUP_NAME, designs: take(scope.lone) });
+  return groups.filter((g) => g.designs.length);
+}
+// 範囲の画面の数と、確かめた画面の数（上の帯の［画面一覧］の数）
+function walkListSummary(scope) {
+  const seen = (walk && walk.seen) || new Set();
+  const keys = scope.designs.flatMap((d) => d.screens.map((s) => walkScreenKey(d.id, s.id)));
+  return { total: keys.length, seen: keys.filter((k) => seen.has(k)).length };
+}
+function walkListHtml(scope) {
+  const groups = walkListGroups(scope);
+  const sum = walkListSummary(scope);
+  const lost = groups.reduce((n, g) => n + g.designs.reduce((m, x) => m + x.screens.filter((r) => !r.reach).length, 0), 0);
+  const here = walk.page ? '' : walkScreenKey(walk.designId, walk.screenId);
+  const unit = scope.look === 'kintone' ? 'スペース' : 'アプリ';
+  // 「つながっていない」の札は名前の下の行に置き、名前の幅を空ける。名前の全文は title で読める（v2.1.0 の検査の A2）
+  const screenRow = (d, r) => `<button class="wl-screen${walkScreenKey(d.id, r.s.id) === here ? ' on' : ''}" data-wl-design="${esc(d.id)}" data-wl-screen="${esc(r.s.id)}" title="${esc(r.s.name)}">`
+    + `<span class="wl-check" aria-label="${r.seen ? '確かめた' : 'まだ'}">${r.seen ? '✓' : ''}</span>`
+    + `<span class="wl-main"><span class="wl-line"><span class="wl-name">${esc(r.s.name)}</span><small class="wl-kind">${esc(SCREEN_KINDS[screenKindOf(r.s)])}</small></span>`
+    + `${r.reach ? '' : '<small class="wl-lost">つながっていない</small>'}</span></button>`;
+  const body = groups.map((g) => `<div class="wl-group"><div class="wl-app">${esc(g.name)}</div>`
+    + g.designs.map((x) => `<div class="wl-design">${esc(x.d.name)}</div>${x.screens.map((r) => screenRow(x.d, r)).join('')}`).join('') + '</div>').join('');
+  return `<div class="wl-head"><b>画面一覧</b><span>確かめた画面 ${sum.seen}／${sum.total}</span></div>`
+    + (lost ? `<div class="wl-note">ホーム画面から押してたどり着けない画面が ${lost} 件あります（「つながっていない」）。移動先を付けると、たどり着けます。</div>` : '')
+    + (body || `<div class="wl-empty">この${unit}の範囲に、画面設計がありません。</div>`);
+}
+// 画面一覧の欄を描き直す（開いている時だけ）
+function renderWalkList() {
+  const el = $('#wk-list');
+  if (!el || !walk) return;
+  el.hidden = !walk.listOpen;
+  if (walk.listOpen) el.innerHTML = walkListHtml(walkScope(store.state, walkCurrentTarget()));
+  // 開いている間は、画面を一覧の欄の左に収める（倍率を描き直す）
+  const root = $('#walk-root');
+  if (root && root.classList.contains('wl-open') !== !!walk.listOpen) {
+    root.classList.toggle('wl-open', !!walk.listOpen);
+    fitWalk();
+  }
+}
+// ［画面一覧］を押した時（命令 walkList）。右の欄を開閉する
+function toggleWalkList() {
+  if (!walk) return;
+  walk.listOpen = !walk.listOpen;
+  $('#wk-band').innerHTML = walkBandHtml();
+  renderWalkList();
+}
+// 画面一覧の画面の行を押した時。その画面へ移る（今の画面なら何もしない）
+function pressWalkListRow(designId, screenId) {
+  if (!walk || (!walk.page && walk.designId === designId && walk.screenId === screenId)) return;
+  if (walkScreen({ designId, screenId })) walkGoTo({ designId, screenId });
+}
+
 // ── ホーム画面（v2.1.0。v2.1.0_開発計画.md の 2-2）──
 // 操作確認モードで描く、システムの入口の画面。今のデータ（アプリと画面設計）から組み立て、編集はできない（store に触らない）。
 // kintone はポータル（お知らせ・未処理・スペース・アプリ）とスペースの画面（スペースのお知らせ・スレッド・関連アプリ）、
-// Salesforce はアプリのホーム（四半期の実績・アシスタント・今日の ToDo・最近使ったデータ）とアプリケーションランチャー、ほかのシステムは標準の見た目の簡単なホーム。
+// Salesforce はアプリのホーム（四半期パフォーマンス・ニュース・今日の行動・今日の ToDo・最近使ったデータ・主要な商談・アシスタント）とクイックビューと
+// アプリケーションランチャー、ほかのシステムは標準の見た目の簡単なホーム。
 // モックイメージメーカーのアプリを kintone のスペース・Salesforce のアプリとして描き、画面設計を kintone のアプリ・Salesforce のタブとして描く。
 // 説明文（概要・メモ）は描かない（開発者向けの説明文を、使う人の画面に表示しないため）。押せる所には wk-go と data-wgo（押した時の行き先の種類）・data-id を付ける
 const WALK_HOME_W = 1280;
@@ -20995,7 +21330,8 @@ function walkSfApp(scope, appId) {
     || { id: null, name: scope.lone.length ? LONE_GROUP_NAME : scope.label, color: WALK_LONE_COLOR, designs: scope.lone };
 }
 
-// 押せる所の印。kind は design・space・home・launcher・close・tab・none（試作品に入っていない所）。sk は画面設計へ移る時の画面種別（既定は一覧）
+// 押せる所の印。kind は design・space・home・launcher・close・quick（Salesforce のクイックビューを開く・閉じる）・menu（kintone のサイドメニューを開く・閉じる）・none（試作品に入っていない所）。
+// sk は画面設計へ移る時の画面種別（既定は一覧）
 const wgo = (kind, id, sk) => ` data-wgo="${kind}"${id ? ` data-id="${esc(id)}"` : ''}${sk ? ` data-sk="${sk}"` : ''}`;
 // 試作品に入っていない所を押した時の通知の印（v2.1.0）。name は押した所の名前（例「スレッド」）
 const wgoNone = (name) => wgo('none', name);
@@ -21004,7 +21340,6 @@ const wkhTile = (kind, id, c, name) => `<div class="wkh-tile wk-go"${wgo(kind, i
 const wkhGrid = (tiles, empty) => (tiles.length ? `<div class="wkh-grid">${tiles.join('')}</div>` : `<div class="wkh-empty">${esc(empty)}</div>`);
 const wkhCard = (title, inner, { note = '', icon = '' } = {}) => `<section class="wkh-card"><h4>${icon ? `<i class="wkh-ic" style="background:${icon}"></i>` : ''}`
   + `${esc(title)}${note ? `<small>${esc(note)}</small>` : ''}</h4>${inner}</section>`;
-const wkhLines = (n) => `<div class="wkh-lines">${[92, 78, 85, 60].slice(0, n).map((w) => `<i style="width:${w}%"></i>`).join('')}</div>`;
 const WKH_HEAD = 47; // カードの見出しの高さ（下の線を含む）
 // 3 列（標準は 4 列）のタイルの並びの高さ（1 行 48・間 10・上下 12）。タイルがない時は「〜はありません」の行
 const wkhGridH = (n, cols = 3) => (n ? 24 + Math.ceil(n / cols) * 58 - 10 : 52);
@@ -21012,79 +21347,487 @@ const wkhGridH = (n, cols = 3) => (n ? 24 + Math.ceil(n / cols) * 58 - 10 : 52);
 // min は最低の高さ（標準の簡単なホームは 480。kintone・Salesforce は実物に近い 800）
 const wkhScreen = (cls, h, inner, min = WALK_HOME_H) => `<div class="screen wkh ${cls}" style="width:${WALK_HOME_W}px;height:${Math.max(min, Math.ceil(h))}px">${inner}</div>`;
 
-// kintone の帯の 1 行目（ロゴの箱・場所・検索・アイコン。今の kintone の帯と同じ形）
-function walkKtTop(crumb) {
-  const I = BAND_ICONS;
-  return `<div class="ktb-top"><span class="ktb-logo">ロゴ</span><span class="ktb-crumb">${crumb}</span>`
-    + `<span class="ktb-search">${I.search}<span>検索</span></span><span class="ktb-icons">${I.bell}${I.gear}${I.help}</span></div>`;
+// ── kintone の共通ヘッダー・ポータル・スペースの画面・アプリの帯（v2.1.0 段階 3。v2.1.0_開発計画.md の 5-1〜5-3）──
+// 実際の画面（kintone ヘルプの画像）と同じ部位・並び・文言・色・大きさで描く。ロゴは点線の「ロゴ」の箱、アイコンは形と色を似せた SVG、
+// 写真（カバー画像・顔写真）は色の面と丸で描く。中身は範囲のアプリ（スペース）と画面設計（アプリ）から作る。人の名前は「ユーザー名」
+const WKK_HEAD_H = 88; // 共通ヘッダーの高さ（上段の黄色 48・下段の濃い灰色 40）
+const WKK_COVER_H = 56; // カバー画像の帯
+const WKK_GAP = 12; // 部位の間と、本体のまわりの余白
+const WKK_CARD_H = 40; // 部位の見出しの帯
+const WKK_ROW_H = 36; // 一覧の 1 行
+const WKK_DROP_H = 30; // 見出しの下のドロップダウン（「すべてのアプリ」など）
+const WKK_INFO_H = 76; // お知らせの本文
+const WKK_NOTE_BAR_H = 34; // 通知の「すべて」と［未読］［既読］の行
+const WKK_NOTE_H = 96; // 通知のカード（2 列で並べる）
+const WKK_NOTE_MAX = 6; // 通知のカードの数の上限
+const WKK_PEOPLE_H = 104; // ピープルの本文
+const WKK_TIME = '9:00'; // 見本の時刻（撮影と試験で同じ画像になるように、今の時刻は使わない）
+const WKK_PORTAL_COVER = '#6d8fb4'; // ポータルのカバー画像の色
+// 部位の見出しのアイコンの色（ヘルプの画像から取った色）
+const WKK_COLORS = { notice: '#e5453d', bell: '#92c370', pend: '#f0c32d', space: '#9ccc66', app: '#84c1e4', thread: '#8ac0c7', people: '#91c36d', link: '#3780ba' };
+const wkkSvg = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+// 共通ヘッダー・帯・部位の操作のアイコン（色は currentColor）
+const WKK_I = {
+  menu: wkkSvg('<path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
+  home: wkkSvg('<path d="M12 3.2 2.6 11.6h2.6V20h5.2v-5.4h3.2V20h5.2v-8.4h2.6z" fill="currentColor"/>'),
+  bell: wkkSvg('<path d="M12 3a6 6 0 0 0-6 6v4.6L4 17.2h16l-2-3.6V9a6 6 0 0 0-6-6zm-2.3 15.6a2.3 2.3 0 0 0 4.6 0z" fill="currentColor"/>'),
+  star: wkkSvg('<path d="M12 2.8l2.85 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.4l-5.72 3 1.1-6.37-4.63-4.5 6.4-.93z" fill="currentColor"/>'),
+  gear: wkkSvg(`<g fill="currentColor">${[0, 45, 90, 135].map((a) => `<rect x="10.2" y="2.6" width="3.6" height="18.8" rx="1" transform="rotate(${a} 12 12)"/>`).join('')}`
+    + '<circle cx="12" cy="12" r="6.6"/></g><circle cx="12" cy="12" r="2.6" fill="#4b4b4b"/>'),
+  help: wkkSvg('<circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="M9.6 9.6a2.5 2.5 0 0 1 4.9.5c0 1.7-2.5 1.9-2.5 3.6" stroke="#4b4b4b" stroke-width="2" fill="none" stroke-linecap="round"/>'
+    + '<circle cx="12" cy="17.1" r="1.2" fill="#4b4b4b"/>'),
+  down: wkkSvg('<path d="M6 9.5l6 6 6-6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'),
+  plus: wkkSvg('<circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M12 7.5v9M7.5 12h9" stroke="currentColor" stroke-width="1.6"/>'),
+  add: wkkSvg('<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
+  write: wkkSvg('<rect x="3.5" y="5.5" width="14" height="14" rx="1.5" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M10 14.2l.8-3 7.6-7.6 2.2 2.2-7.6 7.6z" fill="currentColor"/>'),
+  pin: wkkSvg('<path d="M8.5 3h7l-1.2 6.2 3.2 3.3H6.5l3.2-3.3z" fill="currentColor"/><path d="M12 12.5V21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  people: wkkSvg('<circle cx="9" cy="8.2" r="3.3" fill="currentColor"/><path d="M2.8 19.5c0-3.6 2.8-6.2 6.2-6.2s6.2 2.6 6.2 6.2z" fill="currentColor"/>'
+    + '<circle cx="16.8" cy="9.2" r="2.7" fill="currentColor" opacity=".7"/><path d="M15.8 13.6c3.1-.4 5.6 1.9 5.6 5.9h-4.6c0-2.4-.4-4.4-1-5.9z" fill="currentColor" opacity=".7"/>'),
+  more: wkkSvg('<circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/>'),
+  // 白い所に置く歯車（真ん中の穴を透かす。共通ヘッダーの gear は、穴を下段の濃い灰色で塗っている）
+  gearRing: wkkSvg('<circle cx="12" cy="12" r="5.4" stroke="currentColor" stroke-width="3.4" fill="none"/>'
+    + `<g fill="currentColor">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="10.4" y="2.2" width="3.2" height="4.4" rx=".8" transform="rotate(${a} 12 12)"/>`).join('')}</g>`),
+};
+// 部位の見出しの正方形の中の絵（白と薄い黄色）
+const WKK_CARD_I = {
+  notice: wkkSvg('<path d="M3 9.5v5h3.2l7.8 4.5v-14L6.2 9.5z" fill="#fff"/><path d="M17 8.5a4.6 4.6 0 0 1 0 7M19.4 6.2a8 8 0 0 1 0 11.6" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>'),
+  bell: wkkSvg('<path d="M12 3a6 6 0 0 0-6 6v4.6L4 17.2h16l-2-3.6V9a6 6 0 0 0-6-6zm-2.3 15.6a2.3 2.3 0 0 0 4.6 0z" fill="#fff59d"/>'),
+  bulb: wkkSvg('<path d="M12 2.8a6.2 6.2 0 0 0-3.7 11.2c.6.5 1 1.2 1 2V17h5.4v-1c0-.8.4-1.5 1-2A6.2 6.2 0 0 0 12 2.8z" fill="#fffbd1"/>'
+    + '<path d="M9.6 19.2h4.8M10.4 21.4h3.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'),
+  bubble: wkkSvg('<path d="M3.5 5h17v11H10l-4.5 4v-4h-2z" fill="#fff"/>'),
+  list: wkkSvg(`<g fill="#fff">${[5, 10.5, 16].map((y) => `<rect x="3.5" y="${y}" width="3.2" height="3.2"/><rect x="8.5" y="${y}" width="12" height="3.2"/>`).join('')}</g>`),
+  threads: wkkSvg('<path d="M2.5 4h13v8.5H8l-3.5 3v-3h-2z" fill="#fff"/><path d="M17.5 8h4v9h-2v3l-3.2-3H9.5v-2.5h8z" fill="#fff" opacity=".75"/>'),
+  people: wkkSvg('<circle cx="9" cy="8.2" r="3.3" fill="#fff"/><path d="M2.8 19.5c0-3.6 2.8-6.2 6.2-6.2s6.2 2.6 6.2 6.2z" fill="#fff"/>'
+    + '<circle cx="16.8" cy="9.2" r="2.7" fill="#fff" opacity=".75"/><path d="M15.8 13.6c3.1-.4 5.6 1.9 5.6 5.9h-4.6c0-2.4-.4-4.4-1-5.9z" fill="#fff" opacity=".75"/>'),
+  link: wkkSvg('<path d="M10.2 13.8a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1.3 1.3M13.8 10.2a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1.3-1.3" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/>'),
+};
+// アプリのアイコン（アプリの色の角の丸い四角に、白い書類の形）。c は AFLOW_COLORS の色
+const wkkAppIc = (c, cls = 'wkk-ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="3" fill="${c.line}"/>`
+  + `<path d="M7 4.5h7.5l3 3v12H7z" fill="#fff"/><path d="M9.2 10.5h6M9.2 13.5h6M9.2 16.5h4" stroke="${c.line}" stroke-width="1.4"/></svg>`;
+// スペースのアイコン（カバー画像の小さな絵。色の面と丸）
+const wkkSpaceIc = (c) => `<svg class="wkk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="2" fill="${c.line}"/>`
+  + '<circle cx="8" cy="9" r="4" fill="#fff" opacity=".45"/><circle cx="16.5" cy="16" r="5" fill="#fff" opacity=".25"/></svg>';
+// 顔写真（丸の中に人の形）
+const wkkAvatar = (bg = '#dfe6ec') => `<svg class="wkk-face" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="${bg}"/><circle cx="16" cy="12.5" r="5.6" fill="#fff"/>`
+  + '<path d="M5.6 26.6c1.9-4.6 5.8-7 10.4-7s8.5 2.4 10.4 7A15.8 15.8 0 0 1 5.6 26.6z" fill="#fff"/></svg>';
+// 一覧の 1 行（アイコン・名前・右の文字 extra）。attrs は押した時の印（wgo）
+const wkkRow = (attrs, icon, name, extra = '') => `<div class="wkk-row wk-go"${attrs} title="${esc(name)}">${icon}<span class="wkk-row-t">${esc(name)}</span>${extra}</div>`;
+const wkkNone = (text) => `<div class="wkk-none">${esc(text)}</div>`;
+// 行の並び（alt は 1 行ごとに交互にする色。alt-b は青、alt-g は灰色）。行がない時は empty の 1 行
+const wkkRows = (rows, empty, alt = '') => (rows.length ? `<div class="wkk-rows${alt ? ` ${alt}` : ''}">${rows.join('')}</div>` : wkkNone(empty));
+// 見出しの帯とドロップダウンと行の部位の高さ
+const wkkListH = (n) => WKK_CARD_H + WKK_DROP_H + Math.max(1, n) * WKK_ROW_H;
+// 部位の見出しの帯の右端の操作（試作品に入っていない所。name は通知に入れる名前）
+const wkkAct = (name, icon) => `<span class="wkk-card-a wk-go"${wgoNone(name)} title="${esc(name)}">${icon}</span>`;
+const wkkDrop = (label, name) => `<div class="wkk-drop wk-go"${wgoNone(name)} title="${esc(name)}"><span>${esc(label)}</span>${WKK_I.down}</div>`;
+const wkkMore = (name) => `<span class="wkk-more wk-go"${wgoNone(name)} title="${esc(name)}">•••</span>`;
+// 部位。見出しの帯（左に色付きの正方形のアイコン・見出しの文字・右端に操作のアイコン act）と中身
+const wkkCard = (cls, color, icon, title, body, act = '') => `<section class="wkk-card ${cls}"><h4 class="wkk-card-h"><span class="wkk-card-ic" style="background:${color}">${icon}</span>`
+  + `<span class="wkk-card-t">${esc(title)}</span>${act}</h4>${body}</section>`;
+// カバー画像の帯（色の面と丸。title は白い文字、right は右端の部位）
+const wkkCover = (color, title, right) => `<div class="wkk-cover" style="background-color:${color}"><b>${esc(title)}</b><span class="wkk-cover-r">${right}</span></div>`;
+
+// 共通ヘッダー（5-1）。上段（黄色）: ロゴの箱・ユーザーの区画。下段（濃い灰色）: ［サイドメニュー］［ポータル］［通知一覧］［ブックマーク］と、右に［設定］［ヘルプ］・検索欄。
+// AI と若葉のアイコンは、条件によって表示されるものなので描かない。search は検索欄の文字（スペースの画面は「スペース内検索」）
+function walkKtHeadHtml(search = '全体検索') {
+  const I = WKK_I;
+  const btn = (attrs, name, icon) => `<span class="wkk-hb wk-go"${attrs} title="${esc(name)}" aria-label="${esc(name)}">${icon}</span>`;
+  return `<div class="wkk-head"><div class="wkk-top"><span class="wkk-logo wk-go"${wgo('home')} title="ポータル">ロゴ</span>`
+    + `<span class="wkk-user wk-go"${wgoNone('ユーザーメニュー')} title="ユーザーメニュー">${wkkAvatar()}<span>ユーザー名</span>${I.down}</span></div>`
+    + `<div class="wkk-nav">${btn(wgo('menu'), 'サイドメニュー', I.menu)}${btn(wgo('home'), 'ポータル', I.home)}${btn(wgoNone('通知一覧'), '通知一覧', I.bell)}`
+    + `${btn(wgoNone('ブックマーク'), 'ブックマーク', I.star)}<span class="wkk-nav-r">${btn(wgoNone('設定'), '設定', I.gear)}${btn(wgoNone('ヘルプ'), 'ヘルプ', I.help)}`
+    + `<span class="wkk-search wk-go"${wgoNone(search)} title="${esc(search)}"><span>${esc(search)}</span><i>${BAND_ICONS.search}</i></span></span></div></div>`;
 }
-// kintone のポータル。左にお知らせ（見本の線）と未処理、右にスペース（アプリ）とアプリ（範囲の画面設計）
-function walkKtPortalHtml(scope) {
-  const spaces = scope.apps.map((a) => wkhTile('space', a.id, a.color, a.name));
-  const apps = scope.designs.map((d) => wkhTile('design', d.id, walkDesignColor(scope, d), d.name));
-  const band = `<div class="screen-band ktb">${walkKtTop('ポータル')}<div class="ktb-app"><span class="ktb-appicon"></span><span class="ktb-appname">ポータル</span></div></div>`;
-  const left = wkhCard('お知らせ', wkhLines(4)) + wkhCard('未処理', '<div class="wkh-empty">未処理のレコードはありません</div>');
-  const right = wkhCard('スペース', wkhGrid(spaces, 'スペースはありません'), { note: `${spaces.length} 件` })
-    + wkhCard('アプリ', wkhGrid(apps, 'アプリはありません'), { note: `${apps.length} 件` });
-  const h = 88 + 32 + 16 + 2 * WKH_HEAD + Math.max(100 + 52, wkhGridH(spaces.length) + wkhGridH(apps.length));
-  return wkhScreen('look-kt', h, `${band}<div class="wkh-body"><div class="wkh-col wkh-main">${left}</div><div class="wkh-col wkh-side">${right}</div></div>`);
+// サイドメニュー（共通ヘッダーの［サイドメニュー］で、共通ヘッダーの下の左に開く）。ポータル・スペース（範囲のアプリ）・アプリ（範囲の画面設計）を並べ、押すとその画面。
+// アプリの後の「ピープル」は、試作品に入っていない所の通知。［サイドメニュー］・✕・右の暗くした所を押すと閉じる
+function walkKtMenuHtml(scope) {
+  const spaces = scope.apps.map((a) => wkkRow(wgo('space', a.id), wkkSpaceIc(a.color), a.name));
+  const apps = scope.designs.map((d) => wkkRow(wgo('design', d.id), wkkAppIc(walkDesignColor(scope, d)), d.name));
+  return `<div class="wkk-dim wk-go"${wgo('menu')} title="サイドメニューを閉じる"></div><nav class="wkk-menu" aria-label="サイドメニュー">`
+    + `<div class="wkk-menu-h"><span>サイドメニュー</span><span class="wkk-menu-x wk-go"${wgo('menu')} title="サイドメニューを閉じる">✕</span></div>`
+    + wkkRow(wgo('home'), `<i class="wkk-ic wkk-home-ic">${WKK_I.home}</i>`, 'ポータル')
+    + `<h5>スペース</h5>${spaces.join('') || wkkNone('参加中のスペースはありません')}<h5>アプリ</h5>${apps.join('') || wkkNone('アプリはありません')}`
+    + `<div class="wkk-menu-sec">${wkkRow(wgoNone('ピープル'), `<i class="wkk-ic wkk-home-ic">${WKK_I.people}</i>`, 'ピープル')}</div></nav>`;
 }
-// kintone のスペースの画面（アプリ 1 つ）。場所の「ポータル」でポータルに戻る。右の関連アプリは、そのアプリの画面設計
-function walkKtSpaceHtml(scope, appId) {
+// kintone のホーム画面の .screen（共通ヘッダー・カバー画像の帯・2 列の本体〔高さ bodyH〕。サイドメニューを開いている時は重ねる）
+function walkKtScreen(scope, at, search, cover, left, right, bodyH) {
+  const h = WKK_HEAD_H + WKK_COVER_H + 2 * WKK_GAP + bodyH;
+  return wkhScreen('look-kt', h, walkKtHeadHtml(search) + cover
+    + `<div class="wkk-body"><div class="wkk-col wkk-main">${left}</div><div class="wkk-col wkk-side">${right}</div></div>${at.ktMenu ? walkKtMenuHtml(scope) : ''}`);
+}
+// 未処理の件数（見本の値。ステータスの数から最後のステータスを除いた数。1 より小さくしない）
+function walkPendCount(d) {
+  const it = d.items.find((x) => x.type === 'status');
+  const states = it && isObj(it.props) && Array.isArray(it.props.states) ? it.props.states : [];
+  return Math.max(1, states.length - 1);
+}
+// kintone のレコードの題名の見本（通知のカードの題名と、詳細の画面のパンくずの「レコード: 〇〇」）。最初の文字（1 行）の項目のサンプル値（walkItemSamples）。
+// サンプル値がない時は、その項目の名前（例「顧客名」。2 行目のアプリ名と同じ文字を 2 行続けないため）。文字（1 行）の項目がない時は、画面設計の名前
+function walkKtRecordTitle(d) {
+  const samples = walkItemSamples(d, 0);
+  if (samples.length) return samples[0];
+  const it = (d.items || []).find((x) => x.type === 'text1');
+  return it ? it.name : d.name;
+}
+// 通知のカード（アプリのアイコン・太字の題名〔walkKtRecordTitle〕・アプリ名〔画面設計の名前〕・「レコードが追加されました。」・時刻と「by ユーザー名」）。押すと詳細の画面
+const wkkNoteHtml = (scope, d) => `<div class="wkk-note wk-go"${wgo('design', d.id, 'detail')} title="${esc(d.name)}">${wkkAppIc(walkDesignColor(scope, d), 'wkk-note-ic')}`
+  + `<div class="wkk-note-b"><b>${esc(walkKtRecordTitle(d))}</b><small>${esc(d.name)}</small><p>レコードが追加されました。</p><time>${WKK_TIME}　by ユーザー名</time></div></div>`;
+// ポータル（5-2）。カバー画像の帯の下に 2 列（左 約 6 割に［お知らせ］［通知］、右 約 4 割に［未処理］［スペース］［アプリ］）。
+// 通知は画面設計ごとに 1 件（最大 6 件。押すと詳細の画面）。未処理はステータスの項目がある画面設計で、ない時は部位ごと描かない（実際の画面と同じ）
+function walkKtPortalHtml(scope, at = {}) {
+  const C = WKK_COLORS, K = WKK_CARD_I;
+  const info = wkkCard('wkk-c-info', C.notice, K.notice, 'お知らせ',
+    `<div class="wkk-info"><p>■ ${esc(scope.label)} の試作品</p><p>スペースとアプリを押すと、その画面へ移ります。</p></div><div class="wkk-info-f"><span>${WKK_TIME}</span><span>ユーザー名</span></div>`,
+    wkkAct('お知らせの編集', WKK_I.write));
+  const notes = scope.designs.slice(0, WKK_NOTE_MAX).map((d) => wkkNoteHtml(scope, d));
+  const bar = `<div class="wkk-note-bar"><span class="wkk-note-all wk-go"${wgoNone('通知の絞り込み')} title="通知の絞り込み"><span>すべて</span>${WKK_I.down}</span>`
+    + `<span class="wkk-tab on">未読</span><span class="wkk-tab wk-go"${wgoNone('既読の通知')} title="既読の通知">既読</span></div>`;
+  const notice = wkkCard('wkk-c-notice', C.bell, K.bell, '通知', bar + (notes.length ? `<div class="wkk-notes">${notes.join('')}</div>` : wkkNone('未読の通知はありません')));
+  const pend = scope.designs.filter((d) => d.items.some((x) => x.type === 'status'));
+  const pendRow = (d) => wkkRow(wgo('design', d.id), `<span class="wkk-ic-wrap">${wkkAppIc(walkDesignColor(scope, d))}<b class="wkk-badge">${walkPendCount(d)}</b></span>`, d.name);
+  const pendCard = pend.length ? wkkCard('wkk-c-pend', C.pend, K.bulb, '未処理', wkkRows(pend.map(pendRow), '')) : '';
+  const spaces = wkkCard('wkk-c-space', C.space, K.bubble, 'スペース', wkkDrop('参加中のスペース', 'スペースの絞り込み')
+    + wkkRows(scope.apps.map((a) => wkkRow(wgo('space', a.id), wkkSpaceIc(a.color), a.name)), '参加中のスペースはありません'), wkkAct('スペースの作成', WKK_I.plus));
+  const apps = wkkCard('wkk-c-app', C.app, K.list, 'アプリ', wkkDrop('すべてのアプリ', 'アプリの絞り込み')
+    + wkkRows(scope.designs.map((d) => wkkRow(wgo('design', d.id), wkkAppIc(walkDesignColor(scope, d)), d.name)), 'アプリはありません', 'alt-b'), wkkAct('アプリの作成', WKK_I.plus));
+  const hL = WKK_CARD_H + WKK_INFO_H + 32 + WKK_GAP + WKK_CARD_H + WKK_NOTE_BAR_H + (notes.length ? Math.ceil(notes.length / 2) * WKK_NOTE_H : WKK_ROW_H);
+  const hR = (pend.length ? WKK_CARD_H + pend.length * WKK_ROW_H + WKK_GAP : 0) + wkkListH(scope.apps.length) + WKK_GAP + wkkListH(scope.designs.length);
+  return walkKtScreen(scope, at, '全体検索', wkkCover(WKK_PORTAL_COVER, 'ポータル', wkkMore('ポータルの設定')), info + notice, pendCard + spaces + apps, Math.max(hL, hR));
+}
+// スペースの画面（5-3。アプリ 1 つ）。カバー画像の帯（スペース名・公開スペース・お気に入りに追加・…）、左に［お知らせ］、右に［スレッド］［アプリ］［ピープル］［関連リンク］。
+// パンくずは置かない（実際の画面と同じ）。アプリの行を押すと、その画面設計の一覧の画面。ほかは「〇〇は、この試作品には入っていません」
+function walkKtSpaceHtml(scope, appId, at = {}) {
   const a = scope.apps.find((x) => x.id === appId);
-  if (!a) return walkKtPortalHtml(scope);
-  const crumb = `<span class="wk-go"${wgo('home')}>ポータル</span> ＞ ${esc(a.name)}`;
-  const band = `<div class="screen-band ktb">${walkKtTop(crumb)}<div class="ktb-app"><span class="ktb-appicon" style="background:${a.color.line}"></span>`
-    + `<span class="ktb-appname">${esc(a.name)}</span><span class="ktb-view">スペース</span></div></div>`;
-  const tiles = a.designs.map((d) => wkhTile('design', d.id, a.color, d.name));
-  const left = wkhCard('スペースのお知らせ', wkhLines(3)) + wkhCard('スレッド', wkhLines(2));
-  const right = wkhCard('関連アプリ', wkhGrid(tiles, 'このスペースにアプリはありません'), { note: `${tiles.length} 件` });
-  const h = 88 + 32 + Math.max(16 + 2 * WKH_HEAD + 76 + 54, WKH_HEAD + wkhGridH(tiles.length));
-  return wkhScreen('look-kt', h, `${band}<div class="wkh-body"><div class="wkh-col wkh-main">${left}</div><div class="wkh-col wkh-side">${right}</div></div>`);
+  if (!a) return walkKtPortalHtml(scope, at);
+  const C = WKK_COLORS, K = WKK_CARD_I;
+  const cover = wkkCover(a.color.line, a.name, '<span class="wkk-pub">公開<br>スペース</span>'
+    + `<span class="wkk-fav wk-go"${wgoNone('お気に入り')} title="お気に入りに追加">${WKK_I.pin}<span>お気に入り<br>に追加</span></span>${wkkMore('スペースの設定')}`);
+  const info = wkkCard('wkk-c-info', C.bell, K.bell, 'お知らせ', `<div class="wkk-info"><p>${esc(a.name)}のスペースです。</p></div>`, wkkAct('お知らせの編集', WKK_I.write));
+  const thread = wkkCard('wkk-c-thread', C.thread, K.threads, 'スレッド', wkkRow(wgoNone('スレッド'), '', 'スレッド', `<time>12/1 ${WKK_TIME}</time>`), wkkAct('スレッドの作成', WKK_I.plus));
+  const apps = wkkCard('wkk-c-app', C.app, K.list, 'アプリ', wkkDrop('すべてのアプリ', 'アプリの絞り込み')
+    + wkkRows(a.designs.map((d) => wkkRow(wgo('design', d.id), wkkAppIc(a.color), d.name)), 'このスペースにアプリはありません', 'alt-g'), wkkAct('アプリの作成', WKK_I.plus));
+  const faces = ['#dfe6ec', '#e8e0d4', '#dbe7dc'].map((bg) => `<span class="wkk-person">${wkkAvatar(bg)}<span>ユーザー名</span></span>`).join('');
+  const people = wkkCard('wkk-c-people', C.people, K.people, 'ピープル', `<div class="wkk-people wk-go"${wgoNone('ピープル')} title="ピープル"><small>メンバー</small><div>${faces}</div></div>`,
+    wkkAct('メンバーの追加', WKK_I.plus));
+  const links = wkkCard('wkk-c-link', C.link, K.link, '関連リンク', wkkRow(wgoNone('関連リンク'), '<i class="wkk-ic wkk-link-ic"></i>', '業務マニュアル'), wkkAct('関連リンクの追加', WKK_I.plus));
+  const hR = WKK_CARD_H + WKK_ROW_H + WKK_GAP + wkkListH(a.designs.length) + WKK_GAP + WKK_CARD_H + WKK_PEOPLE_H + WKK_GAP + WKK_CARD_H + WKK_ROW_H;
+  return walkKtScreen(scope, at, 'スペース内検索', cover, info, thread + apps + people + links, Math.max(WKK_CARD_H + WKK_INFO_H, hR));
+}
+// 画面設計の画面に共通ヘッダーを置くか。kintone の範囲の画面設計の画面（見た目が Salesforce のもの・お客さまポータルの画面・スマホの画面を除く。
+// その 3 つは、kintone の共通ヘッダーの付かない別の画面のため。Claude の判断）
+const walkKtHeadOn = (d, s) => walkDesignTarget(d.id) === 'kintone' && lookOf(d).id !== 'salesforce' && !isPortalScreen(s) && s.device !== 'phone';
+// 画面設計の画面の HTML。共通ヘッダーを置く画面は、共通ヘッダーと画面を .wk-page に入れる（fitWalk が合わせて縮める）。ほかは画面だけ
+function walkPageHtml(d, s, html) {
+  if (!walkKtHeadOn(d, s)) return html;
+  const scope = walkScope(store.state, 'kintone');
+  return `<div class="wk-page wkk-page" style="width:${s.width}px;height:${WKK_HEAD_H + s.height}px">${walkKtHeadHtml()}${html}${walk.ktMenu ? walkKtMenuHtml(scope) : ''}</div>`;
+}
+// kintone の画面設計の画面の帯を、実際のアプリの帯の形に描き直す（操作確認モードの中だけ。高さ 88 は変えない。編集の画面と PDF の帯は bandHtml のまま）。
+// 1 行目（灰色）: アプリのアイコン（アプリの色）・太字の画面設計の名前。
+// 2 行目: パンくず「家 ＞ スペース: 〇〇 ＞ アプリ: 〇〇」（（アプリ未登録）の画面設計は「家 ＞ アプリ: 〇〇」）。画面種別が詳細と編集の画面では、続けて
+// 「一覧: （すべて） ＞ レコード: 〇〇」（〇〇は walkKtRecordTitle）。家 → ポータル、スペース → スペースの画面、アプリと（すべて）→ 一覧の画面。
+// 2 行目の右端: ［レコードを追加する］（灰色の丸の＋）、画面種別が詳細の画面では［レコードを編集する］（灰色の枠の鉛筆）、［アプリの設定］（歯車）・［オプション］（…）。
+// 歯車と…は、試作品に入っていない所の通知
+function walkKtBand(band, d, s, scope, app) {
+  const color = app ? app.color : walkDesignColor(scope, d);
+  const kind = s ? screenKindOf(s) : 'other';
+  const sep = '<svg class="wkk-sep" viewBox="0 0 12 45" preserveAspectRatio="none" aria-hidden="true"><path d="M1 0l10 22.5L1 45" stroke="#d3d8d8" fill="none"/></svg>';
+  const cr = (label, inner) => `${sep}<span class="wkk-cr">${label}: ${inner}</span>`;
+  const link = (attrs, text) => `<span class="wk-go"${attrs}>${esc(text)}</span>`;
+  const space = app ? cr('スペース', link(wgo('space', app.id), app.name)) : '';
+  const rec = kind === 'detail' || kind === 'edit' ? cr('一覧', link(wgo('design', d.id), '（すべて）')) + cr('レコード', esc(walkKtRecordTitle(d))) : '';
+  const tool = (cls, attrs, name, icon) => `<span class="wkk-tool${cls} wk-go"${attrs} title="${esc(name)}">${icon}</span>`;
+  const tools = tool(' wkk-add', wgo('design', d.id, 'add'), 'レコードを追加する', WKK_I.add)
+    + (kind === 'detail' ? tool(' wkk-edit', wgo('design', d.id, 'edit'), 'レコードを編集する', WKK_I.write) : '')
+    + tool('', wgoNone('アプリの設定'), 'アプリの設定', WKK_I.gearRing) + tool('', wgoNone('オプション'), 'オプション', WKK_I.more);
+  band.classList.add('wkk-band');
+  band.innerHTML = `<div class="wkk-app"><span class="wkk-app-ic">${wkkAppIc(color)}</span><b class="wkk-app-n">${esc(d.name)}</b></div>`
+    + `<div class="wkk-crumb"><span class="wkk-cr-home wk-go"${wgo('home')} title="ポータル">${WKK_I.home}</span>${space}${cr('アプリ', link(wgo('design', d.id), d.name))}${rec}`
+    + `<span class="wkk-tools">${tools}</span></div>`;
 }
 
-// Salesforce の帯（今の Salesforce の帯と同じ 2 行の形）。アプリケーションランチャーの印・アプリの名前・タブ「ホーム」とアプリの画面設計の名前
-function walkSfBandHtml(app) {
+// ── Salesforce のヘッダー・ホーム・クイックビュー・アプリケーションランチャー（v2.1.0 段階 4。v2.1.0_開発計画.md の 5-4〜5-6）──
+// 実際の画面（Lightning の Sales アプリのホーム）と同じ部位・並び・文言にする（ロゴは点線の「ロゴ」の箱、アイコンは形と色を似せて描く）。
+// 押せる所: ロゴ・タブ「ホーム」・アプリ → ホーム、タブ・すべての項目 → 一覧の画面、レコード名 → 詳細の画面、3×3 の点 → クイックビュー、
+// ［すべて表示］→ アプリケーションランチャー。検索欄・アイコン・ニュース・今日の行動・今日の ToDo・アシスタントのボタンは、試作品に入っていない所の通知。
+// カードの高さは、中身の行の数から決めて style に書く（jsdom では要素の大きさを測れないため。ホーム画面の高さも同じ数から決める）
+const SF_GAP = 12; // カードの間と、本文の上下の余白
+const SF_HEAD = 44; // カードの見出しの高さ
+const SF_FOOT = 34; // カードの下の行（「すべて表示」など）の高さ
+const SF_PAD = 8; // カードの下の余白
+const SF_EMPTY_H = 52; // 「〜はありません」の行の高さ
+const SF_PERF_H = SF_HEAD + 30 + 140 + 24 + SF_PAD; // 四半期パフォーマンス（金額の行・グラフ・凡例）
+const SF_NEWS_H = SF_HEAD + 118 + SF_FOOT; // ニュース（記事のカード 3 枚）
+const SF_DAY_H = SF_HEAD + 2 * 44 + SF_FOOT; // 今日の行動・今日の ToDo（2 行）
+const SF_RECENT_MAX = 5; // 最近使ったデータの行の数の上限
+const SF_DEALS_MAX = 3; // 主要な商談の行の数の上限
+const SF_ASSIST_MAX = 4; // アシスタントのカードの数の上限
+const SF_CHEVRON = bandSvg('<path d="M7 10l5 5 5-5"/>');
+const SF_ICONS = {
+  pencil: bandSvg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  refresh: bandSvg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),
+  left: bandSvg('<path d="M14 7l-5 5 5 5"/>'),
+  right: bandSvg('<path d="M10 7l5 5-5 5"/>'),
+  close: bandSvg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  share: bandSvg('<path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/>'),
+  flag: bandSvg('<path d="M5 21V4h11l-2 4 2 4H5"/>'),
+  grip: `<svg viewBox="0 0 8 16" fill="#b0adab" aria-hidden="true">${[2, 6].flatMap((x) => [3, 8, 13].map((y) => `<circle cx="${x}" cy="${y}" r="1.3"/>`)).join('')}</svg>`,
+};
+// アシスタントの表示がない時の線画と文（実際の画面と同じ空の表示）
+const SF_ASSIST_NONE = '<div class="wsf-as-none"><svg viewBox="0 0 120 80" fill="none" stroke="#b0adab" stroke-width="2" stroke-linecap="round" aria-hidden="true">'
+  + '<path d="M10 72h100"/><path d="M44 40h28v18a10 10 0 0 1-10 10h-8a10 10 0 0 1-10-10z"/><path d="M72 46h5a6 6 0 0 1 0 12h-5"/><path d="M53 32c-3-4 3-6 0-10M63 32c-3-4 3-6 0-10"/></svg>'
+  + '<span>お知らせはありません。しばらくしてからもう一度確認してください。</span></div>';
+// ニュース・今日の行動・今日の ToDo・アシスタント・主要な商談の見本（架空の文。ニュース・今日の行動・今日の ToDo は、押すと試作品に入っていない所の通知）
+const SF_NEWS = [
+  ['業界ニュース', '空調設備の更新需要、来年度も堅調の見通し', '業界団体の調査では、オフィスビルの空調設備を更新する計画が前年より増えています。', 'ニュースサイト · 2 時間前'],
+  ['製造業ニュース', '部品メーカー各社、物流の効率化を進める', '配送の回数を減らすため、複数の会社で共同配送を始める動きが広がっています。', 'ニュースサイト · 5 時間前'],
+  ['IT ニュース', '中小企業のクラウド利用、3 年で 2 倍に', '業務アプリをクラウドで使う中小企業が増え、紙の書類を減らす取り組みが進んでいます。', 'ニュースサイト · 1 日前'],
+];
+const SF_EVENTS = [['10:00', '定例ミーティング', '11:00'], ['14:00', '訪問の準備', '15:00']];
+const SF_TODOS = ['見積書を送る', '訪問の日程を決める'];
+const SF_ASSIST = [
+  { title: '30 日間活動がありません', color: '#fcb95b', button: '新規行動' },
+  { title: '期限を過ぎた ToDo があります', color: '#fcb95b', button: '' },
+  { title: '今日割り当てられました', color: '#f88962', button: 'メール' },
+  { title: '完了予定日が近づいています', color: '#fcb95b', button: '新規行動' },
+];
+const SF_DEAL_AMOUNTS = ['¥2,500,000', '¥1,800,000', '¥1,200,000'];
+
+const sfInitial = (name) => esc([...String(name)][0] || '');
+// アプリ・オブジェクトの色付きのアイコン（頭文字を白で描く）
+const walkSfAppIcon = (color, name, cls = 'wsf-appic') => `<i class="${cls}" style="background:${color.line}">${sfInitial(name)}</i>`;
+// 試作品に入っていない所（押すと「〇〇は、この試作品には入っていません」）
+const walkSfNone = (cls, name, inner) => `<span class="${cls} wk-go"${wgoNone(name)} title="${esc(name)}">${inner}</span>`;
+// レコード名のリンク（押すと、その画面設計の詳細の画面）
+const walkSfRec = (d, name, cls = 'wsf-link') => `<span class="${cls} wk-go"${wgo('design', d.id, 'detail')} title="${esc(name)}">${esc(name)}</span>`;
+// 今日から days 日後の日付（2026/12/15 の形）
+const walkSfDate = (days = 0) => { const t = new Date(Date.now() + days * 864e5); return `${t.getFullYear()}/${t.getMonth() + 1}/${t.getDate()}`; };
+// カード（白地・角丸・薄い灰色の枠）。h はカードの高さ、right は見出しの右に置く部位
+const walkSfCard = (cls, title, inner, h, right = '') => `<section class="wsf-card ${cls}" style="height:${h}px"><h4><span>${esc(title)}</span>${right}</h4>${inner}</section>`;
+// カードの下の行（左にリンクの文字、right は右に置く部位）
+const walkSfFoot = (text, attrs, right = '') => `<div class="wsf-foot"><span class="wk-go"${attrs}>${esc(text)}</span>${right}</div>`;
+
+// 画面設計の n 番目の文字（1 行）の項目のサンプル値（入力欄のサンプル値と、レコード一覧のその列の行。同じ値は 1 つにする）
+function walkItemSamples(d, n = 0) {
+  const it = (d.items || []).filter((x) => x.type === 'text1')[n];
+  const out = [];
+  if (!it) return out;
+  const add = (v) => { const t = str(v).trim(); if (t && !out.includes(t)) out.push(t); };
+  d.screens.forEach((s) => (s.parts || []).forEach((p) => {
+    if (p.itemId === it.id) add(p.sample);
+    if (p.type !== 'table' || p.tableKind !== 'records' || !isObj(p.props) || !isObj(p.view) || !isObj(p.view.samples)) return;
+    (p.props.columns || []).filter((c) => c && c.ref && c.ref.itemId === it.id)
+      .forEach((c) => (Array.isArray(p.view.samples[c.id]) ? p.view.samples[c.id] : []).forEach(add));
+  }));
+  return out;
+}
+// レコードの名前の見本（最初の文字（1 行）の項目のサンプル値。ない時は画面設計の名前）
+const walkRecordNames = (d) => { const a = walkItemSamples(d, 0); return a.length ? a : [d.name]; };
+// お客さま向けのポータルサイトの画面設計（一覧の画面〔ない時は最初の画面〕のヘッダーの形がお客さまポータル）。ナビゲーションバーのタブとホームの行に並べない
+// （実際の Salesforce でも、お客さま向けのサイトはアプリのタブではないため。アプリケーションランチャーのすべての項目・画面一覧・移動先からは移れる）
+const walkIsPortalDesign = (d) => isPortalScreen(screenOfKind(d, 'list') || walkFirstScreen(d));
+// ホームのレコードの行（最近使ったデータ・主要な商談・アシスタント・今日の ToDo）に並べる画面設計。今のアプリの画面設計を先に、次に範囲のほかの画面設計。
+// お客さま向けのポータルサイトの画面設計と、詳細の画面（画面種別が詳細）がない画面設計は除く（レコード名を押すと詳細の画面へ移るため。
+// ダッシュボードのように画面種別がホームの画面だけの画面設計を並べると、押しても移らない）
+const walkSfDesigns = (scope, app) => [...app.designs, ...scope.designs.filter((d) => !app.designs.some((x) => x.id === d.id))]
+  .filter((d) => !walkIsPortalDesign(d) && screenOfKind(d, 'detail'));
+// ナビゲーションバーに並べるアプリ（画面設計を入れているアプリ。アプリに入っていない画面設計は（アプリ未登録）の扱い）
+function walkSfNavApp(scope, d) {
+  return walkAppPick(scope, d.id) || { id: null, name: LONE_GROUP_NAME, color: WALK_LONE_COLOR, designs: scope.lone };
+}
+// ナビゲーションバーのタブ（v2.1.0 段階 4。アプリごとに 1 つで、どの画面でも同じ）。「ホーム」と、アプリの画面設計（お客さま向けのポータルサイトの画面設計は除く）。
+// cur は今の画面設計（ホームでは null）で、そのタブに下線を付け、数の上限 BAND_TABS_MAX を超える時も末尾に必ず表示する。homeId は「ホーム」のタブで移るアプリ
+function walkSfTabsHtml(app, cur = null, homeId = app.id) {
+  const max = BAND_TABS_MAX - 1;
+  let list = app.designs.filter((d) => !walkIsPortalDesign(d)).slice(0, max);
+  if (cur && !list.some((d) => d.id === cur.id)) list = [...list.slice(0, max - 1), cur];
+  const tab = (d) => `<span class="sfb-tab wk-go${cur && d.id === cur.id ? ' on' : ''}"${wgo('design', d.id)}>${esc(d.name)}${SF_TAB_CHEV}</span>`;
+  return `<span class="sfb-tab wk-go${cur ? '' : ' on'}"${wgo('home', homeId)}>ホーム</span>${list.map(tab).join('')}`;
+}
+
+// ヘッダー（白い 1 段）。ロゴ → ホーム（homeId はホームのアプリ。空なら今の画面設計を入れているアプリ）。検索欄とアイコンは、試作品に入っていない所
+function walkSfTopHtml(homeId = '') {
   const I = BAND_ICONS;
-  const tabs = [`<span class="sfb-tab on wk-go"${wgo('home', app.id)}>ホーム</span>`]
-    .concat(app.designs.slice(0, BAND_TABS_MAX - 1).map((d) => `<span class="sfb-tab wk-go"${wgo('design', d.id)}>${esc(d.name)} <small>▾</small></span>`));
-  return `<div class="screen-band sfb"><div class="sfb-top"><span class="sfb-logo">ロゴ</span><span class="sfb-search">${I.search}<span>検索…</span></span>`
-    + `<span class="sfb-icons">${I.star}${I.plus}${I.help}${I.gear}${I.bell}<span class="sfb-avatar"></span></span></div>`
-    + `<div class="sfb-nav"><span class="sfb-waffle wk-go"${wgo('launcher', app.id)} title="アプリケーションランチャー">${I.waffle}</span>`
-    + `<span class="sfb-app">${esc(app.name)}</span>${tabs.join('')}</div></div>`;
+  const fav = `<span class="wsf-fav wk-go"${wgoNone('お気に入り')} title="お気に入り"><i>${I.star}</i><i>${SF_CHEVRON}</i></span>`;
+  const icons = [['グローバルアクション', I.plus], ['ヘルプ', I.help], ['設定', I.gear], ['通知', I.bell]].map(([n, svg]) => walkSfNone('wsf-hic', n, svg)).join('');
+  return `<div class="sfb-top"><span class="sfb-logo wk-go"${wgo('home', homeId)} title="ホーム">ロゴ</span>${walkSfNone('sfb-search', '検索', `${I.search}<span>検索...</span>`)}`
+    + `<span class="sfb-icons">${fav}${icons}${walkSfNone('sfb-avatar', 'ユーザーメニュー', '')}</span></div>`;
 }
-// 四半期の実績の空の図（目盛りの線・軸・目標の点線）
-const WALK_SF_CHART = `<svg class="wkh-chart" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">`
-  + [30, 80, 130].map((y) => `<line x1="40" y1="${y}" x2="590" y2="${y}" stroke="#e5e5e5"/>`).join('')
-  + '<line x1="40" y1="60" x2="590" y2="60" stroke="#ba0517" stroke-dasharray="6 5"/>'
-  + '<path d="M40 20V180H590" fill="none" stroke="#c9c9c9"/></svg>';
-// Salesforce のホームの中身（帯と本文）と高さ
+const SF_TAB_CHEV = `<small class="wsf-chev">${SF_CHEVRON}</small>`;
+// ナビゲーションバー（3×3 の点〔クイックビュー〕・アプリの名前・タブ）。ホーム画面と画面設計の画面で同じ形
+const walkSfNavHtml = (app, tabs) => `<div class="sfb-nav"><span class="sfb-waffle wk-go"${wgo('quick')} title="アプリケーションランチャー">${BAND_ICONS.waffle}</span>`
+  + `<span class="sfb-app">${esc(app.name)}</span>${tabs}</div>`;
+// ホーム画面のヘッダーとナビゲーションバー（タブ「ホーム」に青い線）
+const walkSfBandHtml = (app) => `<div class="screen-band sfb">${walkSfTopHtml(app.id)}${walkSfNavHtml(app, walkSfTabsHtml(app))}</div>`;
+
+// 四半期パフォーマンスのグラフ（縦軸 500K〜0・今の四半期の 3 か月。目標の線〔緑〕と、完了済み〔橙〕・完了済みと進行中の合計〔青緑〕の 0 の線）
+function walkSfChartHtml() {
+  const now = new Date();
+  const q0 = Math.floor(now.getMonth() / 3) * 3;
+  const start = new Date(now.getFullYear(), q0, 1), end = new Date(now.getFullYear(), q0 + 3, 1);
+  const x = (frac) => Math.round(52 + frac * 736);
+  const today = x(Math.min(1, (now - start) / (end - start)));
+  const grid = ['500K', '400K', '300K', '200K', '100K', '0'].map((label, i) => `<text x="44" y="${14 + i * 22}" text-anchor="end">${label}</text>`
+    + `<line x1="52" y1="${10 + i * 22}" x2="788" y2="${10 + i * 22}" stroke="${i === 5 ? '#c9c9c9' : '#e5e5e5'}"/>`).join('');
+  const months = [0, 1, 2].map((i) => `<text x="${x(i / 3)}" y="136"${i ? ' text-anchor="middle"' : ''}>${((q0 + i) % 12) + 1} 月</text>`).join('');
+  return `<svg class="wsf-chart" viewBox="0 0 800 140" font-size="11" fill="#747474" aria-hidden="true">${grid}${months}`
+    + '<line x1="52" y1="32" x2="788" y2="32" stroke="#04844b" stroke-width="2"/>'
+    + `<line x1="52" y1="120" x2="${today}" y2="120" stroke="#06a59a" stroke-width="4"/><line x1="52" y1="120" x2="${today}" y2="120" stroke="#ff9a3c" stroke-width="2"/></svg>`;
+}
+// 四半期パフォーマンス（全幅。金額の行と鉛筆・右上に時刻と更新のボタン・グラフ・凡例）
+function walkSfPerfHtml() {
+  const stat = (label, value) => `<span class="wsf-stat"><small>${esc(label)}</small><b>${esc(value)}</b></span>`;
+  const right = `<span class="wsf-head-r"><span>本日 9:00 時点</span>${walkSfNone('wsf-ibtn', '更新', SF_ICONS.refresh)}</span>`;
+  const stats = `<div class="wsf-stats">${stat('完了済み', '¥0')}${stat('進行中 (>70%)', '¥0')}${stat('目標', '¥400,000')}${walkSfNone('wsf-pen', '目標の編集', SF_ICONS.pencil)}</div>`;
+  const legend = [['#ff9a3c', '完了済み'], ['#04844b', '目標'], ['#06a59a', '完了済み + 進行中 (>70%)']].map(([c, n]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('');
+  return walkSfCard('wsf-perf', '四半期パフォーマンス', `${stats}${walkSfChartHtml()}<div class="wsf-legend">${legend}</div>`, SF_PERF_H, right);
+}
+// ニュース（全幅。記事のカード 3 枚・左右の矢印・「ニュースをさらに表示」）
+function walkSfNewsHtml() {
+  const none = wgoNone('ニュース');
+  const cards = SF_NEWS.map(([cat, title, body, src]) => `<div class="wsf-article wk-go"${none}><small><span>${esc(cat)}</span><span class="wsf-art-ic">${SF_ICONS.share}${SF_ICONS.flag}</span></small>`
+    + `<b>${esc(title)}</b><p>${esc(body)}</p><em>${esc(src)}</em></div>`).join('');
+  const arrows = `<span class="wsf-arrows">${walkSfNone('wsf-ibtn', 'ニュース', SF_ICONS.left)}${walkSfNone('wsf-ibtn', 'ニュース', SF_ICONS.right)}</span>`;
+  return walkSfCard('wsf-news', 'ニュース', `<div class="wsf-news-row">${cards}</div>${walkSfFoot('ニュースをさらに表示', none, arrows)}`, SF_NEWS_H);
+}
+// 今日の行動（行＝時刻・行動名・終わりの日時。下に「カレンダーを表示」）
+function walkSfEventsHtml() {
+  const rows = SF_EVENTS.map(([from, name, to]) => `<li><span class="wsf-time">${from}</span><div><span class="wsf-link wk-go"${wgoNone('今日の行動')}>${esc(name)}</span>`
+    + `<span class="wsf-sub">${walkSfDate()} ${to}</span></div></li>`).join('');
+  return walkSfCard('wsf-ev', '今日の行動', `<ul class="wsf-rows">${rows}</ul>${walkSfFoot('カレンダーを表示', wgoNone('カレンダー'))}`, SF_DAY_H);
+}
+// 今日の ToDo（行＝チェックボックス・ToDo 名・関連先のレコード名〔押すと詳細の画面〕。下に「すべて表示」）
+function walkSfTodoHtml(designs) {
+  const rows = SF_TODOS.map((name, i) => {
+    const d = designs[i];
+    const rel = d ? walkSfRec(d, walkRecordNames(d)[0], 'wsf-rel') : '';
+    return `<li>${walkSfNone('wsf-check', 'ToDo の完了', '')}<div><span class="wsf-link wk-go"${wgoNone('ToDo の詳細')}>${esc(name)}</span>${rel}</div></li>`;
+  }).join('');
+  return walkSfCard('wsf-todo', '今日の ToDo', `<ul class="wsf-rows">${rows}</ul>${walkSfFoot('すべて表示', wgoNone('ToDo の一覧'))}`, SF_DAY_H);
+}
+// 最近使ったデータ（行＝オブジェクトのアイコン〔アプリの色〕とレコード名。画面設計ごとに 1 行）
+function walkSfRecentHtml(scope, list, h) {
+  const rows = list.map((d) => `<li>${walkSfAppIcon(walkDesignColor(scope, d), d.name, 'wsf-objic')}${walkSfRec(d, walkRecordNames(d)[0])}</li>`).join('');
+  return walkSfCard('wsf-recent-card', '最近使ったデータ', rows ? `<ul class="wsf-rows wsf-recent">${rows}</ul>` : '<div class="wsf-empty">最近使ったデータはありません</div>', h);
+}
+// 主要な商談の行（名前に「商談」を含む画面設計のサンプル値を先に、次にほかの画面設計のサンプル値。取引先名は 2 番目の文字の項目のサンプル値）
+function walkSfDealRows(designs) {
+  const order = [...designs.filter((d) => /商談/.test(d.name)), ...designs.filter((d) => !/商談/.test(d.name))];
+  return order.flatMap((d) => {
+    const acc = walkItemSamples(d, 1);
+    return walkRecordNames(d).map((name, i) => ({ d, name, acc: acc[i] || acc[0] || '' }));
+  }).slice(0, SF_DEALS_MAX);
+}
+// 主要な商談（行＝番号・商談名〔押すと詳細の画面〕・取引先名と日付と金額）
+function walkSfDealsHtml(rows, h) {
+  const li = rows.map((r, i) => `<li><span class="wsf-no">${i + 1}.</span><div>${walkSfRec(r.d, r.name)}`
+    + `<span class="wsf-sub">${esc([r.acc, walkSfDate(10 + i * 8), SF_DEAL_AMOUNTS[i]].filter(Boolean).join(' · '))}</span></div></li>`).join('');
+  return walkSfCard('wsf-deals-card', '主要な商談', li ? `<ul class="wsf-rows wsf-deals">${li}</ul>` : '<div class="wsf-empty">主要な商談はありません</div>', h);
+}
+// アシスタント（右の列。画面設計ごとに 1 枚、最大 4 枚。カード＝色付きのアイコン・見出し・×・レコード名・画面設計の名前・ボタン）。表示するものがない時は空の表示。
+// レコード名の下は画面設計の名前（サンプル値がなく、レコード名が画面設計の名前の時は、画面設計を入れているアプリの名前）
+function walkSfAssistHtml(scope, designs) {
+  const list = designs.slice(0, SF_ASSIST_MAX).map((d, i) => ({ d, rec: walkRecordNames(d)[0], ...SF_ASSIST[i] }));
+  const itemH = (x) => (x.button ? 124 : 92);
+  const sub = (x) => (x.rec !== x.d.name ? x.d.name : (walkAppOfDesign(scope, x.d.id) || { name: '' }).name);
+  const item = (x) => `<li style="height:${itemH(x)}px"><div class="wsf-as-top"><i class="wsf-asic" style="background:${x.color}">${BAND_ICONS.star}</i>`
+    + `<span>${esc(x.title)}</span>${walkSfNone('wsf-as-x', 'カードを閉じる操作', SF_ICONS.close)}</div>`
+    + `${walkSfRec(x.d, x.rec)}<span class="wsf-sub">${esc(sub(x))}</span>${x.button ? walkSfNone('wsf-as-btn', x.button, esc(x.button)) : ''}</li>`;
+  const h = SF_HEAD + (list.length ? list.reduce((sum, x) => sum + itemH(x), 0) : 200) + SF_PAD;
+  return { html: walkSfCard('wsf-assist', 'アシスタント', list.length ? `<ul>${list.map(item).join('')}</ul>` : SF_ASSIST_NONE, h), h };
+}
+// Salesforce のホームの中身（ヘッダー・ナビゲーションバー・本文）と高さ。左の広い列（約 2/3）に四半期パフォーマンス・ニュース・2 列の格子
+// （今日の行動・今日の ToDo・最近使ったデータ・主要な商談）、右の列（約 1/3）にアシスタント
 function walkSfHomeInner(scope, app) {
-  const recent = app.designs.map((d) => `<li class="wk-go"${wgo('design', d.id)} title="${esc(d.name)}">${wkhIc(app.color)}<span>${esc(d.name)}</span></li>`);
-  const main = wkhCard('四半期の実績', WALK_SF_CHART, { icon: '#06a59a', note: '完了 0 ／ 目標 0' })
-    + wkhCard('アシスタント', '<div class="wkh-empty">表示する項目はありません</div>', { icon: '#0176d3' });
-  const side = wkhCard('今日の ToDo', '<div class="wkh-empty">今日の ToDo はありません</div>', { icon: '#3ba755' })
-    + wkhCard('最近使ったデータ', recent.length ? `<ul class="wkh-list">${recent.join('')}</ul>` : '<div class="wkh-empty">最近使ったデータはありません</div>', { icon: '#9050e9' });
-  const h = 88 + 32 + Math.max(16 + 2 * WKH_HEAD + 236 + 52, 16 + 2 * WKH_HEAD + 52 + (recent.length ? 12 + recent.length * 36 : 52));
-  return { html: `${walkSfBandHtml(app)}<div class="wkh-body"><div class="wkh-col wkh-main">${main}</div><div class="wkh-col wkh-side">${side}</div></div>`, h };
+  const designs = walkSfDesigns(scope, app);
+  const recent = designs.slice(0, SF_RECENT_MAX);
+  const deals = walkSfDealRows(designs);
+  const recentH = SF_HEAD + (recent.length ? recent.length * 34 : SF_EMPTY_H) + SF_PAD;
+  const dealsH = SF_HEAD + (deals.length ? deals.length * 46 : SF_EMPTY_H) + SF_PAD;
+  const assist = walkSfAssistHtml(scope, designs);
+  const grid = walkSfEventsHtml() + walkSfTodoHtml(designs) + walkSfRecentHtml(scope, recent, recentH) + walkSfDealsHtml(deals, dealsH);
+  const mainH = SF_PERF_H + SF_NEWS_H + SF_DAY_H + Math.max(recentH, dealsH) + 3 * SF_GAP;
+  const h = 88 + 2 * SF_GAP + Math.max(mainH, assist.h);
+  const body = `<div class="wsf-body"><div class="wsf-main">${walkSfPerfHtml()}${walkSfNewsHtml()}<div class="wsf-grid">${grid}</div></div>`
+    + `<div class="wsf-side">${assist.html}</div></div>`;
+  return { html: walkSfBandHtml(app) + body, h };
 }
+// Salesforce のアプリのホームに表示する画面（v2.1.0 段階 4。実際の Salesforce のホームはダッシュボードなどのページのため）。アプリの画面設計の並びで、
+// 見た目が Salesforce の画面設計の、画面種別がホームの最初の画面（小さなウィンドウとお客さまポータルの画面は除く）。{ d, s }。ない時は null（標準のホームを描く）
+function walkSfHomeScreen(app) {
+  for (const d of app.designs) {
+    if (lookOf(d).id !== 'salesforce') continue;
+    const s = d.screens.find((x) => screenKindOf(x) === 'home' && !isWindowScreen(x) && !isPortalScreen(x));
+    if (s) return { d, s };
+  }
+  return null;
+}
+// 場所 at（ホーム画面）に表示している、画面種別がホームの画面（Salesforce のアプリのホームだけ。ない時は null）。アイテムの印・押した時・確かめた画面に使う
+function walkHomeScreenAt(at) {
+  if (!at || at.page !== 'home' || !at.target) return null;
+  const scope = walkScope(store.state, at.target);
+  return scope.look === 'salesforce' ? walkSfHomeScreen(walkSfApp(scope, at.appId)) : null;
+}
+// 画面種別がホームの画面の中身。ヘッダーとナビゲーションバーは、ホームと同じ形（タブ「ホーム」に下線）にし、赤い番号は描かない。
+// { html（.screen の中身）, w, h, cls（項目の表示が「値だけ表示」の時の view-show）}
+function walkSfHomeScreenParts(app, hs) {
+  const box = document.createElement('div');
+  box.innerHTML = screenHtml(hs.d, { ...hs.s, parts: hs.s.parts.map((p) => ({ ...p, no: null })) });
+  const scr = box.firstElementChild;
+  const band = [...scr.children].find((el) => el.classList.contains('screen-band'));
+  if (band) band.outerHTML = walkSfBandHtml(app);
+  return { html: scr.innerHTML, w: hs.s.width, h: hs.s.height, cls: hs.s.itemView === 'show' ? ' view-show' : '' };
+}
+const walkSfHomeScreenHtml = (p, h = p.h, extra = '') => `<div class="screen wkh look-sf wsf-homescr${p.cls}" style="width:${p.w}px;height:${h}px">${p.html}${extra}</div>`;
+// Salesforce のアプリのホーム。画面種別がホームの画面があれば、その画面。なければ標準のホーム（四半期パフォーマンスなどのカード）
 function walkSfHomeHtml(scope, appId) {
-  const { html, h } = walkSfHomeInner(scope, walkSfApp(scope, appId));
+  const app = walkSfApp(scope, appId);
+  const hs = walkSfHomeScreen(app);
+  if (hs) return walkSfHomeScreenHtml(walkSfHomeScreenParts(app, hs));
+  const { html, h } = walkSfHomeInner(scope, app);
   return wkhScreen('look-sf', h, html);
 }
-// アプリケーションランチャー（ホームに重ねる窓）。すべてのアプリケーション（アプリ。押すとそのアプリのホーム）と、すべての項目（範囲の画面設計）
+// アプリケーションランチャーのウィンドウ（クイックビューの［すべて表示］で開く。後ろはアプリのホーム）。左上に題名、右に検索欄。
+// すべてのアプリケーション（タイル 3 列。押すとそのアプリのホーム）と、すべての項目（4 列のリンク。範囲の画面設計。押すと一覧の画面）
 function walkSfLauncherHtml(scope, appId) {
-  const base = walkSfHomeInner(scope, walkSfApp(scope, appId));
-  const head = (name) => esc([...String(name)][0] || '');
-  const tiles = scope.apps.map((a) => `<div class="wkh-tile wk-go"${wgo('home', a.id)} title="${esc(a.name)}"><i class="wkh-ic" style="background:${a.color.line}">${head(a.name)}</i><span>${esc(a.name)}</span></div>`);
+  const app = walkSfApp(scope, appId);
+  const hs = walkSfHomeScreen(app);
+  const base = hs ? walkSfHomeScreenParts(app, hs) : walkSfHomeInner(scope, app);
+  const tiles = scope.apps.map((a) => `<div class="wsf-tile wk-go"${wgo('home', a.id)} title="${esc(a.name)}"><i class="wsf-grip">${SF_ICONS.grip}</i>${walkSfAppIcon(a.color, a.name)}`
+    + `<div><b>${esc(a.name)}</b><small>画面設計 ${a.designs.length} 件</small></div></div>`);
   const items = scope.designs.map((d) => `<span class="wk-go"${wgo('design', d.id)} title="${esc(d.name)}">${esc(d.name)}</span>`);
-  const dlg = '<div class="wkh-dim"></div><div class="wkh-launch" role="dialog" aria-label="アプリケーションランチャー">'
-    + `<h3>アプリケーションランチャー<span class="wkh-launch-x wk-go"${wgo('close')} title="閉じる">✕</span></h3>`
-    + `<div class="wkh-launch-search">${BAND_ICONS.search}<span>アプリケーションおよび項目を検索...</span></div>`
-    + `<h5>すべてのアプリケーション</h5>${tiles.length ? `<div class="wkh-grid">${tiles.join('')}</div>` : '<div class="wkh-empty">アプリケーションはありません</div>'}`
-    + `<h5>すべての項目</h5>${items.length ? `<div class="wkh-items">${items.join('')}</div>` : '<div class="wkh-empty">項目はありません</div>'}</div>`;
-  const dlgH = 56 + 52 + 2 * 38 + (tiles.length ? Math.ceil(tiles.length / 3) * 74 - 10 : 52) + (items.length ? Math.ceil(items.length / 3) * 32 + 24 : 52);
-  return wkhScreen('look-sf', Math.max(base.h, 40 + dlgH + 40), base.html + dlg);
+  const sec = (title, html, empty) => `<h5>${SF_CHEVRON}${esc(title)}</h5>${html || `<div class="wsf-empty">${esc(empty)}</div>`}`;
+  const dlg = '<div class="wsf-dim"></div><div class="wsf-launch" role="dialog" aria-label="アプリケーションランチャー">'
+    + `<span class="wsf-launch-x wk-go"${wgo('close')} title="閉じる">${SF_ICONS.close}</span>`
+    + `<div class="wsf-launch-head"><h3>アプリケーションランチャー</h3>${walkSfNone('wsf-launch-search', '検索', `${BAND_ICONS.search}<span>アプリケーションおよび項目を検索...</span>`)}</div>`
+    + `<div class="wsf-launch-body">${sec('すべてのアプリケーション', tiles.length ? `<div class="wsf-tiles">${tiles.join('')}</div>` : '', 'アプリケーションはありません')}`
+    + `${sec('すべての項目', items.length ? `<div class="wsf-items">${items.join('')}</div>` : '', '項目はありません')}</div></div>`;
+  const tilesH = tiles.length ? Math.ceil(tiles.length / 3) * 100 - 12 : SF_EMPTY_H;
+  const itemsH = items.length ? Math.ceil(items.length / 4) * 32 : SF_EMPTY_H;
+  const h = Math.max(base.h, 64 + (64 + 2 * 40 + tilesH + itemsH + 24) + 40);
+  return hs ? walkSfHomeScreenHtml(base, h, dlg) : wkhScreen('look-sf', h, base.html + dlg);
+}
+// クイックビュー（3×3 の点を押すと、その下に開く小さなウィンドウ）。アプリの行 → そのアプリのホーム、［すべて表示］→ アプリケーションランチャーのウィンドウ
+function walkSfQuickHtml(scope) {
+  const rows = scope.apps.map((a) => `<li class="wk-go"${wgo('home', a.id)} title="${esc(a.name)}">${walkSfAppIcon(a.color, a.name)}<span>${esc(a.name)}</span></li>`);
+  return '<div class="wsf-quick" role="dialog" aria-label="アプリケーションランチャー">'
+    + walkSfNone('wsf-quick-search', '検索', `${BAND_ICONS.search}<span>アプリケーションおよび項目を検索...</span>`)
+    + `<h5>アプリケーション</h5>${rows.length ? `<ul>${rows.join('')}</ul>` : '<div class="wsf-empty">アプリケーションはありません</div>'}`
+    + `<div class="wsf-quick-all"><span class="wk-go"${wgo('launcher')}>すべて表示</span></div></div>`;
+}
+// 3×3 の点を押した時。今の画面の上にクイックビューを開く（開いている時は閉じる）。場所は変えない（［← 戻る］の戻る先に積まない）
+function toggleWalkQuick() {
+  const stage = $('#wk-stage');
+  const open = stage && stage.querySelector('.wsf-quick');
+  if (open) { open.remove(); return; }
+  const waffle = stage && stage.querySelector('.wk-fit .screen .sfb-waffle');
+  const scr = waffle && waffle.closest('.screen');
+  if (scr) scr.insertAdjacentHTML('beforeend', walkSfQuickHtml(walkScope(store.state, walkCurrentTarget())));
+}
+// クイックビューの外を押した時は、クイックビューを閉じる（押した所の動きは、そのまま続ける。3×3 の点は toggleWalkQuick で閉じる）
+function closeWalkQuickOutside(target) {
+  const open = $('#wk-stage .wsf-quick');
+  if (open && !(target.closest && target.closest('.wsf-quick, .sfb-waffle'))) open.remove();
 }
 
 // ほかのシステムの簡単なホーム（標準の見た目）。帯「システムの名前 ／ ホーム」と、アプリごとの画面設計のタイル
@@ -21100,7 +21843,7 @@ function walkStdHomeHtml(scope) {
 
 // ホーム画面の HTML（at は操作確認モードの場所。page は home・space・launcher、appId は kintone のスペース・Salesforce のアプリ）
 function walkHomeHtml(scope, at) {
-  if (scope.look === 'kintone') return at.page === 'space' ? walkKtSpaceHtml(scope, at.appId) : walkKtPortalHtml(scope);
+  if (scope.look === 'kintone') return at.page === 'space' ? walkKtSpaceHtml(scope, at.appId, at) : walkKtPortalHtml(scope, at);
   if (scope.look === 'salesforce') return at.page === 'launcher' ? walkSfLauncherHtml(scope, at.appId) : walkSfHomeHtml(scope, at.appId);
   return walkStdHomeHtml(scope);
 }
@@ -25370,7 +26113,7 @@ function aiScreenOp(tx, op) {
         patch.itemView = op.itemView;
       }
       if (op.kind !== undefined) {
-        if (!own(SCREEN_KINDS, op.kind)) throw aiBad('kind は "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"other"（その他）です。');
+        if (!own(SCREEN_KINDS, op.kind)) throw aiBad('kind は "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"home"（ホーム）・"other"（その他）です。');
         patch.kind = op.kind;
       }
       Object.assign(patch, aiWindowAndHeader(d(), sc, op));
@@ -27354,6 +28097,19 @@ function aiExportBdm(args) {
 // 操作確認用 HTML を出力する（export_walkthrough。v2.1.0 段階 D。v2.1.0_開発計画.md の 2-5）。システムの画面の［操作確認用 HTML を出力する］と同じ HTML（buildWalkHtml）を、
 // export_design の HTML と同じく render kind 'files' で返し、main が AI の出力のフォルダに書く（ファイルの名前も人の道と同じ「<システムの名前>_操作確認.html」）。
 // 読むだけの依頼（aiWrite を通さない）。範囲（walkScope）に画面設計がないシステムは断る
+// 操作確認でたどり着けない画面を調べる（check_walkthrough。v2.1.0 段階 5。v2.1.0_開発計画.md の 8 章）。画面一覧（walkReach）と同じ判定
+async function aiCheckWalkthrough(args) {
+  aiFlushBeforeRead();
+  const S = aiState();
+  const target = aiResolveTarget(S, args.target);
+  const scope = walkScope(S, target);
+  const reach = walkReach(scope);
+  const unreachable = scope.designs.flatMap((d) => d.screens.filter((s) => !reach.has(walkScreenKey(d.id, s.id)))
+    .map((s) => ({ design: { id: d.id, name: d.name }, screen: { id: s.id, name: s.name }, kind: screenKindOf(s) })));
+  const noDetail = scope.designs.filter((d) => !screenOfKind(d, 'detail') && d.screens.some((s) => s.parts.some((p) => p.type === 'table' && p.tableKind === 'records')))
+    .map((d) => ({ id: d.id, name: d.name }));
+  return { target: scope.label, screens: scope.designs.reduce((n, d) => n + d.screens.length, 0), unreachable, noDetail };
+}
 async function aiExportWalkthrough(args) {
   aiFlushBeforeRead();
   const S = aiState();
@@ -27385,6 +28141,7 @@ const AI_TOOLS = {
   export_system_doc: { write: false, run: aiExportSystemDoc },
   export_bdm: { write: false, run: aiExportBdm },
   export_walkthrough: { write: false, run: aiExportWalkthrough },
+  check_walkthrough: { write: false, run: aiCheckWalkthrough },
   create_design: { write: true, run: aiCreateDesign },
   update_design: { write: true, run: aiUpdateDesign },
   edit_items: { write: true, run: aiEditItems },
@@ -28487,6 +29244,7 @@ function exposeForTest() {
     revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
     SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind, walkDesignAt, walkRowDesign,
+    walkReach, walkScreenKey, walkListSummary, walkGoTo, walkAtOf: () => walkAt(walk),
     SWIM_KINDS, createSystemData, normalizeSystem, findSystem, systemsOf, designsOfSystem, loneDesigns, withAppTargets, appTargetOf, targetExists, APP_TARGET_DEFAULT,
     MATERIAL_KINDS, MATERIAL_KIND_NAMES, normalizeMaterials, isLegacyMaterial, fmtMaterialSize,
     NOTE_STAGES, NOTE_STAGE_NAMES, NOTE_STATES, NOTE_STATE_NAMES, NOTE_TEXT_MAX, normalizeNotes, noteQuestionDecided,

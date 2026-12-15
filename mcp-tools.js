@@ -1,7 +1,7 @@
 // mcp-tools.js — AI の入口（mcp-server.js）が出す MCP の道具の一覧（第 7 段階。第 8 段階で 3 つ、第 9 段階の前半でシステムの 7 つ、後半で資料の 3 つ、
 // 第 10 段階の前半で設計ノートの 3 つ、後半で説明書の 1 つ〔export_system_doc〕、第 11 段階で MPD への出力の 1 つ〔export_bdm〕、
 // 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕、v2.0.0 #v2-4 でアプリ相関図の 2 つ〔get_app_relation・set_app_relation〕、
-// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕を追加して 42 個。設計書の 9-2）
+// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕・段階 5 で check_walkthrough の 1 つを追加して 42 個。設計書の 9-2）
 // 名前・日本語の説明・入力の形（mcp-schemas.js）・読むだけか・時間がかかるか、を決める。道具の中身はページの「AI の窓口」にある。
 // read_guide だけは入口の中で返す（local。アプリが動いていなくても読めるように）。
 // slow の道具は、アプリの側（automation-main.js の SLOW_TOOLS）でも時間切れを 5 分にしている。2 か所を同じにする。
@@ -151,7 +151,7 @@ const TOOLS = [
       device: z.enum(['pc', 'tablet', 'phone']).optional().describe('機器（既定は "pc"。copyOf のときは複製する画面と同じ機器）'), layout: layout.optional(),
     }),
   write('edit_screen', '画面を変更する',
-    '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・画面種別（kind）・小さなウィンドウ（overlay）を変更する・並べ替える・画面を消す（ops に並べて 1 回で行う）。',
+    '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・画面種別（kind。"home" にすると Salesforce のアプリのホームに表示する）・小さなウィンドウ（overlay）を変更する・並べ替える・画面を消す（ops に並べて 1 回で行う）。',
     { design: S.design, expect: S.expect, ops: screenOps }),
   write('layout_screen', 'アイテムを並べて置く',
     '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。',
@@ -284,6 +284,15 @@ const TOOLS = [
     'ホーム画面は get_view_image（view "home"）で見られる。' +
     '返事はシステムの名前 target・アプリの一覧 apps（id・名前・画面設計の数）・（アプリ未登録）の画面設計の数 unassigned・画面設計の数 designs・書いたファイルの場所 files・フォルダ folder。',
     { target: WALK_TARGET }, { slow: true }),
+  // 画面一覧のたどり着けない画面（v2.1.0 段階 5。v2.1.0_開発計画.md の 8 章）
+  read('check_walkthrough', '操作確認でたどり着けない画面を調べる',
+    'システム（target）の操作確認で、ホーム画面から押してたどり着けない画面を調べる（操作確認モードの［画面一覧］の「つながっていない」と同じ判定）。' +
+    'たどり着ける画面は、範囲の画面設計の一覧の画面（画面種別 kind が "list" の画面。ない時は最初の画面）と、そこから 移動先を付けたボタン・リンクの文字・' +
+    'レコード一覧の行（→ 同じ画面設計の詳細の画面）・関連レコード一覧の行（→ 関連先の詳細の画面）・kintone のアプリの帯の［＋］（→ 追加の画面）と詳細の画面の鉛筆（→ 編集の画面）でたどれる画面。' +
+    'たどり着けない画面は、業務の流れでその画面を開くボタン・リンクの文字に移動先を付ける（edit_parts・layout_screen の to）か、画面種別（edit_screen の kind）を直すと、たどり着ける。' +
+    '返事はシステムの名前 target・範囲の画面の数 screens・たどり着けない画面 unreachable（画面設計の id と名前・画面の id と名前・画面種別）・' +
+    'レコード一覧の行があるのに詳細の画面がない画面設計 noDetail（id と名前）。',
+    { target: z.string().describe(`システムの名前（${TARGET_VALUES}）`) }),
 ];
 
 const TOOL_NAMES = TOOLS.map((t) => t.name);

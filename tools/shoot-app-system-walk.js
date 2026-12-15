@@ -57,8 +57,21 @@ async function endWalk(page) {
   await page.waitForFunction(() => !document.querySelector('#walk-root'));
 }
 
-// 01〜04: kintone（システムの画面の入口・ポータル・スペース・画面設計の画面の帯のパンくず）
+// 帯の下の通知が want を含むかを確かめて、ログに出力する
+async function expectMsg(page, want, label) {
+  const b = await W.bandState(page);
+  const ok = !!b.msg && b.msg.includes(want);
+  if (!ok) fails.push(label);
+  console.log(`${ok ? 'OK' : 'NG'} ${label}: 通知「${b.msg}」（期待「${want}」を含む）`);
+}
+
+// 01〜04・11・12: kintone（システムの画面の入口・共通ヘッダーとポータル・スペースの画面・画面設計の画面のアプリの帯・サイドメニュー・通知から詳細の画面）。
+// ポータルの［未処理］を描くため、案件管理にステータスの項目を追加してから撮る
 async function shootKintone(page) {
+  await page.evaluate(() => window.__test__.aiDispatch('edit_items', { design: '案件管理', ops: [{ op: 'add', name: 'ステータス', type: 'status', props: { states: ['未着手', '対応中', '完了'] } }] },
+    { session: 's-1', client: 'claude-code' }));
+  await page.evaluate(() => { const T = window.__test__; T.aiView.cards.clear(); T.aiView.band = null; T.aiView.warn = null; T.goHome(); });
+  await W.sleep(150);
   await page.click('.sys-list .sys-sec[data-target="kintone"] button.nm'); // 最初の画面の左の一覧の、システムの見出し名
   await page.waitForFunction(() => window.__test__.ui.view === 'system');
   await page.click('#sys-list .sys-entry[data-panel="walk"]');
@@ -68,19 +81,37 @@ async function shootKintone(page) {
   await startWalk(page);
   await expectWhere(page, 'システム「kintone」／ ポータル', '02 ポータル');
   await shot(page, '02_kintoneのポータル');
-  await W.clickAt(page, '#wk-stage .wkh-tile[data-wgo="space"]', '営業管理');
-  await expectWhere(page, 'スペース「営業管理」', '03 スペース');
+  // 11: 共通ヘッダーの［サイドメニュー］
+  await W.clickAt(page, '#wk-stage .wkk-head [data-wgo="menu"]');
+  await shot(page, '11_kintoneのサイドメニュー');
+  await W.clickAt(page, '#wk-stage .wkk-menu [data-wgo="space"]', '営業管理');
+  await expectWhere(page, 'スペース「営業管理」', '03 サイドメニューからスペース');
+  await page.mouse.move(5, 790);
   await shot(page, '03_スペースの画面');
-  await W.clickAt(page, '#wk-stage .wkh-tile[data-wgo="design"]', '顧客管理');
+  await W.clickAt(page, '#wk-stage .wkk-c-app [data-wgo="design"]', '顧客管理');
   await expectWhere(page, '画面設計「顧客管理」／ 画面「一覧」', '04 顧客管理の一覧');
-  const crumb = await W.rectOf(page, '#wk-stage .ktb-crumb .wk-go', 'ポータル');
-  if (!crumb) throw new Error('帯のパンくず「ポータル」に押せる印が付いていない');
+  const crumb = await W.rectOf(page, '#wk-stage .wkk-crumb .wk-go', '営業管理');
+  if (!crumb) throw new Error('アプリの帯のパンくず「スペース: 営業管理」に押せる印が付いていない');
   await page.mouse.move(crumb.x, crumb.y);
-  await shot(page, '04_kintoneの画面設計の画面（帯のパンくずにマウスを乗せた所）');
-  await W.clickAt(page, '#wk-stage .ktb-crumb .wk-go', 'ポータル');
-  await expectWhere(page, 'システム「kintone」／ ポータル', '04 パンくずの「ポータル」でポータルへ');
+  await shot(page, '04_kintoneの画面設計の画面（アプリの帯のパンくずにマウスを乗せた所）');
+  await W.clickAt(page, '#wk-stage .wkk-head .wkk-hb[data-wgo="none"]', null); // 共通ヘッダーの［通知一覧］
+  await expectMsg(page, '通知一覧は、この試作品には入っていません', '04 共通ヘッダーの［通知一覧］の通知');
+  await W.clickAt(page, '#wk-stage .wkk-tools [data-wgo="none"]', null); // パンくずの行の右端の［アプリの設定］（歯車）
+  await expectMsg(page, 'アプリの設定は、この試作品には入っていません', '04 パンくずの行の［アプリの設定］の通知');
+  await W.clickAt(page, '#wk-stage .wkk-crumb .wkk-cr-home');
+  await expectWhere(page, 'システム「kintone」／ ポータル', '04 パンくずの家でポータルへ');
+  // 12: 通知のカード → 詳細の画面（アプリの帯に［レコードを編集する］）
+  await W.clickAt(page, '#wk-stage .wkk-note', '案件管理');
+  await expectWhere(page, '画面設計「案件管理」／ 画面「案件の詳細」', '12 通知から案件管理の詳細の画面');
+  const crumbs = await page.evaluate(() => [...document.querySelectorAll('#wk-stage .wkk-crumb .wkk-cr')].map((el) => el.textContent));
+  const crumbOk = crumbs.includes('一覧: （すべて）') && crumbs.some((t) => t.startsWith('レコード: ')) && crumbs.includes('アプリ: 案件管理');
+  if (!crumbOk) fails.push('12 詳細の画面のパンくず');
+  console.log(`${crumbOk ? 'OK' : 'NG'} 12 詳細の画面のパンくず: ${crumbs.join(' ＞ ')}`);
+  await page.mouse.move(5, 790);
+  await shot(page, '12_kintoneの通知から詳細の画面（レコードを編集する）');
+  await W.clickAt(page, '#wk-stage .wkk-crumb .wkk-cr-home');
   // アプリの中では、範囲の外（Salesforce の取引先）へ移るボタンで、その画面へ移る（帯のシステムの名前も変わる）
-  await W.clickAt(page, '#wk-stage .wkh-tile[data-wgo="design"]', '備品貸出');
+  await W.clickAt(page, '#wk-stage .wkk-c-app [data-wgo="design"]', '備品貸出');
   await W.clickAt(page, '#wk-stage .part.wk-go', '取引先を見る');
   await expectWhere(page, 'システム「Salesforce」／ 画面設計「取引先」', 'アプリの中で範囲の外のボタンを押すと移る');
   await endWalk(page);
@@ -90,12 +121,34 @@ async function shootKintone(page) {
 async function shootSalesforce(page) {
   await openWalkPanel(page, 'salesforce');
   await startWalk(page);
-  await expectWhere(page, 'システム「Salesforce」／ アプリ「営業」／ ホーム', '05 ホーム');
-  await shot(page, '05_Salesforceのホーム');
+  // アプリ「営業」のホームは、画面種別がホームの画面（ダッシュボード）。上はホームと同じヘッダーとナビゲーションバー（v2.1.0 段階 4）
+  await expectWhere(page, 'システム「Salesforce」／ アプリ「営業」／ ホーム', '05c ダッシュボードのホーム');
+  const dash = await page.evaluate(() => ({
+    scr: !!document.querySelector('#wk-stage .screen.wsf-homescr'),
+    tabs: [...document.querySelectorAll('#wk-stage .sfb-nav .sfb-tab')].map((el) => el.textContent.trim() + (el.classList.contains('on') ? '（下線）' : '')),
+    graphs: document.querySelectorAll('#wk-stage .part.pt-graph').length,
+  }));
+  const dashOk = dash.scr && dash.graphs === 5 && dash.tabs.join('・') === 'ホーム（下線）・取引先・商談・ダッシュボード';
+  if (!dashOk) fails.push('05c ダッシュボードのホーム');
+  console.log(`${dashOk ? 'OK' : 'NG'} 05c ダッシュボードのホーム:`, JSON.stringify(dash));
+  await shot(page, '05c_ダッシュボードのホーム');
+  // 標準のホーム（ホームの画面がないアプリ「サポート」）: クイックビューのアプリの行で移る
   await W.clickAt(page, '#wk-stage .sfb-waffle.wk-go');
+  await W.clickAt(page, '#wk-stage .wsf-quick li.wk-go', 'サポート');
+  await expectWhere(page, 'システム「Salesforce」／ アプリ「サポート」／ ホーム', '05 ホーム');
+  await shot(page, '05_Salesforceのホーム');
+  await shootFullSize(page, '05b_Salesforceのホーム（等倍）');
+  // 3×3 の点 → クイックビュー（場所は変わらない）→［すべて表示］→ アプリケーションランチャーのウィンドウ（v2.1.0 段階 4）
+  await W.clickAt(page, '#wk-stage .sfb-waffle.wk-go');
+  const quickOk = !!(await W.rectOf(page, '#wk-stage .wsf-quick'));
+  if (!quickOk) fails.push('06 クイックビューが開かない');
+  console.log(`${quickOk ? 'OK' : 'NG'} 06 3×3 の点でクイックビューが開く`);
+  await expectWhere(page, 'システム「Salesforce」／ アプリ「サポート」／ ホーム', '06 クイックビューを開いても場所は変わらない');
+  await shot(page, '06a_クイックビュー');
+  await W.clickAt(page, '#wk-stage .wsf-quick-all .wk-go', 'すべて表示');
   await expectWhere(page, 'アプリケーションランチャー', '06 アプリケーションランチャー');
   await shot(page, '06_アプリケーションランチャー');
-  await W.clickAt(page, '#wk-stage .wkh-items .wk-go', '取引先');
+  await W.clickAt(page, '#wk-stage .wsf-items .wk-go', '取引先');
   await expectWhere(page, '画面設計「取引先」／ 画面「一覧」', '07 取引先の一覧');
   const tab = await W.rectOf(page, '#wk-stage .screen-band .sfb-tab.wk-go', '商談');
   if (!tab) throw new Error('帯のタブ「商談」に押せる印が付いていない');
@@ -105,12 +158,27 @@ async function shootSalesforce(page) {
   await shootNarrowBand(page); // ［← 戻る（アプリケーションランチャー）］がいちばん長い所で撮る
   await W.clickAt(page, '#wk-stage .screen-band .sfb-tab.wk-go', '商談');
   await expectWhere(page, '画面設計「商談」／ 画面「一覧」', '07 タブ「商談」で商談の一覧へ');
-  await W.clickAt(page, '#wk-stage .screen-band .sfb-tab.wk-go', 'レポート');
-  const rep = await W.bandState(page);
-  const repOk = rep.msg.includes('タブ「レポート」と同じ名前の画面設計がありません');
-  if (!repOk) fails.push('07 タブ「レポート」の通知');
-  console.log(`${repOk ? 'OK' : 'NG'} 07 タブ「レポート」の通知: 「${rep.msg}」`);
+  // ナビゲーションバーは、ホームと同じタブ（アプリ「営業」の画面設計）。今の画面設計のタブに下線
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('#wk-stage .sfb-nav .sfb-tab')].map((el) => el.textContent.trim() + (el.classList.contains('on') ? '（下線）' : '')).join('・'));
+  const tabsOk = tabs === 'ホーム・取引先・商談（下線）・ダッシュボード';
+  if (!tabsOk) fails.push('07 画面設計の画面のタブ');
+  console.log(`${tabsOk ? 'OK' : 'NG'} 07 画面設計の画面のタブ: ${tabs}`);
+  await W.clickAt(page, '#wk-stage .screen-band .sfb-tab.wk-go', 'ホーム');
+  await expectWhere(page, 'システム「Salesforce」／ アプリ「営業」／ ホーム', '07 タブ「ホーム」でダッシュボードのホームへ');
   await endWalk(page);
+}
+
+// ホーム画面を等倍（倍率 1）で撮る。画面の幅 1280 と高さが帯の下の欄に収まるビューポートにし、撮った後に 1280×800 に戻す（実際の画面の画像と見比べるため。v2.1.0 段階 4）
+async function shootFullSize(page, name) {
+  const h = await page.evaluate(() => parseFloat(document.querySelector('#wk-stage .screen').style.height));
+  await page.setViewport({ width: 1280 + 48, height: Math.ceil(h) + 44 + 48 });
+  await W.sleep(200);
+  const k = await page.evaluate(() => document.querySelector('#wk-stage .wk-fit').dataset.scale);
+  if (k !== '1') fails.push(`${name} の倍率 ${k}`);
+  console.log(`${k === '1' ? 'OK' : 'NG'} ${name}: 倍率 ${k}`);
+  await shot(page, name);
+  await page.setViewport(VIEW);
+  await W.sleep(200);
 }
 
 // 09: 帯をウィンドウの幅 1280（中身の幅 1264）で撮る。［← 戻る（…）］・［⌂ ホーム画面に戻る］・［操作確認を終了する］が帯の中に収まるかをログに出力する
@@ -148,7 +216,7 @@ async function shootClaude(page) {
 async function shootOutOfScope(browser, page) {
   const file = await W.writeWalkHtml(page, 'kintone');
   const wp = await W.openWalkHtml(browser, file, errors, VIEW);
-  await W.clickAt(wp, '#wk-stage .wkh-tile[data-wgo="design"]', '備品貸出');
+  await W.clickAt(wp, '#wk-stage .wkk-c-app [data-wgo="design"]', '備品貸出');
   await W.clickAt(wp, '#wk-stage .part.wk-go', '取引先を見る');
   const b = await W.bandState(wp);
   const ok = b.msg.includes('取引先') && b.msg.includes('この HTML には入っていません') && b.where.includes('画面設計「備品貸出」');

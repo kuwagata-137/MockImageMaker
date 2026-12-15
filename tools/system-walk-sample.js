@@ -2,7 +2,7 @@
 // tools/shoot-app-system-walk.js（撮影）と tools/check-walk-html.js（操作確認用 HTML の確認）が使う。
 // 見本は AI のツール（テスト用の窓口の aiDispatch）で組み立てる:
 //   kintone   … アプリ「営業管理」（顧客管理・案件管理・日報）・「総務」（備品貸出）・（アプリ未登録）の「会議室予約」
-//   Salesforce … アプリ「営業」（取引先・商談）・「サポート」（ケース）
+//   Salesforce … アプリ「営業」（取引先・商談・ダッシュボード〔画面種別がホームの画面。アプリのホームに表示する〕）・「サポート」（ケース）
 //   Claude で作るアプリ … アプリ「経費精算」（経費申請）
 // 画面設計の画面には、ほかの画面へ移るボタン・リンクの文字（to）を入れる。備品貸出の［取引先を見る］は、kintone の範囲の外（Salesforce の取引先）へ移る。
 'use strict';
@@ -32,6 +32,16 @@ const DESIGNS = [
   { name: 'ケース', target: 'Salesforce', app: 'サポート', cols: ['ケース番号', '件名', '状況'], detail: 'ケースの詳細' },
   { name: '経費申請', target: 'Claude で作るアプリ', app: '経費精算', cols: ['申請日', '金額', '状態'], detail: '申請の入力' },
 ];
+
+// アプリ「営業」のダッシュボードの画面（大きな数字 3 つ・じょうご・棒グラフと、商談の一覧へのボタン）
+const DASHBOARD_LAYOUT = { columns: 3, rows: [
+  [{ type: 'graph', label: '今月の受注額', props: { chart: 'metric', samples: '今月の受注額, 1280', unit: '万円' } },
+    { type: 'graph', label: '進行中の商談', props: { chart: 'metric', samples: '進行中の商談, 24', unit: '件' } },
+    { type: 'graph', label: '受注率', props: { chart: 'metric', samples: '受注率, 32', unit: '%' } }],
+  [{ type: 'graph', label: '段階ごとの商談の件数', props: { chart: 'funnel', samples: '見込み, 24\n提案, 16\n見積, 11\n交渉, 7\n受注, 4' } },
+    { type: 'graph', label: '月ごとの受注額', span: 2, props: { chart: 'bar', samples: '8月, 210\n9月, 170\n10月, 240\n11月, 260', unit: '万円' } }],
+  { align: 'right', parts: [{ type: 'button', label: '商談を見る', to: { design: '商談', screen: '一覧' } }] },
+] };
 
 // 一覧の画面（検索・表・新規登録のボタンとほかの画面設計へのボタン）と、2 つ目の画面（入力欄と［一覧に戻る］）の並べ方
 function listLayout(d) {
@@ -69,6 +79,10 @@ async function buildSample(page) {
     await call('layout_screen', { design: d.name, screen: '一覧', layout: listLayout(d) });
     await call('layout_screen', { design: d.name, screen: d.detail, layout: detailLayout(d) });
   }
+  // アプリ「営業」のダッシュボード（v2.1.0 段階 4）: 画面種別がホームの画面 1 つ。アプリのホームに、この画面を表示する
+  await call('create_design', { name: 'ダッシュボード', target: 'Salesforce', system: '営業' });
+  await call('edit_screen', { design: 'ダッシュボード', ops: [{ op: 'update', screen: '画面 1', name: 'ダッシュボード', kind: 'home' }] });
+  await call('layout_screen', { design: 'ダッシュボード', screen: 'ダッシュボード', layout: DASHBOARD_LAYOUT });
   // AI の紫の印とお知らせを片付けて、最初の画面に戻る
   await page.evaluate(() => { const T = window.__test__; T.aiView.cards.clear(); T.aiView.band = null; T.aiView.warn = null; T.goHome(); });
   return call;

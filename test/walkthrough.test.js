@@ -107,7 +107,7 @@ test('始める: ウィンドウ全体に重ね、上の帯（システムと画
   assert.equal(flat(home.textContent), '⌂ ホーム画面に戻る');
   assert.equal(home.disabled, false, '画面を描いている時は押せる');
   assert.equal(home.title, 'システム「kintone」のホーム画面に戻ります');
-  assert.deepEqual($$(app, '#wk-band [data-walk]').map((el) => el.dataset.walk), ['back', 'home', 'end'], '帯のボタンの並び');
+  assert.deepEqual($$(app, '#wk-band [data-walk]').map((el) => el.dataset.walk), ['back', 'home', 'list', 'end'], '帯のボタンの並び（v2.1.0 で［画面一覧］を追加した）');
   assert.equal(flat($(app, '#walk-root [data-walk="end"]').textContent), '操作確認を終了する');
   assert.equal(app.document.activeElement, $(app, '#walk-root [data-walk="end"]'));
   assert.equal($(app, '#walk-root .wk-guide').textContent, '移動先のあるボタンを押すと、その画面へ移ります');
