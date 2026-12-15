@@ -293,7 +293,9 @@ test('［▶ 操作確認］: リンク先の画面から操作確認モード�
   assert.equal(btn.disabled, false);
   assert.match(btn.title, /リンク先の画面「申請の入力」から、操作確認モードを始めます/);
   click(btn);
-  assert.deepEqual(plain(b.api.walkState()), { designId: 'd-trip', screenId: 's-in', trail: [] });
+  // 操作確認モードの状態は、場所（画面設計・画面）と戻り先（trail）を見る。確かめた画面の記録（seen。v2.1.0 の画面一覧）は比べない
+  const { seen, ...at } = plain(b.api.walkState());
+  assert.deepEqual(at, { designId: 'd-trip', screenId: 's-in', trail: [] });
   assert.ok(b.$('#walk-root'));
   b.api.endWalkthrough();
   assert.deepEqual([b.api.ui.view, b.api.ui.designId, b.api.ui.editorFrom], ['editor', 'd-trip', id]);
