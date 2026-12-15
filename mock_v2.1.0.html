@@ -1711,6 +1711,8 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 /* 画面の帯（ヘッダー）の押せる所（v2.1.0。操作確認モードの中でだけ印を付ける） */
 #walk-root .wk-go{cursor:pointer}
 #walk-root .screen-band .wk-go:hover{background:rgba(96,165,250,.16);border-radius:3px}
+/* レコード一覧・関連レコード一覧の行（v2.1.0。押すと詳細の画面へ移る） */
+#walk-root .wk-row:hover,#walk-root .wk-row:hover td{background:#eaf3ff}
 /* システムの画面の入口［操作確認］（v2.1.0）。ホーム画面を 0.45 倍で描く（押せない） */
 /* 数の文とボタンを 1 段に並べ、その下に縮小表示（システムの画面の真ん中は、左の一覧と右のパネルの間で狭いため、横に並べない） */
 .rel-walk{display:flex;flex-direction:column;gap:12px;align-items:flex-start;margin-top:8px}
@@ -20788,13 +20790,31 @@ function markWalkBand(d, root) {
   const icon = band.querySelector('.ktb-appicon');
   if (icon) icon.style.background = (app ? app.color : walkDesignColor(scope, d)).line;
 }
-// 押せるアイテム（移動先のあるボタン・リンクの文字。移動先表示の札が付くもの）に wk-go を付ける（マウスを乗せると指の形のカーソルと薄い枠）
+// 押せるアイテム（移動先のあるボタン・リンクの文字。移動先表示の札が付くもの）に wk-go を付ける（マウスを乗せると指の形のカーソルと薄い枠）。
+// レコード一覧の行（かんばんのカード）は同じ画面設計の詳細の画面へ、関連レコード一覧の行は関連先の画面設計の詳細の画面へ移る印を付ける（v2.1.0。製品の標準の移り方）
 function markWalkParts(d, s, root) {
   const ctx = { design: d, state: store.state };
   root.querySelectorAll('.part[data-part-id]').forEach((el) => {
     const p = findPart(s, el.dataset.partId);
-    if (p && moveBadgeText(ctx, p)) el.classList.add('wk-go');
+    if (!p) return;
+    if (moveBadgeText(ctx, p)) { el.classList.add('wk-go'); return; }
+    const to = walkRowDesign(d, p);
+    if (!to) return;
+    el.querySelectorAll('table tr, .pkb-card, .ptl-rec').forEach((row) => {
+      if (row.querySelector('th')) return; // 見出しの行
+      row.classList.add('wk-go', 'wk-row');
+      row.dataset.wgo = 'design';
+      row.dataset.id = to;
+      row.dataset.sk = 'detail';
+    });
   });
+}
+// 行を押した時に移る画面設計の id（レコード一覧は同じ画面設計、関連レコード一覧はつないだ元の画面設計。ほかの表は null）
+function walkRowDesign(d, p) {
+  if (p.type !== 'table') return null;
+  if (p.tableKind === 'records') return d.id;
+  if (p.tableKind !== 'related' || !isObj(p.props) || !isObj(p.props.db)) return null;
+  return str(p.props.db.designId) || null;
 }
 
 // 倍率: 画面全体が帯の下の欄（availW × availH）に収まる倍率。100% より大きくしない。縦に長くて WALK_MIN_SCALE より小さくなる時は、
@@ -20849,7 +20869,7 @@ function onWalkClick(e) {
     return;
   }
   const go = e.target.closest('#wk-stage [data-wgo]');
-  if (go) { pressWalkGo(go.dataset.wgo, go.dataset.id || ''); return; }
+  if (go) { pressWalkGo(go.dataset.wgo, go.dataset.id || '', go.dataset.sk || ''); return; }
   const el = e.target.closest('#wk-stage .part[data-part-id]');
   if (el) pressWalkPart(el.dataset.partId);
 }
@@ -20863,23 +20883,19 @@ function pressWalkPart(partId) {
   walkGoTo(r.go);
 }
 // ホーム画面と帯の押せる所（data-wgo）を押した時（v2.1.0）。移る先の場所か、帯の下の通知
-function pressWalkGo(kind, id) {
+function pressWalkGo(kind, id, sk = '') {
   if (!walk) return;
   if (kind === 'close') { if (walk.trail.length) walkBack(); else walkGoTo(walkHomeAt(store.state, walkCurrentTarget())); return; }
-  const r = walkGoAt(kind, id);
+  const r = walkGoAt(kind, id, sk);
   if (r.msg) { showWalkMessage(r.msg); return; }
   walkGoTo(r);
 }
 // 押した所の行き先。design は画面設計の最初の画面、space は kintone のスペース、launcher は Salesforce のアプリケーションランチャー、
 // home はホーム画面（id は Salesforce のアプリ）、tab は Salesforce の帯のタブ（id はタブの名前）。行けない時は { msg }
-function walkGoAt(kind, id) {
+function walkGoAt(kind, id, sk = '') {
   const target = walkCurrentTarget();
-  if (kind === 'design') {
-    const d = walkDesign(id);
-    const s = d && walkFirstScreen(d);
-    if (s) return { designId: d.id, screenId: s.id };
-    return { msg: d ? `画面設計「${d.name}」には画面がありません` : 'この画面設計は見つかりません' };
-  }
+  if (kind === 'none') return { msg: `${id || 'この所'}は、この試作品には入っていません` };
+  if (kind === 'design') return walkDesignAt(id, sk);
   if (kind === 'space') return { page: 'space', target, appId: id };
   if (kind === 'home') return id ? { page: 'home', target, appId: id } : walkHomeAt(store.state, target, walk.designId || null);
   if (kind === 'launcher') {
@@ -20888,6 +20904,19 @@ function walkGoAt(kind, id) {
   }
   if (kind === 'tab') return walkTabAt(target, id);
   return { msg: '' };
+}
+// 画面設計の画面種別 sk（既定は一覧）の画面へ移る先（v2.1.0。製品の標準の移り方）。一覧の画面がない時は最初の画面。
+// 詳細・追加・編集の画面がない時と、試作品に入っていない画面設計は、帯の下の通知
+function walkDesignAt(id, sk = '') {
+  const kind = own(SCREEN_KINDS, sk) ? sk : 'list';
+  const d = walkDesign(id);
+  if (!d) {
+    const peer = standalone ? standalone.screenPeers.find((x) => x.id === id) : null;
+    return { msg: peer ? `画面設計「${peer.name}」は、この HTML には入っていません` : 'この画面設計は、この試作品には入っていません' };
+  }
+  const s = screenOfKind(d, kind) || (kind === 'list' ? walkFirstScreen(d) : null);
+  if (s) return { designId: d.id, screenId: s.id };
+  return { msg: d.screens.length ? `画面設計「${d.name}」には、画面種別が${SCREEN_KINDS[kind]}の画面がありません` : `画面設計「${d.name}」には画面がありません` };
 }
 // Salesforce の帯のタブ（画面の帯）。「ホーム」はホーム画面、ほかは同じ名前の画面設計（今の画面設計を入れているアプリの中を先に、次に範囲全体から探す）
 function walkTabAt(target, name) {
@@ -20966,7 +20995,10 @@ function walkSfApp(scope, appId) {
     || { id: null, name: scope.lone.length ? LONE_GROUP_NAME : scope.label, color: WALK_LONE_COLOR, designs: scope.lone };
 }
 
-const wgo = (kind, id) => ` data-wgo="${kind}"${id ? ` data-id="${esc(id)}"` : ''}`;
+// 押せる所の印。kind は design・space・home・launcher・close・tab・none（試作品に入っていない所）。sk は画面設計へ移る時の画面種別（既定は一覧）
+const wgo = (kind, id, sk) => ` data-wgo="${kind}"${id ? ` data-id="${esc(id)}"` : ''}${sk ? ` data-sk="${sk}"` : ''}`;
+// 試作品に入っていない所を押した時の通知の印（v2.1.0）。name は押した所の名前（例「スレッド」）
+const wgoNone = (name) => wgo('none', name);
 const wkhIc = (c) => `<i class="wkh-ic" style="border-color:${c.line};background:${c.fill}"></i>`;
 const wkhTile = (kind, id, c, name) => `<div class="wkh-tile wk-go"${wgo(kind, id)} title="${esc(name)}">${wkhIc(c)}<span>${esc(name)}</span></div>`;
 const wkhGrid = (tiles, empty) => (tiles.length ? `<div class="wkh-grid">${tiles.join('')}</div>` : `<div class="wkh-empty">${esc(empty)}</div>`);
@@ -28454,7 +28486,7 @@ function exposeForTest() {
     restoreRevisionWithConfirm, openDiffListDialog, editorDiff, todayDay,
     revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
-    SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind,
+    SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind, walkDesignAt, walkRowDesign,
     SWIM_KINDS, createSystemData, normalizeSystem, findSystem, systemsOf, designsOfSystem, loneDesigns, withAppTargets, appTargetOf, targetExists, APP_TARGET_DEFAULT,
     MATERIAL_KINDS, MATERIAL_KIND_NAMES, normalizeMaterials, isLegacyMaterial, fmtMaterialSize,
     NOTE_STAGES, NOTE_STAGE_NAMES, NOTE_STATES, NOTE_STATE_NAMES, NOTE_TEXT_MAX, normalizeNotes, noteQuestionDecided,
