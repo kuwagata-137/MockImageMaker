@@ -350,7 +350,7 @@
  "portal_set": {
   "file": "portal_set.png",
   "w": 279,
-  "h": 448,
+  "h": 360,
   "dsf": 2
  },
  "rec_frame_set": {
@@ -609,6 +609,12 @@
   "file": "vd_pdf_screen.png",
   "w": 1122,
   "h": 792,
+  "dsf": 2
+ },
+ "walk_list": {
+  "file": "walk_list.jpg",
+  "w": 1280,
+  "h": 800,
   "dsf": 2
  },
  "walk_portal": {
