@@ -321,3 +321,107 @@ test('N5: 項目の表示が「値だけ表示」の画面（詳細の画面）�
   assert.equal(ops(), null, '値だけ表示の画面では描かない');
   assert.doesNotMatch(html(), /ptbl-ops/, '操作確認モードと PDF で使う screenHtml でも描かない');
 });
+
+// ── ステータスの操作のボタン名（button。v2.1.0）──
+test('ボタン名: 右のパネルで書くと操作の button に入り、設定一覧に「ボタン名＝」を書く。空にすると外す。元に戻すで戻る', async (t) => {
+  const { api, A, side, add, out, undo, d } = await boot(t);
+  add('status');
+  const item = () => plain(api.currentDesign().items.find((x) => x.type === 'status'));
+  const a = item().props.actions[0];
+  const el = side(`[data-pa="${a.id}"][data-k="button"]`);
+  assert.equal(el.placeholder, a.name, '空の時の薄い字は操作の名前');
+  setValue(el, ' 申請する ');
+  assert.equal(item().props.actions[0].button, '申請する');
+  void out;
+  const doc = api.exportDocument(d(A), api.store.state, { paper: 'A4', orient: 'landscape', items: true }).html;
+  assert.match(doc, /ボタン名＝申請する/, 'PDF・HTML の項目一覧と設定一覧にも書く');
+  undo();
+  assert.equal('button' in item().props.actions[0], false, '元に戻すで外れる');
+  setValue(side(`[data-pa="${a.id}"][data-k="button"]`), '申請する');
+  setValue(side(`[data-pa="${a.id}"][data-k="button"]`), '');
+  assert.equal('button' in item().props.actions[0], false, '空にすると外す');
+});
+
+test('ボタン名: AI の edit_process で書き、get_flow・edit_process の返事と get_design の設定の文で読む。"" で外す。読み込み直しても残る', async (t) => {
+  const { api, A, call } = await boot(t);
+  ok(await call('edit_process', { design: '顧客管理', ops: [{ op: 'set_states', states: ['未処理', '課長確認中', '部長確認中'] },
+    { op: 'add_action', name: '申請する', from: '未処理', to: '課長確認中', cond: '課長あり' },
+    { op: 'add_action', name: '申請する（課長省略）', from: '未処理', to: '部長確認中', cond: '課長なし', button: '申請する' }] }));
+  const flow = ok(await call('get_flow', { design: '顧客管理' }));
+  assert.deepEqual(flow.actions.map((x) => x.button || null), [null, '申請する']);
+  const g = ok(await call('get_design', { design: '顧客管理' }));
+  assert.match(g.items.find((x) => x.type === 'status').setting, /操作「申請する（課長省略）」＝未処理から部長確認中へ・課長なし・ボタン名＝申請する/);
+  // 保存した形を読み込み直しても残る（normalizeActions）
+  const app2 = bootApp({ localStorage: { 'mockimagemaker.v1': JSON.stringify(api.store.state) } });
+  t.after(() => app2.close());
+  const api2 = await app2.api();
+  assert.equal(api2.store.state.designs.find((x) => x.id === A).items.find((x) => x.type === 'status').props.actions[1].button, '申請する', '読み込み直しても残る');
+  const r = ok(await call('edit_process', { design: '顧客管理', ops: [{ op: 'update_action', action: '申請する（課長省略）', button: '' }] }));
+  assert.equal('button' in r.actions[1], false);
+});
+
+// ── ステータスの操作の自動実行（auto。v2.1.0）──
+test('自動実行: 右のパネルのチェックボックスで操作の auto を付け外しし、設定一覧と PDF に「・自動実行」を書く', async (t) => {
+  const { api, A, side, add, undo, d } = await boot(t);
+  add('status');
+  const item = () => plain(api.currentDesign().items.find((x) => x.type === 'status'));
+  const a = item().props.actions[0];
+  const box = () => side(`[data-pa="${a.id}"][data-k="auto"]`);
+  assert.equal(box().checked, false);
+  box().checked = true; box().dispatchEvent(new (box().ownerDocument.defaultView.Event)('change', { bubbles: true }));
+  assert.equal(item().props.actions[0].auto, true);
+  const doc = api.exportDocument(d(A), api.store.state, { paper: 'A4', orient: 'landscape', items: true }).html;
+  assert.match(doc, new RegExp(`操作「${a.name}」＝[^<]*・自動実行`));
+  undo();
+  assert.equal('auto' in item().props.actions[0], false, '元に戻すで外れる');
+});
+
+test('自動実行: AI の edit_process で auto を書き、get_flow で読む。false で外す', async (t) => {
+  const { call } = await boot(t);
+  ok(await call('edit_process', { design: '顧客管理', ops: [{ op: 'set_states', states: ['申請', '入金確認済み'] },
+    { op: 'add_action', name: '入金を確認する', from: '申請', to: '入金確認済み', auto: true }] }));
+  const flow = ok(await call('get_flow', { design: '顧客管理' }));
+  assert.equal(flow.actions[0].auto, true);
+  const g = ok(await call('get_design', { design: '顧客管理' }));
+  assert.match(g.items.find((x) => x.type === 'status').setting, /操作「入金を確認する」＝申請から入金確認済みへ・自動実行/);
+  const r = ok(await call('edit_process', { design: '顧客管理', ops: [{ op: 'update_action', action: '入金を確認する', auto: false }] }));
+  assert.equal('auto' in r.actions[0], false);
+});
+
+// ── ボタン・リンクの「ステータスを進めない」（props.noAction。v2.1.0）──
+test('ステータスを進めない: 右のパネルのチェックボックスでボタンとリンクの props.noAction を付け外しし、設定一覧に書く', async (t) => {
+  const { add, side, props, out, undo } = await boot(t);
+  for (const type of ['button', 'link']) {
+    const pid = add(type);
+    assert.equal('noAction' in props(pid), false, '最初は持たない');
+    const box = side('input[data-pf="props.noAction"]');
+    assert.ok(box, `${type} にチェックボックスがある`);
+    box.checked = true;
+    box.dispatchEvent(new (box.ownerDocument.defaultView.Event)('change', { bubbles: true }));
+    assert.equal(props(pid).noAction, true);
+    assert.match(out(), /ステータスを進めない/);
+    undo();
+    assert.equal('noAction' in props(pid), false, '元に戻すで外れる');
+    for (const on of [true, false]) { // 付けてから外すと、欄そのものを消す（false を書かない）
+      const b = side('input[data-pf="props.noAction"]');
+      b.checked = on;
+      b.dispatchEvent(new (b.ownerDocument.defaultView.Event)('change', { bubbles: true }));
+    }
+    assert.equal('noAction' in props(pid), false, '外すと欄を消す');
+  }
+});
+
+test('ステータスを進めない: AI の edit_parts・layout_screen の props.noAction で書き、get_screen の返事の noAction と setting で読む', async (t) => {
+  const { call } = await boot(t);
+  ok(await call('layout_screen', { design: '顧客管理', screen: '一覧', layout: { rows: [[{ type: 'button', label: '経費精算を申請する', props: { noAction: true }, to: '入力' }]] } }));
+  let sc = ok(await call('get_screen', { design: '顧客管理', screen: '一覧' }));
+  let b = sc.parts.find((p) => p.label === '経費精算を申請する');
+  assert.equal(b.noAction, true);
+  assert.match(b.setting, /ステータスを進めない/);
+  ok(await call('edit_parts', { design: '顧客管理', screen: '一覧', ops: [{ op: 'update', part: b.id, props: { noAction: false } }] }));
+  sc = ok(await call('get_screen', { design: '顧客管理', screen: '一覧' }));
+  b = sc.parts.find((p) => p.label === '経費精算を申請する');
+  assert.equal('noAction' in b, false);
+  const cat = ok(await call('get_catalog', {}));
+  assert.ok(cat.parts.find((p) => p.type === 'link').props.noAction, 'get_catalog に説明がある');
+});

@@ -440,7 +440,7 @@ test('中身が同じになる操作は履歴に積まず、更新日時も変�
 // ── 履歴・ごみ箱・完全に削除 ──
 test('設計ノートはシステムの履歴の写しに入らない（SYSTEM_CONTENT_KEYS・systemContentOf）。履歴の行に戻しても、設計ノートは変わらない', async (t) => {
   const { api, sys } = await boot(t);
-  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'target', 'roles', 'swimlane', 'designIds']);
+  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'target', 'roles', 'swimlane', 'designIds', 'navTabs', 'spaceLinks']); // navTabs と spaceLinks は 2 回目の受入検査の直しで追加
   assert.equal('notes' in api.systemContentOf(sys('y-trip')), false);
   const content = api.systemContent(sys('y-trip'));
   api.actions.setNoteMemo('y-trip', '設計ノートだけを直した');

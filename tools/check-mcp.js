@@ -384,9 +384,19 @@ async function checkWalkthrough(client, ys) {
     `${hw} × ${hh} ／ place ${hr.place}`);
   // v2.1.0 段階 5: check_walkthrough（画面一覧と同じ判定）。返事の形だけを確かめる（判定は test/walk-screen-list.test.js）
   const cw = await tool(client, 'check_walkthrough', { target: 'Salesforce' });
-  check('A. check_walkthrough は、範囲の画面の数・たどり着けない画面・詳細の画面がない画面設計を返す（v2.1.0 段階 5）',
-    cw.target === 'Salesforce' && typeof cw.screens === 'number' && cw.screens > 0 && Array.isArray(cw.unreachable) && Array.isArray(cw.noDetail),
-    `画面 ${cw.screens}・たどり着けない ${(cw.unreachable || []).length}・詳細なし ${(cw.noDetail || []).length}`);
+  // 押しても移らない所 deadEnds と分岐の欠け branchGaps も、形だけを確かめる（判定は test/walk-routes.test.js。v2.1.0 の 2 回目の受入検査）
+  check('A. check_walkthrough は、範囲の画面の数・たどり着けない画面・詳細の画面がない画面設計・押しても移らない所・分岐の欠けを返す（v2.1.0 段階 5）',
+    cw.target === 'Salesforce' && typeof cw.screens === 'number' && cw.screens > 0 && Array.isArray(cw.unreachable) && Array.isArray(cw.noDetail)
+      && Array.isArray(cw.deadEnds) && Array.isArray(cw.branchGaps) && [...cw.deadEnds, ...cw.branchGaps].every((x) => x.design && x.design.id && typeof x.reason === 'string'),
+    `画面 ${cw.screens}・たどり着けない ${(cw.unreachable || []).length}・詳細なし ${(cw.noDetail || []).length}・押しても移らない ${(cw.deadEnds || []).length}・分岐の欠け ${(cw.branchGaps || []).length}`);
+  // 件数の要約 summary と、返事の目安で分ける nextCursor・画面設計で絞る design（v2.1.0）
+  const sum = cw.summary || {};
+  const firstDesign = (sum.byDesign || [])[0];
+  const cwd = firstDesign ? await tool(client, 'check_walkthrough', { target: 'Salesforce', design: firstDesign.design.id }) : null;
+  check('A. check_walkthrough は、件数の要約 summary（種類ごと・画面設計ごと）を返し、design で絞ると、その画面設計の行だけを返す（v2.1.0）',
+    ['unreachable', 'noDetail', 'deadEnds', 'branchGaps'].every((k) => typeof sum[k] === 'number') && Array.isArray(sum.byDesign) && 'nextCursor' in cw
+      && (!cwd || ([...cwd.deadEnds, ...cwd.branchGaps].every((x) => x.design.id === firstDesign.design.id) && cwd.only && cwd.only.design.id === firstDesign.design.id)),
+    `要約 ${JSON.stringify({ ...sum, byDesign: (sum.byDesign || []).length })}・nextCursor ${cw.nextCursor}`);
 }
 
 async function phaseB() {

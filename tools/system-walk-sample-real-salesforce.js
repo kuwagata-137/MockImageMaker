@@ -26,10 +26,12 @@ function sfObject(id, name, key, cols, o = {}) {
 
 // 営業ダッシュボード: 画面種別がホームの画面「ダッシュボード」だけ（タブには並べない。検査役の B7）
 function dashDesign() {
-  const metric = (id, label, x, samples, unit) => P.graph(id, label, x, 104, 400, 160, { chart: 'metric', samples, unit });
+  const metric = (id, label, x, samples, unit, more = {}) => P.graph(id, label, x, 104, 400, 160, { chart: 'metric', samples, unit, ...more });
+  // グラフの移動先と通知文（2026-12-17）: 今月の受注額 → 商談の一覧（元のレポート）・進行中の商談 → 通知文だけ
   return P.design('d-sf-dash', '営業ダッシュボード', 'salesforce', 'salesforce', [], [
     P.screen('s-dash', 'ダッシュボード', [
-      metric('p-dash-1', '今月の受注額', 24, '今月の受注額, 1280', '万円'), metric('p-dash-2', '進行中の商談', 440, '進行中の商談, 24', '件'),
+      metric('p-dash-1', '今月の受注額', 24, '今月の受注額, 1280', '万円', P.goTo('s-opp-list', 'd-sf-opp')),
+      metric('p-dash-2', '進行中の商談', 440, '進行中の商談, 24', '件', { notice: '進行中の商談のレポートを開きました。' }),
       metric('p-dash-3', '受注率', 856, '受注率, 32', '%'),
       P.button('p-dash-go', '商談を見る', 1112, 288, P.goTo('s-opp-list', 'd-sf-opp'), 144),
     ], { kind: 'home' }),

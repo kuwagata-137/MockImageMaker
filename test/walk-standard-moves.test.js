@@ -59,7 +59,7 @@ test('移る先の画面種別の画面がない時は移らず、帯の下に�
   assert.deepEqual(at(), here, '移らない');
   assert.equal(msg(app), '画面設計「商談」には、画面種別が詳細の画面がありません');
   api.pressWalkGo('design', A, 'edit');
-  assert.equal(msg(app), '画面設計「顧客管理」には、画面種別が編集の画面がありません');
+  assert.equal(msg(app), '画面設計「顧客管理」には、画面種別が追加・編集の画面がありません', '編集の画面も、代わりに開く追加の画面もない時だけ知らせる');
   const C = api.actions.createDesign('見積', 'kintone');
   assert.deepEqual(plain(api.walkDesignAt(C, 'list')), { designId: C, screenId: d(C).screens[0].id }, '一覧の画面がない時は最初の画面');
 });

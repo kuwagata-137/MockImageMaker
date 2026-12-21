@@ -108,14 +108,16 @@ test('押して移れる先の一覧（walkMovesOf）: 移動先・移動先の�
   const s = (dd, id) => dd.screens.find((x) => x.id === id);
   const R = d('d-req');
   assert.deepEqual(moveList(api.walkMovesOf(R, s(R, 's-det'), 'kintone')), [
-    ['to', 'd-req/s-delwin'], ['after', 'd-req/s-list'], ['tab', 'd-req/s-meisai'], ['row', 'd-sub/s-sublist'],
-    ['list', 'd-req/s-list'], ['add', 'd-req/s-in1'], ['edit', null],
+    ['to', 'd-req/s-delwin'], ['after', 'd-req/s-list'], ['tab', 'd-req/s-meisai'], ['row', 'd-sub/s-sublist'], ['relall', 'd-sub/s-sublist'], // 関連レコード一覧の［一覧で表示］（2 回目の受入検査の直し）
+    ['list', 'd-req/s-list'], ['add', 'd-req/s-in1'], ['edit', 'd-req/s-in1'], // 編集の画面がないので、追加の画面（実データの巡回の結果による直し）
   ]);
   assert.deepEqual(moveList(api.walkMovesOf(R, s(R, 's-list'), 'kintone')), [
     ['route', 'd-req/s-in1'], ['route', 'd-req/s-in2'], ['tile', 'd-req/s-in1'], ['row', 'd-req/s-det'], ['list', 'd-req/s-list'], ['add', 'd-req/s-in1'],
   ]);
   assert.deepEqual(moveList(api.walkMovesOf(R, s(R, 's-in1'), 'kintone')), [
-    ['to', 'd-req/s-det'], ['back', null], ['route', 'd-req/s-stay'], ['route', 'd-req/s-big'], ['list', 'd-req/s-list'], ['add', 'd-req/s-in1'],
+    ['to', 'd-req/s-det'], ['back', null], ['route', 'd-req/s-stay'], ['route', 'd-req/s-big'], ['list', 'd-req/s-list'],
+    ['save', 'd-req/s-det'], // 追加の画面の帯の［保存］は、詳細の画面へ（2026-12-17）
+    ['add', 'd-req/s-in1'],
   ], '［次へ］の「前の画面に戻る」は画面へ移らない（to は null）');
   assert.deepEqual(moveList(api.walkMovesOf(R, s(R, 's-delwin'), 'kintone')), [['close', 'd-req/s-det']], '小さなウィンドウは ✕ だけ（帯を描かない）');
   const S = d('d-sub');
@@ -437,4 +439,110 @@ test('N3 キーボードで値を選ぶ: ドロップダウンは Enter で一�
   const now = b.app.document.activeElement;
   assert.equal(now.dataset.path, line.dataset.path, 'ツリーの行を選んだ後も、同じ行にフォーカス');
   assert.ok(now.closest('#wk-stage') && now !== line, '描き直した後の同じ行');
+});
+
+// ── check_walkthrough の deadEnds（押しても移らない所）と branchGaps（分岐の欠け）。v2.1.0 の 2 回目の受入検査 ──
+// ユーザーの指示（原文）「操作確認は、開始から一本道ではなく、すべての経路のリンク作らないとダメ。」「すべてのアプリのすべての分岐をつくれ」
+// 見本は tools/system-walk-sample-real.js（架空の業務）。見本には、ほかの試験のために移動先を外した所（変更届の行・
+// 報告書の行・タブ「添付ファイル」）と、編集の画面・追加の画面のない画面設計がある（よくある質問のタイルと会議室予約の詳細の画面は、試験役が見本に追加した）。開発役の判断: それを数えることを確かめ、移動先と画面を付けると 0 件、
+// 外すと 1 件ずつ増えることを確かめる
+const SAMPLE = require('../tools/system-walk-sample-real');
+async function checkSample(t, edit = () => {}) {
+  const state = SAMPLE.buildRealState();
+  const D = (id) => state.designs.find((d) => d.id === id);
+  const P = (dId, pId) => D(dId).screens.flatMap((s) => s.parts).find((p) => p.id === pId);
+  const I = (dId, iId) => D(dId).items.find((x) => x.id === iId);
+  edit({ D, P, I });
+  const a = bootApp({ localStorage: { [KEY]: JSON.stringify(state) } });
+  t.after(() => a.close());
+  const api = await a.api();
+  const out = {};
+  for (const target of ['kintone', 'salesforce']) {
+    const r = await api.aiDispatch('check_walkthrough', { target });
+    const res = plain(r && r.result !== undefined ? r.result : r);
+    out[target] = {
+      deadEnds: res.deadEnds.map((x) => `${x.design.name}／${x.screen.name}／${x.item ? x.item.label : `帯の「${x.place}」`}：${x.reason}`),
+      branchGaps: res.branchGaps.map((x) => `${x.design.name}／${x.screen ? x.screen.name : '－'}／${x.item ? x.item.label : '－'}：${x.reason}`),
+    };
+  }
+  return out;
+}
+// 画面種別 kind の画面がない kintone の画面設計に、その画面を追加する（帯の［＋］と鉛筆の移る先）
+const addKindScreen = (d, kind) => {
+  if (d.screens.some((s) => s.kind === kind)) return;
+  d.screens.push({ ...d.screens[0], id: `${d.id}-${kind}`, name: `${d.name}の${kind}`, kind, parts: [], callouts: [] });
+};
+const fillSample = ({ D, P, I }) => {
+  ['d-apply', 'd-preq', 'd-expense', 'd-budget', 'd-goods', 'd-notice', 'd-room'].forEach((id) => addKindScreen(D(id), 'edit'));
+  addKindScreen(D('d-desk'), 'add');
+  addKindScreen(D('d-desk'), 'detail'); // 追加の画面の帯の［保存］で移る詳細の画面（2026-12-17。test/walk-crawl.test.js の fill と同じ）
+  P('d-budget', 'p-bg-tabs').props.tabTargets[3] = ref('s-bg-detail'); // タブ「添付ファイル」
+  P('d-budget', 'p-bg-x-tabs').props.tabTargets[3] = ref('s-bg-detail');
+  P('d-desk', 'p-dk-tiles').props.tileTargets[3] = ref('s-dk-card');
+  P('d-room', 'p-rm-table').props.rowTo = ref('s-rm-add');
+  P('d-notice', 'p-nt-table').props.rowTo.push({ when: '変更届', ...ref('s-nt-add') });
+  I('d-notice', 'i-nt-docs').props.rowTo.push({ when: '報告書', ...ref('s-nt-drawing') });
+};
+
+test('check_walkthrough の deadEnds と branchGaps: 見本の移動先を外した所と、編集・追加の画面がない帯の所を返し、移動先と画面を付けると 0 件になる', async (t) => {
+  const before = await checkSample(t);
+  // 編集の画面がない画面設計の鉛筆は、追加の画面を開くので数えない（実データの巡回の結果による直し）。追加の画面も編集の画面もない総務の窓口の［＋］だけを数える
+  const noAdd = (s) => `総務の窓口／${s}／帯の「レコードを追加する」：画面設計「総務の窓口」に、画面種別が追加・編集の画面がありません`;
+  const tab = (s) => `部署予算／${s}／添付ファイル：タブを押しても、タブの中身の画面へ移りません（タブ移動先がありません）`;
+  assert.deepEqual(before.kintone, {
+    deadEnds: [tab('予算確認'), tab('執行状況'), noAdd('窓口メニュー'), noAdd('名刺の申し込み'), noAdd('よくある質問')],
+    branchGaps: [
+      '工事届／届一覧／届の一覧：行移動先（条件別）で、列「届の種類」の値のうち、「変更届」には移動先がありません',
+      '工事届／着工届確認／添付書類：行移動先（条件別）で、列「書類の種類」の値のうち、「報告書」には移動先がありません',
+    ],
+  });
+  assert.deepEqual(before.salesforce, { deadEnds: [], branchGaps: [] }, 'Salesforce の見本は、全部の所に移動先がある');
+  const after = await checkSample(t, fillSample);
+  assert.deepEqual(after.kintone, { deadEnds: [], branchGaps: [] }, '移動先と画面を付けると 0 件');
+});
+
+test('check_walkthrough の deadEnds と branchGaps: 移動先を 1 つ外すと 1 件ずつ増える（ボタン・タイル・タブ・条件別移動先・行移動先の条件別・ボタンのない操作）', async (t) => {
+  const r = await checkSample(t, (x) => {
+    fillSample(x);
+    x.P('d-expense', 'p-ex-p-ok').props.to = ''; // 支払処理の［支払済みにする］の移動先を外す
+    x.P('d-desk', 'p-dk-tiles').props.tileTargets[0] = null; // タイル「備品の貸出」のタイル移動先を外す
+    const rows = x.P('d-notice', 'p-nt-table').props.rowTo;
+    rows.splice(rows.findIndex((w) => w.when === '着工届'), 1); // 届一覧の行移動先から「着工届」を外す
+    x.I('d-apply', 'i-ap-st').props.actions.push({ id: 'a-ap9', name: '差し戻す', from: 't-ap2', to: 't-ap1', role: '課長', cond: '' }); // ボタンのない操作
+    x.P('d-budget', 'p-bg-tabs').props.tabTargets[1] = null; // 予算確認のタブ「内訳」のタブ移動先を外す
+    const routes = x.P('d-apply', 'p-ap-new').props.routes;
+    routes.splice(routes.findIndex((w) => w.when === '看板設置申請'), 1); // ［新規申請］の条件別移動先から「看板設置申請」を外す
+  });
+  assert.deepEqual(r.kintone, {
+    deadEnds: [
+      '経費精算／支払処理／支払済みにする：このボタンには移動先がありません',
+      '部署予算／予算確認／内訳：タブを押しても、タブの中身の画面へ移りません（タブ移動先がありません）',
+      '総務の窓口／窓口メニュー／備品の貸出：このタイルにはタイル移動先がありません',
+    ],
+    branchGaps: [
+      '各種申請／申請一覧／新規申請：条件別移動先で、「ツリー」で選べる値のうち、「看板設置申請」には移動先がありません',
+      '各種申請／－／－：操作「差し戻す」のボタンが、どの画面にもありません',
+      '工事届／届一覧／届の一覧：行移動先（条件別）で、列「届の種類」の値のうち、「着工届」には移動先がありません',
+    ],
+  });
+});
+
+test('check_walkthrough の deadEnds: ツリーの末端の行は、今選んでいる行のほかで行移動先がない行を数える。条件別移動先で選ぶ値に使うツリーは branchGaps で調べる', async (t) => {
+  const r = await checkSample(t, (x) => {
+    fillSample(x);
+    const btn = x.P('d-apply', 'p-ap-new').props;
+    Object.assign(btn, { routes: [], to: 'screen', screenId: 's-ap-road' }); // ［新規申請］を条件別移動先でなくし、ツリーを値を選ぶ所に使わない形にする
+    delete x.P('d-apply', 'p-ap-tree').props.lineTargets['申請の手引き'];
+  });
+  const row = (name) => `各種申請／申請一覧／${name}：この行には行移動先がありません`;
+  assert.deepEqual(r.kintone, { deadEnds: [row('看板設置申請'), row('備品購入申請'), row('申請の手引き')], branchGaps: [] },
+    '今選んでいる「道路使用申請」と、子のある「申請の種類」は数えない');
+  const sel = await checkSample(t, (x) => {
+    fillSample(x);
+    delete x.P('d-apply', 'p-ap-tree').props.lineTargets['申請の手引き'];
+  });
+  assert.deepEqual(sel.kintone, {
+    deadEnds: [],
+    branchGaps: ['各種申請／申請一覧／新規申請：条件別移動先で、「ツリー」で選べる値のうち、「申請の手引き」には移動先がありません'],
+  }, '［新規申請］の条件別移動先で選ぶ値に使うツリーは、同じ行を 2 回挙げない');
 });

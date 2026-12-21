@@ -328,9 +328,9 @@ test('kintone: 入口から始める → ポータル（共通ヘッダー・お
   // 詳細の画面: ［レコードを編集する］を置く。編集・追加の画面がない画面設計では、帯の下に知らせて移らない
   assert.deepEqual(goIds(a, 'design', '#wk-stage .wkk-tools'), ['d-cust', 'd-cust']);
   press(a, 'design', 'd-cust', '#wk-stage .wkk-tools', 'edit');
-  assert.equal(message(a), '画面設計「顧客管理」には、画面種別が編集の画面がありません');
+  assert.equal(message(a), '画面設計「顧客管理」には、画面種別が追加・編集の画面がありません'); // 編集の画面も、代わりに開く追加の画面もない（実データの巡回の結果による直し）
   press(a, 'design', 'd-cust', '#wk-stage .wkk-tools', 'add');
-  assert.equal(message(a), '画面設計「顧客管理」には、画面種別が追加の画面がありません');
+  assert.equal(message(a), '画面設計「顧客管理」には、画面種別が追加・編集の画面がありません');
   assert.equal(where(a), 'システム「kintone」／ 画面設計「顧客管理」／ 画面「顧客の詳細」', '移らない');
   // パンくずの「アプリ: 〇〇」→ その画面設計の一覧の画面
   press(a, 'design', 'd-cust', '#wk-stage .wkk-crumb .wkk-cr');

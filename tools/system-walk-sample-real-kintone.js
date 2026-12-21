@@ -178,7 +178,7 @@ function goodsDesign() {
   ]);
 }
 
-// ── 会議室予約（（アプリ未登録））: 予約の入力はスマホの画面
+// ── 会議室予約（（アプリ未登録））: 予約の入力はスマホの画面。予約一覧の行は予約確認
 function roomDesign() {
   const I = { room: P.choice('i-rm-room', '会議室', 'dropdown', ['第 1 会議室', '第 2 会議室']), when: P.text('i-rm-when', '日時'), user: P.text('i-rm-user', '予約した人') };
   return P.design('d-room', '会議室予約', 'kintone', 'kintone', Object.values(I), [
@@ -188,6 +188,7 @@ function roomDesign() {
         ['c-rm-user', I.user, ['ユーザー名', 'ユーザー名', 'ユーザー名']],
       ], 24, 104),
     ]),
+    P.screen('s-rm-detail', '予約確認', [P.field('p-rm-d-room', I.room, 24, 104, '第 1 会議室'), P.field('p-rm-d-when', I.when, 368, 104, '12/16 10:00')], P.show),
     P.phone('s-rm-add', '予約の入力', [
       P.field('p-rm-a-room', I.room, 16, 104, '', 343), P.field('p-rm-a-when', I.when, 16, 184, '', 343),
       P.button('p-rm-a-ok', '予約する', 16, 280, P.goTo('s-rm-list'), 160), P.cancel('p-rm-a-cancel', 199, 280, 160),
