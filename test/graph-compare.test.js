@@ -208,3 +208,47 @@ test('AI: get_catalog に集合棒と軸ラベル・集計期間の説明、layo
   assert.match(r.manualSteps.join('\n'), /グラフ「月ごとの受注額」.*縦棒グラフの表示モード「集合」で作る/);
   assert.doesNotMatch(r.warnings.join('\n'), /月ごとの受注額/, '集合棒は kintone の縦棒グラフで作れる');
 });
+
+// 不具合（2026-12-21・別セッションの報告）: 桁の多い値で縦軸の目盛りの数字の左が切れ、横棒グラフで長い分類の名前の左が切れた。
+// 左の余白を、目盛りの数字と分類の名前の幅から決める（今の余白で収まるグラフは変えない）。文字の位置は jsdom で取れないので、余白（軸の線の x）で確かめる
+test('桁の多い値: 目盛りの数字が入るように、棒・集合棒・折れ線の左の余白を広げる。今の余白（44）で収まる値は変えない', async (t) => {
+  const { svg, texts, update } = await bootGraph(t, { chart: 'bar', samples: '4月, 12,500,000\n5月, 9,800,000' });
+  const axisX = () => Number([...svg().querySelectorAll('line')].find((l) => l.getAttribute('x1') === l.getAttribute('x2')).getAttribute('x1'));
+  const tick = (s) => [...svg().querySelectorAll('text')].find((x) => x.textContent === s);
+  assert.ok(texts().includes('16000000'));
+  assert.ok(axisX() >= 8 * 11 * 0.6 + 9, `8 桁の目盛りの数字の幅（約 53）と間を空ける: ${axisX()}`);
+  assert.equal(Number(tick('16000000').getAttribute('x')), axisX() - 5, '目盛りの数字は軸の 5 左に右寄せ');
+  for (const chart of ['grouped', 'line']) {
+    update({ props: { chart, samples: '4月, 12500000, 11000000\n5月, 9800000, 10500000', series: '実績\n目標' } });
+    assert.ok(axisX() > 44, chart);
+  }
+  update({ props: { chart: 'bar', samples: '4月, 120\n5月, 18,000', series: '' } });
+  assert.equal(axisX(), 44, '5 桁までの値は今までどおり 44');
+});
+
+test('横棒グラフの長い分類の名前: 名前が入るように左の余白を広げ、グラフの幅の半分を超える名前は末尾を「…」で省く。短い名前は今までどおり 96', async (t) => {
+  const { svg, update, part } = await bootGraph(t, { chart: 'hbar', samples: '本社, 320\n支店, 280' });
+  const barX = () => Number(svg().querySelector('rect').getAttribute('x'));
+  const labels = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => x.textContent);
+  assert.equal(barX(), 96, '短い名前は今までどおり');
+  update({ props: { samples: '東日本営業部 第一営業課, 320\n本社 営業企画部, 190' } });
+  assert.ok(barX() > 96 && barX() < (part().w - 2) / 2, `名前の幅まで広げる: ${barX()}`);
+  assert.deepEqual(labels(), ['東日本営業部 第一営業課', '本社 営業企画部'], '収まる名前は省かない');
+  update({ props: { samples: '東日本営業部 第一営業課 法人営業グループ 第三チーム（新規開拓担当）, 12500000\n本社, 3200000' } });
+  assert.equal(barX(), Math.round((part().w - 2) / 2), '左の余白はグラフの幅の半分で止める');
+  const [long, short] = labels();
+  assert.ok(long.endsWith('…') && long.startsWith('東日本営業部'), long);
+  assert.equal(short, '本社');
+});
+
+test('じょうごの長い分類の名前: 名前が入るように左の余白を広げ、グラフの幅の半分を超える名前は末尾を「…」で省く。短い名前は今までどおり', async (t) => {
+  const { svg, update, part } = await bootGraph(t, { chart: 'funnel', samples: '見込み, 24\n提案, 16\n受注, 4' });
+  const leftOf = () => Number(svg().querySelector('text[text-anchor="end"]').getAttribute('x')) + 8; // 分類の名前は余白の 8 左に右寄せ
+  const labels = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => x.textContent);
+  assert.equal(leftOf(), 3 * 12 + 12, '短い名前は今までどおり（字数 × 12 ＋ 12）');
+  update({ props: { samples: '見込み, 24\n東日本営業部 第一営業課 法人営業グループ 第三チーム（新規開拓担当）の提案, 16\n受注, 4' } });
+  assert.equal(leftOf(), Math.round((part().w - 2) / 2), '左の余白はグラフの幅の半分で止める');
+  const [a, b, c] = labels();
+  assert.deepEqual([a, c], ['見込み', '受注'], '収まる名前は省かない');
+  assert.ok(b.endsWith('…') && b.startsWith('東日本営業部'), b);
+});

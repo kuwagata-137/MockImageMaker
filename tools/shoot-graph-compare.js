@@ -4,7 +4,9 @@
 //   ② 集合棒グラフを選んだ時の右のパネル（凡例の名前・縦軸ラベル・横軸ラベル・集計期間の欄と設定一覧）
 //   ③ PDF の元にする印刷用の HTML の画面のページ（kintone の見た目）
 //   ④ 操作確認モードと ⑤ 操作確認用 HTML で、ホーム画面からアプリ「営業管理」を押して開いたグラフの画面（kintone・Salesforce の見た目）
-// 使い方: node tools/shoot-graph-compare.js [出力先のフォルダ] [--walk]（既定は screenshots/。--walk は ④⑤ だけを撮る）。画面設計の名前は架空の業務（営業管理）だけを使う。
+//   ⑥ 桁の多い値（12,500,000 など）のグラフと、長い分類の名前の横棒グラフ。目盛りの数字・分類の名前・値がグラフの枠からはみ出さないか（2026-12-21）
+// 使い方: node tools/shoot-graph-compare.js [出力先のフォルダ] [--walk] [--cut]（既定は screenshots/。--walk は ④⑤ だけ、--cut は ⑥ だけを撮る）。
+// 画面設計の名前は架空の業務（営業管理）だけを使う。
 
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +17,7 @@ const W = require('./system-walk-sample');
 const ARGS = process.argv.slice(2);
 const OUT = path.resolve(ARGS.find((a) => !a.startsWith('--')) || path.join(W.ROOT, 'screenshots'));
 const ONLY_WALK = ARGS.includes('--walk');
+const ONLY_CUT = ARGS.includes('--cut');
 const PKG = JSON.parse(fs.readFileSync(path.join(W.ROOT, 'package.json'), 'utf8'));
 const HTML_NAME = PKG.build.files.find((f) => f.endsWith('.html'));
 const OLD = '2026-10-01T00:00:00.000Z';
@@ -45,7 +48,19 @@ const LOOKS = [['標準', 'standard'], ['kintone', 'kintone'], ['Salesforce', 's
 const app = (look) => ({ id: `y-${look}`, name: '営業管理', target: look, description: '', createdAt: OLD, updatedAt: OLD, trashedAt: null, designIds: [`d-${look}`],
   roles: [], swimlane: { steps: [], edges: [] }, materials: [], notes: {}, revisions: [] });
 const WALKS = [['kintone', 'kintone'], ['Salesforce', 'salesforce']];
-const STATE = { schemaVersion: 4, settings: { customTargets: [], mapPos: {} }, systems: WALKS.map(([, look]) => app(look)), designs: LOOKS.map(([, look]) => design(`d-${look}`, look)) };
+// ⑥ の見本: 桁の多い値の棒・集合棒と、長い分類の名前の横棒 2 つ（グラフの幅の半分を超える名前と、桁の多い値を含む）と、長い分類の名前のじょうご
+const LONG = '東日本営業部 第一営業課 法人営業グループ 第三チーム（新規開拓担当）';
+const cutParts = () => [
+  graph('c-bar', '月ごとの受注額（円）', 32, 64, 320, { chart: 'bar', samples: '4月, 12,500,000\n5月, 9,800,000\n6月, 11,200,000', unit: '円', yTitle: '受注額', xTitle: '月' }),
+  graph('c-grouped', '月ごとの受注額（実績と目標）', 672, 64, 320, { chart: 'grouped', samples: '4月, 12500000, 11000000\n5月, 9800000, 10500000\n6月, 11200000, 12000000',
+    series: '実績\n目標', unit: '円', yTitle: '受注額' }),
+  graph('c-hbar', '課ごとの受注額', 32, 416, 320, { chart: 'hbar', samples: '東日本営業部 第一営業課, 320\n西日本営業部 第二営業課, 280\n本社 営業企画部, 190', unit: '万円', yTitle: '営業課' }),
+  graph('c-hbar-long', 'チームごとの受注額（円）', 672, 416, 320, { chart: 'hbar', samples: `${LONG}, 12500000\n西日本営業部 第二営業課, 9800000\n本社, 3200000`, unit: '円', xTitle: '受注額' }),
+  graph('c-funnel', '段階ごとの商談の件数', 32, 768, 320, { chart: 'funnel', samples: `見込み, 24\n${LONG}の提案, 16\n見積, 11\n受注, 4` }),
+];
+const cutDesign = () => ({ ...design('d-cut', 'standard'), name: '営業管理（桁の多い値）', screens: [{ ...screen('d-cut-s'), height: 1120, parts: cutParts() }] });
+const STATE = { schemaVersion: 4, settings: { customTargets: [], mapPos: {} }, systems: WALKS.map(([, look]) => app(look)),
+  designs: [...LOOKS.map(([, look]) => design(`d-${look}`, look)), cutDesign()] };
 
 async function shot(page, name, clip) {
   await W.sleep(200);
@@ -149,8 +164,9 @@ async function shootWalk(browser, page) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(pathToFileURL(path.join(W.ROOT, HTML_NAME)).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__test__ && window.__test__.ready);
-    if (!ONLY_WALK) await shootEditor(browser, page);
-    await shootWalk(browser, page);
+    if (!ONLY_WALK && !ONLY_CUT) await shootEditor(browser, page);
+    if (!ONLY_CUT) await shootWalk(browser, page);
+    if (!ONLY_WALK) await shootCut(page);
   } finally {
     await browser.close();
   }
@@ -190,4 +206,29 @@ async function shootEditor(browser, page) {
   } finally {
     await doc.close();
   }
+}
+
+// ── ⑥ 桁の多い値と長い分類の名前 ──
+// グラフごとに、枠（.pgraph）からはみ出す文字を数える。横棒の分類の名前（右寄せの文字）も返す
+async function shootCut(page) {
+  await page.evaluate(() => { window.__test__.openDesign('d-cut'); });
+  await page.evaluate(() => { const T = window.__test__; if (T.runCommand) T.runCommand('zoom-reset'); });
+  await W.sleep(200);
+  const r = await page.evaluate(() => [...document.querySelectorAll('#stage .screen .part')].map((el) => {
+    const box = el.querySelector('.pgraph').getBoundingClientRect();
+    const texts = [...el.querySelectorAll('.pgraph text')];
+    const out = texts.filter((x) => { const a = x.getBoundingClientRect(); return a.left < box.left - 0.5 || a.right > box.right + 0.5; })
+      .map((x) => `${x.textContent}（左 ${(x.getBoundingClientRect().left - box.left).toFixed(1)}・右 ${(box.right - x.getBoundingClientRect().right).toFixed(1)}）`);
+    const labels = texts.filter((x) => x.getAttribute('text-anchor') === 'end' && /\D/.test(x.textContent)).map((x) => x.textContent);
+    return { id: el.dataset.partId, out, labels };
+  }));
+  for (const g of r) check(!g.out.length, `⑥ ${g.id} の文字がグラフの枠からはみ出さない`, g.out.join('・'));
+  const long = r.find((g) => g.id === 'c-hbar-long');
+  const mid = r.find((g) => g.id === 'c-hbar');
+  check(!!long && long.labels.some((s) => s.endsWith('…')), '⑥ グラフの幅の半分を超える分類の名前は、末尾を「…」で省く', long ? long.labels.join('・') : '');
+  check(!!mid && ['東日本営業部 第一営業課', '西日本営業部 第二営業課'].every((s) => mid.labels.includes(s)), '⑥ 半分に収まる分類の名前は省かない', mid ? mid.labels.join('・') : '');
+  const funnel = r.find((g) => g.id === 'c-funnel');
+  check(!!funnel && funnel.labels.some((s) => s.endsWith('…')) && ['見込み', '見積', '受注'].every((s) => funnel.labels.includes(s)),
+    '⑥ じょうごも、半分を超える名前だけを「…」で省く', funnel ? funnel.labels.join('・') : '');
+  await shot(page, '標準_⑥桁の多い値と長い分類の名前', await rectOf(page, '#stage .screen'));
 }

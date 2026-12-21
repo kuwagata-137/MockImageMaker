@@ -8827,6 +8827,14 @@ const graphNum = (v) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
 const graphEmptySvg = (w, h) => graphSvgOf(w, h, graphText(w / 2, h / 2, 'サンプル値を書くと、グラフが出ます', 'text-anchor="middle"'));
 // 文字の幅の見積もり（全角は字の大きさ、半角はその 0.6 倍。凡例と縦軸ラベルを同じ行に置けるかを決める。Claude が決めた）
 const graphTextW = (s, size = 12) => [...String(s)].reduce((a, c) => a + (c.charCodeAt(0) > 0xff ? size : size * 0.6), 0);
+// 文字を幅 maxW（字の大きさ 11 で見積もる）に収める。入らない時は、末尾を「…」で省く（横棒グラフの長い分類の名前。2026-12-21）
+function graphFit(s, maxW) {
+  const text = String(s);
+  if (graphTextW(text, 11) <= maxW) return text;
+  const cs = [...text];
+  while (cs.length && graphTextW(`${cs.join('')}…`, 11) > maxW) cs.pop();
+  return `${cs.join('')}…`;
+}
 const GRAPH_ROW_H = 18; // グラフの上の行（集計期間・縦軸ラベル・凡例）と、下の横軸ラベルの行の高さ（2026-12-21）
 // グラフの絵。集計期間（props.period）を書いた時は、いちばん上の行の左に「集計期間：…」を表示し、その下にグラフを描く（2026-12-21）。
 // 大きな数字は HTML で描くので、値と単位の下に表示する（metricGraphHtml）
@@ -8875,17 +8883,21 @@ const graphValueTitle = (p, title) => {
   const [t, u] = [String(title || '').trim(), String(p.props.unit || '').trim()];
   return u ? `${t}（${u}）` : t;
 };
-// 横棒グラフ。縦軸は分類、横軸は値。縦軸ラベルは左上に、横軸ラベル（値の単位）は下に表示する（2026-12-21）
+// 横棒グラフの左の余白（分類の名前の幅）。今の 96 で収まる時は 96。収まらない時は名前の幅まで広げ、グラフの幅の半分で止める（2026-12-21）
+const HBAR_LEFT = 96;
+const hbarLeft = (w, data) => Math.max(HBAR_LEFT, Math.min(Math.ceil(Math.max(...data.map((d) => graphTextW(d.label, 11)))) + 10, Math.round(w / 2)));
+// 横棒グラフ。縦軸は分類、横軸は値。縦軸ラベルは左上に、横軸ラベル（値の単位）は下に表示する（2026-12-21）。
+// 左の余白に入らない分類の名前（グラフの幅の半分を超える名前）は、末尾を「…」で省く
 function hbarGraphSvg(p, w, h, data) {
   const max = niceMax(Math.max(...data.map((d) => d.value)));
   const yTitle = String(p.props.yTitle || '').trim();
   const xTitle = graphValueTitle(p, p.props.xTitle);
-  const [top, bottom, left] = [yTitle ? GRAPH_ROW_H : 0, xTitle ? GRAPH_ROW_H : 0, 96];
+  const [top, bottom, left] = [yTitle ? GRAPH_ROW_H : 0, xTitle ? GRAPH_ROW_H : 0, hbarLeft(w, data)];
   const bw = (h - 20 - top - bottom) / data.length;
   const bars = data.map((d, i) => {
     const len = Math.max(0, ((w - left - 50) * d.value) / max);
     const y = top + 10 + i * bw + bw * 0.18;
-    return `<rect x="${left}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${Math.max(0, bw * 0.64).toFixed(1)}" fill="#3b82f6"/>${graphText(left - 6, y + bw * 0.42, d.label, 'text-anchor="end" font-size="12"')}${graphText(left + len + 5, y + bw * 0.42, String(d.value))}`;
+    return `<rect x="${left}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${Math.max(0, bw * 0.64).toFixed(1)}" fill="#3b82f6"/>${graphText(left - 6, y + bw * 0.42, graphFit(d.label, left - 10), 'text-anchor="end" font-size="12"')}${graphText(left + len + 5, y + bw * 0.42, String(d.value))}`;
   }).join('');
   return graphSvgOf(w, h, `<line x1="${left}" y1="${top + 6}" x2="${left}" y2="${h - 6 - bottom}" stroke="#64748b"/>${bars}`
     + (yTitle ? graphText(8, 13, yTitle, 'class="pg-axis"') : '')
@@ -8927,16 +8939,20 @@ function axisGraphSvg(p, w, h) {
   const rows = graphSeriesRows(p);
   if (!rows.length) return graphEmptySvg(w, h);
   const n = Math.max(...rows.map((r) => r.values.length));
-  const [L, R] = [44, 12];
+  const top = (r) => (chart === 'stacked' ? r.values.reduce((a, b) => a + b, 0) : Math.max(...r.values));
+  const max = niceMax(Math.max(...rows.map(top)));
+  const tickText = (k) => String(Math.round(max * k * 100) / 100);
+  // 左の余白: 今の 44 で目盛りの数字が収まる時は 44。桁の多い値（12,500,000 など）で収まらない時だけ、いちばん長い目盛りの数字の幅まで広げる（2026-12-21）。
+  // 縦軸ラベルは上の行に横書きで表示するので、左の余白には足さない
+  const tickW = Math.max(...[0.25, 0.5, 0.75, 1].map((k) => graphTextW(tickText(k), 11)));
+  const [L, R] = [Math.min(Math.max(44, Math.ceil(tickW) + 9), Math.round(w / 2)), 12];
   const head = graphHeadSvg(w, R, graphValueTitle(p, p.props.yTitle), graphLegendNames(p, n));
   const xTitle = String(p.props.xTitle || '').trim();
   const [T, B] = [head.T, xTitle ? 24 + GRAPH_ROW_H : 24];
   const [pw, ph] = [Math.max(0, w - L - R), Math.max(0, h - T - B)];
-  const top = (r) => (chart === 'stacked' ? r.values.reduce((a, b) => a + b, 0) : Math.max(...r.values));
-  const max = niceMax(Math.max(...rows.map(top)));
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => {
     const y = T + ph * (1 - k);
-    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${w - R}" y2="${y.toFixed(1)}" stroke="${k ? '#e2e8f0' : '#64748b'}"/>${graphText(L - 5, y + 4, String(Math.round(max * k * 100) / 100), 'text-anchor="end" font-size="10.5"')}`;
+    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${w - R}" y2="${y.toFixed(1)}" stroke="${k ? '#e2e8f0' : '#64748b'}"/>${graphText(L - 5, y + 4, tickText(k), 'text-anchor="end" font-size="10.5"')}`;
   }).join('');
   const step = pw / rows.length;
   const xs = rows.map((r, i) => L + step * (i + 0.5));
@@ -9009,9 +9025,16 @@ function gaugeGraphSvg(p, w, h, d) {
     + `<text class="pg-value" x="${cx.toFixed(1)}" y="${(cy + 40).toFixed(1)}" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">${esc(graphNum(d.value))}${unit ? `<tspan font-size="13" font-weight="400"> ${esc(unit)}</tspan>` : ''}</text>`
     + (target ? graphText(cx, cy + 58, `目標 ${graphNum(target)}${unit ? ` ${unit}` : ''} の ${Math.round((d.value / target) * 100)}%`, 'text-anchor="middle" font-size="11.5"') : ''));
 }
+// じょうごの左の余白（分類の名前の幅）。今の余白（名前の字数 × 12 ＋ 12。グラフの幅の 30% まで）で収まる時は今のまま。
+// 収まらない時は名前の幅まで広げ、グラフの幅の半分で止める。入らない名前は、末尾を「…」で省く（横棒グラフと同じ。2026-12-21）
+function funnelLeft(w, data) {
+  const now = Math.min(Math.round(w * 0.3), Math.max(48, Math.max(...data.map((d) => d.label.length)) * 12 + 12));
+  const need = Math.ceil(Math.max(...data.map((d) => graphTextW(d.label, 11)))) + 12;
+  return need <= now ? now : Math.min(need, Math.round(w / 2));
+}
 // じょうご: 1 行ごとに 1 段。帯の幅は値に合わせ（いちばん大きい値が幅いっぱい）、次の段の幅へ細くなる台形。左に分類、帯の中に値
 function funnelGraphSvg(w, h, data) {
-  const L = Math.min(Math.round(w * 0.3), Math.max(48, Math.max(...data.map((d) => d.label.length)) * 12 + 12));
+  const L = funnelLeft(w, data);
   const fw = Math.max(10, w - L - 16);
   const bh = (h - 16) / data.length;
   const max = Math.max(...data.map((d) => d.value)) || 1;
@@ -9021,7 +9044,7 @@ function funnelGraphSvg(w, h, data) {
     const wb = i < data.length - 1 ? (fw * data[i + 1].value) / max : wt * 0.85;
     const [y0, y1] = [8 + i * bh, 8 + (i + 1) * bh - 3];
     return `<path d="M${(cx - wt / 2).toFixed(1)},${y0.toFixed(1)} L${(cx + wt / 2).toFixed(1)},${y0.toFixed(1)} L${(cx + wb / 2).toFixed(1)},${y1.toFixed(1)} L${(cx - wb / 2).toFixed(1)},${y1.toFixed(1)} Z" fill="${GRAPH_COLORS[i % 8]}"/>`
-      + graphText(L - 8, y0 + bh / 2 + 3, d.label, 'text-anchor="end" font-size="12"')
+      + graphText(L - 8, y0 + bh / 2 + 3, graphFit(d.label, L - 12), 'text-anchor="end" font-size="12"')
       + `<text x="${cx.toFixed(1)}" y="${(y0 + bh / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">${esc(graphNum(d.value))}</text>`;
   }).join(''));
 }
