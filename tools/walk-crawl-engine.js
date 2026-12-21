@@ -7,6 +7,7 @@
 'use strict';
 
 const { bootApp } = require('../test/harness');
+const { finalizeRaw } = require('./walk-crawl-merge');
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -21,8 +22,15 @@ const NO_BACK = /^前の画面がありません$/;
 const OUT_OF_SCOPE = /入っていません/;
 
 // only は範囲を絞る時の { design: 画面設計の名前か id } か { system: アプリの名前か id }（2026-12-17。画面の多いシステムを、画面設計・アプリごとに巡回するため）
-function crawler(html, { maxPress = 30000, only = null } = {}) {
+// onPress は、押すたびに呼ぶ関数（押した場所の名前・押した所の種類。巡回の時間を測る台本が使う）。
+// stop は、その文字を含む「押しても移らない所」（画面 種類 文字）を見つけたら、巡回を止める（押した順を早く得るため）。
+// found は、新しい場所を見つけた時に呼ぶ関数（複数の処理で同時に巡回する時。tools/walk-crawl-parallel.js）。ある時は、その場所を巡回せずに found に渡す。どれも 2026-12-21
+function crawler(html, { maxPress = 30000, only = null, onPress = null, stop = '', found = null } = {}) {
   const a = bootApp({ html, url: 'https://localhost/vendor/walk.html' });
+  // ブラウザの履歴（history.pushState・back）は使わない。巡回ツールは、元の場所に戻す時に戻り先（walk.trail）を直接戻すので、
+  // ブラウザの履歴と戻り先がずれ、後から届く popstate で［← 戻る］が余分に動き、✕ などが「移らない」ように見えるため。
+  // ブラウザの戻るの試験は test/walk-scenarios*.test.js で行う
+  ['pushState', 'replaceState', 'back', 'forward', 'go'].forEach((k) => { try { a.window.history[k] = () => {}; } catch (e) { /* 差し替えられない時は、そのまま */ } });
   const doc = a.document;
   const $ = (s) => doc.querySelector(s);
   const out = { reached: new Set(), deadEnds: new Map(), outOfScope: new Map(), branchGaps: new Map(), notices: new Map(), stuck: [], unexamined: [], pressed: 0 };
@@ -125,10 +133,11 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
   // 場所と履歴の欄（戻す時に元に戻さない欄。walkGoTo が場所を決め、履歴は［← 戻る］の数え方に使う）。
   // under・underDesign は、小さなウィンドウの画面を開いた元（場所の欄。2026-12-17）
   const NAV_KEYS = ['trail', 'hist', 'histSkip', 'histWait', 'seen', 'statusLog', 'saveToast', 'listOpen', 'zoom', 'page', 'target', 'appId', 'designId', 'screenId', 'under', 'underDesign', 'pickN', 'recN'];
-  async function restore(base) {
+  // jump は、［← 戻る］を押さずに、base の中身で直接戻す（ほかの処理が見つけた場所へ移る時。押して戻ると、関係のない画面を何度も描き直すため）
+  async function restore(base, jump = false) {
     const c = $('#dialog-root [data-dlg="cancel"]');
     if (c) { click(c); await settle(); }
-    for (let n = 0; n < 50 && api.walkState() && key() !== base.key && api.walkState().trail.length > base.trail; n++) {
+    for (let n = 0; !jump && n < 50 && api.walkState() && key() !== base.key && api.walkState().trail.length > base.trail; n++) {
       click($('#wk-band [data-walk="back"]'));
       await settle();
     }
@@ -139,7 +148,10 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     // 開いているメニュー・ドロップダウン・Salesforce の新規作成のウィンドウなど（前の版のアプリにしかない欄も、名前を決め打ちせずに戻す）
     const fields = [...new Set([...Object.keys(s), ...Object.keys(base.keep)])].filter((k) => !NAV_KEYS.includes(k));
     const same = (k) => JSON.stringify(s[k]) === JSON.stringify(base.keep[k]);
-    if (key() !== base.key || stage().querySelector('.wsf-quick, .wsf-more-menu, .wk-dd') || !fields.every(same)) {
+    // 戻り先と、ステータスの記録が元の場所の時と違う時も戻す（同じ画面へ移る所〔walkGoTo の again〕を押すと、場所は同じでも戻り先が 1 つ増える。
+    // 増えたまま次の所を押すと、［前の画面に戻る］のボタンや ✕ が同じ画面へ戻り、「押しても移らない」と見分けるため。2026-12-21）
+    const drift = JSON.stringify(s.trail) !== base.trailCopy || JSON.stringify(s.statusLog || []) !== base.logCopy;
+    if (key() !== base.key || drift || stage().querySelector('.wsf-quick, .wsf-more-menu, .wk-dd') || !fields.every(same)) {
       fields.forEach((k) => { if (base.keep[k] !== undefined) s[k] = JSON.parse(JSON.stringify(base.keep[k])); else delete s[k]; });
       api.walkGoTo(base.at);
       await settle();
@@ -159,6 +171,7 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
       if (!p) return null;
       const m = $('#wk-msg');
       if (m) m.hidden = true;
+      if (onPress) onPress(name(), p.kind);
       click(p.el);
       out.pressed += 1;
       await settle();
@@ -167,11 +180,21 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
   }
 
   const record = (map, k, v) => { if (!map.has(k)) map.set(k, v); };
+  // 戻り先の 1 つずつを、画面設計と画面の id（ページの時はページの名前）で表す
+  const trailId = (t) => (t.screenId ? `${t.designId}/${t.screenId}` : t.page || '?');
+  const trailIds = () => (api.walkState() ? api.walkState().trail.map(trailId) : []);
   // 押しても移らない所（行は、表ごとに 1 件にまとめる）
-  function deadEnd(base, p, msg, where = name()) {
+  // step は、base の場所でした操作（押した順 path の最後の 1 つ。tools/walk-replay.js で押し直して、原因を調べるため。2026-12-21）
+  function deadEntry(base, p, msg, where = name(), step = { press: [p.key] }) {
     const label = p.kind === '行' ? p.label.replace(/ の \d+ 行目$/, '') : p.label;
-    if (OUT_OF_SCOPE.test(msg)) { record(out.outOfScope, `${where}|${p.kind}|${label}`, { screen: where, kind: p.kind, label, message: msg }); return; }
-    record(out.deadEnds, `${where}|${p.kind}|${label}`, { screen: where, kind: p.kind, label, message: msg, status: shownStatus(), picks: picksText() });
+    const k = `${where}|${p.kind}|${label}`;
+    if (OUT_OF_SCOPE.test(msg)) return { map: 'outOfScope', k, v: { screen: where, kind: p.kind, label, message: msg } };
+    return { map: 'deadEnds', k, v: { screen: where, kind: p.kind, label, message: msg, status: shownStatus(), picks: picksText(), path: [...base.path, step] } };
+  }
+  function deadEnd(...args) {
+    const e = deadEntry(...args);
+    record(out[e.map], e.k, e.v);
+    if (stop && e.map === 'deadEnds' && `${e.v.screen} ${e.v.kind} ${e.v.label}`.includes(stop)) maxPress = -1;
   }
 
   // base の場所で、seq を押した結果を調べる（移った先が新しい場所なら、そこも巡回する）
@@ -218,6 +241,7 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     // 画面によっては、押すと戻り先が積まれて「移った」と見分けるため、最初に押した画面で済みにすると、メニューの項目を 1 度も押さない
     if (chrome && !MENU_OPENERS.includes(last.el.dataset.wgo)) chromeDone.add(chrome);
     const rule = pressRule(last); // 押す前の画面で、押す所の決まりを読む
+    const trailBefore = trailIds(); // 押す前の戻り先（押しても移らない所の記録に入れる。押し直した時の戻り先と比べるため）
     const p = await replay(seq);
     if (!p) return;
     if (!api.walkState()) { out.stuck.push(`${seq.join(' → ')} で操作確認が終わった`); return; }
@@ -231,7 +255,7 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     if (key() !== base.key || api.walkState().trail.length !== base.trail) {
       if (p.kind === '行') rowOutcome(base, p, '移る');
       if (colRoutes) colOutcome(base, p, '移る');
-      await visit();
+      await visit([...base.path, { press: seq, at: key() }]);
       return;
     }
     const opened = pressables().filter((x) => !before.includes(x.key));
@@ -243,9 +267,9 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     const msg = m && !m.hidden ? norm(m.textContent) : '';
     if (seq.length === 1 && rule.notice) { record(out.notices, `${base.where}|${p.kind}|${p.label}`, { screen: base.where, kind: p.kind, label: p.label, notice: rule.notice, message: msg }); return; }
     if (seq.length === 1 && rule.self) return; // 今開いている画面を移動先に明示した所は、移らないのが正しい
-    if (p.kind === 'ツリーの行') { pendingTree.push({ base, p, msg, where: name() }); return; } // 値を選ぶツリーかどうかは、値ごとに押した後に決める
+    if (p.kind === 'ツリーの行') { pendingTree.push({ where: name(), entry: deadEntry(base, p, msg, name(), { press: seq }) }); return; } // 値を選ぶツリーかどうかは、値ごとに押した後に決める
     if (NO_BACK.test(msg)) return; // 前の画面に戻る所を、戻り先のない場所で押した時
-    if (DEAD_KINDS.includes(p.kind) || (p.kind === '行' && p.marked) || NO_SCREEN.test(msg)) deadEnd(base, p, msg);
+    if (DEAD_KINDS.includes(p.kind) || (p.kind === '行' && p.marked) || NO_SCREEN.test(msg)) deadEnd(base, p, msg, name(), { press: seq, trail: trailBefore, baseTrail: JSON.parse(base.trailCopy).map(trailId) });
   }
   // 表の行の結果（直接移る行と、ウィンドウになる行が同じ表にあれば、ウィンドウになった行は分岐の欠け〔行移動先（条件別）で移動先のない値〕）
   const rowRes = new Map();
@@ -306,8 +330,9 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
       const input = await choose(i);
       if (!input || !api.walkState()) return;
       if ($('#dialog-root .modal')) { await tryDialog(base, seq, p, [...picks, i]); continue; }
-      if (key() !== base.key || api.walkState().trail.length !== base.trail) await visit();
-      else deadEnd(base, { kind: 'ウィンドウの選択肢', label: `${p.label} の ${choiceName(input.closest('label')).slice(0, 60)}`, key: `${p.key}#${[...picks, i].join('.')}` }, '');
+      const step = { press: seq, choose: [...picks, i] };
+      if (key() !== base.key || api.walkState().trail.length !== base.trail) await visit([...base.path, { ...step, at: key() }]);
+      else deadEnd(base, { kind: 'ウィンドウの選択肢', label: `${p.label} の ${choiceName(input.closest('label')).slice(0, 60)}`, key: `${p.key}#${[...picks, i].join('.')}` }, '', name(), step);
     }
     if (!n) await restore(base);
   }
@@ -380,14 +405,14 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
           const again = pickers().find((x) => x.id === pk.id);
           if (!again) { unexamined(base.where, `${pk.label} で「${v}」を選んで ${t.split('|')[1]} を押す`, '戻った後の画面に、値を選ぶ所が見つからない'); continue; }
           await again.pick(v);
-          if (key() !== base.key) { await visit(); break; } // 値を選ぶと移る行（ツリーの行の移動先）
+          if (key() !== base.key) { await visit([...base.path, { pick: [pk.id, v], at: key() }]); break; } // 値を選ぶと移る行（ツリーの行の移動先）
           const p = await replay([t]);
           if (!p || !api.walkState()) continue;
           const dialog = !!$('#dialog-root .modal');
           const moved = !dialog && (key() !== base.key || api.walkState().trail.length !== base.trail);
           (res[t] = res[t] || {})[v] = dialog ? 'ウィンドウ' : moved ? '移る' : '移らない';
           if (moved) (dest[t] = dest[t] || {})[v] = key();
-          if (moved) await visit();
+          if (moved) await visit([...base.path, { pick: [pk.id, v], press: [t], at: key() }]);
         }
       }
       for (const [t, byV] of Object.entries(res)) {
@@ -409,14 +434,22 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
   const pendingTree = []; // 移らなかったツリーの行（値を選ぶツリーでなければ、押しても移らない所）
   const drivers = new Set(); // 値を選ぶ所のうち、ボタンの行き先を変えるもの（画面|値を選ぶ所）
   const gap = (k, v) => { if (!out.branchGaps.has(k)) out.branchGaps.set(k, v); else v.values.forEach((x) => { if (!out.branchGaps.get(k).values.includes(x)) out.branchGaps.get(k).values.push(x); }); };
-  async function visit() {
+  // path は、巡回の始めの場所から今の場所までの操作の並び（[{ start }｜{ goto }, { press, choose, pick, at }…]。at は、操作の後の場所のキー）
+  async function visit(path) {
     const k = key();
     if (visited.has(k) || out.pressed > maxPress) return;
     visited.add(k);
     const s = api.walkState();
     if (s.designId) out.reached.add(`${s.designId}/${s.screenId}`);
     if (onlyIds && (s.page || !onlyIds.has(s.designId))) return; // 範囲を絞った時は、範囲の外の画面では押さない
-    const base = { ...snap(), where: name() };
+    const base = { ...snap(), where: name(), path };
+    if (found) { found(base); return; } // 複数の処理で巡回する時は、見つけた場所を渡し、どの処理が巡回するかは親の処理が決める
+    await explore(base);
+  }
+  // base の場所で、押せる所を全部押し、値を選ぶ所の値を 1 つずつ選んで押す（ほかの処理が見つけた場所も、base の中身で戻してから巡回する）
+  async function explore(base) {
+    visited.add(base.key);
+    if (!(await restore(base, true))) { out.stuck.push(`${base.where} に戻れない（場所を巡回する前）`); return; }
     for (const p of pressables()) await guard(base.where, `${p.kind}「${p.label}」を押す`, () => tryPress(base, [p.key]));
     await guard(base.where, '値を選ぶ所の値を 1 つずつ選んで押す', () => tryValues(base));
     await restore(base);
@@ -436,44 +469,75 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     return new Set(ids);
   }
 
-  return {
-    async run() {
-      api = await a.api();
-      const target = api.walkState().target;
-      const scope0 = api.walkScope(api.store.state, target);
-      onlyIds = only ? onlyDesignIds(scope0, only) : null;
-      if (!onlyIds) await visit();
-      // 範囲を絞った時は、範囲の画面設計ごとに、一覧の画面（ない時は最初の画面）から巡回する
-      else for (const d of scope0.designs.filter((x) => onlyIds.has(x.id))) {
-        const sc = d.screens.find((x) => x.kind === 'list') || d.screens[0];
-        if (!sc) continue;
-        api.walkGoTo({ designId: d.id, screenId: sc.id });
+  let target = '';
+  async function begin() {
+    api = await a.api();
+    target = api.walkState().target;
+    onlyIds = only ? onlyDesignIds(api.walkScope(api.store.state, target), only) : null;
+  }
+  // 巡回の始めの場所を巡回する（範囲を絞った時は、範囲の画面設計ごとに、一覧の画面〔ない時は最初の画面〕から）
+  async function startVisits() {
+    if (!onlyIds) { await visit([{ start: true, at: key() }]); return; }
+    for (const d of api.walkScope(api.store.state, target).designs.filter((x) => onlyIds.has(x.id))) {
+      const sc = d.screens.find((x) => x.kind === 'list') || d.screens[0];
+      if (!sc) continue;
+      api.walkGoTo({ designId: d.id, screenId: sc.id });
+      await settle();
+      await visit([{ goto: { designId: d.id, screenId: sc.id }, at: key() }]);
+    }
+  }
+  // 巡回の生データ（tools/walk-crawl-merge.js の finalizeRaw で外れの一覧にする。処理の間で受け渡せるように、JSON に写す）
+  function rawOf() {
+    const scope = api.walkScope(api.store.state, target);
+    const all = scope.designs.filter((d) => !onlyIds || onlyIds.has(d.id)).flatMap((d) => d.screens.map((sc) => ({ k: `${d.id}/${sc.id}`, name: `${d.name}／${sc.name}` })));
+    return JSON.parse(JSON.stringify({
+      target: scope.label || target, all, reached: [...out.reached], visited: [...visited],
+      deadEnds: [...out.deadEnds], outOfScope: [...out.outOfScope], notices: [...out.notices], branchGaps: [...out.branchGaps],
+      rowRes: [...rowRes], colRes: [...colRes], drivers: [...drivers], pendingTree,
+      stuck: out.stuck, unexamined: out.unexamined, pressed: out.pressed, pageErrors: [...a.errors],
+    }));
+  }
+
+  // 押した順 path を、元に戻す操作（restore）を使わずに、始めの場所から実際に押して進める（tools/walk-replay.js。2026-12-21）。
+  // 操作ごとに、操作の後の場所・巡回の時の場所（at）・戻り先の数を返す。最後の操作の前後で場所が変わらなければ、moved は false
+  async function replayPath(path) {
+    const log = [];
+    let before = null;
+    for (const [i, step] of path.entries()) {
+      before = key();
+      const pressed = [];
+      if (step.goto) { api.walkGoTo(step.goto); await settle(); }
+      if (step.pick) { const pk = pickers().find((x) => x.id === step.pick[0]); if (!pk) { log.push({ i, error: `値を選ぶ所「${step.pick[0]}」が見つからない`, where: name() }); return { log, moved: null }; } await pk.pick(step.pick[1]); }
+      for (const k of step.press || []) {
+        const p = find(k);
+        if (!p) { log.push({ i, error: `押す所「${k}」が見つからない`, where: name(), have: pressables().map((x) => x.key) }); return { log, moved: null }; }
+        pressed.push(p.label);
+        click(p.el);
         await settle();
-        await visit();
       }
-      pendingTree.forEach((x) => { if (!drivers.has(`${x.where}|ツリー`)) deadEnd(x.base, x.p, x.msg, x.where); });
-      rowRes.forEach((r, k) => { if (r.moved && r.dialog.length) gap(k, { screen: r.screen, press: `表「${r.table}」の行`, picker: '行の値', values: [...new Set(r.dialog)] }); });
-      colRes.forEach((r, k) => { if (r.moved && r.dialog.length) gap(k, { screen: r.screen, press: `表「${r.table}」の列ボタン「${r.label}」`, picker: '行の値', values: [...new Set(r.dialog)] }); });
-      const scope = api.walkScope(api.store.state, target);
-      const all = scope.designs.filter((d) => !onlyIds || onlyIds.has(d.id)).flatMap((d) => d.screens.map((sc) => ({ k: `${d.id}/${sc.id}`, name: `${d.name}／${sc.name}` })));
-      const result = {
-        target: scope.label || target,
-        ...(only ? { only } : {}),
-        screens: { reached: all.filter((x) => out.reached.has(x.k)).length, total: all.length },
-        unreachable: all.filter((x) => !out.reached.has(x.k)).map((x) => x.name),
-        deadEnds: [...out.deadEnds.values()],
-        branchGaps: [...out.branchGaps.values()],
-        notices: [...out.notices.values()],
-        outOfScope: [...out.outOfScope.values()],
-        stuck: out.stuck,
-        unexamined: out.unexamined,
-        pressed: out.pressed,
-        statuses: [...new Set([...visited].flatMap((k) => String(JSON.parse(k)[1] || '').split('・')).filter(Boolean))].sort(), // たどり着いたステータス（画面に表示したもの）
-        pageErrors: [...a.errors],
-      };
+      for (const j of step.choose || []) { if (!(await choose(j))) { log.push({ i, error: `ウィンドウの ${j} 番目の選択肢がない`, where: name() }); return { log, moved: null }; } }
+      const w = api.walkState();
+      const m = $('#wk-msg');
+      log.push({ i, step, pressed, where: name(), key: key(), same: !step.at || key() === step.at, trail: w ? w.trail.length : null, trailIds: trailIds(), message: m && !m.hidden ? norm(m.textContent) : '' });
+    }
+    return { log, moved: before !== key() };
+  }
+
+  return {
+    async replay(path) { api = await a.api(); const r = await replayPath(path); try { a.window.close(); } catch (e) { /* 閉じられない時は、そのまま */ } return JSON.parse(JSON.stringify(r)); },
+    async run() {
+      await begin();
+      await startVisits();
+      const raw = rawOf();
       try { a.window.close(); } catch (e) { /* 閉じられない時は、そのまま */ }
-      return JSON.parse(JSON.stringify(result)); // jsdom の中で作った配列を、試験の側の配列と比べられる形に写す
+      return finalizeRaw([raw], only);
     },
+    // 複数の処理で同時に巡回する時の、子の処理の操作（tools/walk-crawl-parallel.js）。begin → （1 つ目の処理だけ）start → work を繰り返す → raw
+    begin,
+    start: startVisits,
+    work: explore,
+    raw: rawOf,
+    pressed: () => out.pressed,
   };
 }
 

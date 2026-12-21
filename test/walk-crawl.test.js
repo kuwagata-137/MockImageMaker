@@ -167,3 +167,35 @@ test('巡回（グラフの移動先と通知文）: 通知文だけのグラフ
   // 巡回は、アプリのホームに表示したダッシュボード（場所「ホーム画面」）でも同じグラフを押すので、その分を除いて比べる（check_walkthrough は画面設計の画面で 1 回数える）
   assert.equal(r2.deadEnds.filter((x) => x.screen !== 'ホーム画面').length, lost.check.deadEnds.length);
 });
+
+// 押した順（path）の記録と押し直し（tools/walk-replay.js。2026-12-21）。巡回で見つけた押しても移らない所は、押した順を始めの場所から実際に押し直しても移らない。
+// 巡回ツールの戻し方（restore）が、実際の操作と違う状態を作っていないかを確かめる（戻り先が増えたまま押し、移る所を「移らない」と見分けた不具合の直しの試験）
+test('巡回（押した順の記録）: 押しても移らない所ごとに押した順を記録し、始めの場所から押し直しても移らない', async () => {
+  const { html } = await prepare('kintone');
+  const r = await crawler(html).run();
+  assert.ok(r.deadEnds.length > 0, '見本には押しても移らない所がある');
+  for (const d of r.deadEnds) {
+    assert.ok(Array.isArray(d.path) && d.path.length >= 2, `${line(d)} に押した順がある`);
+    const rp = await crawler(html).replay(d.path);
+    assert.equal(rp.moved, false, `${line(d)} を押し直しても移らない: ${JSON.stringify(rp.log.map((x) => x.error || x.where))}`);
+  }
+});
+
+// 複数の処理で同時に巡回する（tools/walk-crawl-parallel.js。2026-12-21）。結果は、1 つの処理で巡回した時と同じ
+test('巡回（複数の処理）: 3 つの処理で同時に巡回した結果の件数が、1 つの処理の巡回と同じ', async () => {
+  const os = require('os');
+  const fs = require('fs');
+  const path = require('path');
+  const { crawlParallel } = require('../tools/walk-crawl-parallel');
+  const { html } = await prepare('kintone');
+  const single = await crawler(html).run();
+  const file = path.join(os.tmpdir(), `walk-crawl-parallel-${process.pid}.html`);
+  fs.writeFileSync(file, html);
+  try {
+    const par = await crawlParallel(file, { jobs: 3 });
+    const sets = (x) => ({ deadEnds: [...new Set(x.deadEnds.map(line))].sort(), branchGaps: x.branchGaps.map((g) => `${g.screen}|${g.press}|${g.picker}|${[...g.values].sort()}`).sort(), screens: x.screens, unreachable: x.unreachable, pageErrors: x.pageErrors, notices: x.notices.length });
+    assert.deepEqual(sets(par), sets(single));
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+});

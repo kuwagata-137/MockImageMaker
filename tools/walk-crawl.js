@@ -5,6 +5,7 @@
 //   node tools/walk-crawl.js <操作確認用 HTML の場所> [--json=<JSON の出力先>] [--max=<押す回数の上限。既定 30000>]
 //                            [--design=<画面設計の名前か id>｜--system=<アプリの名前か id>]
 //   --design・--system を付けると、その画面設計（アプリの画面設計）の一覧の画面から巡回し、範囲の外の画面では押さない（画面の多いシステムを分けて巡回する。2026-12-17）。
+//   --stop=<文字> を付けると、その文字を含む押しても移らない所（「画面 種類 文字」）を見つけた時に止める（押した順を tools/walk-replay.js で押し直すため。2026-12-21）
 //   たどり着けない画面は、範囲の画面設計の画面だけで数える（範囲の外の画面を通ってたどり着く画面も、範囲の一覧の画面からたどれなければ、たどり着けないと数える）
 // 出力: 日本語の短い一覧（標準出力）と、JSON（--json を付けた時）。外れ（たどり着けない画面・押しても移らない所・分岐の欠け・ページのエラー）が
 //       1 件でもあれば、終了コード 1
@@ -18,6 +19,8 @@
 //   範囲の外（outOfScope）: ほかのシステムの画面へ移るボタンなど、移らずに「入っていません」と知らせる所（外れには数えない）
 // 判定の言葉（押しても移らない所・分岐の欠け）は、AI の check_walkthrough の deadEnds・branchGaps とそろえる。
 // 中身は tools/walk-crawl-engine.js。実際の画面設計の HTML は .devdata に置いて動かす（Git に入れない）
+// 画面の多いアプリは、tools/walk-crawl-parallel.js で複数の処理に分けて巡回する（同じ引数。1 時間前後かかったアプリが、4 つの処理で約 20 分。2026-12-21）。
+// 押しても移らない所の押した順（JSON の path）は、tools/walk-replay.js で始めの場所から押し直して確かめる
 'use strict';
 
 const fs = require('fs');
@@ -71,7 +74,7 @@ async function main() {
   }
   if (opt('design') && opt('system')) { console.error('--design と --system は、どちらか 1 つだけを付けてください。'); process.exitCode = 2; return; }
   const only = opt('design') ? { design: opt('design') } : opt('system') ? { system: opt('system') } : null;
-  const r = await crawlFile(path.resolve(file), { ...(opt('max') ? { maxPress: Number(opt('max')) } : {}), ...(only ? { only } : {}) });
+  const r = await crawlFile(path.resolve(file), { ...(opt('max') ? { maxPress: Number(opt('max')) } : {}), ...(only ? { only } : {}), ...(opt('stop') ? { stop: opt('stop') } : {}) });
   if (opt('json')) fs.writeFileSync(path.resolve(opt('json')), JSON.stringify(r, null, 2));
   console.log(summary(r));
   process.exitCode = faults(r) ? 1 : 0;
