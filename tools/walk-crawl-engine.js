@@ -16,6 +16,8 @@ const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 // グラフ（2026-12-17）は、押せる印のあるグラフ（移動先か通知文のあるグラフ）だけを押すので、移らない時は外れに数える
 const DEAD_KINDS = ['ボタン', 'リンク', 'タイル', 'ウィンドウの ✕', 'タブ', 'グラフ'];
 const NO_SCREEN = /移動先がありません|画面がありません|見つかりません/;
+// 前の画面に戻る所（ボタン・リンク・表の行移動先）を、戻り先のない場所で押した時の通知。画面設計の欠けではないので数えない（2 回目の受入検査の直し）
+const NO_BACK = /^前の画面がありません$/;
 const OUT_OF_SCOPE = /入っていません/;
 
 // only は範囲を絞る時の { design: 画面設計の名前か id } か { system: アプリの名前か id }（2026-12-17。画面の多いシステムを、画面設計・アプリごとに巡回するため）
@@ -51,7 +53,7 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
   const key = () => { const s = api.walkState(); return s ? JSON.stringify([api.walkAtOf(), shownStatus(), s.target === 'salesforce' ? s.app || '' : '', s.page ? '' : recStatus(s)]) : 'end'; };
   const snap = () => {
     const s = api.walkState();
-    return { key: key(), trail: s.trail.length, log: (s.statusLog || []).length, at: api.walkAtOf(), keep: JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(s).filter((k) => !NAV_KEYS.includes(k)).map((k) => [k, s[k]])))) };
+    return { key: key(), trail: s.trail.length, trailCopy: JSON.stringify(s.trail), logCopy: JSON.stringify(s.statusLog || []), at: api.walkAtOf(), keep: JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(s).filter((k) => !NAV_KEYS.includes(k)).map((k) => [k, s[k]])))) };
   };
   // 今の画面で選んでいる値（選んだ値 walk.picks のうち、キーに今の画面の id を含むもの）
   const picksText = () => {
@@ -143,9 +145,9 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
       await settle();
       // 同じ画面へ移る時も、アプリは戻り先を積む（walkGoTo の again）。積んだ分を外し、戻り先の数を元の場所の時にそろえる
       // （そろえないと、次に押した所で戻り先の数が変わり、移らない所を「移った」と見分ける）
+      // 戻り先の中身も元の場所の時に戻す（数だけそろえると、戻り先の中身が違い、✕ や［← 戻る］の行き先が変わる）
       const w = api.walkState();
-      if (w && w.trail.length > base.trail) w.trail.splice(base.trail);
-      if (w && Array.isArray(w.statusLog) && w.statusLog.length > base.log) w.statusLog.splice(base.log);
+      if (w) { w.trail = JSON.parse(base.trailCopy); w.statusLog = JSON.parse(base.logCopy); }
     }
     return key() === base.key;
   }
@@ -181,7 +183,27 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     if (d.wgo === 'back') return null;
     // 小さなウィンドウの画面（下に画面を重ねた画面）では、ウィンドウの外を押すとウィンドウを閉じることがあるので、画面ごとに数える
     const perScreen = ['add', 'edit', 'detail'].includes(d.sk) || d.wact || !!stage().querySelector('.sc-under');
-    return [d.wgo, d.id, d.sk, p.label, perScreen ? base.key : ''].join('|');
+    // 条件別移動先のある列ボタン（2026-12-21）は、押した行の値で行き先が変わるので、行ごとに押す（p.key は、同じ文字の何番目か）
+    return [d.wgo, d.id, d.sk, p.label, perScreen ? base.key : '', colHasRoutes(p.el) ? p.key : ''].join('|');
+  }
+  // 要素 el が、条件別移動先（colButtons の routes）のある列ボタンか（2026-12-21）
+  function colHasRoutes(el) {
+    if (!el.dataset.wcol) return false;
+    const pr = propsOf(el);
+    const b = pr.colButtons && typeof pr.colButtons === 'object' ? pr.colButtons[el.dataset.wcol] : null;
+    return !!b && Array.isArray(b.routes) && b.routes.length > 0;
+  }
+  // 列ボタンの結果（直接移る行と、進む条件のウィンドウになる行が同じ列ボタンにあれば、ウィンドウになった行は分岐の欠け
+  // 〔列ボタンの条件別移動先で移動先のない値〕。行の結果〔rowOutcome〕と同じ数え方。2026-12-21）
+  const colRes = new Map();
+  function colOutcome(base, p, o) {
+    const part = p.el.closest('.part');
+    const table = norm(((part && part.querySelector('.plabel-text, .pfr-head b')) || {}).textContent);
+    const k = `${base.where}|${table}|${p.label}`;
+    const r = colRes.get(k) || { screen: base.where, table, label: p.label, moved: false, dialog: [] };
+    if (o === '移る') r.moved = true;
+    else r.dialog.push(rowName(p.el.closest('tr, .ptl-rec, .pkb-card') || p.el));
+    colRes.set(k, r);
   }
   async function tryPress(base, seq, depth = 0, item = null) {
     if (out.pressed > maxPress) return;
@@ -199,13 +221,16 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     const p = await replay(seq);
     if (!p) return;
     if (!api.walkState()) { out.stuck.push(`${seq.join(' → ')} で操作確認が終わった`); return; }
+    const colRoutes = seq.length === 1 && p.kind === '製品の部位' && colHasRoutes(p.el);
     if ($('#dialog-root .modal')) {
       if (p.kind === '行') rowOutcome(base, p, 'ウィンドウ');
+      if (colRoutes && norm(($('#dialog-root h2') || {}).textContent) === 'どの条件で進みますか') colOutcome(base, p, 'ウィンドウ');
       await tryDialog(base, seq, p);
       return;
     }
     if (key() !== base.key || api.walkState().trail.length !== base.trail) {
       if (p.kind === '行') rowOutcome(base, p, '移る');
+      if (colRoutes) colOutcome(base, p, '移る');
       await visit();
       return;
     }
@@ -219,6 +244,7 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
     if (seq.length === 1 && rule.notice) { record(out.notices, `${base.where}|${p.kind}|${p.label}`, { screen: base.where, kind: p.kind, label: p.label, notice: rule.notice, message: msg }); return; }
     if (seq.length === 1 && rule.self) return; // 今開いている画面を移動先に明示した所は、移らないのが正しい
     if (p.kind === 'ツリーの行') { pendingTree.push({ base, p, msg, where: name() }); return; } // 値を選ぶツリーかどうかは、値ごとに押した後に決める
+    if (NO_BACK.test(msg)) return; // 前の画面に戻る所を、戻り先のない場所で押した時
     if (DEAD_KINDS.includes(p.kind) || (p.kind === '行' && p.marked) || NO_SCREEN.test(msg)) deadEnd(base, p, msg);
   }
   // 表の行の結果（直接移る行と、ウィンドウになる行が同じ表にあれば、ウィンドウになった行は分岐の欠け〔行移動先（条件別）で移動先のない値〕）
@@ -427,6 +453,7 @@ function crawler(html, { maxPress = 30000, only = null } = {}) {
       }
       pendingTree.forEach((x) => { if (!drivers.has(`${x.where}|ツリー`)) deadEnd(x.base, x.p, x.msg, x.where); });
       rowRes.forEach((r, k) => { if (r.moved && r.dialog.length) gap(k, { screen: r.screen, press: `表「${r.table}」の行`, picker: '行の値', values: [...new Set(r.dialog)] }); });
+      colRes.forEach((r, k) => { if (r.moved && r.dialog.length) gap(k, { screen: r.screen, press: `表「${r.table}」の列ボタン「${r.label}」`, picker: '行の値', values: [...new Set(r.dialog)] }); });
       const scope = api.walkScope(api.store.state, target);
       const all = scope.designs.filter((d) => !onlyIds || onlyIds.has(d.id)).flatMap((d) => d.screens.map((sc) => ({ k: `${d.id}/${sc.id}`, name: `${d.name}／${sc.name}` })));
       const result = {

@@ -161,7 +161,7 @@ const TOOLS = [
     { design: S.design, screen: S.screen, expect: S.expect, layout, mode: z.enum(['append', 'replace']).optional().describe('既定は "append"') }),
   write('edit_parts', 'アイテムを変更する',
     'アイテムを変更する（表のサンプル値 samples も）・位置と大きさを数で変更する・ずらす・消す・赤い番号を振り直す・揃える・表の中身を変える・番号を付け外しする（ops に並べて 1 回で行う）。' +
-    '移動先は、ボタン・リンクは to と props.routes（条件別移動先）、表は props.rowTo（行移動先）と props.colButtons（列ボタン。列のボタンを押した時の移動先と通知文）、タブは props.tabTargets（タブ移動先）と props.tabRoutes（タブ移動先の条件別。今のレコードの項目の値で分ける）、タイルは props.tileTargets（タイル移動先）、ツリーは props.lineTargets（行移動先）に書く（get_catalog の parts[].props）。' +
+    '移動先は、ボタン・リンクは to と props.routes（条件別移動先）、表は props.rowTo（行移動先。{ "back": true } で前の画面に戻る）と props.colButtons（列ボタン。列のボタンを押した時の移動先と通知文。routes で、押した行の値ごとの条件別移動先も書ける）、タブは props.tabTargets（タブ移動先）と props.tabRoutes（タブ移動先の条件別。今のレコードの項目の値で分ける）、タイルは props.tileTargets（タイル移動先）、ツリーは props.lineTargets（行移動先）に書く（get_catalog の parts[].props）。' +
     'ダッシュボードのグラフを押すと元のレポート（一覧）が開く時は、グラフの to にその画面を書く（画面・{ "back": true }・null。通知文は props.notice）。' +
     '入力の画面を開くだけで、同じ名前のステータスの操作を実行しないボタン・リンク（例［経費精算を申請する］）は props.noAction を true にする（ステータスを進めない。layout_screen の props でも書ける）。' +
     '押した時に画面を移らず、印刷のウィンドウ・ダウンロード・送信の通知だけが表示されるボタン・リンク（例［一式印刷］）は、props.notice に通知文を書く（"" で外す）。' +
@@ -318,6 +318,7 @@ const TOOLS = [
     '条件別移動先で選ぶ値に使うツリーの行は、branchGaps で調べる。' +
     'branchGaps は、条件別移動先（props.routes。移動先 to のないボタン・リンクの文字）で同じ画面のドロップダウン・ラジオボタン・ツリーの末端の行で選べる値のうち、移動先のない値と、' +
     '行移動先の条件別（props.rowTo の並び）で、分岐に使っている列の値（選択肢のある項目は選択肢、ほかはサンプル値）のうち移動先のない値と、' +
+    '列ボタンの条件別移動先（props.colButtons の routes。移動先 to のない列ボタン）で、同じ数え方の移動先のない値と、' +
     'タブ移動先の条件別（props.tabRoutes。タブ移動先 tabTargets のないタブ）で、分岐に使っている項目の値（項目の選択肢とステータスの名前）のうち移動先のない値と、' +
     'ステータスの操作のうち、ボタンがない操作・実行後移動先（after）の画面が見つからない操作・実行後移動先もボタンの移動先もなく、ボタンが詳細の画面にもない操作の並び。' +
     '1 行は design・screen（ない時は null）・item（ない時は null）・移動先のない値 values・操作の id action・理由 reason。直し方は read_guide の "overview" の 11。' +

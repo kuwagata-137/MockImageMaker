@@ -5,8 +5,10 @@
 //   ③ 右のパネルの「表示対象」の欄と、列ボタン（表の列のボタンの移動先と通知文）の欄
 //   ④ 小さなウィンドウを 2 つの画面（一覧・詳細）から開いた時の背景
 //   ⑤ ［新規］を表示しない　⑥ グラフの移動先と通知文　⑦ 編集移動先（右のパネルの欄と、鉛筆・［編集］を押した後の画面）
+//   ⑧ 列ボタンの条件別移動先（2026-12-21。右のパネルのカード・操作確認モードで押した後の画面と、行き先を選ぶウィンドウ・PDF と HTML の出力の設定一覧）
+//   ⑨ 編集移動先の選択肢（編集と追加の画面が混ざる時の「（編集）」「（追加）」。2026-12-21）
 // 画像の名前は v<版>_追加_<番号>_<システム>_<場面>.png。見本は架空の業務（経費申請・担当者・課長）だけを使う。
-// 帯からはみ出す・背景が開いた元と違う時は、ログに NG と書き、終了コード 1 で終わる。
+// 帯や右のパネルからはみ出す・背景が開いた元と違う時は、ログに NG と書き、終了コード 1 で終わる。
 'use strict';
 
 const fs = require('fs');
@@ -44,9 +46,17 @@ function design(id, target, look) {
       cond: { from: { itemId: null, name: '' }, to: { itemId: null, name: '' } }, sort: '', perPage: '', limit: '', ...(noNew ? { noNew: true } : {}) },
     view: { rows: 2, samples: { 'c-t1': ['出張旅費', '消耗品'] }, widths: {} },
   });
+  // 列ボタンの条件別移動先（2026-12-21）: 取り下げの一覧の［取り下げ］は、差し戻しが「あり」の行は取り下げ不可へ、「なし」の行は取り下げの確認へ移る。
+  // 移動先（to）はないので、「確認中」の行は、行き先を選ぶウィンドウになる
+  const withdraw = {
+    id: `${id}-wd`, type: 'table', tableKind: 'records', x: 24, y: 104, w: 900, h: 160, no: 1, label: '取り下げの一覧',
+    props: { columns: [{ id: 'c-name', ref: { itemId: 'i-name', name: '申請名' } }, { id: 'c-back', ref: { itemId: 'i-back', name: '差し戻し' } }, { id: 'c-wd', ref: { itemId: 'i-wd', name: '取り下げ' } }],
+      colButtons: { 'c-wd': { to: '', designId: '', screenId: '', notice: '', routes: [{ when: 'あり', designId: '', screenId: 's-wd-ng' }, { when: 'なし', designId: '', screenId: 's-wd-ok' }] } } },
+    view: { rows: 3, samples: { 'c-name': ['出張旅費', '消耗品', '会議費'], 'c-back': ['あり', 'なし', '確認中'], 'c-wd': ['［取り下げ］', '［取り下げ］', '［取り下げ］'] }, widths: {} },
+  };
   return {
     id, name: '経費申請', target, look, bandTabs: [], description: '', createdAt: OLD, updatedAt: OLD, trashedAt: null, revisions: [],
-    items: [item('i-name', '申請名'), item('i-cancel', '取り消し')],
+    items: [item('i-name', '申請名'), item('i-cancel', '取り消し'), item('i-back', '差し戻し'), item('i-wd', '取り下げ')],
     screens: [
       screen('s-list', '申請の一覧', 'list', [
         button('p-memo', 'メモを書く', 24, 104, go('s-memo'), { no: 1 }),
@@ -58,6 +68,11 @@ function design(id, target, look) {
       // 編集移動先（2026-12-17）: 編集の画面が 2 つあり、申請の詳細の鉛筆・［編集］は 2 つ目の「金額の訂正」へ移る
       screen('s-edit', '申請の編集', 'edit', [field('p-name4', 104)]),
       screen('s-edit2', '金額の訂正', 'edit', [field('p-name5', 104)]),
+      // 編集移動先の選択肢に、追加の画面も入る（2026-12-21）
+      screen('s-add', '申請の追加', 'add', [field('p-name6', 104)]),
+      screen('s-wd', '取り下げの一覧', 'other', [withdraw]),
+      screen('s-wd-ok', '取り下げの確認', 'other', [field('p-name7', 104)]),
+      screen('s-wd-ng', '取り下げ不可', 'other', [field('p-name8', 104)]),
       screen('s-memo', 'メモの入力', 'other', [{ ...field('p-name3', 420), x: 344 }], { overlay: { under: 's-det', pos: 'center', foot: false } }),
       // グラフの移動先と通知文（2026-12-17）: 申請額の推移 → 申請の一覧・申請の件数 → 通知文だけ・部署ごとの申請額 → なし
       screen('s-dash', '申請の集計', 'other', [['p-g1', '申請額の推移', 24, go('s-list')], ['p-g2', '申請の件数', 432, { notice: '件数のレポートを開きました。' }], ['p-g3', '部署ごとの申請額', 840, {}]]
@@ -103,7 +118,7 @@ async function shootPanel(page, sel, name, head = null) {
   const clip = await T(page, (s) => {
     if (!document.querySelector(s)) return null;
     const r = document.querySelector('#side-settings').getBoundingClientRect();
-    return { x: r.left, y: r.top, width: r.width, height: Math.min(r.bottom, 800) - r.top };
+    return { x: r.left, y: r.top, width: r.width, height: Math.min(r.bottom, window.innerHeight) - r.top };
   }, sel);
   check(!!clip, `${name} の欄がある`);
   if (clip) await shot(page, name, clip);
@@ -127,6 +142,95 @@ async function checkBand(page, label) {
   check(m.viewer != null && m.viewer <= m.band && m.end <= m.band, `${label} 帯の閲覧者と終了のボタンが帯に収まる`, JSON.stringify(m));
 }
 const underText = (page) => T(page, () => (document.querySelector('#wk-stage .sc-under') || { textContent: '' }).textContent);
+// 右のパネルの欄 sel の中の要素が、右のパネルの見える幅（スクロールバーを除く）に収まるか
+async function checkInPanel(page, sel, label) {
+  const m = await T(page, (s) => {
+    const box = document.querySelector('#side-settings');
+    const b = box.getBoundingClientRect();
+    const right = b.left + box.clientWidth;
+    const out = [...document.querySelectorAll(s)].flatMap((el) => [el, ...el.querySelectorAll('*')])
+      .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > right + 1 || r.left < b.left - 1); })
+      .map((el) => `${el.tagName}.${el.className}`);
+    return { right: Math.round(right), scroll: box.scrollWidth - box.clientWidth, out: [...new Set(out)].slice(0, 5) };
+  }, sel);
+  check(!m.out.length && m.scroll <= 0, `${label} 右のパネルの幅に収まる`, JSON.stringify(m));
+}
+const whereText = (page) => T(page, () => document.querySelector('#wk-band .wk-where').textContent);
+// 操作確認モードで、表 partId の n 行目（0 から）の列のボタンを押す
+async function pressColButton(page, partId, n) {
+  const c = await T(page, (pid, i) => {
+    const el = [...document.querySelectorAll(`#wk-stage .part[data-part-id="${pid}"] [data-wact]`)][i];
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, partId, n);
+  if (!c) throw new Error(`列のボタンが見つからない: ${partId} の ${n + 1} 行目`);
+  await page.mouse.click(c.x, c.y);
+  await W.sleep(200);
+}
+const COL_LINE = '列ボタン＝「取り下げ」（条件別「あり」→取り下げ不可の画面・「なし」→取り下げの確認の画面）';
+// 設定一覧（PDF）: アプリ（デスクトップ版の PDF と同じ exportDocument）で組んだ印刷用文書を、印刷の見た目で開き、列ボタンの行のあるページを撮る
+async function shootPdfSettings(browser, page, label, designId) {
+  const html = await T(page, (did) => {
+    const t = window.__test__;
+    const d = t.store.state.designs.find((x) => x.id === did);
+    return t.exportDocument(d, t.store.state, { paper: 'A4', orient: 'landscape', cover: false, map: false, items: false, process: false, flow: false, settings: true }).html;
+  }, designId);
+  const p = await browser.newPage();
+  try {
+    await p.setViewport({ width: 1280, height: 800 });
+    await p.emulateMediaType('print');
+    await p.setContent(html, { waitUntil: 'load' });
+    const m = await T(p, (line) => {
+      const pg = [...document.querySelectorAll('.pg')].find((x) => x.textContent.includes(line));
+      if (!pg) return null;
+      const r = pg.getBoundingClientRect(), t = pg.querySelector('.ptable').getBoundingClientRect();
+      return { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height, inside: t.right <= r.right + 1 && t.bottom <= r.bottom + 1 };
+    }, COL_LINE);
+    check(!!m, `${label} PDF の設定一覧に「${COL_LINE}」の行がある`);
+    if (!m) return;
+    check(m.inside, `${label} PDF の設定一覧がページに収まる`);
+    await shot(p, `${label}_18_設定一覧_PDF_列ボタンの条件別移動先`, { x: m.x, y: m.y, width: m.width, height: m.height });
+  } finally {
+    await p.close();
+  }
+}
+// 設定一覧（HTML）: 単体で開ける HTML に出力し、その HTML を開いて、取り下げの一覧の画面の設定一覧を撮る
+async function shootHtmlSettings(browser, page, label, designId) {
+  const html = await T(page, (did) => {
+    const t = window.__test__;
+    return t.buildStandaloneHtml(t.store.state.designs.find((x) => x.id === did), t.store.state);
+  }, designId);
+  const dir = path.join(W.ROOT, '.devdata', 'shoot-walk-extras');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `standalone_${label}.html`);
+  fs.writeFileSync(file, html);
+  const p = await browser.newPage();
+  try {
+    await p.setViewport({ width: 1280, height: 800 });
+    await p.evaluateOnNewDocument(() => { window.__test__ = {}; });
+    W.watchErrors(p, errors);
+    await p.goto(pathToFileURL(file).href, { waitUntil: 'load' });
+    await p.waitForFunction(() => window.__test__ && window.__test__.ready);
+    await T(p, () => window.__test__.openScreen('s-wd'));
+    await W.sleep(300);
+    const m = await T(p, (line) => {
+      const t = document.querySelector('#stage .ptable');
+      if (!t || !t.textContent.includes(line)) return null;
+      // 設定一覧が右の端からはみ出す時は、編集の画面の中身をスクロールする箱だけを右へ送る（ページ全体は送らない）
+      let box = t.parentElement;
+      while (box && !(box.scrollWidth > box.clientWidth && /auto|scroll/.test(getComputedStyle(box).overflowX))) box = box.parentElement;
+      if (box) box.scrollLeft += Math.max(0, t.getBoundingClientRect().right + 16 - box.getBoundingClientRect().right);
+      const r = t.getBoundingClientRect();
+      const x = Math.max(0, r.left - 8), y = Math.max(0, r.top - 8);
+      return { x: x + window.scrollX, y: y + window.scrollY, width: Math.min(r.width + 16, window.innerWidth - x), height: Math.min(r.height + 16, window.innerHeight - y) };
+    }, COL_LINE);
+    check(!!m, `${label} 出力した HTML の設定一覧に「${COL_LINE}」の行がある`);
+    if (m) await shot(p, `${label}_19_設定一覧_HTML_列ボタンの条件別移動先`, m);
+  } finally {
+    await p.close();
+  }
+}
 
 async function shootSystem(page, label, designId, recId) {
   // ② 編集の画面の札・③ 右のパネルの表示対象の欄
@@ -184,6 +288,54 @@ async function shootSystem(page, label, designId, recId) {
   check(/画面「金額の訂正」/.test(await T(page, () => document.querySelector('#wk-band .wk-where').textContent)), `${label} 鉛筆・［編集］を押すと編集移動先の画面へ移る`);
   await shot(page, `${label}_13_編集移動先_操作確認`);
   await endWalk(page);
+  // ⑧ 列ボタンの条件別移動先: 右のパネルのカード（条件別移動先 2 つと「＋ 条件別移動先を追加する」）
+  const wd = `${designId}-wd`;
+  await openEditor(page, designId, 's-wd', wd);
+  const cards = await T(page, () => ({
+    when: document.querySelectorAll('#side-settings [data-mt="colbtn-route"][data-f="when"]').length,
+    add: !!document.querySelector('#side-settings [data-action="mt-colbtn-route-add"]'),
+  }));
+  check(cards.when === 2 && cards.add, `${label} 列ボタンのカードに条件別移動先 2 つと追加のボタン`, JSON.stringify(cards));
+  await checkInPanel(page, '#side-settings .pa-card', `${label} 列ボタンのカード`);
+  // 右のパネル（高さ 340 の箱）にカード全体が入らないので、上（列ボタンの見出しから）と下（追加のボタンまで）の 2 枚に分けて撮る
+  await shootPanel(page, '#side-settings [data-mt="colbtn-route"]', `${label}_14_列ボタンの条件別移動先_右のパネル_上`, '列ボタン');
+  const clip2 = await T(page, () => {
+    const box = document.querySelector('#side-settings');
+    const add = box.querySelector('[data-action="mt-colbtn-route-add"]');
+    box.scrollTop += add.getBoundingClientRect().bottom + 12 - box.getBoundingClientRect().bottom;
+    const r = box.getBoundingClientRect();
+    return { x: r.left, y: r.top, width: r.width, height: Math.min(r.bottom, window.innerHeight) - r.top };
+  });
+  await shot(page, `${label}_14_列ボタンの条件別移動先_右のパネル_下`, clip2);
+  // ⑨ 編集移動先の選択肢（編集と追加の画面が混ざる）。閉じた選択欄は選んだ 1 つしか写らないので、撮る時だけ一覧の形（size）で表示する
+  await openEditor(page, designId, 's-det');
+  const opts = await T(page, () => {
+    const sel = document.querySelector('#side-settings [data-field="screen-edit-to"]');
+    sel.size = sel.options.length;
+    return [...sel.options].map((o) => o.textContent);
+  });
+  check(opts.some((t) => t.endsWith('（編集）')) && opts.some((t) => t.endsWith('（追加）')) && opts.findIndex((t) => t.endsWith('（追加）')) > opts.findIndex((t) => t.endsWith('（編集）')),
+    `${label} 編集移動先の選択肢は、編集の画面の後に追加の画面`, JSON.stringify(opts));
+  await checkInPanel(page, '#side-settings [data-field="screen-edit-to"]', `${label} 編集移動先の欄`);
+  await shootPanel(page, '#side-settings [data-field="screen-edit-to"]', `${label}_15_編集移動先の選択肢_編集と追加`, '編集移動先');
+  // ⑧ 操作確認モード: 1 行目（差し戻し「あり」）は取り下げ不可へ、2 行目（「なし」）は取り下げの確認へ、3 行目（「確認中」）は行き先を選ぶウィンドウ
+  await openEditor(page, designId, 's-wd');
+  await startWalk(page);
+  await pressColButton(page, wd, 0);
+  check(/画面「取り下げ不可」/.test(await whereText(page)), `${label} 「あり」の行の［取り下げ］は取り下げ不可へ移る`);
+  await shot(page, `${label}_16_列ボタンの条件別移動先_操作確認_合う条件の画面`);
+  await W.clickAt(page, '#wk-band [data-walk="back"]');
+  await pressColButton(page, wd, 1);
+  check(/画面「取り下げの確認」/.test(await whereText(page)), `${label} 「なし」の行の［取り下げ］は取り下げの確認へ移る`);
+  await W.clickAt(page, '#wk-band [data-walk="back"]');
+  await pressColButton(page, wd, 2);
+  const dlg = await T(page, () => { const h = document.querySelector('#dialog-root .modal h2'); return h ? h.textContent : ''; });
+  check(dlg === 'どの条件で進みますか', `${label} 「確認中」の行の［取り下げ］は、行き先を選ぶウィンドウを開く`, dlg);
+  const why = await T(page, () => (document.querySelector('#dialog-root .modal') || { textContent: '' }).textContent);
+  check(why.includes('押した行の値に合う条件がない'), `${label} 行き先を選ぶウィンドウの説明文は、押した行の値に合う条件がない旨`);
+  await shot(page, `${label}_17_列ボタンの条件別移動先_操作確認_行き先を選ぶウィンドウ`);
+  if (dlg) await W.clickAt(page, '#dialog-root [data-dlg="cancel"]');
+  await endWalk(page);
 }
 
 (async () => {
@@ -198,6 +350,11 @@ async function shootSystem(page, label, designId, recId) {
     await page.waitForFunction(() => window.__test__ && window.__test__.ready);
     await shootSystem(page, 'kintone', 'd-kt', 'd-kt-rec');
     await shootSystem(page, 'Salesforce', 'd-sf', 'd-sf-rec');
+    // ⑧ 設定一覧（PDF と HTML の出力）の列ボタンの行
+    for (const [label, did] of [['kintone', 'd-kt'], ['Salesforce', 'd-sf']]) {
+      await shootPdfSettings(browser, page, label, did);
+      await shootHtmlSettings(browser, page, label, did);
+    }
   } finally {
     await browser.close();
   }

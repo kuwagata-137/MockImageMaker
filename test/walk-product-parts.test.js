@@ -29,7 +29,7 @@ const table = (id, label, kind, cols, samples, props = {}) => ({
   view: { rows: samples[0].length, samples: Object.fromEntries(cols.map(([cid], j) => [cid, samples[j]])), widths: {} },
 });
 const STATES = [{ id: 't1', name: '計画中' }, { id: 't2', name: '施工中' }, { id: 't3', name: '中止' }];
-const ACTIONS = [{ id: 'a1', name: '着工する', from: 't1', to: 't2', role: '担当者', cond: '' }, { id: 'a2', name: '工事キャンセル', from: 't1', to: 't3', role: '担当者', cond: '' }];
+const ACTIONS = [{ id: 'a1', name: '着工する', from: 't1', to: 't2', role: '担当者', cond: '' }, { id: 'a2', name: '中止する', from: 't1', to: 't3', role: '担当者', cond: '' }];
 
 // 会員サイト（お客さまポータル）: 会員ホーム・お知らせ一覧・お知らせの詳細（メニュー「お知らせ」）。メニュー「よくある質問」には画面がない
 // 工事管理（kintone）: 工事の一覧・中止した工事の一覧（2 つの一覧）・工事の詳細（ルックアップ「顧客コード」「取引先コード」・関連レコード一覧）
@@ -45,7 +45,7 @@ function sampleState() {
       ], { look: 'standard', portal: { site: '会員サイト', menu: ['お知らせ', 'よくある質問'], button: 'ログイン' } }),
       design('d-work', '工事管理', [
         screen('s-wl', '工事の一覧', [table('p-wl', '工事の一覧', 'records', [['c1', '工事名'], ['c2', 'ステータス'], ['c3', '操作'], ['c4', '取消']],
-          [['道路補修', '橋の塗装'], ['計画中', '計画中'], ['［工事キャンセル］', '［工事キャンセル］'], ['［取り消す］', '［取り消す］']])], { kind: 'list' }),
+          [['道路補修', '橋の塗装'], ['計画中', '計画中'], ['［中止する］', '［中止する］'], ['［取り消す］', '［取り消す］']])], { kind: 'list' }),
         screen('s-wl2', '中止した工事の一覧', [], { kind: 'list' }),
         screen('s-wd', '工事の詳細', [field('p-bno', 'i-bno', 120), field('p-wno', 'i-wno', 200),
           table('p-rel', '関連する顧客', 'related', [['r1', '顧客コード']], [['B-1', 'B-2']], { db: { designId: 'd-budget', name: '顧客' } })], { kind: 'detail', itemView: 'show' }),
@@ -165,7 +165,7 @@ test('関連レコード一覧の［一覧で表示］は関連先の一覧へ�
   const rows = $$(app, '#wk-stage .part[data-part-id="p-wl"] tr').filter((r) => !r.querySelector('th'));
   assert.deepEqual(rows.map((r) => r.querySelectorAll('td')[2].textContent.trim()), ['計画中', '中止'], '押した行のレコードだけが進む');
   click(cells()[1]);
-  assert.match(message(app), /今のステータス「中止」では、操作「工事キャンセル」を実行できません/);
+  assert.match(message(app), /今のステータス「中止」では、操作「中止する」を実行できません/);
   const r = resOf(await api.aiDispatch('check_walkthrough', { target: 'kintone' }));
   assert.ok(r.deadEnds.some((x) => x.item && x.item.id === 'p-wl' && /列のボタン「取り消す」には、同じ名前のステータスの操作も、列ボタンの移動先・通知文もありません/.test(x.reason)), '同じ名前の操作も列ボタン（2026-12-17）もない列のボタンは deadEnds に数える');
 });
@@ -441,4 +441,69 @@ test('ラジオボタン・チェックボックスのサンプル値: 画面と
   assert.deepEqual(onText($(a, '#wk-stage'), 'p-send'), ['送付する'], '操作確認モード');
   assert.deepEqual(onText($(a, '#wk-stage'), 'p-tag'), ['急ぎ', '外注']);
   // 出力の HTML・PDF と get_screen_image も、同じ partFieldHtml で描く（撮影で確かめる）
+});
+
+// 行移動先の「前の画面に戻る」（2 回目の受入検査の直し。小さなウィンドウの一覧の行を押すと、開いた元の画面へ戻る形）
+test('行移動先の前の画面に戻る（全行共通）: AI の rowTo { back: true } で書き、行を押すと前の画面に戻る。設定一覧と get_screen で読める', async (t) => {
+  const a = bootApp({ localStorage: { [KEY]: JSON.stringify(sampleState()) } });
+  t.after(() => a.close());
+  const api = await a.api();
+  const d = () => designOf(api, 'd-work');
+  const tbl = () => screenOf(api, 'd-work', 's-wl').parts.find((x) => x.id === 'p-wl');
+  const up = (rowTo) => api.aiDispatch('edit_parts', { design: 'd-work', screen: 's-wl', expect: d().updatedAt, ops: [{ op: 'update', part: 'p-wl', props: { rowTo } }] });
+  assert.equal((await up({ back: true, screen: '工事の詳細' })).ok, false, 'back と screen は一緒に書けない');
+  const w = await up({ back: true });
+  assert.equal(w.ok, true, JSON.stringify(w));
+  assert.deepEqual(plain(tbl().props.rowTo), { designId: '', screenId: '', back: true });
+  const g = resOf(await api.aiDispatch('get_screen', { design: 'd-work', screen: 's-wl' }));
+  assert.deepEqual(plain(g.parts.find((x) => x.id === 'p-wl').rowTo), { back: true });
+  assert.match(api.describePart(api.resolvePart(d(), tbl()), { design: d(), state: api.store.state }), /行移動先＝前の画面に戻る/);
+  const moves = api.walkMovesOf(d(), screenOf(api, 'd-work', 's-wl'), 'kintone').filter((m) => m.part && m.part.id === 'p-wl');
+  assert.deepEqual(plain(moves.filter((m) => ['row', 'back'].includes(m.via)).map((m) => [m.via, m.to, m.row])), [['back', null, true]], '製品の標準の移り方（詳細の画面）は数えない');
+  const r = resOf(await api.aiDispatch('check_walkthrough', { target: 'kintone' }));
+  assert.ok(!r.deadEnds.some((x) => x.item && x.item.id === 'p-wl' && /行/.test(x.item.label)), '前の画面に戻る行は deadEnds に数えない');
+  api.openDesign('d-work');
+  api.openScreen('s-wd');
+  api.runCommand('startWalkthrough');
+  api.walkGoTo({ designId: 'd-work', screenId: 's-wl' });
+  const row = () => $$(a, '#wk-stage .part[data-part-id="p-wl"] tr').find((x) => !x.querySelector('th'));
+  assert.equal(row().dataset.wgo, 'back');
+  click(row());
+  assert.equal(here(api), 'd-work/s-wd', '開いた元の画面に戻る');
+});
+
+test('行移動先の前の画面に戻る（条件別）: 列の値で、前の画面に戻る行と画面へ移る行を分ける。右のパネルで選べる', async (t) => {
+  const a = bootApp({ localStorage: { [KEY]: JSON.stringify(sampleState()) } });
+  t.after(() => a.close());
+  const api = await a.api();
+  const d = () => designOf(api, 'd-work');
+  const tbl = () => screenOf(api, 'd-work', 's-wl').parts.find((x) => x.id === 'p-wl');
+  const w = await api.aiDispatch('edit_parts', { design: 'd-work', screen: 's-wl', expect: d().updatedAt, ops: [{ op: 'update', part: 'p-wl',
+    props: { rowTo: [{ when: '計画中', back: true }, { when: '施工中', screen: '工事の詳細' }] } }] });
+  assert.equal(w.ok, true, JSON.stringify(w));
+  const g = resOf(await api.aiDispatch('get_screen', { design: 'd-work', screen: 's-wl' }));
+  assert.deepEqual(plain(g.parts.find((x) => x.id === 'p-wl').rowTo), [{ when: '計画中', back: true }, { when: '施工中', screen: '工事の詳細', screenId: 's-wd' }]);
+  api.openDesign('d-work');
+  api.openScreen('s-wd');
+  api.runCommand('startWalkthrough');
+  api.walkGoTo({ designId: 'd-work', screenId: 's-wl' });
+  const row = $$(a, '#wk-stage .part[data-part-id="p-wl"] tr').find((x) => !x.querySelector('th'));
+  assert.equal(row.dataset.wrow, 'p-wl');
+  click(row); // ステータスの列の値「計画中」
+  assert.equal(here(api), 'd-work/s-wd', '前の画面に戻る');
+  api.runCommand('endWalkthrough');
+  // 右のパネル: 条件別のカードの画面設計の欄に「前の画面に戻る」があり、選ぶと画面の欄を表示しない
+  api.openScreen('s-wl');
+  api.selectPart('p-wl');
+  const cards = () => $$(a, '#side-settings select[data-mt="row-route"][data-f="design"]');
+  assert.equal(cards()[0].value, '__back__');
+  assert.equal($$(a, '#side-settings select[data-mt="row-route"][data-i="0"][data-f="screen"]').length, 0);
+  const sel = cards()[1];
+  sel.value = '__back__';
+  sel.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+  assert.deepEqual(plain(tbl().props.rowTo), [{ when: '計画中', designId: '', screenId: '', back: true }, { when: '施工中', designId: '', screenId: '', back: true }]);
+  const one = $(a, '#side-settings input[data-mt="row-mode"][value="one"]');
+  one.checked = true;
+  one.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+  assert.deepEqual(plain(tbl().props.rowTo), { designId: '', screenId: '', back: true }, '全行共通に戻すと、前の画面に戻る');
 });

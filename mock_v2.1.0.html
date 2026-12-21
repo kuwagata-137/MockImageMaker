@@ -2165,13 +2165,24 @@ const BAND_TO_FIELDS = { edit: 'editTo', add: 'addTo' };
 const BAND_TO_NAMES = { edit: '編集移動先', add: '追加移動先' };
 // 画面 s で、帯の欄 sk（'edit'・'add'）の移動先を選べるか
 const bandToAllowed = (s, sk) => (sk === 'edit' ? screenKindOf(s) === 'detail' : sk === 'add' && ['list', 'detail'].includes(screenKindOf(s)));
-// 画面 s の帯の欄 sk で選んだ画面（選べない・選んでいない・画面種別が sk でない時は null）
+// 帯の欄 sk の移動先に選べる画面種別。編集移動先は、編集の画面と追加の画面（kintone では、レコードの編集を追加と同じフォームで行うため。
+// 編集の画面がない時に追加の画面を開く WALK_KIND_SUBST と同じ考え方。2026-12-21。別セッションの報告）。追加移動先は、追加の画面だけ
+const BAND_TO_KINDS = { edit: ['edit', 'add'], add: ['add'] };
+// 画面 s の帯の欄 sk で選んだ画面（選べない・選んでいない・画面種別が BAND_TO_KINDS[sk] にない時は null）
 function bandToScreen(d, s, sk) {
   const id = d && s && own(BAND_TO_FIELDS, sk) && bandToAllowed(s, sk) ? str(s[BAND_TO_FIELDS[sk]]) : '';
-  return (id && d.screens.find((x) => x.id === id && screenKindOf(x) === sk)) || null;
+  return (id && d.screens.find((x) => x.id === id && BAND_TO_KINDS[sk].includes(screenKindOf(x)))) || null;
 }
-// 帯の欄 sk の移動先に選べる画面（画面種別が sk の画面。2 つ以上ある時だけ、右のパネルに欄を表示する）
-const bandToChoices = (d, sk) => d.screens.filter((x) => screenKindOf(x) === sk);
+// 帯の欄 sk の移動先に選べる画面（BAND_TO_KINDS[sk] の画面種別の順。編集移動先は、編集の画面を先に並べる）
+const bandToChoices = (d, sk) => BAND_TO_KINDS[sk].flatMap((k) => d.screens.filter((x) => screenKindOf(x) === k));
+// 右のパネルに欄を表示するか。選べる画面種別のうち最初の種別（編集移動先は編集）の画面が 2 つ以上ある時、その種別の画面がなく次の種別（追加）の画面が
+// 2 つ以上ある時、画面 s で移動先を選んである時（開発役の判断。編集の画面 1 つと追加の画面 1 つの画面設計で、欄を増やさないため）
+function bandToShown(d, s, sk) {
+  if (bandToScreen(d, s, sk)) return true;
+  const n = (k) => d.screens.filter((x) => screenKindOf(x) === k).length;
+  const [first, ...rest] = BAND_TO_KINDS[sk];
+  return n(first) >= 2 || (n(first) === 0 && rest.some((k) => n(k) >= 2));
+}
 const BAND_TABS_MAX = 12; // Salesforce の帯のタブの数の上限（Claude が決めた。パソコンの幅にこれより多くは並ばない）
 const FIRST_SCREEN_NAME = '画面 1';
 
@@ -2659,7 +2670,7 @@ function normalizeScreenPeers(raw) {
 //   タブの props.tabTargets: [移り先 | null]（tabs と同じ順。タブを押した時に開く画面）
 //   タブの props.tabRoutes: [[{ when（今のレコードのどれかの項目の値）, designId, screenId }]]（tabs と同じ順。タブ移動先の条件別。
 //     値に合う条件別移動先がない時は、tabTargets の移り先へ移る。受入修正: 製品で、項目の値〔例 種別〕によってタブの中身が変わる画面のため）
-//   表（レコード一覧・関連レコード一覧）の props.colButtons: { 列の id: { to（'' | 'screen' | 'back'）, designId, screenId, notice } }
+//   表（レコード一覧・関連レコード一覧）の props.colButtons: { 列の id: { to（'' | 'screen' | 'back'）, designId, screenId, notice, routes?（条件別移動先 [{ when, designId, screenId }]。2026-12-21） } }
 //     （列ボタン。表の列のボタンを押した時の移動先と通知文。2026-12-17。別セッションの報告: ステータスを通さない記録の行のボタン〔例 取り消し〕）
 //   タイルの props.tileTargets: [移り先 | null]（tiles の行と同じ順。タイルを押した時に開く画面）
 //   ツリーの props.lineTargets: { 行の道筋（current と同じ「 > 」でつないだ形）: 移り先 }（行を押した時に開く画面）
@@ -2673,12 +2684,17 @@ const moveFieldRaw = (r) => (isObj(r) && (str(r.designId) || str(r.screenId)) ? 
 // 移る移り先（画面を選んであるもの）。画面のない途中の形・形の違うものは null
 const moveFieldTarget = (r) => (isObj(r) && str(r.screenId) ? { designId: str(r.designId), screenId: str(r.screenId) } : null);
 // 分かれる移動先の並び（画面をまだ選んでいない行も返す）。list は routes か、行の値ごとの rowTo
+// 表の行移動先の条件別では、前の画面に戻る行（back が true。2 回目の受入検査の直し）も返す
 const moveFieldRouteList = (list) => (Array.isArray(list) ? list : []).filter(isObj)
-  .map((r) => ({ when: str(r.when).trim(), designId: str(r.designId), screenId: str(r.screenId) }));
+  .map((r) => ({ when: str(r.when).trim(), designId: str(r.designId), screenId: str(r.screenId), ...(r.back === true ? { back: true } : {}) }));
+// 前の画面に戻る移り先か（表の行移動先だけが持つ。{ designId: '', screenId: '', back: true }）
+const moveFieldIsBack = (r) => isObj(r) && r.back === true;
+const moveFieldBackRef = () => ({ ...emptyMoveField(), back: true });
 const moveFieldRoutes = (pr) => moveFieldRouteList(isObj(pr) && pr.routes);
 // 表の行を押した時に開く画面。行の値ごとに分けているか（rowTo が配列）・1 つの画面（行の値ごとのときは null）・行の値ごとの並び（1 つの画面のときは []）
 const moveFieldRowByValue = (pr) => isObj(pr) && Array.isArray(pr.rowTo);
-const moveFieldRowOne = (pr) => (moveFieldRowByValue(pr) ? null : moveFieldRaw(isObj(pr) && pr.rowTo));
+// 全行共通の行移動先は、前の画面に戻る形（moveFieldBackRef）も返す（2 回目の受入検査の直し）
+const moveFieldRowOne = (pr) => (moveFieldRowByValue(pr) ? null : isObj(pr) && moveFieldIsBack(pr.rowTo) ? moveFieldBackRef() : moveFieldRaw(isObj(pr) && pr.rowTo));
 const moveFieldRowRoutes = (pr) => (moveFieldRowByValue(pr) ? moveFieldRouteList(pr.rowTo) : []);
 // タブ・タイルの移り先の並び（tabs・tiles の行と同じ長さ。開く画面のないものは null）
 function moveFieldTabs(pr) {
@@ -2694,8 +2710,11 @@ function moveFieldTabRoutes(pr) {
 const moveFieldTabRoutesValue = (lists) => (lists.some((l) => l.length) ? lists : []);
 // 列ボタン { 列の id: { to, designId, screenId, notice } }（形の違うものは外す。to は '' か 'screen' か 'back'）
 const MOVE_COL_TABLE_KINDS = ['records', 'related'];
+// routes は条件別移動先（行移動先の条件別と同じ形 [{ when（押した行のどれかの欄の値）, designId, screenId }]。2026-12-21。別セッションの報告）。
+// 押した行の値に合う条件別移動先がある時はその画面へ、ない時は to へ移る
 const moveFieldColButtons = (pr) => Object.fromEntries(Object.entries(isObj(pr) && isObj(pr.colButtons) ? pr.colButtons : {}).filter(([k, b]) => k && isObj(b))
-  .map(([k, b]) => [k, { to: b.to === 'screen' || b.to === 'back' ? b.to : '', designId: str(b.designId), screenId: str(b.screenId), notice: str(b.notice) }]));
+  .map(([k, b]) => [k, { to: b.to === 'screen' || b.to === 'back' ? b.to : '', designId: str(b.designId), screenId: str(b.screenId), notice: str(b.notice),
+    ...(Array.isArray(b.routes) && b.routes.length ? { routes: moveFieldRouteList(b.routes) } : {}) }])); // routes は、ある時だけ持つ
 // 表 p の列 colId の名前（列が見つからない時は '（ない列）'）
 function moveColButtonName(d, p, colId) {
   const cols = d ? resolvePart(d, p).columns || [] : [];
@@ -2703,7 +2722,7 @@ function moveColButtonName(d, p, colId) {
   return c ? c.name : '（ない列）';
 }
 // 列ボタンに、押した時の動き（移動先か通知文）があるか
-const moveColButtonSet = (b) => !!b && (b.to === 'back' || (b.to === 'screen' && !!b.screenId) || !!b.notice.trim());
+const moveColButtonSet = (b) => !!b && (b.to === 'back' || (b.to === 'screen' && !!b.screenId) || !!b.notice.trim() || (b.routes || []).some((r) => !!r.screenId));
 const moveFieldTileNames = (pr) => parseTiles(isObj(pr) ? pr.tiles : '').map((t) => t.title);
 function moveFieldTiles(pr) {
   const list = isObj(pr) && Array.isArray(pr.tileTargets) ? pr.tileTargets : [];
@@ -2738,7 +2757,11 @@ function eachMoveFieldRef(props, fn) {
   if (Array.isArray(props.rowTo)) props.rowTo.forEach((r) => { if (isObj(r)) fn(r); });
   if (Array.isArray(props.tabTargets)) props.tabTargets.forEach((r) => { if (isObj(r)) fn(r); });
   if (Array.isArray(props.tabRoutes)) props.tabRoutes.forEach((l) => { if (Array.isArray(l)) l.forEach((r) => { if (isObj(r)) fn(r); }); });
-  if (isObj(props.colButtons)) Object.values(props.colButtons).forEach((b) => { if (isObj(b) && b.to === 'screen') fn(b); });
+  if (isObj(props.colButtons)) Object.values(props.colButtons).forEach((b) => {
+    if (!isObj(b)) return;
+    if (b.to === 'screen') fn(b);
+    if (Array.isArray(b.routes)) b.routes.forEach((r) => { if (isObj(r)) fn(r); }); // 列ボタンの条件別移動先（2026-12-21）
+  });
   if (Array.isArray(props.tileTargets)) props.tileTargets.forEach((r) => { if (isObj(r)) fn(r); });
   if (isObj(props.lineTargets)) Object.values(props.lineTargets).forEach((r) => { if (isObj(r)) fn(r); });
   if (Array.isArray(props.actions)) props.actions.forEach((a) => { if (isObj(a) && isObj(a.after)) fn(a.after); });
@@ -2796,7 +2819,11 @@ function pinMoveFieldRefs(props, srcDesignId) {
   return props;
 }
 // 設定一覧の文の移り先（moveTargetText と同じ。「一覧の画面」「経費精算 ／ 一覧の画面」「（ない画面）」）。画面を選んでいなければ ''
-const moveFieldText = (ctx, r) => { const t = moveFieldTarget(r); return t && ctx ? moveTargetText(ctx, { to: 'screen', ...t }) : ''; };
+const moveFieldText = (ctx, r) => {
+  if (moveFieldIsBack(r)) return MOVE_BACK_TEXT; // 表の行移動先の「前の画面に戻る」（2 回目の受入検査の直し）
+  const t = moveFieldTarget(r);
+  return t && ctx ? moveTargetText(ctx, { to: 'screen', ...t }) : '';
+};
 // 設定一覧の行（describePartLines の eq）: 条件別移動先・行移動先・タブ移動先・タイル移動先（v2.1.0 の再検査の N7 で名前をそろえた）
 function moveFieldLines(ctx, p) {
   const pr = p.props || {};
@@ -2811,7 +2838,8 @@ function moveFieldLines(ctx, p) {
     // 列ボタン＝「取り消し」→取り消しの確認の画面（通知文「…」）・…
     add('列ボタン', Object.entries(moveFieldColButtons(pr)).filter(([, b]) => moveColButtonSet(b)).map(([cid, b]) => {
       const to = b.to === 'back' ? MOVE_BACK_TEXT : b.to === 'screen' ? moveFieldText(ctx, b) : '';
-      return `「${moveColButtonName(ctx && ctx.design, p, cid)}」${to ? `→${to}` : ''}${b.notice.trim() ? `（通知文「${b.notice.trim()}」）` : ''}`;
+      const rs = routes(b.routes || []); // 条件別移動先（2026-12-21）: 「取り下げ」→取り下げの確認の画面（条件別「あり」→取り下げ不可の画面）
+      return `「${moveColButtonName(ctx && ctx.design, p, cid)}」${to ? `→${to}` : ''}${rs ? `（条件別${rs}）` : ''}${b.notice.trim() ? `（通知文「${b.notice.trim()}」）` : ''}`;
     }).join('・'));
   }
   if (p.type === 'tabs') {
@@ -19074,13 +19102,16 @@ function renderScreenSettings(d, el) {
 // 右のパネルの「編集移動先」「追加移動先」（2026-12-17）。選べる画面（bandToChoices）が 2 つ以上ある時だけ表示する
 function bandToFieldsHtml(d, s) {
   return Object.keys(BAND_TO_FIELDS).filter((sk) => bandToAllowed(s, sk)).map((sk) => {
+    if (!bandToShown(d, s, sk)) return '';
     const list = bandToChoices(d, sk);
-    if (list.length < 2) return '';
     const cur = bandToScreen(d, s, sk);
-    const opts = ['<option value="">（指定なし）</option>', ...list.map((x) => `<option value="${esc(x.id)}"${cur && cur.id === x.id ? ' selected' : ''}>${esc(x.name)}</option>`)].join('');
+    // 選択肢の文字は、画面種別が違う画面が混ざる時（編集移動先の追加の画面）だけ、画面種別を添える
+    const mixed = new Set(list.map(screenKindOf)).size > 1;
+    const opts = ['<option value="">（指定なし）</option>', ...list.map((x) => `<option value="${esc(x.id)}"${cur && cur.id === x.id ? ' selected' : ''}>${esc(x.name)}${mixed ? `（${SCREEN_KINDS[screenKindOf(x)]}）` : ''}</option>`)].join('');
     const where = sk === 'edit' ? '帯の鉛筆・［編集］' : '帯の［＋］・［新規］';
+    const def = walkKindScreen(d, sk);
     return `<label class="field"><span>${BAND_TO_NAMES[sk]}</span><select data-field="screen-${sk}-to">${opts}</select>`
-      + `<span class="hint">操作確認で${where}を押した時に移る画面です。（指定なし）の時は、最初の${SCREEN_KINDS[sk]}の画面「${esc(list[0].name)}」へ移ります。</span></label>`;
+      + `<span class="hint">操作確認で${where}を押した時に移る画面です。${def ? `（指定なし）の時は、最初の${SCREEN_KINDS[screenKindOf(def)]}の画面「${esc(def.name)}」へ移ります。` : ''}</span></label>`;
   }).join('');
 }
 // 右のパネルの「ヘッダーの形」と、お客さまポータルのときだけ出す欄（第 16 段階。画像 q129 の案A）。サイトの名前・メニュー・右上のボタンは画面設計に 1 か所、
@@ -19645,22 +19676,26 @@ function moveFieldsHtml(p) {
 // 2 つの欄は、右のパネルの欄（.field の中）に縦に並べ、幅いっぱいにする（閉じている時も選んだ名前の全文が読めるように）。呼ぶ側が .field で囲む
 const moveFieldPeers = (d) => [...visibleDesigns(store.state).filter((x) => x.id !== d.id),
   ...(standalone ? standalone.screenPeers.filter((x) => !x.trashed && !findDesign(store.state, x.id)) : [])].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-function moveFieldPickHtml(ref, attrs, label) {
+// back が true の時は、画面設計の選択肢に「前の画面に戻る」（値 MOVE_PICK_BACK）を足す（表の行移動先だけ。2 回目の受入検査の直し）。選んでいる時は、画面の欄を描かない
+const MOVE_PICK_BACK = '__back__';
+function moveFieldPickHtml(ref, attrs, label, { back = false } = {}) {
   const d = currentDesign();
   const r = moveFieldRaw(ref) || emptyMoveField();
   const designId = r.designId && r.designId !== d.id ? r.designId : '';
   const owner = designId ? screenOwner(store.state, designId) : d;
   // 選択肢の書き方は、ボタンの移動先の欄と同じ（「この画面設計（顧客管理）」「一覧の画面」）。開いている画面も選べる（タブ・ツリーの行で、同じ画面を別の表示で開くため）
-  const designs = [['', `この画面設計（${d.name}）`], ...moveFieldPeers(d).map((x) => [x.id, x.name])];
+  const designs = [['', `この画面設計（${d.name}）`], ...(back ? [[MOVE_PICK_BACK, MOVE_BACK_TEXT]] : []), ...moveFieldPeers(d).map((x) => [x.id, x.name])];
   if (designId && !designs.some(([v]) => v === designId)) designs.push([designId, owner ? `${owner.name}（ごみ箱にあります）` : '（もうない画面設計）']);
   const screens = owner ? owner.screens.map((s) => [s.id, `${s.name}の画面`]) : [];
   if (r.screenId && !screens.some(([v]) => v === r.screenId)) screens.push([r.screenId, '（ない画面）']);
   const sel = (f, value, list, what) => `<select ${attrs} data-f="${f}" aria-label="${esc(label)}の${what}" title="${what}">`
     + list.map(([v, l]) => `<option value="${esc(v)}"${value === v ? ' selected' : ''}>${esc(l)}</option>`).join('') + '</select>';
+  if (back && moveFieldIsBack(ref)) return sel('design', MOVE_PICK_BACK, designs, '画面設計');
   return sel('design', designId, designs, '画面設計') + sel('screen', r.screenId, [['', '（なし）'], ...screens], '画面');
 }
-// 選ぶ欄 el で選び直した後の移り先（画面設計を選び直したら、画面は外す）。何も選んでいなければ null
+// 選ぶ欄 el で選び直した後の移り先（画面設計を選び直したら、画面は外す）。何も選んでいなければ null。「前の画面に戻る」を選んだ時は moveFieldBackRef
 function moveFieldPicked(ref, el) {
+  if (el.dataset.f === 'design' && el.value === MOVE_PICK_BACK) return moveFieldBackRef();
   const r = moveFieldRaw(ref) || emptyMoveField();
   if (el.dataset.f === 'design') Object.assign(r, { designId: el.value, screenId: '' });
   else r.screenId = el.value;
@@ -19671,14 +19706,14 @@ const moveFieldRowHead = (text) => `<span style="flex:1;min-width:0;overflow:hid
 // 条件別移動先のカード（ボタン・リンクと、表の行移動先の「条件別」）。カード 1 枚に、条件の文字（when）・✕ と、移動先の 2 つの欄。
 // kind は data-mt の値（'route'・'row-route'・'tab-route'）、what は欄の名前、ph は条件の欄の薄い字、listId は条件の候補の datalist、
 // attrs は欄とボタンに足す data- の属性（タブの条件別移動先の、タブの位置 data-t）。empty は 1 つもない時の文（'' なら何も書かない）
-function moveRouteCardsHtml(list, { kind, what, ph, listId, attrs = '', empty = '<p class="hint">まだありません。</p>' }) {
+function moveRouteCardsHtml(list, { kind, what, ph, listId, attrs = '', empty = '<p class="hint">まだありません。</p>', back = false }) {
   const a = attrs ? ' ' + attrs : '';
   // what にはタブの名前（画面設計のデータ）が入るので、属性へ入れる所では esc する（moveFieldPickHtml は自分で esc する）
   const w = esc(what);
   return list.map((r, i) => `<div class="pa-card"><div class="pa-top">`
     + `<input type="text" data-mt="${kind}"${a} data-i="${i}" data-f="when" value="${esc(r.when)}" placeholder="${esc(ph)}" list="${listId}" aria-label="${i + 1} つ目の${w}の${esc(ph)}">`
     + `<button class="del-x" data-action="mt-${kind}-del"${a} data-i="${i}" title="この${w}を削除する" aria-label="${i + 1} つ目の${w}を削除する">✕</button></div>`
-    + `<div class="field">${moveFieldPickHtml(r, `data-mt="${kind}"${a} data-i="${i}"`, `${i + 1} つ目の${what}`)}</div></div>`).join('') || empty;
+    + `<div class="field">${moveFieldPickHtml(r, `data-mt="${kind}"${a} data-i="${i}"`, `${i + 1} つ目の${what}`, { back })}</div></div>`).join('') || empty;
 }
 // 条件別移動先（ボタン・リンク）。条件は、同じ画面で選んだ値（候補は、この画面のドロップダウン・ラジオボタンの選択肢とツリーの行の名前）か、
 // 操作する人（例「課長」）・条件の言葉（例「50 万円以上」）
@@ -19707,10 +19742,11 @@ function moveRowToHtml(p) {
   const seg = `<div class="field">${pfLabel('行移動先', `（なしの時は、${list ? '詳細の画面へ移動する' : '移動しない'}）`)}<div class="seg">`
     + [['one', '全行共通'], ['value', '条件別']].map(([v, l]) => `<label><input type="radio" name="mt-row-mode" value="${v}" data-mt="row-mode"`
       + `${(byValue ? 'value' : 'one') === v ? ' checked' : ''}><span>${l}</span></label>`).join('') + '</div>'
-    + (byValue ? '' : moveFieldPickHtml(moveFieldRowOne(pr), 'data-mt="row"', '行移動先')) + '</div>';
+    + (byValue ? '' : moveFieldPickHtml(moveFieldRowOne(pr), 'data-mt="row"', '行移動先', { back: true })) + '</div>';
   if (!byValue) return seg;
   const samples = Object.values((p.view && p.view.samples) || {}).flat().map((x) => String(x).trim());
-  return seg + moveRouteCardsHtml(moveFieldRowRoutes(pr), { kind: 'row-route', what: '条件別移動先', ph: '列の値', listId: 'mt-row-when' })
+  // 行移動先は、全行共通・条件別とも「前の画面に戻る」を選べる（小さなウィンドウの一覧の行を押すと、開いた元の画面へ戻る形。2 回目の受入検査の直し）
+  return seg + moveRouteCardsHtml(moveFieldRowRoutes(pr), { kind: 'row-route', what: '条件別移動先', ph: '列の値', listId: 'mt-row-when', back: true })
     + `<button class="lk-add" data-action="mt-row-route-add">＋ 条件別移動先を追加する</button>${moveDatalistHtml('mt-row-when', new Set(samples))}`;
 }
 // タブ移動先・タイル移動先（1 つずつ）。names はタブ・タイルの名前、kind は data-mt の値。名前を書き直したときは、ここだけを描き直す
@@ -19773,14 +19809,19 @@ function moveColButtonsHtml(p) {
       + `<button class="del-x" data-action="mt-colbtn-del" ${k} title="この列の列ボタンを外す" aria-label="列「${name}」の列ボタンを外す">✕</button></div>`
       + `<label class="field"><span>移動先</span><select data-mt="colbtn" ${k} data-f="to" aria-label="列「${name}」の移動先">${to}</select></label>`
       + (b.to === 'screen' ? `<div class="field">${moveFieldPickHtml(b, `data-mt="colbtn" ${k}`, `列「${c.name}」の移動先`)}</div>` : '')
-      + `<label class="field"><span>通知文</span><input type="text" data-mt="colbtn" ${k} data-f="notice" value="${esc(b.notice)}" placeholder="例: 取り消しました。" aria-label="列「${name}」の通知文"></label></div>`;
+      + `<label class="field"><span>通知文</span><input type="text" data-mt="colbtn" ${k} data-f="notice" value="${esc(b.notice)}" placeholder="例: 取り消しました。" aria-label="列「${name}」の通知文"></label>`
+      // 条件別移動先（2026-12-21）。行移動先の条件別と同じカード。押した行の値に合わない時は、上の移動先へ移る
+      + moveRouteCardsHtml(b.routes || [], { kind: 'colbtn-route', what: `列「${c.name}」の条件別移動先`, ph: '列の値', listId: 'mt-colbtn-when', attrs: k, empty: '' })
+      + `<button class="lk-add" data-action="mt-colbtn-route-add" ${k} title="押した行の列の値で、移動先を分けます。値に合わない時は、上の移動先へ移動します">＋ 条件別移動先を追加する</button></div>`;
   };
+  // 条件の候補（この表のサンプル値。［］で囲んだボタンの文字を除く）
+  const samples = Object.values((p.view && p.view.samples) || {}).flat().map((x) => String(x).trim()).filter((x) => x && !/^［.*］$/.test(x));
   const rest = cols.filter((c) => !own(map, c.id));
   const add = rest.length ? `<label class="field"><span>列ボタンを追加する<small>（列を選ぶ）</small></span><select data-mt="colbtn-add"><option value="">（選んでください）</option>`
     + `${rest.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>` : '';
   // 見出しは 1 行で表示するため（.pf-sub は改行しない）、説明は短くし、全文は title で読めるようにする（2026-12-17 の撮影で、右の端で切れていた）
   return '<div class="pf-sub" title="［］で囲んだ列のボタンを押した時の移動先と通知文。同じ名前のステータスの操作がある時は、操作を実行した後に移動する">列ボタン<small>（［］の列の移動先と通知文）</small></div>'
-    + cols.filter((c) => own(map, c.id)).map(card).join('') + add;
+    + cols.filter((c) => own(map, c.id)).map(card).join('') + add + moveDatalistHtml('mt-colbtn-when', new Set(samples));
 }
 // ステータスの操作のカードの「実行後移動先」。選ばない時は、ボタンの移動先（なければ同じ画面）
 const moveAfterHtml = (a) => `<div class="field">${pfLabel('実行後移動先', '（なしはボタンの移動先）')}`
@@ -19800,7 +19841,7 @@ function onMoveFieldChange(el) {
     const list = kind === 'route' ? moveFieldRoutes(pr) : moveFieldRowRoutes(pr);
     if (!list[i]) return;
     if (el.dataset.f === 'when') list[i].when = el.value.trim();
-    else Object.assign(list[i], moveFieldPicked(list[i], el) || emptyMoveField());
+    else list[i] = { when: list[i].when, ...(moveFieldPicked(list[i], el) || emptyMoveField()) }; // 「前の画面に戻る」（back）を選び直した時に残さない
     saveMoveFieldPatch(el, p, { [key]: list });
   } else if (kind === 'tab-route') {
     const lists = moveFieldTabRoutes(pr);
@@ -19813,13 +19854,22 @@ function onMoveFieldChange(el) {
   else if (kind === 'row-mode') {
     // 行の値ごとに切り替えると、今の 1 つの画面を条件なしの行にする。1 つの画面に戻すと、画面を選んだ最初の行の画面にする
     const one = moveFieldRowOne(pr);
-    const first = moveFieldRowRoutes(pr).find((r) => r.screenId);
-    saveMoveFieldPatch(el, p, { rowTo: el.value === 'value' ? (one ? [{ when: '', ...one }] : []) : first ? moveFieldRaw(first) : null });
+    const first = moveFieldRowRoutes(pr).find((r) => r.screenId || r.back); // 前の画面に戻る行も、全行共通に戻す（2 回目の受入検査の直し）
+    saveMoveFieldPatch(el, p, { rowTo: el.value === 'value' ? (one ? [{ when: '', ...one }] : []) : first ? (first.back ? moveFieldBackRef() : moveFieldRaw(first)) : null });
   } else if (kind === 'tab' || kind === 'tile') {
     const list = kind === 'tab' ? moveFieldTabs(pr) : moveFieldTiles(pr);
     if (!(i >= 0 && i < list.length)) return;
     list[i] = moveFieldPicked(list[i], el);
     saveMoveFieldPatch(el, p, { [kind === 'tab' ? 'tabTargets' : 'tileTargets']: list.some(Boolean) ? list : [] });
+  } else if (kind === 'colbtn-route') { // 列ボタンの条件別移動先（2026-12-21）
+    const map = moveFieldColButtons(pr);
+    const b = map[el.dataset.key];
+    const list = b ? b.routes || [] : [];
+    if (!list[i]) return;
+    if (el.dataset.f === 'when') list[i].when = el.value.trim();
+    else Object.assign(list[i], moveFieldPicked(list[i], el) || emptyMoveField());
+    map[el.dataset.key] = { ...b, routes: list };
+    saveMoveFieldPatch(el, p, { colButtons: map });
   } else if (kind === 'colbtn' || kind === 'colbtn-add') {
     // 列ボタン（2026-12-17）。追加は、移動先も通知文もない形で置く（右のパネルでだけ持つ途中の形。押した時の動きはない）
     const map = moveFieldColButtons(pr);
@@ -19856,7 +19906,7 @@ function onMoveAfterChange(el) {
 }
 // 移り先の欄のボタン（分かれる移動先・行の値ごとに開く画面を追加する・削除する、ツリーの行の開く画面を外す）
 const MOVE_FIELD_ACTION_KEYS = { 'mt-route-add': 'routes', 'mt-route-del': 'routes', 'mt-row-route-add': 'rowTo', 'mt-row-route-del': 'rowTo', 'mt-line-del': 'lineTargets',
-  'mt-tab-route-add': 'tabTargets', 'mt-tab-route-del': 'tabTargets', 'mt-colbtn-del': 'rowTo' };
+  'mt-tab-route-add': 'tabTargets', 'mt-tab-route-del': 'tabTargets', 'mt-colbtn-del': 'rowTo', 'mt-colbtn-route-add': 'rowTo', 'mt-colbtn-route-del': 'rowTo' };
 function onMoveFieldAction(action, btn) {
   const p = currentSubject();
   const key = MOVE_FIELD_ACTION_KEYS[action];
@@ -19866,6 +19916,19 @@ function onMoveFieldAction(action, btn) {
     const map = moveFieldColButtons(p.props);
     if (!own(map, btn.dataset.key)) return;
     delete map[btn.dataset.key];
+    saveMoveFieldPatch(btn, p, { colButtons: map });
+    return;
+  }
+  if (action === 'mt-colbtn-route-add' || action === 'mt-colbtn-route-del') { // 列ボタンの条件別移動先を追加する・削除する（2026-12-21）
+    const map = moveFieldColButtons(p.props);
+    const b = map[btn.dataset.key];
+    if (!b) return;
+    const list = b.routes || [];
+    if (action === 'mt-colbtn-route-add') list.push({ when: '', ...emptyMoveField() });
+    else if (list[Number(btn.dataset.i)]) list.splice(Number(btn.dataset.i), 1);
+    else return;
+    const { routes, ...rest } = b;
+    map[btn.dataset.key] = list.length ? { ...rest, routes: list } : rest;
     saveMoveFieldPatch(btn, p, { colButtons: map });
     return;
   }
@@ -22207,7 +22270,7 @@ function markWalkParts(d, s, root) {
       if (walkIsNamedActionButton(process, p)) { el.classList.add('wk-hide'); return; }
     }
     const mine = moves.filter((m) => m.part === p);
-    if (mine.some((m) => WALK_PART_VIAS.includes(m.via))) { el.classList.add('wk-go'); return; }
+    if (mine.some((m) => WALK_PART_VIAS.includes(m.via) && !m.row)) { el.classList.add('wk-go'); return; } // row は表の行の前の画面に戻る（行に印を付ける）
     if (p.type === 'graph' && walkNoticeText(p)) { el.classList.add('wk-go'); return; } // 通知文だけのグラフも押せる（2026-12-17）
     // タイル（props.tileTargets）: 移り先のあるタイルだけ押せる（v2.1.0 の受入修正）
     const tiles = el.querySelectorAll('.ptm');
@@ -22219,7 +22282,7 @@ function markWalkParts(d, s, root) {
     });
     if (!walk.page && !walkInputKind(s) && walkValuePart(d, s, p)) return; // 値移動先のある値は、値を選ぶ印を付けない（押すと値移動先へ。2 回目の受入検査の直し）
     if (!walk.page && markWalkChoice(d, s, p, el)) return;
-    const rows = mine.filter((m) => m.via === 'row');
+    const rows = mine.filter((m) => m.via === 'row' || m.row); // 行移動先の前の画面に戻る（m.row）も
     if (rows.length) markWalkRows(el, rows, p);
   });
   // 小さなウィンドウの ✕: 前の画面に戻る（検査役の B2。pressWalkGo の 'winclose'）
@@ -22231,7 +22294,8 @@ function markWalkParts(d, s, root) {
 // 値で分かれる rowTo（並び）は data-wrow（アイテムの id。押した行の欄の値でルートを選ぶ。pressWalkRow）
 function markWalkRows(el, rows, p) {
   const m = rows[0];
-  const to = rows.some((x) => x.when != null) ? { wrow: p.id }
+  // 全行共通の「前の画面に戻る」は data-wgo 'back'（帯の［キャンセル］と同じ。前の画面がない時は留まって知らせる。2 回目の受入検査の直し）
+  const to = rows.some((x) => x.when != null) ? { wrow: p.id } : m.via === 'back' ? { wgo: 'back' }
     : m.kind ? { wgo: 'design', id: m.kind.designId, sk: m.kind.sk } : { wgo: 'screen', id: m.to.designId, sk: m.to.screenId };
   el.querySelectorAll('table tr, .pkb-card, .ptl-rec').forEach((row) => {
     if (row.querySelector('th')) return; // 見出しの行
@@ -22250,12 +22314,12 @@ const walkIsTotalRow = (cells) => cells.some((v) => WALK_TOTAL_ROW.test(walkNorm
 function pressWalkRow(partId, rowEl) {
   const d = walkDesign(walk.designId), s = walkScreen(walk);
   const p = d && s && findPart(s, partId);
-  const routes = p ? walkRowRoutesOf(d, p) : [];
+  const routes = p ? [...walkRowRoutesOf(d, p), ...walkRowBackRoutesOf(d, p)] : []; // 前の画面に戻る行も（2 回目の受入検査の直し）
   if (!routes.length) return;
   const cells = [...rowEl.querySelectorAll('*')].filter((x) => !x.children.length).map((x) => x.textContent);
   const hit = walkMatchRoute(routes, cells);
-  if (hit) { walkFollow(walkRefTarget(store.state, hit.ref)); return; }
-  askWalkRoute(d, `表「${partTitle(p)}」の行`, routes, null);
+  if (hit) { walkFollow(hit.back ? { back: true } : walkRefTarget(store.state, hit.ref)); return; }
+  askWalkRoute(d, `表「${partTitle(p)}」の行`, routes, null, WALK_ROUTE_NO_ROW_VALUE); // 説明文は、押した行の値に合う条件がない旨（2026-12-21）
 }
 // 行を押した時に移る画面設計の id（レコード一覧は同じ画面設計、関連レコード一覧はつないだ元の画面設計。ほかの表は null）
 function walkRowDesign(d, p) {
@@ -22297,8 +22361,12 @@ function walkTableProps(d, p) {
 const walkRowToOf = (d, p) => walkRef(moveFieldRowOne(walkTableProps(d, p)), d.id);
 // 表の行のルート（rowTo が行の値ごとの並びの時。行のどれかの欄の値と同じ when のルートへ移る）
 const walkRowRoutesOf = (d, p) => walkRouteList(moveFieldRowRoutes(walkTableProps(d, p)), d.id);
+// 表の行移動先の「前の画面に戻る」（2 回目の受入検査の直し。製品で、小さなウィンドウの一覧の行を押すと、開いた元の画面へ戻る形）。
+// 全行共通が前の画面に戻るか（walkRowBackOf）と、条件別のうち前の画面に戻る行 [{ when, ref: null, back: true }]（walkRowBackRoutesOf）
+const walkRowBackOf = (d, p) => moveFieldIsBack(moveFieldRowOne(walkTableProps(d, p)));
+const walkRowBackRoutesOf = (d, p) => moveFieldRowRoutes(walkTableProps(d, p)).filter((r) => r.back).map((r) => ({ when: r.when, ref: null, back: true }));
 // 表の行の移り先が、移り先の欄（rowTo）で決まっているか（決まっていない時は、製品の標準の移り方）
-const walkHasRowTo = (d, p) => !!walkRowToOf(d, p) || walkRowRoutesOf(d, p).length > 0;
+const walkHasRowTo = (d, p) => !!walkRowToOf(d, p) || walkRowRoutesOf(d, p).length > 0 || walkRowBackOf(d, p) || walkRowBackRoutesOf(d, p).length > 0;
 // タイル i の移り先（タイルのアイテム tileMenu の props.tileTargets の i 番目）
 const walkTileTargetOf = (d, p, i) => (p.type === 'tileMenu' ? walkRef(moveFieldTiles(p.props)[i], d.id) : null);
 // タブ i の移り先（props.tabTargets の i 番目）。移り先のないタブは、選んでいるタブの表示だけを変える
@@ -22328,7 +22396,12 @@ function walkLinksOf(d, s) {
     walkRowRoutesOf(d, p).forEach((r) => add(r.ref, 'row', r.when || `${partTitle(p)}（行）`, p, { when: r.when }));
     // 列ボタンの移動先（画面だけ。前の画面に戻るは線を描かない。2026-12-17）。label はボタンの文字
     if (p.type === 'table' && MOVE_COL_TABLE_KINDS.includes(p.tableKind)) {
-      Object.entries(moveFieldColButtons(p.props)).forEach(([cid, b]) => { if (b.to === 'screen') add(walkRef(b, d.id), 'colbtn', walkColButtonLabel(d, p, cid), p, { col: cid }); });
+      Object.entries(moveFieldColButtons(p.props)).forEach(([cid, b]) => {
+        const label = walkColButtonLabel(d, p, cid);
+        if (b.to === 'screen') add(walkRef(b, d.id), 'colbtn', label, p, { col: cid });
+        // 列ボタンの条件別移動先（2026-12-21）。線の文字は「ボタンの文字（条件）」
+        walkColButtonRoutes(d, p, cid).forEach((r) => add(r.ref, 'colbtn', r.when ? `${label}（${r.when}）` : label, p, { col: cid, when: r.when }));
+      });
     }
     // 値移動先（画面だけ。前の画面に戻るは線を描かない。2 回目の受入検査の直し）。値を押せる画面だけ
     const vb = walkValuePart(d, s, p);
@@ -22376,6 +22449,10 @@ function walkMovesOf(d, s, look) {
   s.parts.forEach((p) => {
     const id = p.type === 'table' && !walkHasRowTo(d, p) ? walkRowDesign(d, p) : null;
     if (id) add('row', walkKindRef(id, 'detail'), `${partTitle(p)}（行）`, p, { designId: id, sk: 'detail' });
+    // 行移動先の「前の画面に戻る」（今までの 'back' と同じ扱い。row は表の行に印を付ける印。2 回目の受入検査の直し）
+    if (p.type !== 'table') return;
+    if (walkRowBackOf(d, p)) moves.push({ via: 'back', to: null, label: `${partTitle(p)}（行）`, part: p, kind: null, row: true });
+    walkRowBackRoutesOf(d, p).forEach((r) => moves.push({ via: 'back', to: null, label: r.when || `${partTitle(p)}（行）`, part: p, kind: null, row: true, when: r.when }));
   });
   s.parts.forEach((p) => walkProductMoves(d, s, p).forEach((m) => moves.push(m))); // 製品で押して移れる部位（ルックアップの値・関連レコード一覧。2 回目の受入検査の直し）
   s.parts.forEach((p) => { // 値移動先の「前の画面に戻る」（画面へ移る値移動先は walkLinksOf の via 'value'。2 回目の受入検査の直し）
@@ -22597,12 +22674,17 @@ const walkColButtonGaps = (d, s) => s.parts.flatMap((p) => walkActionCols(d, p).
   .map((c) => ({ part: p, label: c.label, reason: `表の列のボタン「${c.label}」には、同じ名前のステータスの操作も、列ボタンの移動先・通知文もありません` })));
 // 列ボタンを、ボタンと同じ形のアイテムにする（押した時の動きを、ボタンの移動先・通知文と同じ関数〔walkTarget・walkNoticeToast・walkActionGo〕で読むため）。
 // 移動先の画面設計は、表のある画面設計 d で埋める（行のレコードの画面設計とは限らないため）。列ボタンがない時は null
-function walkColButtonPart(d, p, colId, label) {
+// hit は、押した行の値に合う条件別移動先の画面 ref（2026-12-21。ある時は、移動先をその画面にする）
+function walkColButtonPart(d, p, colId, label, hit = null) {
   const b = moveFieldColButtons(p.props)[colId];
   if (!b) return null;
-  return { id: `${p.id}#${colId}`, type: 'button', label, no: null,
-    props: { style: 'normal', action: '', to: b.to, designId: b.designId || d.id, screenId: b.screenId, url: '', notice: b.notice } };
+  const to = hit ? { to: 'screen', designId: hit.designId || d.id, screenId: hit.screenId } : { to: b.to, designId: b.designId || d.id, screenId: b.screenId };
+  return { id: `${p.id}#${colId}`, type: 'button', label, no: null, props: { style: 'normal', action: '', ...to, url: '', notice: b.notice } };
 }
+// 表 p の列 colId の列ボタンの条件別移動先 [{ when, ref }]（2026-12-21。行移動先の条件別と同じ形）
+const walkColButtonRoutes = (d, p, colId) => walkRouteList(((moveFieldColButtons(p.props)[colId] || {}).routes) || [], d.id);
+// 押した行の欄の値（文字の入った末端の要素の文字。pressWalkRow と同じ読み方）
+const walkRowCellTexts = (rowEl) => (rowEl ? [...rowEl.querySelectorAll('*')].filter((x) => !x.children.length).map((x) => x.textContent) : []);
 // 表 p の列 colId のボタンの文字（ボタンの列の label。ボタンの列でない時は列の名前）
 const walkColButtonLabel = (d, p, colId) => (walkActionCols(d, p).find((c) => c.id === colId) || {}).label || moveColButtonName(d, p, colId);
 // 表の列のボタンの欄に、押すと操作を実行する印（data-wact。値は操作を探す文字）を付ける（walkRecordMark から。trs は行の要素、t は walkTableRows）
@@ -22637,20 +22719,36 @@ function pressWalkColAction(el) {
   const d = walkDesign(walk.designId), s = walkScreen(walk);
   const p = d && s ? findPart(s, el.dataset.wpart) : null;
   const label = el.dataset.wact;
-  const btn = p ? walkColButtonPart(d, p, el.dataset.wcol, label) : null;
+  // 列ボタンの条件別移動先（2026-12-21）: 押した行の欄の値に合う条件の画面へ移る。合う条件がなく、移動先（to）もない時は、進む条件を選ぶウィンドウ
+  // （行移動先の条件別と同じ）。合う条件がない時に移動先（to）がある時は、移動先へ移る
+  const routes = p ? walkColButtonRoutes(d, p, el.dataset.wcol) : [];
+  const hit = walkMatchRoute(routes, walkRowCellTexts(el.closest('tr, .ptl-rec, .pkb-card')));
+  const btn = p ? walkColButtonPart(d, p, el.dataset.wcol, label, hit && hit.ref) : null;
+  const ask = routes.length > 0 && !hit && !(btn && walkHasDest(btn));
+  const what = `列ボタン「${label}」`;
   const it = walkStatusItem(recD);
   if (it && it.props.actions.some((a) => walkActionMatch(a, label))) {
     const cur = walkStateOf(recD, null);
     const acts = it.props.actions.filter((a) => walkActionMatch(a, label) && cur && a.from === cur && a.to);
     if (!acts.length) { showWalkMessage(`今のステータス「${stateNameOf(it.props.states || [], cur)}」では、操作「${label}」を実行できません`); return; }
-    if (acts.length === 1) { runWalkAction(recD, btn, acts[0]); return; }
+    // 操作を実行する。実行後移動先がなく、進む条件を選ぶ時は、選んでから実行する（キャンセルした時は実行しない）
+    const run = (a) => {
+      if (!ask || walkAfterOf(recD, a)) { runWalkAction(recD, btn, a); return; }
+      const here = JSON.stringify(walkAt(walk));
+      pickWalkRoute(d, what, routes, null, WALK_ROUTE_NO_ROW_VALUE).then((r) => {
+        if (walk) appEl().setAttribute('inert', '');
+        if (r && walk && JSON.stringify(walkAt(walk)) === here) runWalkAction(recD, btn, a, walkRouteGo(r.ref));
+      }).catch(reportPageError);
+    };
+    if (acts.length === 1) { run(acts[0]); return; }
     pickWalkAction(recD, { label }, acts).then((a) => {
       if (walk) appEl().setAttribute('inert', '');
-      if (a && walk) runWalkAction(recD, btn, a);
+      if (a && walk) run(a);
     }).catch(reportPageError);
     return;
   }
   if (!btn) return;
+  if (ask) { askWalkRoute(d, what, routes, null, WALK_ROUTE_NO_ROW_VALUE, walkNoticeToast(d, s, btn)); return; }
   const notice = walkNoticeToast(d, s, btn);
   if (notice) walkHoldToast(notice);
   if (notice && !walkHasDest(btn)) { redrawWalk(); return; }
@@ -22860,6 +22958,8 @@ function walkUndecidedRoutes(d, s, p) {
 // 条件を選ぶウィンドウの文（値で決まらない条件がある時と、選んでいる値に合う条件がない時）
 const WALK_ROUTE_BY_PERSON = 'この画面で選ぶ値では決まらない条件（だれが・何人目に押したかなど）があるため、進む条件を選んでください。';
 const WALK_ROUTE_NO_VALUE = 'この画面で選んでいる値に合う条件がないため、進む条件を選んでください。';
+// 表の行移動先の条件別と列ボタンの条件別移動先で、押した行の値に合う条件がない時（2026-12-21）
+const WALK_ROUTE_NO_ROW_VALUE = '押した行の値に合う条件がないため、進む条件を選んでください。';
 // ボタン・リンクの移動先 props.to（ルートの「（指定なし）」）があるか
 function walkHasDefaultMove(p) {
   const pr = p.props;
@@ -22892,7 +22992,7 @@ function askWalkRoute(d, what, routes, fallback, why = WALK_ROUTE_NO_VALUE, noti
     if (walk) appEl().setAttribute('inert', ''); // ウィンドウを閉じると後ろの編集の画面の inert が外れるので、操作確認モードの間は付け直す
     if (!r || !walk || JSON.stringify(walkAt(walk)) !== here) return;
     if (notice) walkHoldToast(notice);
-    walkFollow(r.ref ? walkRefTarget(store.state, r.ref) : fallback.follow());
+    walkFollow(r.back ? { back: true } : r.ref ? walkRefTarget(store.state, r.ref) : fallback.follow()); // back は表の行移動先の前の画面に戻る行
   }).catch(reportPageError);
 }
 // 進む条件を選ぶウィンドウ（見出し「どの条件で進みますか」。肯定のボタン［移動］を左、キャンセルを右）。
@@ -22900,7 +23000,7 @@ function askWalkRoute(d, what, routes, fallback, why = WALK_ROUTE_NO_VALUE, noti
 const WALK_ROUTE_TITLE = 'どの条件で進みますか';
 function pickWalkRoute(d, what, routes, fallback, why = WALK_ROUTE_NO_VALUE) {
   const ctx = { design: d, state: store.state };
-  const rows = routes.map((r) => ({ when: r.when || '（条件なし）', to: moveScreenName(ctx, r.ref) || '（ない画面）', r }));
+  const rows = routes.map((r) => ({ when: r.when || '（条件なし）', to: r.back ? MOVE_BACK_TEXT : moveScreenName(ctx, r.ref) || '（ない画面）', r }));
   if (fallback) rows.push({ when: '（指定なし）', to: fallback.to, r: { ref: null } });
   const row = (x, i) => `<label class="wk-pick"><input type="radio" name="wk-route" value="${i}"${i ? '' : ' checked'}>`
     + `<span>${esc(x.when)}</span><small>移動先: ${esc(x.to)}</small></label>`;
@@ -23982,7 +24082,7 @@ function walkLostReason(scope, inScope, srcs, d, s) {
   const kind = screenKindOf(s);
   const first = ['list', 'add', 'edit', 'detail'].includes(kind) ? screenOfKind(d, kind) : null;
   // 編集・追加の画面は、帯を押す画面の編集移動先・追加移動先で選べることも書く（2026-12-17）
-  const pick = { edit: '（詳細の画面の編集移動先で、この画面を選べます）', add: '（一覧・詳細の画面の追加移動先で、この画面を選べます）' }[kind] || '';
+  const pick = { edit: '（詳細の画面の編集移動先で、この画面を選べます）', add: '（一覧・詳細の画面の追加移動先か、詳細の画面の編集移動先で、この画面を選べます）' }[kind] || '';
   if (first && first.id !== s.id) return `画面種別が${SCREEN_KINDS[kind]}の画面がほかにもあり、製品の標準の移り方では、最初の画面「${first.name}」へ移ります${pick}`;
   if (kind === 'detail') return `画面種別が詳細の画面へは、レコード一覧の行から移りますが、たどり着ける画面に、この画面設計のレコード一覧がありません`;
   return 'どの画面からも移動先が付いていません';
@@ -24100,7 +24200,8 @@ function walkRowValueSets(d, p) {
 }
 // 画面設計 d の分岐の欠け [{ screen, part, label, values, reason }]。1. 条件別移動先のボタン・リンク（移動先〔指定なし〕のないもの）で、同じ画面で選べる値のうち移動先のない値
 // 2. 行移動先が条件別の表で、分岐に使っている列の値のうち移動先のない値 3. ステータスの操作（walkActionGaps）
-// 4. 条件別移動先だけのタブで、分岐に使っている項目の選択肢のうち移動先のない値（並びは 1・2・4・3）
+// 4. 条件別移動先だけのタブで、分岐に使っている項目の選択肢のうち移動先のない値
+// 5. 列ボタンの条件別移動先（移動先 to のない列ボタン）で、分岐に使っている列の値のうち移動先のない値（2026-12-21）（並びは 1・2・5・4・3）
 function walkBranchGapsOf(state, d) {
   const out = [];
   const add = (s, p, values, what) => out.push({ screen: s, part: p, label: walkPartName(d, p), values, reason: `${what}のうち、${values.map((v) => `「${v}」`).join('・')}には移動先がありません` });
@@ -24109,9 +24210,18 @@ function walkBranchGapsOf(state, d) {
     if (routes.length) {
       walkScreenChoiceSets(d, s).forEach((c) => { const v = walkUncovered(c.values, routes); if (v.length) add(s, p, v, `条件別移動先で、「${c.name}」で選べる値`); });
     }
-    const rows = walkRowRoutesOf(d, p);
+    const rows = [...walkRowRoutesOf(d, p), ...walkRowBackRoutesOf(d, p)]; // 前の画面に戻る行も、移動先のある値に数える（2 回目の受入検査の直し）
     if (rows.length) {
       walkRowValueSets(d, p).forEach((c) => { const v = walkUncovered(c.values, rows); if (v.length) add(s, p, v, `行移動先（条件別）で、列「${c.name}」の値`); });
+    }
+    // 5. 列ボタンの条件別移動先（2026-12-21）で、移動先（to）のない列ボタン: 分岐に使っている列の値のうち移動先のない値（行移動先の条件別と同じ数え方）
+    if (p.type === 'table' && MOVE_COL_TABLE_KINDS.includes(p.tableKind)) {
+      Object.keys(moveFieldColButtons(p.props)).forEach((cid) => {
+        const cols = walkColButtonRoutes(d, p, cid);
+        const label = walkColButtonLabel(d, p, cid);
+        if (!cols.length || walkHasDest(walkColButtonPart(d, p, cid, label))) return;
+        walkRowValueSets(d, p).forEach((c) => { const v = walkUncovered(c.values, cols); if (v.length) add(s, p, v, `列ボタン「${label}」の条件別移動先で、列「${c.name}」の値`); });
+      });
     }
     // 4. タブ移動先が条件別のタブ（全件に当たるタブ移動先のないもの）で、分岐に使っている項目の選択肢のうち移動先のない値
     if (p.type === 'tabs' && isObj(p.props)) {
@@ -27451,7 +27561,7 @@ function onEditorClick(action, btn) {
     case 'open-lookup-key': openLookupKey(btn.dataset.id); return true;
     case 'tb-col': case 'tb-col-up': case 'tb-col-down': case 'tb-col-del': case 'tb-col-add': onTableColumnAction(action, btn.dataset.id); return true;
     case 'fl-up': case 'fl-down': case 'fl-del': onFilterAction(action, Number(btn.dataset.i)); return true;
-    case 'mt-route-add': case 'mt-route-del': case 'mt-row-route-add': case 'mt-row-route-del': case 'mt-line-del': case 'mt-tab-route-add': case 'mt-tab-route-del': case 'mt-colbtn-del': onMoveFieldAction(action, btn); return true; // 移り先の欄（v2.1.0 の受入修正）
+    case 'mt-route-add': case 'mt-route-del': case 'mt-row-route-add': case 'mt-row-route-del': case 'mt-line-del': case 'mt-tab-route-add': case 'mt-tab-route-del': case 'mt-colbtn-del': case 'mt-colbtn-route-add': case 'mt-colbtn-route-del': onMoveFieldAction(action, btn); return true; // 移り先の欄（v2.1.0 の受入修正）
     case 'ps-add': case 'ps-up': case 'ps-down': case 'ps-del': case 'pa-add': case 'pa-up': case 'pa-down': case 'pa-del':
       onProcessAction(action, btn.dataset.id);
       return true;
@@ -27914,16 +28024,19 @@ const aiMoveRefSummary = (d, r, S) => { const t = moveFieldTarget(r); return t ?
 function aiMoveFieldSummary(d, p, S) {
   const pr = p.props || {};
   const out = {};
-  const route = (r) => ({ when: r.when, ...(aiMoveRefSummary(d, r, S) || { screen: null }) });
+  // 表の行移動先の「前の画面に戻る」は { back: true }（2 回目の受入検査の直し）
+  const route = (r) => ({ when: r.when, ...(moveFieldIsBack(r) ? { back: true } : aiMoveRefSummary(d, r, S) || { screen: null }) });
   const named = (pairs) => { const x = Object.fromEntries(pairs.map(([k, r]) => [k, aiMoveRefSummary(d, r, S)]).filter(([, v]) => v)); return Object.keys(x).length ? x : null; };
   if (MOVE_FIELD_KEYS[p.type] === 'routes' && moveFieldRoutes(pr).length) out.routes = moveFieldRoutes(pr).map(route);
   if (p.type === 'table' && moveFieldRowByValue(pr)) out.rowTo = moveFieldRowRoutes(pr).map(route);
   else if (p.type === 'table' && moveFieldTarget(pr.rowTo)) out.rowTo = aiMoveRefSummary(d, pr.rowTo, S);
+  else if (p.type === 'table' && moveFieldIsBack(pr.rowTo)) out.rowTo = { back: true };
   // 列ボタン { 列の名前: { to（移動先の形・{ back: true }・null）, notice } }（移動先か通知文のある列だけ。2026-12-17）
   const cols = p.type === 'table' ? Object.entries(moveFieldColButtons(pr)).filter(([, b]) => moveColButtonSet(b)) : [];
   if (cols.length) {
     out.colButtons = Object.fromEntries(cols.map(([cid, b]) => [moveColButtonName(d, p, cid), {
       to: b.to === 'back' ? { back: true } : b.to === 'screen' ? aiMoveRefSummary(d, b, S) : null, ...(b.notice.trim() ? { notice: b.notice.trim() } : {}),
+      ...((b.routes || []).length ? { routes: b.routes.map(route) } : {}), // 条件別移動先（2026-12-21）
     }]));
   }
   const tabs = p.type === 'tabs' && named(moveFieldTabs(pr).map((r, i) => [String(pr.tabs[i]), r]));
@@ -27992,6 +28105,7 @@ const AI_FRAME_COLOR = `見出しの左のアイコンの色: ${Object.entries(F
 // 移動先の欄（v2.1.0 の受入修正）。移動先は to と同じく、画面の名前か { "screen": 画面, "design": 画面設計 } で書く（名前は v2.1.0 の再検査の N7）
 const AI_MOVE_REF_NOTE = '移動先は、画面の名前か id・{ "screen": 画面, "design": ほかの画面設計 }（もうある画面だけ）';
 const AI_ROW_TO_NOTE = '行移動先（行を押した時に移る画面）。全行共通の移動先（移動先の形）か、条件別移動先 [{ "when": 列の値, "screen": 画面, "design": 画面設計 }]。'
+  + 'どちらも { "back": true }（条件別は { "when": 列の値, "back": true }）で前の画面に戻る（小さなウィンドウの一覧の行を押すと、開いた元の画面へ戻る形）。'
   + `null で外す（外すと、レコード一覧・関連レコード一覧は詳細の画面へ移り、テーブルは移らない）。${AI_MOVE_REF_NOTE}`;
 const AI_MOVE_PROPS = {
   to: '移動先: ""（なし）・"screen"（画面）・"url"・"back"（前の画面に戻る。開いた元によって戻り先が変わる［保存］［キャンセル］など）。ふつうは props でなく、アイテムの to（{ "screen": "一覧" }・{ "back": true }）で書く',
@@ -28029,8 +28143,10 @@ const AI_PROP_NOTES = {
     sumItem: 'レコード一覧のかんばんの列ごとに合計する項目（項目名か id。columns にある数値・自動計算。"" は合計しない）',
     rowTo: AI_ROW_TO_NOTE,
     colButtons: '列ボタン（レコード一覧・関連レコード一覧の列のボタン〔サンプル値を［取り消し］のように［］で囲んだ列〕を押した時の移動先と通知文）。'
-      + '{ 列の名前: { "to": 移動先（ボタンの to と同じ形。画面・{ "back": true }。URL は書けない。null で外す）, "notice": 通知文 } }（書いた列だけを書き直し、列の値を null で外す）。null で全部外す。'
-      + '操作確認で押した時、行のレコードの画面設計に同じ名前のステータスの操作があれば実行し（移動先は、操作の実行後移動先 → この to の順）、ない時は通知文を表示して to へ移る。押した行のレコードを、移った先の画面に引き継ぐ。'
+      + '{ 列の名前: { "to": 移動先（ボタンの to と同じ形。画面・{ "back": true }。URL は書けない。null で外す）, "notice": 通知文, '
+      + '"routes": 条件別移動先 [{ "when": 押した行の列の値, "screen": 画面, "design": 画面設計 }]（行移動先の条件別と同じ形。null・[] で外す） } }（書いた列だけを書き直し、列の値を null で外す）。null で全部外す。'
+      + '操作確認で押した時、行のレコードの画面設計に同じ名前のステータスの操作があれば実行し（移動先は、操作の実行後移動先 → 押した行の値に合う routes → この to の順）、ない時は通知文を表示して、押した行の値に合う routes か to へ移る'
+      + '（どちらもない時は、進む条件を選ぶウィンドウ）。押した行のレコードを、移った先の画面に引き継ぐ。'
       + 'ステータスを通さない記録の行のボタン（例 取り消し）に使う',
   },
   graph: {
@@ -28987,12 +29103,16 @@ function aiColButtons(d, v, next) {
     if (!c) throw aiBad(`「${name}」という列は、この表にありません（列: ${cols.map((x) => x.name).join('・') || 'なし'}）。`);
     if (b == null) { delete out[c.id]; return; }
     if (!isObj(b)) throw aiBad(`colButtons の「${name}」は { "to": 移動先, "notice": 通知文 } の形で書いてください。`);
-    Object.keys(b).forEach((k) => { if (k !== 'to' && k !== 'notice') throw aiBad(`colButtons の「${name}」に「${k}」という欄はありません（使える欄: to・notice）。`); });
+    Object.keys(b).forEach((k) => { if (!['to', 'notice', 'routes'].includes(k)) throw aiBad(`colButtons の「${name}」に「${k}」という欄はありません（使える欄: to・notice・routes）。`); });
     const was = out[c.id] || { to: '', designId: '', screenId: '', notice: '' };
     const to = 'to' in b ? aiMoveTarget(d, b.to) : null;
     if (to && to.to === 'url') throw aiBad(`colButtons の「${name}」の to に URL は書けません（画面か { "back": true }）。`);
-    const next1 = { ...was, ...(to ? { to: to.to, designId: to.designId || '', screenId: to.screenId || '' } : {}),
-      ...('notice' in b ? { notice: b.notice == null ? '' : aiStrVal(b.notice, `colButtons の「${name}」の notice`).trim() } : {}) };
+    // 条件別移動先（2026-12-21）: [{ "when": 押した行の列の値, "screen": 画面, "design": 画面設計 }]。null・[] で外す
+    const routes = 'routes' in b ? aiMoveRoutes(d, b.routes, `colButtons の「${name}」の routes`) : was.routes || [];
+    const { routes: old, ...base } = was;
+    const next1 = { ...base, ...(to ? { to: to.to, designId: to.designId || '', screenId: to.screenId || '' } : {}),
+      ...('notice' in b ? { notice: b.notice == null ? '' : aiStrVal(b.notice, `colButtons の「${name}」の notice`).trim() } : {}),
+      ...(routes.length ? { routes } : {}) };
     if (moveColButtonSet(next1)) out[c.id] = next1; else delete out[c.id];
   });
   return out;
@@ -29090,17 +29210,26 @@ function aiMoveRef(d, v, what) {
   return { designId: owner.id === d.id ? '' : owner.id, screenId: aiMoveScreen(owner, screen).id };
 }
 // 条件と開く画面の並び（routes と、行の値ごとの rowTo）。[{ when, screen, design }]。null は []
-function aiMoveRoutes(d, v, what) {
+// back が true の時は、{ "when": 条件, "back": true }（前の画面に戻る。表の行移動先だけ）も書ける
+function aiMoveRoutes(d, v, what, { back = false } = {}) {
   if (v === null) return [];
   return aiArr(v, what).map((r, i) => {
     const w = `${what}[${i}]`;
     if (!isObj(r)) throw aiBad(`${w} は { "when": 条件, "screen": 画面, "design": 画面設計 } の形で書いてください。`);
     const { when = '', ...ref } = r;
-    return { when: when == null ? '' : aiStrVal(when, `${w}.when`).trim(), ...aiMoveRef(d, ref, w) };
+    const cond = when == null ? '' : aiStrVal(when, `${w}.when`).trim();
+    if (back && ref.back != null) return { when: cond, ...aiMoveBackRef(ref, w) };
+    return { when: cond, ...aiMoveRef(d, ref, w) };
   });
 }
-// 表の行を押した時に開く画面（1 つの画面か、行の値ごとの並び）。null はなし
-const aiMoveRowTo = (d, v) => (Array.isArray(v) ? aiMoveRoutes(d, v, 'rowTo') : aiMoveRef(d, v, 'rowTo'));
+// 前の画面に戻る移り先（{ "back": true } だけ。表の行移動先。2 回目の受入検査の直し）
+function aiMoveBackRef(v, what) {
+  if (v.back !== true || Object.keys(v).length > 1) throw aiBad(`${what}で前の画面に戻るときは、{ "back": true } だけを書いてください（条件別移動先では when も書けます）。`);
+  return moveFieldBackRef();
+}
+// 表の行を押した時に開く画面（全行共通の 1 つの画面か前の画面に戻る、か、条件別の並び）。null はなし
+const aiMoveRowTo = (d, v) => (Array.isArray(v) ? aiMoveRoutes(d, v, 'rowTo', { back: true })
+  : isObj(v) && v.back != null ? aiMoveBackRef(v, 'rowTo') : aiMoveRef(d, v, 'rowTo'));
 // タブ・タイルの開く画面。配列（names と同じ順。null は開く画面なし）は全部を書き直し、{ 名前: 開く画面 } は書いた名前だけを変更する（null で外す）。
 // null は全部外す。cur は今の並び（names と同じ順にそろえたもの）
 function aiMoveList(d, v, names, cur, what, unit) {
@@ -29509,7 +29638,8 @@ function aiBandToPatch(d, sc, op, kind) {
     if (op[k] === null || op[k] === '') { patch[k] = ''; return; }
     if (!bandToAllowed(after, sk)) throw aiBad(`${k} を書けるのは、画面種別が${sk === 'edit' ? '詳細' : '一覧か詳細'}の画面だけです。`);
     const to = aiResolveScreen(d, op[k]);
-    if (screenKindOf(to) !== sk) throw aiBad(`${k} には、画面種別が${SCREEN_KINDS[sk]}の画面を書いてください（「${to.name}」は${SCREEN_KINDS[screenKindOf(to)]}の画面です）。`);
+    const kinds = BAND_TO_KINDS[sk];
+    if (!kinds.includes(screenKindOf(to))) throw aiBad(`${k} には、画面種別が${kinds.map((x) => SCREEN_KINDS[x]).join('か')}の画面を書いてください（「${to.name}」は${SCREEN_KINDS[screenKindOf(to)]}の画面です）。`);
     patch[k] = to.id;
   });
   return patch;
