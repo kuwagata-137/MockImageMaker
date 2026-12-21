@@ -52,6 +52,7 @@
       "data-in-use.js",
       "data-location-startup.js",
       "data-location-main.js",
+      "data-ai-output.js",
       "export.js",
       "automation-protocol.js",
       "automation-version.js",

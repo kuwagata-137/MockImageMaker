@@ -15,6 +15,7 @@ const fsp = require('fs').promises;
 const L = require('./data-location');
 const F = require('./data-folder');
 const { checkTarget, moveData, discardCopy, DataLocationError } = require('./data-move');
+const { AI_OUTPUT_FOLDER, documentsAiDir, aiOutputDirOf, foldersOverlap, maybeSameFolder, moveAiOutput } = require('./data-ai-output');
 const { STATE_FILE_NAME } = require('./storage');
 const { IN_USE_FILE } = require('./data-in-use');
 
@@ -45,22 +46,34 @@ async function probeWrite(dir) {
 function initDataLocation({ app, ipcMain, storage, holder, headless = false, dialog = null, restart }) {
   const userData = app.getPath('userData');
   const current = storage.dataDir();
+  const isDefault = L.samePath(current, L.defaultDataDir(userData));
+  const docsAi = () => documentsAiDir(app.getPath('documents')); // ドキュメントの AI の出力のフォルダ
   let pending = null; // 決めた保存先 { target, hasData }
   let busy = false;
 
+  // ai は今の AI の出力のフォルダの大きさ。aiLeft は、既定の場所でない保存先の時に、ドキュメントに残っている AI の出力（なければ null。
+  // 今の AI の出力のフォルダと重なる時〔保存先が ドキュメント\モックイメージメーカー の時など〕も null。検査の指摘 A1）。
+  // total は、移す時にコピーする全部（既定の場所の時は、ドキュメントの AI の出力も含む）
   async function info() {
-    const [designsBytes, materials, total] = await Promise.all([
+    const aiDir = aiOutputDirOf({ userData, dataDir: current, documentsDir: app.getPath('documents') });
+    const noLeft = isDefault || (await foldersOverlap(docsAi(), aiDir));
+    const [designsBytes, materials, data, ai, left] = await Promise.all([
       sizeOf(path.join(current, STATE_FILE_NAME)),
       F.folderStats(path.join(current, 'files')),
       F.folderStats(current, (rel) => rel === IN_USE_FILE),
+      F.folderStats(aiDir).catch(() => ({ files: 0, bytes: 0 })),
+      noLeft ? null : F.folderStats(docsAi()).catch(() => null),
     ]);
+    const total = isDefault ? { files: data.files + ai.files, bytes: data.bytes + ai.bytes } : data;
     return {
       dir: current,
-      isDefault: L.samePath(current, L.defaultDataDir(userData)),
+      isDefault,
       defaultDir: L.defaultDataDir(userData),
       network: L.isNetworkPath(current),
       designsBytes,
       materials,
+      ai: { dir: aiDir, ...ai },
+      aiLeft: left && left.files ? { dir: docsAi(), ...left } : null,
       total,
     };
   }
@@ -98,9 +111,14 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
         L.writeLocation(userData, { dir: target, cleanup: null });
       } else {
         const send = (p) => { if (e && e.sender && !e.sender.isDestroyed()) e.sender.send('dataLocation:progress', p); };
-        await moveData({ from: current, to: target, onProgress: send });
+        // 既定の場所から移す時は、ドキュメントの AI の出力も一緒に移す。既定の場所へ戻す時は、保存先の中の AI の出力はコピーしない（元のフォルダに残る）。
+        // 移す先とドキュメントの AI の出力が重なる時は、一緒に移さない（再起動の後に削除させない。検査の指摘 A1）
+        const aiFrom = isDefault && !(await foldersOverlap(docsAi(), target)) && (await F.folderStats(docsAi()).catch(() => ({ files: 0 }))).files ? docsAi() : null;
+        await moveData({ from: current, to: target, onProgress: send, aiFrom, skipAi: L.samePath(target, L.defaultDataDir(userData)) });
+        // 削除前の最終確認: 複製の先とドキュメントの AI の出力が同じフォルダなら、再起動の後に削除させない（検査の指摘 N-C1）
+        const cleanupAi = aiFrom && !(await maybeSameFolder(path.join(target, AI_OUTPUT_FOLDER), aiFrom)) ? aiFrom : null;
         try {
-          L.writeLocation(userData, { dir: target, cleanup: current });
+          L.writeLocation(userData, { dir: target, cleanup: current, cleanupAi });
         } catch (err) {
           await discardCopy(target); // 指し先を書けなかった時も、コピーを片付ける（次に選んだ時に、データのあるフォルダと判定させない）
           throw err;
@@ -117,9 +135,28 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
     return { ok: true, moved: !hasData };
   }
 
+  // 既定の場所でない保存先の時に、ドキュメントに残っている AI の出力を <保存先>\AI の出力 へ移す（再起動は要らない）
+  async function moveAiLeft(e) {
+    if (isDefault) throw new DataLocationError('no_target', '既定の場所の時は、AI の出力を移せません。');
+    const to = path.join(current, AI_OUTPUT_FOLDER);
+    if (await foldersOverlap(docsAi(), to)) throw new DataLocationError('no_target', 'ドキュメントの AI の出力は、すでにデータの保存先の AI の出力のフォルダにあります。');
+    if (busy) throw new DataLocationError('busy', 'データの保存先を変更しています。終わるまでお待ちください。');
+    busy = true;
+    try {
+      const send = (p) => { if (e && e.sender && !e.sender.isDestroyed()) e.sender.send('dataLocation:progress', p); };
+      const r = await moveAiOutput({ from: docsAi(), to, onProgress: send });
+      return { ok: true, files: r.files, bytes: r.bytes, removed: r.removed, from: docsAi() };
+    } catch (err) {
+      throw new DataLocationError('copy_failed', `AI の出力を移せませんでした（${(err && err.message) || err}）。ドキュメントの AI の出力は、そのまま残っています。`);
+    } finally {
+      busy = false;
+    }
+  }
+
   ipcMain.handle('dataLocation:info', () => guarded(async () => ({ ok: true, ...(await info()) })));
   ipcMain.handle('dataLocation:choose', (e, req) => guarded(() => choose(e, req)));
   ipcMain.handle('dataLocation:apply', (e) => guarded(() => apply(e)));
+  ipcMain.handle('dataLocation:moveAi', (e) => guarded(() => moveAiLeft(e)));
 
   // 終了する時に、自分の使っている印を削除する（main.js の will-quit）
   return { stop: () => holder.stop() };

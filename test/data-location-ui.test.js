@@ -49,7 +49,7 @@ test('データの保存先のウィンドウ: 今の保存先と大きさを表
   T.runCommand('dataLocation');
   await tick();
   const modal = $('#dialog-root .modal');
-  assert.match(text(modal), /^データの保存先 画面設計のデータと資料のファイルを保存するフォルダです。/);
+  assert.match(text(modal), /^データの保存先 画面設計のデータ・資料のファイル・AI の出力を保存するフォルダです/);
   assert.match(text(modal), /今の保存先 ?X:\\example\\MockImageMaker\\data ?既定の場所（このパソコンのアプリのデータのフォルダ）/);
   assert.match(text(modal), /画面設計のデータ ?2\.5 MB 資料 ?12 件・30\.0 MB 合計 ?15 件・33\.0 MB/);
   assert.equal($('[data-dl="default"]').disabled, true, '既定の場所の時は［既定の場所に戻す］を押せない');

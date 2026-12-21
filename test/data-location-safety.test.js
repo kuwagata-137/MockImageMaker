@@ -231,3 +231,70 @@ test('N3: 使っている印の削除は、上限の時間を過ぎたら待た�
   fs.promises.readFile = orig;
   assert.ok(Date.now() - t0 < 1000, '上限で戻る');
 });
+
+// ── AI の出力のフォルダ（2026-12-21。ユーザーが C ドライブから移したかったのは、ドキュメントの AI の出力だった）──
+const AI = require('../data-ai-output');
+const seedAi = (dir, n) => { for (let i = 0; i < n; i += 1) write(path.join(dir, `画面-${i}.png`), 'p'.repeat(50)); };
+
+test('AI の出力: 既定の場所の時はドキュメント、既定の場所でない時は <データの保存先>\\AI の出力 に書く', (t) => {
+  const userData = tmpDir(t);
+  const docs = path.join(userData, 'Documents');
+  assert.equal(AI.aiOutputDirOf({ userData, dataDir: L.defaultDataDir(userData), documentsDir: docs }), path.join(docs, 'モックイメージメーカー', 'AI の出力'));
+  assert.equal(AI.aiOutputDirOf({ userData, dataDir: path.join(userData, 'share', 'モックイメージメーカー'), documentsDir: docs }), path.join(userData, 'share', 'モックイメージメーカー', 'AI の出力'));
+});
+
+test('AI の出力: 既定の場所から移す時は、ドキュメントの AI の出力も一緒にコピーして照らし合わせ、再起動の後に両方の元を削除する', async (t) => {
+  const userData = tmpDir(t);
+  const from = L.defaultDataDir(userData);
+  seed(from);
+  const docsAi = AI.documentsAiDir(path.join(userData, 'Documents'));
+  seedAi(docsAi, 3);
+  const to = path.join(userData, 'share', 'モックイメージメーカー');
+  const seen = [];
+  const r = await moveData({ from, to, aiFrom: docsAi, onProgress: (p) => seen.push(p) });
+  assert.equal(r.files, 8 + 3);
+  assert.deepEqual([seen.at(-1).done, seen.at(-1).total], [11, 11], '進み具合に AI の出力を含める');
+  assert.equal(fs.readdirSync(path.join(to, 'AI の出力')).length, 3);
+  assert.ok(fs.existsSync(docsAi), '再起動の前は、元を残す');
+  L.writeLocation(userData, { dir: to, cleanup: from, cleanupAi: docsAi });
+  assert.equal(L.readLocation(userData).cleanupAi, docsAi);
+  assert.deepEqual(await finishCleanup({ userData, currentDir: to }), { removed: from, aiRemoved: docsAi });
+  assert.equal(fs.existsSync(docsAi), false);
+  assert.deepEqual(L.readLocation(userData), { dir: to, cleanup: null });
+});
+
+test('AI の出力: 既定の場所へ戻す時は、保存先の中の AI の出力をコピーしない（元のフォルダに残る）', async (t) => {
+  const userData = tmpDir(t);
+  const from = path.join(userData, 'share', 'モックイメージメーカー');
+  seed(from);
+  seedAi(path.join(from, 'AI の出力'), 2);
+  const to = L.defaultDataDir(userData);
+  const r = await moveData({ from, to, skipAi: true });
+  assert.equal(r.files, 8);
+  assert.equal(fs.existsSync(path.join(to, 'AI の出力')), false);
+});
+
+test('AI の出力: 先にデータだけ移した後、ドキュメントに残った AI の出力を保存先へ移す（同じ名前は名前を変える・元を削除する）', async (t) => {
+  const userData = tmpDir(t);
+  const docs = path.join(userData, 'Documents');
+  const docsAi = AI.documentsAiDir(docs);
+  seedAi(docsAi, 3);
+  const current = path.join(userData, 'share', 'モックイメージメーカー');
+  seed(current);
+  write(path.join(current, 'AI の出力', '画面-0.png'), 'すでにある');
+  L.writeLocation(userData, { dir: current });
+  const handlers = {};
+  const app = { getPath: (n) => (n === 'documents' ? docs : userData) };
+  const storage = initStorage(app, { handle: (ch, fn) => { handlers[ch] = fn; } }, { dataDir: current });
+  initDataLocation({ app, ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } }, storage, holder: { stop: async () => {} }, headless: true, restart: () => {} });
+  const info = await handlers['dataLocation:info']({});
+  assert.deepEqual([info.aiLeft.files, info.ai.files, info.ai.dir], [3, 1, path.join(current, 'AI の出力')]);
+  const sent = [];
+  const r = await handlers['dataLocation:moveAi']({ sender: { isDestroyed: () => false, send: (ch, p) => sent.push(p) } });
+  assert.deepEqual([r.ok, r.files, r.removed], [true, 3, true]);
+  assert.deepEqual(fs.readdirSync(path.join(current, 'AI の出力')).sort(), ['画面-0 (2).png', '画面-0.png', '画面-1.png', '画面-2.png']);
+  assert.equal(fs.readFileSync(path.join(current, 'AI の出力', '画面-0.png'), 'utf8'), 'すでにある', '同じ名前のファイルを上書きしない');
+  assert.equal(fs.existsSync(docsAi), false);
+  assert.equal(sent.at(-1).done, 3);
+  assert.equal((await handlers['dataLocation:info']({})).aiLeft, null);
+});

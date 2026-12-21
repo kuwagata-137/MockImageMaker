@@ -14,7 +14,9 @@ const DATA_FOLDER_NAME = 'モックイメージメーカー'; // 選んだフォ
 
 const defaultDataDir = (userData) => path.join(userData, 'data');
 const locationFile = (userData) => path.join(userData, LOCATION_FILE);
-const cleanPath = (v) => (typeof v === 'string' && v.trim() && path.isAbsolute(v.trim()) ? path.normalize(v.trim()) : null);
+// 絶対のパスか。Windows の形（ドライブ文字と UNC）は、動かす OS によらず絶対のパスとみなす（CI は Linux で試験を動かすため）
+const isAbsolutePath = (v) => path.isAbsolute(v) || path.win32.isAbsolute(v);
+const cleanPath = (v) => (typeof v === 'string' && v.trim() && isAbsolutePath(v.trim()) ? path.normalize(v.trim()) : null);
 
 // 指し先を読む。ファイルがない時は { dir: null, cleanup: null }（既定の場所）。ファイルはあるが読めない・形が違う時は
 // unreadable: true を付ける（起動の確認 data-location-startup.js が、既定の場所で黙って始めずに聞く。2026-12-21 の検査の指摘 B1）
@@ -28,8 +30,11 @@ function readLocation(userData) {
   }
   const dir = cleanPath(data && data.dir);
   const cleanup = cleanPath(data && data.cleanup);
-  if (!data || typeof data !== 'object' || (given(data.dir) && !dir) || (given(data.cleanup) && !cleanup)) return { dir: null, cleanup: null, unreadable: true };
-  return { dir, cleanup };
+  const cleanupAi = cleanPath(data && data.cleanupAi); // 移した後に削除する、ドキュメントの AI の出力のフォルダ（data-ai-output.js）
+  if (!data || typeof data !== 'object' || [['dir', dir], ['cleanup', cleanup], ['cleanupAi', cleanupAi]].some(([k, v]) => given(data[k]) && !v)) {
+    return { dir: null, cleanup: null, unreadable: true };
+  }
+  return cleanupAi ? { dir, cleanup, cleanupAi } : { dir, cleanup };
 }
 
 // 読めない指し先を別の名前（data-location-unreadable-<日時>.json）で残し、既定の場所に戻す。戻り値は残したファイルの場所
@@ -40,12 +45,13 @@ function setAsideLocation(userData) {
   return kept;
 }
 
-// 指し先を書く（tmp に書いてから置き換える）。dir が既定の場所と同じ時は null にし、dir も cleanup もない時はファイルを削除する
-function writeLocation(userData, { dir = null, cleanup = null } = {}) {
+// 指し先を書く（tmp に書いてから置き換える）。dir が既定の場所と同じ時は null にし、dir も cleanup も cleanupAi もない時はファイルを削除する
+function writeLocation(userData, { dir = null, cleanup = null, cleanupAi = null } = {}) {
   const file = locationFile(userData);
   const own = cleanPath(dir);
   const next = { dir: own && !samePath(own, defaultDataDir(userData)) ? own : null, cleanup: cleanPath(cleanup) };
-  if (!next.dir && !next.cleanup) {
+  if (cleanPath(cleanupAi)) next.cleanupAi = cleanPath(cleanupAi);
+  if (!next.dir && !next.cleanup && !next.cleanupAi) {
     if (fs.existsSync(file)) fs.unlinkSync(file);
     return next;
   }
@@ -60,12 +66,13 @@ function writeLocation(userData, { dir = null, cleanup = null } = {}) {
 const dataDirOf = (userData) => readLocation(userData).dir || defaultDataDir(userData);
 
 // Windows のパスは大文字と小文字を区別しないので、比べる時はそろえる
-const pathKey = (p) => path.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
+// アプリは Windows 用なので、比べる時は動かす OS によらず Windows の決まり（path.win32。\ と / を区切りとみなす）で比べる
+const pathKey = (p) => path.win32.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
 const samePath = (a, b) => pathKey(a) === pathKey(b);
 // child が parent の中（同じフォルダを含む）か
 function isInsidePath(parent, child) {
-  const rel = path.relative(pathKey(parent), pathKey(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  const rel = path.win32.relative(pathKey(parent), pathKey(child));
+  return rel === '' || (!rel.startsWith('..') && !path.win32.isAbsolute(rel));
 }
 // ネットワークの共有フォルダ（UNC。\\サーバー名\共有名\…）か
 const isNetworkPath = (p) => /^[\\/]{2}[^\\/?.]/.test(String(p || ''));

@@ -69,6 +69,74 @@ async function removeFolder(dir) {
   await fsp.rmdir(dir);
 }
 
+// 名前の変更と空のフォルダの削除は、共有フォルダ（SMB）では、書いたばかりのファイルをウイルス対策ソフトや SMB の仕組みがつかんでいて、
+// EPERM・EBUSY・EACCES で失敗することがある。待ちを延ばしながら、合わせて BUSY_LIMIT_MS（30 秒）までやり直す（検査の指摘 N3）
+const BUSY_CODES = ['EPERM', 'EBUSY', 'EACCES'];
+const timing = { BUSY_LIMIT_MS: 30000 };
+async function retryBusy(fn) {
+  const deadline = Date.now() + timing.BUSY_LIMIT_MS;
+  for (let wait = 200; ; wait = Math.min(wait * 2, 3000)) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!BUSY_CODES.includes(err && err.code) || Date.now() + wait > deadline) throw err;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
+// 2 つのファイルの中身（バイト）が同じか。大きさが違う時・どちらかがファイルでない時・読めない時は false（データを失わない側に倒す）
+async function sameContent(a, b) {
+  const sizeOf = (p) => fsp.stat(p).then((s) => (s.isFile() ? s.size : null), () => null);
+  const [x, y] = await Promise.all([sizeOf(a), sizeOf(b)]);
+  if (x === null || x !== y) return false;
+  const CHUNK = 1 << 20;
+  const [ba, bb] = [Buffer.alloc(CHUNK), Buffer.alloc(CHUNK)];
+  let fa = null;
+  let fb = null;
+  try {
+    fa = await fsp.open(a, 'r');
+    fb = await fsp.open(b, 'r');
+    for (let pos = 0; pos < x; pos += CHUNK) {
+      const [ra, rb] = await Promise.all([fa.read(ba, 0, CHUNK, pos), fb.read(bb, 0, CHUNK, pos)]);
+      if (!ra.bytesRead || ra.bytesRead !== rb.bytesRead || !ba.subarray(0, ra.bytesRead).equals(bb.subarray(0, rb.bytesRead))) return false;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (fa) await fa.close().catch(() => {});
+    if (fb) await fb.close().catch(() => {});
+  }
+}
+
+// src の中のファイルのうち、copy の同じ相対の名前に中身が同じファイルがあるもの（複製して照らし合わせたもの）だけを削除し、
+// 空になったフォルダも削除する。戻り値 { removed, left }（left は、複製にないか中身が違うため残したファイルの数）
+async function removeCopiedFiles(src, copy) {
+  const files = await listFiles(src);
+  let removed = 0;
+  for (const f of files) {
+    if (!(await sameContent(path.join(src, f.rel), path.join(copy, f.rel)))) continue;
+    await fsp.unlink(path.join(src, f.rel));
+    removed += 1;
+  }
+  await removeEmptyFolders(src);
+  return { removed, left: files.length - removed };
+}
+
+// 空のフォルダを、中から順に削除する（ファイルが残っているフォルダは残す。ないフォルダは何もしない）
+async function removeEmptyFolders(dir) {
+  let entries;
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  for (const e of entries) if (e.isDirectory()) await removeEmptyFolders(path.join(dir, e.name));
+  if (!(await fsp.readdir(dir)).length) await fsp.rmdir(dir);
+}
+
 // フォルダの中に何かあるか（ないフォルダは false）
 async function hasEntries(dir) {
   try {
@@ -87,4 +155,4 @@ function withTimeout(promise, ms, fallback) {
 // フォルダがあって読めるか
 const isReachable = (dir, ms = 15000) => withTimeout(fsp.stat(dir).then((s) => s.isDirectory(), () => false), ms, false);
 
-module.exports = { listFiles, folderStats, copyFolder, removeFolder, hasEntries, isReachable };
+module.exports = { listFiles, folderStats, copyFolder, removeFolder, sameContent, removeCopiedFiles, removeEmptyFolders, retryBusy, timing, hasEntries, isReachable };

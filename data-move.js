@@ -16,6 +16,7 @@ const L = require('./data-location');
 const F = require('./data-folder');
 const { STATE_FILE_NAME } = require('./storage');
 const { IN_USE_FILE, readMark, otherUserOf } = require('./data-in-use');
+const { AI_OUTPUT_FOLDER, isAiRel, foldersOverlap, maybeSameFolder } = require('./data-ai-output');
 
 class DataLocationError extends Error {
   constructor(code, message) {
@@ -51,24 +52,11 @@ async function checkTarget({ current, chosen = null, useDefault = false, userDat
   return { target, hasData };
 }
 
-// 名前の変更と空のフォルダの削除は、共有フォルダ（SMB）では、書いたばかりのファイルをウイルス対策ソフトや SMB の仕組みがつかんでいて、
-// EPERM・EBUSY・EACCES で失敗することがある。待ちを延ばしながら、合わせて BUSY_LIMIT_MS（30 秒）までやり直す（検査の指摘 N3）
-const BUSY_CODES = ['EPERM', 'EBUSY', 'EACCES'];
-const timing = { BUSY_LIMIT_MS: 30000 };
-async function retryBusy(fn) {
-  const deadline = Date.now() + timing.BUSY_LIMIT_MS;
-  for (let wait = 200; ; wait = Math.min(wait * 2, 3000)) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (!BUSY_CODES.includes(err && err.code) || Date.now() + wait > deadline) throw err;
-      await new Promise((r) => setTimeout(r, wait));
-    }
-  }
-}
+// 名前の変更と空のフォルダの削除のやり直し（共有フォルダの EPERM・EBUSY。検査の指摘 N3）は data-folder.js の retryBusy
+const { retryBusy, timing } = F;
 
-async function verifyCopy(from, copy) {
-  const [a, b] = await Promise.all([F.folderStats(from, skipCopy), F.folderStats(copy, skipCopy)]);
+async function verifyCopy(from, copy, skip = skipCopy) {
+  const [a, b] = await Promise.all([F.folderStats(from, skip), F.folderStats(copy, skip)]);
   if (a.files !== b.files || a.bytes !== b.bytes) throw new Error(`ファイルの数と大きさが合いません（元 ${a.files} 件・${a.bytes} バイト、コピー ${b.files} 件・${b.bytes} バイト）`);
   if (!hasState(from)) return;
   const [x, y] = await Promise.all([fsp.readFile(path.join(from, STATE_FILE_NAME)), fsp.readFile(path.join(copy, STATE_FILE_NAME))]);
@@ -82,15 +70,24 @@ async function discardCopy(dir) {
   await F.removeFolder(fs.existsSync(staging) ? staging : dir).catch((e) => console.warn('移したコピーを片付けられませんでした:', e));
 }
 
-// from（今のデータのフォルダ）を to（空か、まだないフォルダ）へコピーして照らし合わせる。戻り値 { files, bytes }
-async function moveData({ from, to, onProgress }) {
+// from（今のデータのフォルダ）を to（空か、まだないフォルダ）へコピーして照らし合わせる。戻り値 { files, bytes }。
+// aiFrom はドキュメントの AI の出力のフォルダ（既定の場所から移す時。to の中の「AI の出力」へ一緒にコピーする）。
+// skipAi は、データのフォルダの中の「AI の出力」をコピーしない時（既定の場所へ戻す時。既定の場所の AI の出力はドキュメントに書くため）
+async function moveData({ from, to, onProgress, aiFrom = null, skipAi = false }) {
   const staging = stagingOf(to);
+  const skipData = aiFrom || skipAi ? (rel) => skipCopy(rel) || isAiRel(rel) : skipCopy;
   try {
     if (hasState(to)) throw new Error(`保存先のフォルダ（${to}）に、すでにデータがあります`);
     await F.removeFolder(staging); // 前に途中で止まったコピーは作り直す
     await fsp.mkdir(staging, { recursive: true });
-    const copied = await F.copyFolder(from, staging, { skip: skipCopy, onProgress });
-    await verifyCopy(from, staging);
+    const [a, b] = await Promise.all([F.folderStats(from, skipData), aiFrom ? F.folderStats(aiFrom) : { files: 0, bytes: 0 }]);
+    const sum = { files: a.files + b.files, bytes: a.bytes + b.bytes };
+    const progress = (base) => (p) => { if (onProgress) onProgress({ done: base.files + p.done, total: sum.files, bytes: base.bytes + p.bytes, totalBytes: sum.bytes }); };
+    await F.copyFolder(from, staging, { skip: skipData, onProgress: progress({ files: 0, bytes: 0 }) });
+    if (aiFrom) await F.copyFolder(aiFrom, path.join(staging, AI_OUTPUT_FOLDER), { onProgress: progress(a) });
+    await verifyCopy(from, staging, skipData);
+    if (aiFrom) await verifyCopy(aiFrom, path.join(staging, AI_OUTPUT_FOLDER), () => false);
+    const copied = sum;
     if (fs.existsSync(to)) await retryBusy(() => fsp.rmdir(to)); // checkTarget で空と確かめたフォルダ（中身があれば失敗する）
     await retryBusy(() => fsp.rename(staging, to));
     return copied;
@@ -121,9 +118,10 @@ function keptNotice(old, kept) {
 // 既定の場所でないフォルダと、ほかのパソコンが使っているフォルダは残す。戻り値 { removed } か { kept, reason } か null（失敗は次の起動でやり直す）
 async function finishCleanup({ userData, currentDir, me = null }) {
   const loc = L.readLocation(userData);
-  if (!loc.cleanup) return null;
+  if (!loc.cleanup && !loc.cleanupAi) return null;
   const old = loc.cleanup;
-  const keepPointer = () => L.writeLocation(userData, { dir: loc.dir, cleanup: null });
+  const keepPointer = (cleanupAi = null) => L.writeLocation(userData, { dir: loc.dir, cleanup: null, cleanupAi });
+  if (!old) return removeAiLeft(loc, keepPointer, currentDir);
   if (L.isInsidePath(old, currentDir) || L.isInsidePath(currentDir, old)) { keepPointer(); return null; }
   const kept = await keepReason(old, me, userData);
   if (kept) { keepPointer(); return { kept: old, reason: kept.reason }; }
@@ -134,8 +132,30 @@ async function finishCleanup({ userData, currentDir, me = null }) {
     console.warn('移す前のデータのフォルダを削除できませんでした（次の起動でやり直します）:', err);
     return null;
   }
+  if (loc.cleanupAi) return { removed: old, ...(await removeAiLeft(loc, keepPointer, currentDir)) };
   keepPointer();
   return { removed: old };
+}
+
+// 移す前の、ドキュメントの AI の出力のフォルダ（指し先の cleanupAi）から、複製して照らし合わせたファイル（今の保存先の AI の出力に、
+// 同じ名前で中身〔バイト〕も同じファイルがあるもの）だけを削除する。照らし合わせの後に AI が書いたファイルは残し、ウィンドウ「データの保存先」の
+// ［AI の出力を保存先へ移す…］で移せるようにする（検査の指摘 B2）。cleanupAi と今の保存先が重なる時は、何も削除しない（検査の指摘 A1）。
+// 失敗したら次の起動でやり直す
+async function removeAiLeft(loc, keepPointer, currentDir) {
+  if (!hasState(currentDir)) return null;
+  const copyDir = path.join(currentDir, AI_OUTPUT_FOLDER);
+  // 削除前の最終確認: 別の道（ジャンクション・割り当てたドライブ）で同じフォルダを指す時は、ファイルが自分自身と照らし合って全部消えるので、何も削除しない（検査の指摘 N-C1）
+  if ((await foldersOverlap(loc.cleanupAi, currentDir)) || (await maybeSameFolder(copyDir, loc.cleanupAi))) { keepPointer(); return { aiRemoved: null }; }
+  let r;
+  try {
+    r = await F.removeCopiedFiles(loc.cleanupAi, copyDir);
+  } catch (err) {
+    console.warn('移す前の AI の出力のフォルダを削除できませんでした（次の起動でやり直します）:', err);
+    keepPointer(loc.cleanupAi);
+    return { aiRemoved: null };
+  }
+  keepPointer();
+  return r.left ? { aiRemoved: null, aiLeft: r.left } : { aiRemoved: loc.cleanupAi };
 }
 
 module.exports = { checkTarget, moveData, discardCopy, finishCleanup, keepReason, keptNotice, stagingOf, retryBusy, timing, STAGING_SUFFIX, DataLocationError };

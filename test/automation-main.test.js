@@ -135,12 +135,29 @@ test('AI の出力の既定のフォルダは「ドキュメント\\モックイ
 
   delete process.env.MIM_AI_EXPORT_DIR;
   assert.equal(createRenderFinisher({ app: app(true), renderer: {} }).exportDir(), expected, 'インストールした版の既定');
-  assert.deepEqual(asked, ['documents'], 'ドキュメントのフォルダを引く');
+  assert.ok(asked.includes('documents'), 'ドキュメントのフォルダを引く');
   assert.equal(createRenderFinisher({ app: app(false), renderer: {} }).exportDir(), expected, '開発版でも、環境変数がなければ既定');
 
   process.env.MIM_AI_EXPORT_DIR = path.join(ROOT, 'other-sample');
   assert.equal(createRenderFinisher({ app: app(true), renderer: {} }).exportDir(), expected, 'インストールした版は環境変数を読まない');
   assert.equal(createRenderFinisher({ app: app(false), renderer: {}, headless: true }).exportDir(), path.resolve(process.env.MIM_AI_EXPORT_DIR), '確かめ（headless）では環境変数で変わる');
+});
+
+// 2026-12-21: データの保存先を既定の場所から変えた時は、AI の出力を <データの保存先>\AI の出力 に書く（C ドライブを圧迫しないように）
+test('AI の出力のフォルダは、データの保存先が既定の場所でない時は <データの保存先>\\AI の出力', (t) => {
+  const saved = process.env.MIM_AI_EXPORT_DIR;
+  t.after(() => {
+    if (saved === undefined) delete process.env.MIM_AI_EXPORT_DIR;
+    else process.env.MIM_AI_EXPORT_DIR = saved;
+  });
+  delete process.env.MIM_AI_EXPORT_DIR;
+  fs.mkdirSync(path.join(ROOT, 'test-tmp'), { recursive: true });
+  const userData = fs.mkdtempSync(path.join(ROOT, 'test-tmp', 'ai-export-dir-'));
+  t.after(() => require('../data-folder').removeFolder(userData));
+  const dataDir = path.join(userData, '共有データ', 'モックイメージメーカー');
+  require('../data-location').writeLocation(userData, { dir: dataDir });
+  const app = { isPackaged: true, getPath: (name) => (name === 'documents' ? path.join(userData, 'Documents') : userData) };
+  assert.equal(createRenderFinisher({ app, renderer: {} }).exportDir(), path.join(dataDir, 'AI の出力'));
 });
 
 test('AI の入口の手引きと export_design の説明には、出力のフォルダの名前「AI の出力」が書いてある', () => {

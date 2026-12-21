@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('dataLocationAPI', {
   choose: (useDefault) => ipcRenderer.invoke('dataLocation:choose', { useDefault: !!useDefault }),
   // 決めた保存先へ、データを移す（hasData でない時）か切り替える。成功するとアプリが再起動する。戻り値 { ok, moved }
   apply: () => ipcRenderer.invoke('dataLocation:apply'),
+  // ドキュメントに残っている AI の出力を、データの保存先の「AI の出力」へ移す（既定の場所でない保存先の時）
+  moveAi: () => ipcRenderer.invoke('dataLocation:moveAi'),
   // データをコピーしている間の進み具合 { done, total, bytes, totalBytes } を受け取る
   onProgress: (cb) => {
     ipcRenderer.removeAllListeners('dataLocation:progress');
