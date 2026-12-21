@@ -11,10 +11,12 @@
 //    AI がつながっている間の窓の × は、終わらずに窓を隠す。タスクトレイのアイコン（automation-tray.js）とアプリのメニューの「ヘルプ > AI とつなぐ…」
 //  - 使い方の窓（「ヘルプ > 使い方」。manual/manual.html を別の窓で開く。中身は manual/作成ツール/build.js が作る）
 //  - 編集の画面の「AI に指示する」欄（AI サイドバー。v2.0.0 #v2-6）が、使う人の Claude Code を起動する（ai-sidebar-main.js）
+//  - データの保存先（2026-12-21）。起動した時に保存先に接続できるか・ほかのパソコンが使っていないかを確かめてから窓を作る
+//    （data-location-startup.js）。「ファイル > データの保存先…」の受け口は data-location-main.js
 // CheckListMaker の録画・ガジェット・Word・Excel の出力は写していない。
 'use strict';
 
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('path');
 const windowStateKeeper = require('electron-window-state');
 const { initStorage } = require('./storage');
@@ -23,6 +25,8 @@ const { initMaterials, createReadingParts } = require('./materials-main');
 const { initAutomation } = require('./automation-main');
 const { initTray } = require('./automation-tray');
 const { initAiSidebar } = require('./ai-sidebar-main');
+const { prepareDataLocation, createAsker } = require('./data-location-startup');
+const { initDataLocation } = require('./data-location-main');
 
 const APP_HTML = 'mock_v2.1.0.html';
 const APP_TITLE = 'モックイメージメーカー';
@@ -47,6 +51,7 @@ let quitWaiting = false; // 終わる前の待ち（受け口を止める・保�
 let automation = null;
 let tray = null; // タスクトレイのアイコン（AI がつながっている間と、裏で動いている間だけ出す。automation-tray.js）
 let manualWin = null; // 使い方の窓（開いている間だけ）
+let dataLocation = null; // データの保存先の受け口（data-location-main.js。終了する時に、使っている印を削除する）
 
 // ── メニュー ───────────────────────────────────────────────
 // registerAccelerator:false は、キーの表示だけをしてキーは横取りしない指定。
@@ -81,6 +86,9 @@ function buildAppMenu() {
         commandItem('改訂履歴…', 'openRevisions'),
         { type: 'separator' },
         commandItem('一覧へ戻る', 'goHome'),
+        { type: 'separator' },
+        // データの保存先（画面設計のデータと資料を置くフォルダ）を表示・変更する（2026-12-21）
+        commandItem('データの保存先…', 'dataLocation'),
         { type: 'separator' },
         { role: 'quit', label: 'モックイメージメーカーを終了する' },
       ],
@@ -290,8 +298,22 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
   // Windows の通知に出すアプリの名前の元（インストールした版はインストーラのショートカットと同じ appId。開発版は Electron の場所）
   if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.kuwagata.mockimagemaker' : process.execPath);
 
-  app.whenReady().then(() => {
-    storage = initStorage(app, ipcMain);
+  // データの保存先を変更した後の再起動（ウィンドウを表示しない確認用の起動では、再起動せずに終わる。確認ツールが起動し直す）
+  const restartApp = () => {
+    if (!HEADLESS) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--background') });
+    app.quit();
+  };
+
+  app.whenReady().then(async () => {
+    // データの保存先を確かめてから始める（接続できない・ほかのパソコンが使っている時は、ウィンドウで聞く。終了を選んだら終わる）
+    const userData = app.getPath('userData');
+    const place = await prepareDataLocation({ userData, ask: createAsker({ dialog, headless: HEADLESS }), appVersion: APP_VERSION });
+    if (place.quit) {
+      app.quit();
+      return;
+    }
+    storage = initStorage(app, ipcMain, { dataDir: place.dir, startNotice: place.notice, onRecovered: () => mainWin && mainWin.webContents.send('storage:recovered') });
+    dataLocation = initDataLocation({ app, ipcMain, storage, holder: place.holder, headless: HEADLESS, restart: restartApp });
     const renderer = createPageRenderer(app); // PDF・PNG を作る（出力の窓と AI の出力で同じものを使う）
     const exporter = initExport(app, ipcMain, { headless: HEADLESS, renderer });
     // 資料を読む部品と MPD を読む・出力する部品をつなぐ（読む部品は最初の頼みで読み込む）。MPD に出力するときは、出力の窓と同じ保存の窓を使う
@@ -310,6 +332,7 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
+    place.cleanup().catch((err) => console.warn('移す前のデータのフォルダを削除できませんでした:', err)); // データを移した後の元のフォルダ（裏で削除する）
   });
 
   app.on('window-all-closed', () => {
@@ -328,9 +351,13 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
     e.preventDefault();
     if (quitWaiting) return; // 待っている間にもう一度終わろうとしたときは、待ち終わるのを待つ
     quitWaiting = true;
+    // 書き終わるのを待ち（上限 10 秒。storage.js の QUIT_WAIT_MS）、保存に失敗したままの変更と、上限までに書き終わらなかった変更は、
+    // このパソコンにコピーを残す。最後に、データの保存先の使っている印を削除する（接続が切れた共有フォルダで止まらないよう、上限 5 秒）
     Promise.resolve(automation && automation.stop())
       .catch(() => {})
-      .then(() => storage.whenIdle())
+      .then(() => storage.flushRescue())
+      .then(() => dataLocation && Promise.race([dataLocation.stop(), new Promise((r) => setTimeout(r, 5000))]))
+      .catch(() => {})
       .finally(() => app.exit(0));
   });
 }

@@ -1443,6 +1443,14 @@ body.swim-dragging .swim-over{display:none}
 .aic-status{display:flex;align-items:center;gap:8px;margin:-4px 0 12px;font-size:12.5px;color:#475569}
 .aic-status .ai-chip{cursor:default}
 .aic-sec{border:1px solid #e2e8f0;border-radius:9px;padding:12px 14px;margin-top:12px;background:#f8fafc}
+/* データの保存先のウィンドウ（2026-12-21） */
+.dl-table{width:100%;border-collapse:collapse;margin:8px 0 12px;font-size:13px}
+.dl-table th{width:120px;text-align:left;vertical-align:top;font-weight:600;color:#475569;padding:6px 8px;border-bottom:1px solid #e2e8f0;white-space:nowrap}
+.dl-table td{padding:6px 8px;border-bottom:1px solid #e2e8f0}
+.dl-path{font-family:Consolas,'MS Gothic',monospace;font-size:12px;word-break:break-all;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px}
+.dl-path-inline{font-family:Consolas,'MS Gothic',monospace;word-break:break-all}
+.dl-buttons{display:flex;gap:8px;margin:4px 0 8px}
+.dl-progress{margin-top:10px;font-size:13px;font-weight:600;color:#1d4ed8}
 .aic-sec h3{font-size:13.5px;color:#0f172a;margin:0 0 4px;display:flex;align-items:center;gap:8px}
 .aic-sec .hint{margin-top:6px;font-size:12.5px;color:#475569;line-height:1.65}
 .aic-code{margin-top:8px;background:#0f172a;color:#e2e8f0;border-radius:7px;padding:10px 12px;font-family:Consolas,'Cascadia Mono',monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all;user-select:text}
@@ -6193,7 +6201,8 @@ class LocalStorageAdapter {
 }
 
 // Electron で動いているとき。前の保存が終わるのを待たずにすぐ送る
-// （1 つずつ並べて書くのは、メインプロセスの storage.js の saveChain が受け持つ）
+// （1 つずつ書くのは、メインプロセスの storage-queue.js が担当する。失敗した中身は main が 30 秒ごとに書き直し、書けたら storageAPI.onRecovered で知らせる）
+const SAVE_FAILED_HEAD = 'ファイルへの保存に失敗しました';
 class FileAdapter {
   constructor() {
     this.pending = Promise.resolve();
@@ -6209,7 +6218,7 @@ class FileAdapter {
       .catch((e) => {
         this.lastError = e;
         console.error('ファイルへの保存に失敗しました:', e);
-        showBanner('ファイルへの保存に失敗しました（' + (e.message || e) + '）。ディスクの空きとフォルダの書き込みの許可を確かめてください。');
+        showBanner(SAVE_FAILED_HEAD + '（' + (e.message || e) + '）。ディスクの空きと、データの保存先のフォルダへの接続と書き込みの権限を確認してください。変更はモックイメージメーカーの中に残っていて、保存できるようになると自動で保存します。');
       });
     return true;
   }
@@ -27328,6 +27337,8 @@ function runCommand(cmd, arg) {
     case 'redo': store.redo(); return true;
     // AI とつなぐ窓（第 7 段階。デスクトップ版だけ）
     case 'aiConnect': openAiConnectDialog().catch(reportPageError); return true;
+    // データの保存先のウィンドウ（2026-12-21。デスクトップ版だけ。ブラウザで開いた時と単体で開いた HTML では何もしない）
+    case 'dataLocation': openDataLocationDialog().catch(reportPageError); return true;
     // 操作確認モード（v2.0.0 #v2-1）。編集の画面で画面を開いている時だけ始める（ほかの時は、お知らせで知らせる）。単体で開いた HTML・前の版を見ている間も使える
     case 'startWalkthrough': startWalkthrough(); return true;
     // 改訂履歴（第 6 段階）。開いている画面設計について行う
@@ -32171,6 +32182,119 @@ function aiEntriesHtml() {
         ${fixes.length ? `<div class="aic-fix"><b>AI の入口の版が違います。</b>版が違うと、AI が使えるツールが古いままになります。次の手順で対処してください。<ul>${fixes.join('')}</ul></div>` : ''}
       </div>`;
 }
+
+// ── データの保存先（2026-12-21・v2.1.0 の計画外の追加。デスクトップ版だけ。main の data-location-main.js）──
+// アプリのメニュー「ファイル > データの保存先…」で開く。今の保存先と大きさを表示し、［保存先を変更する…］［既定の場所に戻す］で保存先を決める。
+// 決めた保存先にデータがなければ「データを移す」、あれば「データの保存先を切り替える」の確認のウィンドウを開き、肯定するとデータを移して（切り替えて）再起動する。
+// 移している間は、ページの保存を止め（BlockedAdapter）、AI の書き込む依頼も断る（store.blockReason）。失敗したら元に戻す
+let dataMoving = false;
+function dataSizeText(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} バイト`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+const dataLocationFail = (res) => (res && res.error && res.error.message) || 'データの保存先を変更できませんでした。';
+function dataLocationBodyHtml(info) {
+  const kind = info.isDefault ? '既定の場所（このパソコンのアプリのデータのフォルダ）' : info.network ? '選んだフォルダ（ネットワークの共有フォルダ）' : '選んだフォルダ';
+  return `
+    <p>画面設計のデータと資料のファイルを保存するフォルダです。保存先を変更すると、モックイメージメーカーを再起動します。</p>
+    <table class="dl-table">
+      <tr><th>今の保存先</th><td><div class="dl-path">${esc(info.dir)}</div><div class="hint">${esc(kind)}</div></td></tr>
+      <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
+      <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
+      <tr><th>合計</th><td>${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}</td></tr>
+    </table>
+    <div class="dl-buttons">
+      <button class="btn" data-dl="choose">保存先を変更する…</button>
+      <button class="btn" data-dl="default"${info.isDefault ? ' disabled' : ''}>既定の場所に戻す</button>
+    </div>
+    <div class="hint">既定の場所: <span class="dl-path-inline">${esc(info.defaultDir)}</span></div>`;
+}
+async function openDataLocationDialog() {
+  const api = window.dataLocationAPI;
+  if (!api || standalone || isDialogOpen()) return;
+  const res = await api.info();
+  if (!res || !res.ok) { toast(dataLocationFail(res)); return; }
+  if (isDialogOpen()) return;
+  let picked = null; // 保存先を決めたら、このウィンドウを閉じてから確認のウィンドウを開く
+  await showDialog({
+    title: 'データの保存先',
+    width: 640,
+    okHidden: true,
+    cancelLabel: '閉じる',
+    body: dataLocationBodyHtml(res),
+    init: (modal) => {
+      const errEl = $('.modal-error', modal);
+      modal.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', async () => {
+        errEl.hidden = true;
+        const r = await api.choose(b.dataset.dl === 'default');
+        if (!modal.isConnected || (r && r.canceled)) return;
+        if (!r || !r.ok) { errEl.textContent = dataLocationFail(r); errEl.hidden = false; return; }
+        picked = r;
+        $('[data-dlg="cancel"]', modal).click();
+      }));
+    },
+  });
+  if (picked) await confirmDataLocation(res, picked);
+}
+// 確認のウィンドウ。移す時は危ない操作なので、最初のフォーカスを［キャンセル］に置く（okClass 'danger'）
+function confirmDataLocation(info, picked) {
+  const move = !picked.hasData;
+  const body = move
+    ? `<p>今のデータ（画面設計のデータと資料。${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}）を、次のフォルダへ移します。</p>
+       <div class="dl-path">${esc(picked.target)}</div>
+       ${info.network
+    ? `<p>移した後、モックイメージメーカーを再起動します。元のフォルダ（${esc(info.dir)}）はネットワークの共有フォルダで、ほかのパソコンでも使う可能性があるため、元のフォルダのデータは残します。</p>`
+    : `<p>移した後、モックイメージメーカーを再起動し、元のフォルダ（${esc(info.dir)}）のデータを削除します。</p>`}
+       ${picked.network ? '<p class="hint">ネットワークの共有フォルダへコピーするため、時間がかかります。コピーが終わるまで、モックイメージメーカーを終了しないでください。</p>' : ''}`
+    : `<p>次のフォルダのデータに切り替えます。今のデータ（${esc(info.dir)}）は、そのまま残ります。</p>
+       <div class="dl-path">${esc(picked.target)}</div>
+       <p>切り替えた後、モックイメージメーカーを再起動します。</p>`;
+  return showDialog({
+    title: move ? 'データを移す' : 'データの保存先を切り替える',
+    width: 600,
+    okLabel: move ? '移す' : '切り替える',
+    okClass: move && !info.network ? 'danger' : 'primary', // 元のデータを削除しない時（切り替える・共有フォルダから移す）は危ない操作ではない
+    body: `${body}<div class="dl-progress" id="dl-progress" hidden></div>`,
+    collect: (modal) => applyDataLocation(modal),
+  });
+}
+async function applyDataLocation(modal) {
+  if (dataMoving) return { keepOpen: true };
+  dataMoving = true;
+  const prev = { adapter: store.adapter, reason: store.blockReason };
+  store.adapter = new BlockedAdapter();
+  store.blockReason = 'データの保存先を変更しています。';
+  const buttons = [...modal.querySelectorAll('.modal-actions button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  const progress = $('#dl-progress', modal);
+  progress.hidden = false;
+  progress.textContent = 'データの保存先を変更しています…';
+  window.dataLocationAPI.onProgress((p) => {
+    progress.textContent = `コピーしています… ${p.done}／${p.total} 件（${dataSizeText(p.bytes)}／${dataSizeText(p.totalBytes)}）`;
+  });
+  const res = await window.dataLocationAPI.apply();
+  if (res && res.ok) {
+    progress.textContent = 'モックイメージメーカーを再起動します…';
+    return { keepOpen: true };
+  }
+  store.adapter = prev.adapter;
+  store.blockReason = prev.reason;
+  dataMoving = false;
+  buttons.forEach((b) => { b.disabled = false; });
+  progress.hidden = true;
+  if (!modal.isConnected) toast(dataLocationFail(res));
+  return { error: dataLocationFail(res) };
+}
+// 保存に失敗した変更を、main が書き直せた時（データの保存先に接続し直せた時）。保存の失敗の帯を閉じて知らせる
+function onSaveRecovered() {
+  const el = $('#banner');
+  if (el && !el.hidden && el.textContent.startsWith(SAVE_FAILED_HEAD)) el.hidden = true;
+  toast('データの保存先に接続し直し、保存できなかった変更を保存しました。');
+}
+
 async function openAiConnectDialog() {
   if (!window.aiAPI || !window.aiAPI.connectInfo) return;
   const info = await window.aiAPI.connectInfo();
@@ -32847,6 +32971,7 @@ async function boot() {
   bindGlobalEvents();
   watchOtherTabs();
   if (window.menuAPI) window.menuAPI.onCommand(runCommand);
+  if (window.storageAPI && typeof window.storageAPI.onRecovered === 'function') window.storageAPI.onRecovered(onSaveRecovered); // 2026-12-21
   if (window.materialsAPI && typeof window.materialsAPI.onSaveDialog === 'function') window.materialsAPI.onSaveDialog(onMaterialSaveDialog);
   if (!embedded) renderHome();
   else if (isWalkOnly()) { if (!created.failed) startSystemWalk(standalone.target); } // 操作確認用 HTML（v2.1.0）は、ホーム画面から始める

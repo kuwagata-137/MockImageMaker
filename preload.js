@@ -11,6 +11,26 @@ contextBridge.exposeInMainWorld('storageAPI', {
   load: () => ipcRenderer.invoke('storage:load'),
   // 画面設計の一覧全体（JSON の文字列）を書く。戻り値は { ok } か { ok: false, error }
   save: (json) => ipcRenderer.invoke('storage:save', json),
+  // 保存に失敗した変更を、main が書き直せた時の通知を受け取る（データの保存先に接続し直せた時。2026-12-21）
+  onRecovered: (cb) => {
+    ipcRenderer.removeAllListeners('storage:recovered');
+    ipcRenderer.on('storage:recovered', () => cb());
+  },
+});
+
+// データの保存先（2026-12-21。data-location-main.js）。どれも Promise。戻り値は { ok: true, … } か { ok: false, error: { code, message } }
+contextBridge.exposeInMainWorld('dataLocationAPI', {
+  // 今の保存先と大きさ { dir, isDefault, defaultDir, network, designsBytes, materials: { files, bytes }, total: { files, bytes } }
+  info: () => ipcRenderer.invoke('dataLocation:info'),
+  // フォルダを選ぶ窓を開いて保存先を決める（useDefault なら既定の場所）。戻り値 { ok, target, hasData, network }（取りやめは { ok: false, canceled: true }）
+  choose: (useDefault) => ipcRenderer.invoke('dataLocation:choose', { useDefault: !!useDefault }),
+  // 決めた保存先へ、データを移す（hasData でない時）か切り替える。成功するとアプリが再起動する。戻り値 { ok, moved }
+  apply: () => ipcRenderer.invoke('dataLocation:apply'),
+  // データをコピーしている間の進み具合 { done, total, bytes, totalBytes } を受け取る
+  onProgress: (cb) => {
+    ipcRenderer.removeAllListeners('dataLocation:progress');
+    ipcRenderer.on('dataLocation:progress', (_e, p) => cb(p));
+  },
 });
 
 // 出力と取り込み（export.js）。どれも戻り値は { ok, path } か { ok: false, canceled: true } か { ok: false, error }
