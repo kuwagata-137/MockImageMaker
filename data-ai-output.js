@@ -44,23 +44,31 @@ async function foldersOverlap(a, b) {
   return overlap(ra, rb);
 }
 // 削除前の最終確認: a に名前のぶつからない一時ファイルを書き、b の同じ名前の場所に見えたら、a と b は同じフォルダ（検査の指摘 N-C1。
-// 実際の場所を解決できない別の道でも見分ける）。一時ファイルを書けない時は、同じフォルダでないと確かめられないので true（削除しない側に倒す）。
-// 一時ファイルは必ず削除する
-async function maybeSameFolder(a, b) {
+// 実際の場所を解決できない別の道でも見分ける）。一時ファイルは必ず削除する。
+// 結果は 'same'（同じフォルダ）・'different'（別のフォルダ）・'unwritable'（a に一時ファイルを書けない）。
+// maybeSameFolder は 'different' の時だけ false（書けない時は、同じフォルダでないと確かめられないので true。削除しない側に倒す）
+async function sameFolderCheck(a, b) {
   const name = `.mim-same-folder-check-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   const probe = path.join(a, name);
   try {
     await fsp.writeFile(probe, '', { flag: 'wx' });
   } catch (_) {
-    return true;
+    return 'unwritable';
   }
   try {
-    return await fsp.stat(path.join(b, name)).then(() => true, () => false);
+    return await fsp.stat(path.join(b, name)).then(() => 'same', () => 'different');
   } finally {
     await F.retryBusy(() => fsp.unlink(probe)).catch((err) => console.warn('確かめの一時ファイルを削除できませんでした:', probe, err));
   }
 }
+const maybeSameFolder = async (a, b) => (await sameFolderCheck(a, b)) !== 'different';
 const SAME_FOLDER_MESSAGE = '移す元と移す先が、同じフォルダか、一方がもう一方の中にあります。何も削除していません';
+// 移す先 to と移す元 from が別のフォルダだと確かめる。同じ時と、to に書き込めない時は、原因を分けた例外を投げる（どちらも何も削除しない。検査の指摘 B-C1）
+async function assertDifferentFolder(to, from) {
+  const r = await sameFolderCheck(to, from);
+  if (r === 'unwritable') throw new Error(`移す先のフォルダ（${to}）に書き込めません。何も削除していません`);
+  if (r === 'same') throw new Error(SAME_FOLDER_MESSAGE);
+}
 
 // 同じ名前があれば「名前 (2).拡張子」「名前 (3).拡張子」…（automation.js の writeUnique と同じ付け方）
 function uniqueName(dir, name) {
@@ -81,7 +89,7 @@ function uniqueName(dir, name) {
 async function moveAiOutput({ from, to, onProgress }) {
   if (await foldersOverlap(from, to)) throw new Error(SAME_FOLDER_MESSAGE);
   await fsp.mkdir(to, { recursive: true });
-  if (await maybeSameFolder(to, from)) throw new Error(SAME_FOLDER_MESSAGE);
+  await assertDifferentFolder(to, from);
   const staging = to + '（コピー中）';
   try {
     await F.removeFolder(staging);
@@ -95,7 +103,7 @@ async function moveAiOutput({ from, to, onProgress }) {
       else await F.retryBusy(() => fsp.rename(src, path.join(to, uniqueName(to, name))));
     }
     await F.retryBusy(() => fsp.rmdir(staging));
-    if (await maybeSameFolder(to, from)) throw new Error(SAME_FOLDER_MESSAGE); // 元を削除する前の最終確認
+    await assertDifferentFolder(to, from); // 元を削除する前の最終確認
     const removed = await F.removeFolder(from).then(() => true, (err) => { console.warn('ドキュメントの AI の出力を削除できませんでした:', err); return false; });
     return { ...copied, removed };
   } catch (err) {

@@ -211,3 +211,19 @@ test('N-C1: 再起動の後の削除で、cleanupAi が今の保存先の AI の
   assert.deepEqual(leftNames(path.join(to, AI.AI_OUTPUT_FOLDER)), ['画面-0.png', '画面-1.png', '画面-2.png']);
   assert.deepEqual(L.readLocation(root), { dir: to, cleanup: null });
 });
+
+test('B-C1: 移す先のフォルダに一時ファイルを書けない時は、「書き込めません」と知らせて断る（同じフォルダとは知らせない。何も削除しない）', async (t) => {
+  const root = tmpDir(t);
+  const from = AI.documentsAiDir(path.join(root, 'Documents'));
+  seedAi(from, 2);
+  const to = path.join(root, 'share', 'モックイメージメーカー', AI.AI_OUTPUT_FOLDER);
+  const orig = fs.promises.writeFile;
+  fs.promises.writeFile = async (file, ...a) => {
+    if (String(file).includes('.mim-same-folder-check-')) throw Object.assign(new Error('書き込む権限がないまね'), { code: 'EACCES' });
+    return orig(file, ...a);
+  };
+  t.after(() => { fs.promises.writeFile = orig; });
+  await assert.rejects(AI.moveAiOutput({ from, to }), (e) => e.message.includes(`移す先のフォルダ（${to}）に書き込めません`) && !e.message.includes('同じフォルダ'));
+  assert.equal(await AI.maybeSameFolder(to, from), true, '削除しない側に倒す動きは今のまま');
+  assert.deepEqual(leftNames(from), ['画面-0.png', '画面-1.png']);
+});
