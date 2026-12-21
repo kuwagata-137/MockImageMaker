@@ -176,7 +176,7 @@
  "ed_lookup_set": {
   "file": "ed_lookup_set.png",
   "w": 279,
-  "h": 1098,
+  "h": 1233,
   "dsf": 2
  },
  "ed_overview": {
@@ -206,13 +206,13 @@
  "ed_settings": {
   "file": "ed_settings.png",
   "w": 279,
-  "h": 985,
+  "h": 1324,
   "dsf": 2
  },
  "ed_table": {
   "file": "ed_table.png",
   "w": 279,
-  "h": 1128,
+  "h": 1348,
   "dsf": 2
  },
  "ex_button": {
@@ -356,13 +356,13 @@
  "rec_frame_set": {
   "file": "rec_frame_set.png",
   "w": 279,
-  "h": 467,
+  "h": 551,
   "dsf": 2
  },
  "rec_head_set": {
   "file": "rec_head_set.png",
   "w": 279,
-  "h": 799,
+  "h": 883,
   "dsf": 2
  },
  "rec_page": {

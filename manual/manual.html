@@ -156,7 +156,7 @@ th{background:var(--navy);color:#fff;font-weight:600}
 <p>アイテムをいくつか選んで配置のボタンを押すと、最初に選んだアイテム（「基準」のマークが付いたアイテム）に合わせて揃えます。「左右に整列」「上下に整列」は、3 つ以上選んだときだけ使えます。いくつか選んでいる間は、右のパネルにも配置のボタンと「幅を揃える」「高さを揃える」のボタンが出ます。</p>
 <h3 id="s3-4">3.4 アイテムの設定と設定一覧</h3>
 <p>アイテムを選ぶと、右のパネルにそのアイテムの設定が出ます。入力欄のアイテムの設定は 2 つに分かれます。上の「項目の設定」はデータベースの項目の設定で、どの画面でも同じです。下の「この画面だけの設定」は、その画面に置いたアイテムだけに効く設定です。</p>
-<figure><img src="images/ed_settings.png" width="159" height="560" alt="" loading="lazy"><figcaption>図 15　入力欄のアイテムの設定</figcaption></figure>
+<figure><img src="images/ed_settings.png" width="118" height="560" alt="" loading="lazy"><figcaption>図 15　入力欄のアイテムの設定</figcaption></figure>
 <table class="tb"><tr><th>欄</th><th>書くこと</th></tr><tr><td><b>項目の設定</b></td><td><p>項目名・必須・ルックアップ・項目の種類ごとの欄（最大文字数・選択肢・初期値など）・メモ</p></td></tr><tr><td><b>この画面だけの設定</b></td><td><p>項目名の位置（上・左）・サンプル値・入力のヒント（プレースホルダー）・番号を付ける</p></td></tr><tr><td><b>設定一覧に出る文</b></td><td><p>書いた設定から自動で作る文。設定一覧の「設定」の列に入る</p></td></tr></table>
 <p>画面からアイテムを削除するときは、<b>この画面からアイテムを削除する</b> を押すか、Delete を押します。アイテムを削除しても、項目は項目一覧に残ります。</p>
 <p>画面の右（または下）には、番号の付いたアイテムの設定を並べた「設定一覧」が自動でできます。設定一覧は直接書き換えられず、アイテムの設定を変更すると設定一覧も変わります。設定一覧の行を押すと、そのアイテムを選べます。</p>
@@ -178,7 +178,7 @@ th{background:var(--navy);color:#fff;font-weight:600}
 <ul class="l0"><li>設定一覧の「設定」の列にも、「kintone の種類＝作成者」「フィールドコード＝destination」のような行が出ます。</li></ul>
 <h3 id="s3-6">3.6 ルックアップと取り込み</h3>
 <p>ルックアップは、ほかのデータベースのレコードから値を引いて入れるしくみです。見本の出張申請では、社員番号を入れると、社員マスタから氏名と所属を引いて入れます。ルックアップは、検索に使う項目（社員番号）の設定に書きます。</p>
-<figure><img src="images/ed_lookup_set.png" width="152" height="600" alt="" loading="lazy"><figcaption>図 19　ルックアップの設定（社員番号の項目）</figcaption></figure>
+<figure><img src="images/ed_lookup_set.png" width="136" height="600" alt="" loading="lazy"><figcaption>図 19　ルックアップの設定（社員番号の項目）</figcaption></figure>
 <ul class="l0"><li><b>ほかのデータベースから引く（ルックアップ）</b> にチェックを付けます。</li></ul>
 <ul class="l0"><li>「ルックアップ元のデータベース」で、引く元の画面設計を選びます。一覧にないデータベースは名前を書きます。後でちょうど同じ名前の画面設計を作ると、その画面設計がルックアップ元になります（関連レコード一覧の元も同じです。同じ名前の画面設計が 2 つ以上あるときは、どれも元にしません）。</li></ul>
 <ul class="l0"><li>「検索に使う元の項目」で、この項目の値で検索する元の項目を選びます。</li></ul>
@@ -190,7 +190,7 @@ th{background:var(--navy);color:#fff;font-weight:600}
 <p>取り込んだ項目は、元の画面設計と連動したままです。元の画面設計で項目を変更すると取り込んだ側の項目も同じように変わり、取り込んだ側では変更できません。取り込んだ側だけで変更したいときは、項目の設定の上の <b>連動を解除する</b> を押すと、そのときの中身をコピーした、この画面設計だけの項目になります。</p>
 <h3 id="s3-7">3.7 表とグラフ</h3>
 <p>表のアイテムは、右のパネルの「表の中身」で 3 種類から選びます。呼び方は kintone に合わせています。</p>
-<figure><img src="images/ed_table.png" width="148" height="600" alt="" loading="lazy"><figcaption>図 22　表のアイテムの設定（レコード一覧）</figcaption></figure>
+<figure><img src="images/ed_table.png" width="124" height="600" alt="" loading="lazy"><figcaption>図 22　表のアイテムの設定（レコード一覧）</figcaption></figure>
 <table class="tb"><tr><th>表の中身</th><th>使う画面</th><th>中身</th></tr><tr><td><b>テーブル</b></td><td><p>入力の画面</p></td><td><p>行を追加できる明細の表。列は表の中だけの項目で、データベースの項目に 1 つの項目として入る</p></td></tr><tr><td><b>レコード一覧</b></td><td><p>一覧の画面</p></td><td><p>このデータベースのレコードを並べる。列はデータベースの項目から選ぶ。データベースの項目にはならない</p></td></tr><tr><td><b>関連レコード一覧</b></td><td><p>詳細の画面</p></td><td><p>ほかのデータベースから、条件に合うレコードを並べる。データベースの項目にはならない</p></td></tr></table>
 <p>列の欄で列を押すと、その列のサンプル値と幅を書けます。サンプルの行数は「この画面だけの設定」で変えます。</p>
 <p>右のパネルの「表示のしかた」で、関連レコード一覧は表のほかに「並べて表示」（3.11）、レコード一覧は表のほかに「かんばん」（3.12）も選べます。</p>
@@ -225,9 +225,9 @@ th{background:var(--navy);color:#fff;font-weight:600}
 <ul class="l0"><li>グループ枠を置いた・大きさを変えたときは、全体がグループ枠の中にあって、まだどのグループ枠にも入っていないアイテムが入ります。</li></ul>
 <ul class="l0"><li>グループ枠を動かすと、中のアイテムも同じだけ動きます。グループ枠を削除しても、中のアイテムは残ります。グループ枠をコピー・複製すると、中のアイテムも一緒にコピーします。</li></ul>
 <ul class="l0"><li>グループ枠は、いつも中のアイテムの後ろに描きます。設定一覧の「設定」の列には、「中のアイテム＝5〜12」のように、中のアイテムの赤い番号が出ます。</li></ul>
-<figure><img src="images/rec_frame_set.png" width="251" height="420" alt="" loading="lazy"><figcaption>図 28　グループ枠の設定</figcaption></figure>
+<figure><img src="images/rec_frame_set.png" width="213" height="420" alt="" loading="lazy"><figcaption>図 28　グループ枠の設定</figcaption></figure>
 <p>右のパネルでは、グループ名と、グループ名の左のアイコンの色を変えられます。kintone の見た目では、kintone のグループの形（「▾ グループ名」）で描きます。</p>
-<figure><img src="images/rec_head_set.png" width="210" height="600" alt="" loading="lazy"><figcaption>図 29　レコードの見出しの設定</figcaption></figure>
+<figure><img src="images/rec_head_set.png" width="190" height="600" alt="" loading="lazy"><figcaption>図 29　レコードの見出しの設定</figcaption></figure>
 <table class="tb"><tr><th>欄</th><th>書くこと</th></tr><tr><td><b>レコードの種類</b></td><td><p>「顧客」「問い合わせ」など。空のときは画面設計の名前</p></td></tr><tr><td><b>レコードの名前</b></td><td><p>レコードの名前のサンプル値（「株式会社サンプル商事」など）</p></td></tr><tr><td><b>アイコンの色</b></td><td><p>左のアイコンの色</p></td></tr><tr><td><b>主な項目</b></td><td><p>見出しの下の段に並べる項目を、項目一覧から選ぶ。右の入力欄に、その項目のサンプル値を書く</p></td></tr></table>
 <ul class="l0"><li>編集・削除などのボタンは、ボタンのアイテムを見出しの上に重ねて置きます。重ねたボタンは見出しに入り、見出しと一緒に動きます。</li></ul>
 <p>関連レコード一覧の「表示のしかた」で「並べて表示」を選ぶと、1 件ごとに、1 列目の値をリンクの色で、2 列目からは「列名: 値」を 1 行ずつ並べます。件数はサンプルの行数で、高さは件数と列の数に合わせて変わります。元のデータベース・条件・列は、表に戻しても残ります。</p>
