@@ -219,7 +219,8 @@ async function shootCut(page) {
     const texts = [...el.querySelectorAll('.pgraph text')];
     const out = texts.filter((x) => { const a = x.getBoundingClientRect(); return a.left < box.left - 0.5 || a.right > box.right + 0.5; })
       .map((x) => `${x.textContent}（左 ${(x.getBoundingClientRect().left - box.left).toFixed(1)}・右 ${(box.right - x.getBoundingClientRect().right).toFixed(1)}）`);
-    const labels = texts.filter((x) => x.getAttribute('text-anchor') === 'end' && /\D/.test(x.textContent)).map((x) => x.textContent);
+    // 表示する文字（「…」で省いた名前の <title> を除く）
+    const labels = texts.filter((x) => x.getAttribute('text-anchor') === 'end' && /\D/.test(x.textContent)).map((x) => x.firstChild.nodeValue);
     return { id: el.dataset.partId, out, labels };
   }));
   for (const g of r) check(!g.out.length, `⑥ ${g.id} の文字がグラフの枠からはみ出さない`, g.out.join('・'));

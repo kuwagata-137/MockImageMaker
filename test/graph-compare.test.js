@@ -229,7 +229,7 @@ test('桁の多い値: 目盛りの数字が入るように、棒・集合棒・
 test('横棒グラフの長い分類の名前: 名前が入るように左の余白を広げ、グラフの幅の半分を超える名前は末尾を「…」で省く。短い名前は今までどおり 96', async (t) => {
   const { svg, update, part } = await bootGraph(t, { chart: 'hbar', samples: '本社, 320\n支店, 280' });
   const barX = () => Number(svg().querySelector('rect').getAttribute('x'));
-  const labels = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => x.textContent);
+  const labels = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => x.firstChild.nodeValue); // 表示する文字（<title> を除く）
   assert.equal(barX(), 96, '短い名前は今までどおり');
   update({ props: { samples: '東日本営業部 第一営業課, 320\n本社 営業企画部, 190' } });
   assert.ok(barX() > 96 && barX() < (part().w - 2) / 2, `名前の幅まで広げる: ${barX()}`);
@@ -244,11 +244,24 @@ test('横棒グラフの長い分類の名前: 名前が入るように左の余
 test('じょうごの長い分類の名前: 名前が入るように左の余白を広げ、グラフの幅の半分を超える名前は末尾を「…」で省く。短い名前は今までどおり', async (t) => {
   const { svg, update, part } = await bootGraph(t, { chart: 'funnel', samples: '見込み, 24\n提案, 16\n受注, 4' });
   const leftOf = () => Number(svg().querySelector('text[text-anchor="end"]').getAttribute('x')) + 8; // 分類の名前は余白の 8 左に右寄せ
-  const labels = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => x.textContent);
+  const labels = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => x.firstChild.nodeValue); // 表示する文字（<title> を除く）
   assert.equal(leftOf(), 3 * 12 + 12, '短い名前は今までどおり（字数 × 12 ＋ 12）');
   update({ props: { samples: '見込み, 24\n東日本営業部 第一営業課 法人営業グループ 第三チーム（新規開拓担当）の提案, 16\n受注, 4' } });
   assert.equal(leftOf(), Math.round((part().w - 2) / 2), '左の余白はグラフの幅の半分で止める');
   const [a, b, c] = labels();
   assert.deepEqual([a, c], ['見込み', '受注'], '収まる名前は省かない');
   assert.ok(b.endsWith('…') && b.startsWith('東日本営業部'), b);
+});
+
+test('「…」で省いた分類の名前だけ、<title> に名前の全体を入れる（esc を通す）。省いていない名前には入れない（検査の B-L1）', async (t) => {
+  const name = '<b>東日本営業部</b> 第一営業課 法人営業グループ 第三チーム & 新規開拓担当 $& $$ の皆さん'; // $& と $$ は置き換えの記号にしない（検査の B-T1）
+  const { svg, update } = await bootGraph(t, { chart: 'hbar', samples: `${name}, 320\n本社, 190` });
+  const titles = () => [...svg().querySelectorAll('text[text-anchor="end"]')].map((x) => (x.querySelector('title') ? x.querySelector('title').textContent : null));
+  for (const chart of ['hbar', 'funnel']) {
+    update({ props: { chart } });
+    assert.deepEqual(titles(), [name, null], `${chart}: 省いた名前だけ <title> を持つ`);
+    assert.equal(svg().querySelector('title b'), null, `${chart}: 名前の中の < > は文字のまま（esc）`);
+  }
+  update({ props: { samples: '本社, 320\n支店, 190' } });
+  assert.equal(svg().querySelectorAll('title').length, 0, '収まる名前だけのグラフは <title> を入れない');
 });

@@ -8835,6 +8835,14 @@ function graphFit(s, maxW) {
   while (cs.length && graphTextW(`${cs.join('')}…`, 11) > maxW) cs.pop();
   return `${cs.join('')}…`;
 }
+// 分類の名前を幅 maxW に収めて描く（横棒・じょうご）。末尾を「…」で省いた時だけ、<title> に名前の全体を入れる（マウスを重ねると表示する。検査の B-L1。2026-12-21）。
+// 省いていない名前は、今までどおり graphText だけで描く
+function graphFitText(x, y, s, maxW, attrs) {
+  const fit = graphFit(s, maxW);
+  if (fit === String(s)) return graphText(x, y, s, attrs);
+  // 置き換えは関数で渡す（文字列で渡すと、名前の中の「$&」「$$」が置き換えの記号として働くため。検査の B-T1）
+  return graphText(x, y, fit, attrs).replace(/<\/text>$/, () => `<title>${esc(String(s))}</title></text>`);
+}
 const GRAPH_ROW_H = 18; // グラフの上の行（集計期間・縦軸ラベル・凡例）と、下の横軸ラベルの行の高さ（2026-12-21）
 // グラフの絵。集計期間（props.period）を書いた時は、いちばん上の行の左に「集計期間：…」を表示し、その下にグラフを描く（2026-12-21）。
 // 大きな数字は HTML で描くので、値と単位の下に表示する（metricGraphHtml）
@@ -8897,7 +8905,7 @@ function hbarGraphSvg(p, w, h, data) {
   const bars = data.map((d, i) => {
     const len = Math.max(0, ((w - left - 50) * d.value) / max);
     const y = top + 10 + i * bw + bw * 0.18;
-    return `<rect x="${left}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${Math.max(0, bw * 0.64).toFixed(1)}" fill="#3b82f6"/>${graphText(left - 6, y + bw * 0.42, graphFit(d.label, left - 10), 'text-anchor="end" font-size="12"')}${graphText(left + len + 5, y + bw * 0.42, String(d.value))}`;
+    return `<rect x="${left}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${Math.max(0, bw * 0.64).toFixed(1)}" fill="#3b82f6"/>${graphFitText(left - 6, y + bw * 0.42, d.label, left - 10, 'text-anchor="end" font-size="12"')}${graphText(left + len + 5, y + bw * 0.42, String(d.value))}`;
   }).join('');
   return graphSvgOf(w, h, `<line x1="${left}" y1="${top + 6}" x2="${left}" y2="${h - 6 - bottom}" stroke="#64748b"/>${bars}`
     + (yTitle ? graphText(8, 13, yTitle, 'class="pg-axis"') : '')
@@ -9044,7 +9052,7 @@ function funnelGraphSvg(w, h, data) {
     const wb = i < data.length - 1 ? (fw * data[i + 1].value) / max : wt * 0.85;
     const [y0, y1] = [8 + i * bh, 8 + (i + 1) * bh - 3];
     return `<path d="M${(cx - wt / 2).toFixed(1)},${y0.toFixed(1)} L${(cx + wt / 2).toFixed(1)},${y0.toFixed(1)} L${(cx + wb / 2).toFixed(1)},${y1.toFixed(1)} L${(cx - wb / 2).toFixed(1)},${y1.toFixed(1)} Z" fill="${GRAPH_COLORS[i % 8]}"/>`
-      + graphText(L - 8, y0 + bh / 2 + 3, graphFit(d.label, L - 12), 'text-anchor="end" font-size="12"')
+      + graphFitText(L - 8, y0 + bh / 2 + 3, d.label, L - 12, 'text-anchor="end" font-size="12"')
       + `<text x="${cx.toFixed(1)}" y="${(y0 + bh / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">${esc(graphNum(d.value))}</text>`;
   }).join(''));
 }
