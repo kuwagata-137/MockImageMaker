@@ -8843,6 +8843,80 @@ function graphFitText(x, y, s, maxW, attrs) {
   // 置き換えは関数で渡す（文字列で渡すと、名前の中の「$&」「$$」が置き換えの記号として働くため。検査の B-T1）
   return graphText(x, y, fit, attrs).replace(/<\/text>$/, () => `<title>${esc(String(s))}</title></text>`);
 }
+// 横軸の分類の名前（縦棒・積み上げ棒・集合棒・折れ線）の行 { lines, cut }。分類 1 つ分の幅 step に収まる名前は、今までどおり 1 行（検査の A-1）。
+// 収まらない名前は、言葉の区切り（空白と、レーンの見出しと同じ swimLaneWords）で 2 行に折り返す。区切りは、2 行の両方が step に収まる区切りのうち、
+// 長い方の行が最も短くなる区切りにする（検査の指摘 3。行の幅を step まで使うのは統括役の判断）。両方が収まる区切りがない時は、1 行目に step に入るだけの言葉を入れ、
+// 最初の言葉が step に入らない時だけ、字の幅で分ける（graphSplitWord。1 行目は step から左右の余白 GRAPH_LABEL_PAD を除いた幅 maxW、入らない時は step まで）。
+// 2 行目は step に入らない時に、maxW で末尾を「…」で省く（cut）。「…」で省くのは、2 行に分ける位置があり、1 行目が step に収まり、2 行目に 1 字以上が残る時だけ。
+// 分ける位置がない名前（数字だけ・分けてよい位置がない 1 語）は、直す前と同じく 1 行で全部を描く（隣と重なってよい。2026-12-21 の 4 回目の判定で統括役が決めた。
+// 直す前より悪くならないことを、決まりで保証するため。前は step に収めずに描き、隣の名前と重なった）
+const GRAPH_LABEL_PAD = 3;
+const GRAPH_LABEL_LH = 13; // 2 行にした分類の名前の行の高さ（字の大きさ 11）
+// 名前の言葉 [{ w, sp }]。sp は言葉の前の空白（同じ行に並べる時だけ残す）。半角の空白・タブ・改行の続きは 1 つの半角の空白にまとめ、全角の空白はそのまま残す（検査の B-3）
+function graphLabelWords(text) {
+  const words = [];
+  const parts = String(text).replace(/[ \t\r\n]+/g, ' ').trim().split(/([ \u3000]+)/);
+  parts.forEach((part, i) => {
+    if (i % 2) return; // 奇数番目は空白
+    swimLaneWords(part).forEach((w, j) => words.push({ w, sp: i > 0 && j === 0 ? parts[i - 1] : '' }));
+  });
+  return words;
+}
+// 言葉の並びを 1 行の文字にする（先頭の言葉の前の空白は付けない）
+const graphJoinWords = (ws) => ws.map((x, i) => (i ? x.sp : '') + x.w).join('');
+// 1 行目に入らない言葉 w を字の幅で分けた [1 行目, 残り]。分ける位置の優先順位（2026-12-21 の 3 回目の判定で統括役が決めた）は、
+// ① 分けてはいけない所（swimNoCutAt。長音・小さい仮名・「〜」などの前、数字の続きの途中、「第」と数字の間、数字と単位の字の間）を避けた位置、
+// ② 最後の手段として、数字と直後の単位の字の間（「10／月」）。どちらも、1 行目の幅を widths の順（step − 6、次に step）に試す。
+// 1 行目がいちばん広い幅にも入らない時と、分ける位置がない時は null
+function graphSplitWord(w, widths) {
+  const cs = [...w];
+  const widest = Math.max(...widths);
+  for (const lastResort of [false, true]) for (const lim of widths) {
+    let k = 1;
+    while (k < cs.length && graphTextW(cs.slice(0, k + 1).join(''), 11) <= lim) k += 1;
+    if (k >= cs.length) return [w, ''];
+    const j = swimSafeCut(cs, k, lastResort);
+    if (j > 0 && graphTextW(cs.slice(0, j).join(''), 11) <= widest) return [cs.slice(0, j).join(''), cs.slice(j).join('')];
+  }
+  return null;
+}
+function graphAxisLabelLines(s, step) {
+  const text = String(s);
+  const whole = { lines: [text], cut: false }; // 直す前と同じく、1 行で全部を描く
+  if (graphTextW(text, 11) <= step) return whole;
+  const maxW = step - GRAPH_LABEL_PAD * 2;
+  const words = graphLabelWords(text);
+  if (!words.length) return whole;
+  let best = null;
+  for (let k = 1; k < words.length; k += 1) {
+    const [a, b] = [graphJoinWords(words.slice(0, k)), graphJoinWords(words.slice(k))];
+    const m = Math.max(graphTextW(a, 11), graphTextW(b, 11));
+    if (m <= step && (!best || m < best.m)) best = { a, b, m }; // 言葉の区切りで折り返す行は step まで使う（統括役の判断。1 行の名前と同じ基準）
+  }
+  if (best) return { lines: [best.a, best.b], cut: false };
+  let n = 0; // 1 行目に丸ごと置く言葉の数（言葉の区切りの行なので step まで使う。2026-12-21 の再判定。前は step − 6 で数え、「お客／様…」に分かれた）
+  while (n < words.length && graphTextW(graphJoinWords(words.slice(0, n + 1)), 11) <= step) n += 1;
+  let [first, restWords] = [graphJoinWords(words.slice(0, n)), words.slice(n)];
+  if (!n) {
+    const split = graphSplitWord(words[0].w, [maxW, step]);
+    if (!split) return whole; // 分ける位置がない（数字だけの「2026」「9:00」など）・1 行目が step に入らない時は、「…」で省かない（4 回目の判定）
+    const [head, tail] = split;
+    [first, restWords] = [head, tail ? [{ w: tail, sp: '' }, ...words.slice(1)] : words.slice(1)];
+  }
+  const rest = graphJoinWords(restWords);
+  if (!rest) return { lines: [first], cut: false };
+  const second = graphTextW(rest, 11) <= step ? rest : graphFit(rest, maxW); // 省かない 2 行目は step まで使う。「…」で省く時だけ step − 6
+  if (second === '…') return whole; // 2 行目が「…」だけになる時（「4／…」）も、1 行で全部を描く
+  return { lines: [first, second], cut: second !== rest };
+}
+// 横軸の分類の名前を描く。1 行の名前は今までどおり graphText だけで描く。2 行の名前は <tspan> で分け、2 行目を GRAPH_LABEL_LH 下に描く。
+// 「…」で省いた名前だけ、<title> に名前の全体を入れる（graphFitText と同じ）
+function graphAxisLabelSvg(x, y, s, { lines, cut }) {
+  const title = cut ? `<title>${esc(String(s))}</title>` : '';
+  if (lines.length === 1) return graphText(x, y, lines[0], 'text-anchor="middle"').replace(/<\/text>$/, () => `${title}</text>`); // 置き換えは関数で渡す（graphFitText と同じ）
+  const spans = lines.map((l, i) => `<tspan x="${x.toFixed(1)}"${i ? ` dy="${GRAPH_LABEL_LH}"` : ''}>${esc(l)}</tspan>`).join('');
+  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="11" fill="#475569" text-anchor="middle">${spans}${title}</text>`;
+}
 const GRAPH_ROW_H = 18; // グラフの上の行（集計期間・縦軸ラベル・凡例）と、下の横軸ラベルの行の高さ（2026-12-21）
 // グラフの絵。集計期間（props.period）を書いた時は、いちばん上の行の左に「集計期間：…」を表示し、その下にグラフを描く（2026-12-21）。
 // 大きな数字は HTML で描くので、値と単位の下に表示する（metricGraphHtml）
@@ -8956,17 +9030,21 @@ function axisGraphSvg(p, w, h) {
   const [L, R] = [Math.min(Math.max(44, Math.ceil(tickW) + 9), Math.round(w / 2)), 12];
   const head = graphHeadSvg(w, R, graphValueTitle(p, p.props.yTitle), graphLegendNames(p, n));
   const xTitle = String(p.props.xTitle || '').trim();
-  const [T, B] = [head.T, xTitle ? 24 + GRAPH_ROW_H : 24];
-  const [pw, ph] = [Math.max(0, w - L - R), Math.max(0, h - T - B)];
+  const pw = Math.max(0, w - L - R);
+  const step = pw / rows.length;
+  // 横軸の分類の名前は、分類 1 つ分の幅（step）に収める。2 行にした名前がある時だけ、下の余白を 1 行分広げる（1 行で収まるグラフは今までどおり。2026-12-21）
+  const labelLines = rows.map((r) => graphAxisLabelLines(r.label, step));
+  const [T, B] = [head.T, (xTitle ? 24 + GRAPH_ROW_H : 24) + (labelLines.some((x) => x.lines.length > 1) ? GRAPH_LABEL_LH : 0)];
+  const ph = Math.max(0, h - T - B);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => {
     const y = T + ph * (1 - k);
     return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${w - R}" y2="${y.toFixed(1)}" stroke="${k ? '#e2e8f0' : '#64748b'}"/>${graphText(L - 5, y + 4, tickText(k), 'text-anchor="end" font-size="10.5"')}`;
   }).join('');
-  const step = pw / rows.length;
   const xs = rows.map((r, i) => L + step * (i + 0.5));
   const g = { rows, n, xs, step, base: T + ph, yOf: (v) => T + ph * (1 - v / max), ph, max };
   const marks = chart === 'line' ? lineGraphMarks(g) : chart === 'stacked' ? stackedGraphMarks(g) : barGraphMarks(g);
-  const labels = rows.map((r, i) => graphText(xs[i], h - (xTitle ? 8 + GRAPH_ROW_H : 8), r.label, 'text-anchor="middle"')).join('');
+  // 分類の名前の 1 行目は、今までと同じく下の余白の上端から 16 下（2 行の時は、2 行目がその 13 下）
+  const labels = rows.map((r, i) => graphAxisLabelSvg(xs[i], h - B + 16, r.label, labelLines[i])).join('');
   const xt = xTitle ? graphText(L + pw / 2, h - 6, xTitle, 'text-anchor="middle" class="pg-axis"') : '';
   return graphSvgOf(w, h, `${ticks}<line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="#64748b"/>${marks}${labels}${head.svg}${xt}`);
 }
@@ -12535,30 +12613,103 @@ function swimWrap(text, maxW, fs = SWIM_FS, bold = true) {
 const SWIM_LANE_FS = 13; // .swim-lab の字の大きさ
 const SWIM_LANE_FS_MIN = 9;
 const SWIM_LANE_PAD = 22; // .swim-lab の左右の余白 10 ずつと、測り方の差の 2
-// 折り返してよい記号（この後で分ける・この前で分ける）。記号の文字の種類は「その他」にする（・〔U+30FB〕はカタカナの範囲にあるため）
-const SWIM_BREAK_AFTER = /[・→、，,／/）)」』：:;；]/;
-const SWIM_BREAK_BEFORE = /[（(「『]/;
+// 折り返してよい記号（この後で分ける・この前で分ける）。記号の文字の種類は「その他」にする（・〔U+30FB〕はカタカナの範囲にあるため）。
+// 「〜」「～」「。」「】」「【」は 2026-12-21 に追加した（グラフの横軸の分類の名前の再判定。「10月〜／12月」）
+const SWIM_BREAK_AFTER = /[・→、，,／/）)」』】：:;；〜～。]/;
+const SWIM_BREAK_BEFORE = /[（(「『【]/;
 const swimCharKind = (ch) => (/\s/.test(ch) ? 'sp' : SWIM_BREAK_AFTER.test(ch) || SWIM_BREAK_BEFORE.test(ch) ? 'other' : /[゠-ヿㇰ-ㇿｦ-ﾟ]/.test(ch) ? 'kata' : /[぀-ゟ]/.test(ch) ? 'hira'
   : /[㐀-䶿一-鿿豈-﫿々〆ヶ]/.test(ch) ? 'kanji' : /[A-Za-z0-9０-９Ａ-Ｚａ-ｚ]/.test(ch) ? 'alnum' : 'other');
 const SWIM_KIND_BREAK = new Set(['kanji>kata', 'hira>kata', 'kata>kanji', 'alnum>kanji', 'alnum>hira', 'alnum>kata', 'kanji>alnum', 'hira>alnum', 'kata>alnum']);
+// 行の先頭に置かない字（長音・小さい仮名）。前の字と同じ言葉にし、字の種類も前の字に合わせる（「らーめん」の「ー」で分けない。2026-12-21。グラフの横軸の分類の名前の検査の指摘 1）
+const SWIM_NO_START = /[ーｰぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮㇰ-ㇿｧ-ｯ]/;
+// 数字・数字の前に付けて 1 つの言葉にする字（「第1」「約10」）・数字の後ろにまとめる単位の字（2 字まで。「2026年度」「1次」）・数字の続きの中の区切りの記号（「1,000」「10:00」）
+// （2026-12-21。グラフの横軸の分類の名前の再判定で統括役が決めた。前は数字の後ろの漢字をすべてまとめ、「第／1営業課」に分かれた）
+// 単位の字は 2026-12-21 の 3 回目の判定で「万」「千」「億」「兆」「目」を追加し、まとめる字数を 3 字までにした（「10万円／未満」「1回目／以上」「3千万円」）
+const SWIM_DIGIT = /[0-9０-９]/;
+const SWIM_NUM_PREFIX = /[第約各全]/;
+const SWIM_UNIT = /[年月日時分秒週期度回件人円号課部係班番次位個本台社名枚歳点倍割％%万千億兆目]/;
+const SWIM_UNIT_MAX = 3;
+const SWIM_NUM_SEP = /[,，.．:：]/;
+// 数字の後ろに 1 つの単位としてまとめる 2 字の言葉（2026-12-21 の 4 回目の判定。「1号機」「1年生」「14日間」「第1部門」「3か月」を分けない）
+const SWIM_UNIT_WORDS = new Set(['年度', '年間', '年生', '月間', 'か月', 'ヶ月', 'カ月', '日間', '時間', '分間', '秒間', '週間', '号機', '号車', '号室', '部門', '回目', '番目', '人目', '丁目']);
+// cs の i 字目から続く単位のまとまりの字数（単位の字を SWIM_UNIT_MAX 字まで。2 字の単位の言葉は、そこでまとまりを終える〔「3か月／点検」「2026年度／月次」〕）
+function swimUnitLen(cs, i) {
+  let n = 0;
+  while (n < SWIM_UNIT_MAX) {
+    if (n + 2 <= SWIM_UNIT_MAX && SWIM_UNIT_WORDS.has((cs[i + n] || '') + (cs[i + n + 1] || ''))) return n + 2;
+    if (!SWIM_UNIT.test(cs[i + n] || '')) break;
+    n += 1;
+  }
+  return n;
+}
+// cs[j] が、数字の続きの直後の単位のまとまりの何字目か（1〜SWIM_UNIT_MAX。まとまりに入らない時は 0）
+function swimUnitPos(cs, j) {
+  for (let n = 1; n <= SWIM_UNIT_MAX && j - n >= 0; n += 1) {
+    if (SWIM_DIGIT.test(cs[j - n])) return n <= swimUnitLen(cs, j - n + 1) ? n : 0;
+  }
+  return 0;
+}
+// cs[j] が、数字の前に付けて 1 つの言葉にする字（「第」「約」「各」「全」）か。その字が言葉の先頭にある時だけ（名前の先頭・前の字が漢字でない・前の字が数字の後ろの単位の字）。
+// 「契約1年未満」の「約」と「安全10箇条」の「全」はまとめない（2026-12-21 の 3 回目の判定）
+const swimNumPrefixAt = (cs, j) => SWIM_NUM_PREFIX.test(cs[j] || '') && SWIM_DIGIT.test(cs[j + 1] || '')
+  && (j === 0 || swimCharKind(cs[j - 1]) !== 'kanji' || swimUnitPos(cs, j - 1) > 0);
+// 字の並び cs の j 字目の前で分けてはいけないか。行の先頭に置かない字（長音・小さい仮名・後ろで区切る記号）の前、行の終わりに置かない字（開きかっこ）の後ろ、
+// 数字の続きの途中（区切りの記号を含む）、「第」などと数字の間、数字と単位の字の間。lastResort の時は、数字と直後の単位の字の間（「10／月」）だけは分けてよい
+function swimNoCutAt(cs, j, lastResort = false) {
+  const [a, b] = [cs[j - 1] || '', cs[j] || ''];
+  if (SWIM_NO_START.test(b) || SWIM_BREAK_AFTER.test(b) || SWIM_BREAK_BEFORE.test(a)) return true;
+  if (SWIM_DIGIT.test(b) && (SWIM_DIGIT.test(a) || swimNumPrefixAt(cs, j - 1) || (SWIM_NUM_SEP.test(a) && SWIM_DIGIT.test(cs[j - 2] || '')))) return true;
+  if (SWIM_NUM_SEP.test(b) && SWIM_DIGIT.test(a)) return true;
+  const unit = swimUnitPos(cs, j);
+  return lastResort ? unit > 1 : unit > 0;
+}
+// j 字目の前が言葉の区切りか。pk・k は前の字と j 字目の字の種類、hira は j 字目の前に続いているひらがな
+function swimCutBefore(cs, j, pk, k, hira) {
+  if (swimNoCutAt(cs, j)) return false;
+  const [prev, ch] = [cs[j - 1], cs[j]];
+  if (swimNumPrefixAt(cs, j)) return true; // 「2025年度／第1」
+  if (k === 'kanji' && (SWIM_DIGIT.test(prev) || swimUnitPos(cs, j - 1) > 0)) return true; // 数字（と単位の字）の後ろの、単位でない漢字の前（「第1／営業課」「1次／審査」）
+  return SWIM_BREAK_AFTER.test(prev) || SWIM_BREAK_BEFORE.test(ch) || SWIM_KIND_BREAK.has(`${pk}>${k}`)
+    || (pk === 'hira' && k === 'kanji' && (hira.length >= 2 || /^[のをにがへとでもはや]$/.test(hira)));
+}
 // 名前（空白を含まない 1 つの塊）を、折り返してよい所で分けた言葉の並び
 function swimLaneWords(part) {
+  const cs = [...String(part || '')];
   const words = [];
   let cur = '';
-  let prev = '';
+  let pk = ''; // 前の字の種類（長音・小さい仮名は、その前の字の種類）
   let hira = ''; // 続いているひらがな（ひらがな → 漢字は、助詞 1 字か 2 字以上の時だけ分ける。「取り替える」の送り仮名「り」では分けない）
-  for (const ch of String(part || '')) {
-    const pk = prev ? swimCharKind(prev) : '';
-    const k = swimCharKind(ch);
-    const cut = prev && (SWIM_BREAK_AFTER.test(prev) || SWIM_BREAK_BEFORE.test(ch) || SWIM_KIND_BREAK.has(`${pk}>${k}`)
-      || (pk === 'hira' && k === 'kanji' && (hira.length >= 2 || /^[のをにがへとでもはや]$/.test(hira))));
-    if (cut && cur) { words.push(cur); cur = ''; }
+  cs.forEach((ch, j) => {
+    const k = j && SWIM_NO_START.test(ch) ? pk : swimCharKind(ch);
+    if (j && cur && swimCutBefore(cs, j, pk, k, hira)) { words.push(cur); cur = ''; }
     cur += ch;
     hira = k === 'hira' ? hira + ch : '';
-    prev = ch;
-  }
+    pk = k;
+  });
   if (cur) words.push(cur);
   return words;
+}
+// 字の並び cs を k 字目の前で分ける時に、分けてよい位置（swimNoCutAt の所では分けず、前へずらす）。前へずらせない時は、最後の手段として、
+// 数字と直後の単位の字の間（「10／月」）で分ける位置を探す（lastResort）。それもない時は -1（2026-12-21 の 3 回目の判定で統括役が決めた優先順位）
+function swimSafeCut(cs, k, lastResort = true) {
+  for (let j = k; j >= 1; j -= 1) if (!swimNoCutAt(cs, j)) return j;
+  if (lastResort) for (let j = k; j >= 1; j -= 1) if (!swimNoCutAt(cs, j, true)) return j;
+  return -1;
+}
+// 字 fs でも見出しの幅 maxW に入らない言葉 w を、字の幅で分けた行（swimWrap と同じく詰めて分け、分けてはいけない所は前へずらす〔swimSafeCut〕。
+// 分けてよい位置がない時だけは、幅で決まる所で分ける。2026-12-21。前は swimWrap で分け、「エネルギ／ー」「第／1」のように分かれた）
+function swimWrapWord(w, maxW, fs) {
+  const lines = [];
+  let cs = [...w];
+  while (cs.length) {
+    let k = 1;
+    while (k < cs.length && swimTextW(cs.slice(0, k + 1).join(''), fs) <= maxW) k += 1;
+    const j = k < cs.length ? swimSafeCut(cs, k) : k;
+    const at = j > 0 ? j : k;
+    lines.push(cs.slice(0, at).join(''));
+    cs = cs.slice(at);
+  }
+  return lines;
 }
 // 見出しの箱（幅 boxW・高さ boxH）に入れる行 { lines, fs }。名前の中の空白は、同じ行に並べる時だけ残す
 function swimLaneLabel(name, boxW, boxH) {
@@ -12575,7 +12726,7 @@ function swimLaneLabel(name, boxW, boxH) {
       cur = w;
     };
     words.forEach(({ w, sp }) => {
-      if (charWrap && swimTextW(w, fs) > avail) swimWrap(w, avail, fs).forEach((piece, i) => push(piece, i === 0 && sp));
+      if (charWrap && swimTextW(w, fs) > avail) swimWrapWord(w, avail, fs).forEach((piece, i) => push(piece, i === 0 && sp));
       else push(w, sp);
     });
     if (cur) lines.push(cur);

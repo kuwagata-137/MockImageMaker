@@ -265,3 +265,321 @@ test('「…」で省いた分類の名前だけ、<title> に名前の全体を
   update({ props: { samples: '本社, 320\n支店, 190' } });
   assert.equal(svg().querySelectorAll('title').length, 0, '収まる名前だけのグラフは <title> を入れない');
 });
+
+// 不具合（2026-12-21・試験役の報告）: 縦棒・積み上げ棒・集合棒・折れ線の横軸の分類の名前が、分類 1 つ分の幅（step）に収まらず、隣の名前と重なった
+// （幅 576・分類 8 個・7〜9 字の名前）。名前を step の幅に収め、収まらない名前は 2 行に折り返し、2 行でも収まらない名前は 2 行目の末尾を「…」で省く。
+// 文字の位置は jsdom で取れないので、アプリと同じ見積もり（全角＝字の大きさ 11・半角＝その 0.6 倍）で、行ごとの幅が step に収まるかを確かめる。名前は架空の営業の課
+const DEPTS = ['お客様サポート課', 'マーケティング課', '東日本営業第一課', '法人営業グループ', '営業企画推進室', '代理店営業推進課', 'インサイド営業課', '西日本営業第二課'];
+const estW = (s) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 0xff ? 11 : 6.6), 0);
+const deptSamples = (names, two) => names.map((s) => (two ? `${s}, 120, 80` : `${s}, 120`)).join('\n');
+// 横軸の分類の名前（中央寄せで、横軸ラベル〔pg-axis〕でない文字）。<tspan> で分けた名前は行ごと、1 行の名前は表示する文字（<title> を除く）
+function axisLabels(svg) {
+  return [...svg.querySelectorAll('text[text-anchor="middle"]:not(.pg-axis)')].map((x) => {
+    const spans = [...x.querySelectorAll('tspan')];
+    const title = x.querySelector('title');
+    return { el: x, x: Number(x.getAttribute('x')), y: Number(x.getAttribute('y')), lines: spans.length ? spans.map((s) => s.textContent) : [x.firstChild.nodeValue], title: title ? title.textContent : null };
+  });
+}
+// 名前が分類 1 つ分の幅（step）に収まり、隣の名前と重ならないこと。1 行の名前と、言葉の区切りで 2 行に折り返した名前は各行が step 以下。
+// 「…」で省いた名前（<title> あり）は、「…」で終わる行が step − 6（左右の余白 3 ずつ）以下。1 行目に言葉を丸ごと置いた時は、その行は step まで使う（2026-12-21 の再判定）。
+// step を超えてよいのは、分ける位置がなく、直す前と同じく 1 行で全部を描いた名前（<title> なし）だけ（4 回目の判定。その名前は、隣と重なるかを見ない）
+function assertLabelsFit(labels, what) {
+  const step = labels[1].x - labels[0].x;
+  const half = (l) => Math.max(...l.lines.map(estW)) / 2;
+  const over = (l) => Math.max(...l.lines.map(estW)) > step + 0.15;
+  labels.forEach((l, i) => {
+    assert.ok(l.lines.length <= 2, `${what}: 2 行まで（${l.lines.join('／')}）`);
+    if (over(l)) {
+      assert.ok(l.lines.length === 1 && l.title == null && !l.lines[0].endsWith('…'), `${what}: 「${l.lines.join('／')}」が step（${step.toFixed(1)}）を超えるのは、1 行で全部を描いた名前だけ`);
+      return;
+    }
+    const maxW = (s) => (l.title != null && s.endsWith('…') ? step - 6 : step);
+    l.lines.forEach((s) => assert.ok(estW(s) <= maxW(s) + 0.15, `${what}: 「${s}」の幅 ${estW(s).toFixed(1)} が ${maxW(s).toFixed(1)}（分類 1 つ分の幅 ${step.toFixed(1)}）に収まる`));
+    if (i && !over(labels[i - 1])) assert.ok(labels[i - 1].x + half(labels[i - 1]) <= l.x - half(l) + 0.15, `${what}: ${i} 番目と ${i + 1} 番目の名前が重ならない`);
+  });
+  return step;
+}
+const baseY = (svg) => Number([...svg.querySelectorAll('line')].find((l) => l.getAttribute('y1') === l.getAttribute('y2') && l.getAttribute('stroke') === '#64748b').getAttribute('y1'));
+
+test('横軸の分類の名前: 幅 576・分類 8 個の積み上げ棒・縦棒・集合棒・折れ線で、名前を分類 1 つ分の幅に収める。収まらない名前は 2 行に折り返し、下の余白を 1 行分広げる', async (t) => {
+  const { api, did, sid, id, svg, update } = await bootGraph(t, { chart: 'stacked', samples: deptSamples(DEPTS, true), series: '新規\n既存' });
+  api.actions.movePart(did, sid, id, { x: 64, y: 56, w: 576, h: 320 });
+  const h = () => Number(svg().getAttribute('height'));
+  for (const chart of ['stacked', 'bar', 'grouped', 'line']) {
+    update({ props: chart === 'bar' ? { chart, samples: deptSamples(DEPTS, false), series: '' } : { chart, samples: deptSamples(DEPTS, true), series: '新規\n既存' } });
+    const labels = axisLabels(svg());
+    assert.equal(labels.length, 8, chart);
+    const step = assertLabelsFit(labels, chart);
+    assert.ok(Math.abs(step - (574 - 44 - 12) / 8) < 0.2, `${chart}: 分類 1 つ分の幅 ${step}`);
+    assert.deepEqual(labels.map((l) => l.lines.join('')), DEPTS, `${chart}: 2 行に収まる名前は省かない`);
+    assert.ok(labels.every((l) => l.lines.length === 2 && l.title === null), `${chart}: どの名前も 2 行（省いていないので <title> はない）`);
+    assert.equal(baseY(svg()), h() - 24 - 13, `${chart}: 下の余白を 1 行分（13）広げる`);
+    assert.equal(labels[0].y, h() - 24 - 13 + 16, `${chart}: 1 行目は今までと同じく軸の 16 下`);
+  }
+  // 横軸ラベルがある時も、2 行目の名前と横軸ラベルが重ならない
+  update({ props: { xTitle: '担当課' } });
+  const xt = [...svg().querySelectorAll('text.pg-axis')].find((x) => x.textContent === '担当課');
+  assert.ok(Number(xt.getAttribute('y')) - (axisLabels(svg())[0].y + 13) >= 12, '2 行目の名前と横軸ラベルの間を空ける');
+  // 1 行で収まるグラフは今までどおり（<tspan> を使わず、下の余白は 24）
+  update({ props: { chart: 'stacked', samples: '4月, 120, 80\n5月, 180, 60\n6月, 150, 90', xTitle: '' } });
+  assert.equal(svg().querySelectorAll('tspan').length, 0);
+  assert.equal(baseY(svg()), h() - 24);
+  assert.deepEqual(axisLabels(svg()).map((l) => l.y), [h() - 8, h() - 8, h() - 8]);
+});
+
+test('横軸の分類の名前: 2 行でも収まらない名前は 2 行目の末尾を「…」で省き、<title> に名前の全体を入れる（esc を通す）。省いていない名前には入れない', async (t) => {
+  const name = '<b>東日本営業部</b> 第一営業課 法人営業グループ & $& $$ の皆さん'; // $& と $$ は置き換えの記号にしない（検査の B-T1）
+  const { api, did, sid, id, svg, update } = await bootGraph(t, { chart: 'bar', samples: deptSamples([name, ...DEPTS.slice(1)], false) });
+  api.actions.movePart(did, sid, id, { x: 64, y: 56, w: 576, h: 320 });
+  for (const chart of ['bar', 'stacked']) {
+    if (chart === 'stacked') update({ props: { chart, samples: deptSamples([name, ...DEPTS.slice(1)], true), series: '新規\n既存' } });
+    const labels = axisLabels(svg());
+    assertLabelsFit(labels, chart);
+    const [first, ...rest] = labels;
+    assert.equal(first.lines.length, 2, chart);
+    assert.ok(first.lines[1].endsWith('…'), `${chart}: ${first.lines.join('／')}`);
+    assert.equal(first.title, name, `${chart}: 省いた名前だけ <title> を持つ`);
+    assert.equal(svg().querySelector('title b'), null, `${chart}: 名前の中の < > は文字のまま（esc）`);
+    assert.ok(rest.every((l) => l.title === null), `${chart}: 省いていない名前は <title> を持たない`);
+  }
+});
+
+test('横軸の分類の名前: PDF の元にする印刷用の HTML のグラフも、編集の画面と同じく 2 行に折り返す', async (t) => {
+  const { app, api, did, sid, id, svg } = await bootGraph(t, { chart: 'stacked', samples: deptSamples(DEPTS, true), series: '新規\n既存' });
+  api.actions.movePart(did, sid, id, { x: 64, y: 56, w: 576, h: 320 });
+  const d = api.store.state.designs.find((x) => x.id === did);
+  const html = api.exportDocument(d, api.store.state, { paper: 'A4', orient: 'landscape', cover: false, map: false, items: false, process: false, flow: false, settings: false }).pages.join('');
+  assert.ok(html.includes('>サポート課</tspan>'), '印刷用の HTML のグラフも 2 行に折り返す');
+  const box = app.document.createElement('div');
+  box.innerHTML = html;
+  assert.equal(box.querySelector('.pgraph svg').outerHTML, svg().outerHTML, '編集の画面と同じグラフの絵');
+});
+
+// 検査の A-1（2026-12-21）: 折り返すかどうかを step − 6 で決めていたため、step に収まる名前（step − 6 ＜ 名前の幅 ≦ step）まで 2 行に分けた
+// （12 か月・部品の幅 348〜420 の「10月」〔見積もり 24.2〕が「10」と「月」に分かれた）。折り返すかどうかは step で決め、左右の余白 3 は折り返した後の行の幅だけに使う
+test('横軸の分類の名前: step に収まる名前（step − 6 より広く、step 以下）は、1 行のまま描く（今までと同じ絵）', async (t) => {
+  const MONTHS = ['4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月', '1月', '2月', '3月'];
+  const { api, did, sid, id, svg, update } = await bootGraph(t, { chart: 'bar' });
+  const h = () => Number(svg().getAttribute('height'));
+  for (const [n, w] of [[12, 352], [12, 416], [10, 328], [8, 280]]) { // 部品の幅は 8 の倍数（置いた後の幅で step が決まる）
+    api.actions.movePart(did, sid, id, { x: 64, y: 56, w, h: 320 });
+    for (const chart of ['bar', 'stacked', 'grouped', 'line']) {
+      const two = chart !== 'bar';
+      update({ props: { chart, samples: MONTHS.slice(0, n).map((m, i) => (two ? `${m}, ${100 + i}, ${50 + i}` : `${m}, ${100 + i * 7}`)).join('\n'), series: two ? '新規\n既存' : '' } });
+      const what = `${chart}・分類 ${n} 個・幅 ${w}`;
+      const labels = axisLabels(svg());
+      const step = assertLabelsFit(labels, what);
+      assert.ok(step - 6 < estW('10月') && estW('10月') <= step, `${what}: 「10月」の幅 ${estW('10月').toFixed(1)} が境界（${(step - 6).toFixed(1)}〜${step.toFixed(1)}）にある`);
+      assert.deepEqual(labels.map((l) => l.lines), MONTHS.slice(0, n).map((m) => [m]), `${what}: どの名前も 1 行`);
+      assert.equal(svg().querySelectorAll('tspan').length, 0, what);
+      assert.equal(baseY(svg()), h() - 24, `${what}: 下の余白は今までどおり 24`);
+    }
+  }
+});
+
+// 検査の B-3（2026-12-21）: 折り返す処理（graphAxisLabelLines）が、名前の中の全角の空白を半角の空白に変えた。全角の空白は残し、半角の空白・タブ・改行の続きだけを 1 つの半角の空白にまとめる。
+// ただし、描いたグラフの名前は、サンプル値の読み取り（parseGraphSamples・parseStackedSamples の NFKC）が全角の空白を半角に直すので、1 行の名前も折り返した名前も半角の空白になる（今までどおり）
+test('横軸の分類の名前: 折り返す処理は、名前の中の全角の空白を全角のまま残し、空白の所で折り返す。半角の空白・タブ・改行の続きは 1 つの半角の空白にまとめる', async (t) => {
+  const { app, api, did, sid, id, svg, update } = await bootGraph(t);
+  const lines = (s, step) => plain(app.window.graphAxisLabelLines(s, step));
+  // 区切りは、長い方の行が最も短くなる所（指摘 3）。2 行目の全角の空白は全角のまま
+  assert.deepEqual(lines('東日本営業部　第一課　法人営業', 129.5), { lines: ['東日本営業部', '第一課　法人営業'], cut: false });
+  assert.deepEqual(lines('東日本営業部 \t 第一課\n法人営業', 129.5), { lines: ['東日本営業部', '第一課 法人営業'], cut: false });
+  assert.deepEqual(lines('本社　法務課  第一係', 129.5), { lines: ['本社　法務課  第一係'], cut: false }, 'step に収まる名前は、空白もそのまま');
+  api.actions.movePart(did, sid, id, { x: 64, y: 56, w: 576, h: 320 });
+  update({ props: { samples: '東日本営業部　第一課　法人営業, 120\n本社　法務課, 121\n営業所, 122\n支店, 123' } });
+  const labels = axisLabels(svg());
+  assertLabelsFit(labels, '縦棒・分類 4 個・幅 576');
+  assert.deepEqual(labels.map((l) => l.lines), [['東日本営業部', '第一課 法人営業'], ['本社 法務課'], ['営業所'], ['支店']], '描いたグラフでは、1 行の名前も折り返した名前も、同じく半角の空白');
+});
+
+// 検査の追加の指摘 1〜3（2026-12-21。試験役が見本のグラフ〔12 か月・部署 8 個 × 4 種類 × 幅 240〜960〕で 2 行になる名前を調べた結果）。CLAUDE.md の「言葉の途中で改行させない」に合わせる。
+// 部品の大きさを決めて描くため、アプリの graphSvg を直接呼ぶ（置いた部品の幅は 8 の倍数にそろうため）。名前は架空の営業の課
+const DEPTS2 = ['営業1課', '営業2課', 'お客様サポート課', 'カスタマー課', 'マーケティング課', '法務課', '経理課', '人事課'];
+function drawnLabels(app, w, chart, names) {
+  const samples = names.map((s, i) => (chart === 'bar' ? `${s}, ${300 + i * 40}` : `${s}, ${300 + i * 40}, ${100 + i * 9}`)).join('\n');
+  const box = app.document.createElement('div');
+  box.innerHTML = app.window.graphSvg({ type: 'graph', w, h: 320, props: { chart, samples, series: chart === 'bar' ? '' : '前年\n今年', unit: '', yTitle: '', xTitle: '', period: '' } });
+  return axisLabels(box.querySelector('svg'));
+}
+const linesOf = (labels, name) => labels.find((l) => l.lines.join('') === name || l.title === name).lines;
+
+test('横軸の分類の名前（指摘 1）: 長音の「ー」と小さい仮名は、前の字と同じ言葉にし、行の先頭に置かない。レーンの見出しの言葉の分け方も同じ', async (t) => {
+  const { app } = await bootGraph(t);
+  for (const chart of ['bar', 'stacked', 'grouped', 'line']) {
+    const labels = drawnLabels(app, 480, chart, DEPTS2);
+    assertLabelsFit(labels, `${chart}・幅 480`);
+    for (const l of labels) assert.ok(!/^[ーァィゥェォッャュョヮぁぃぅぇぉっゃゅょゎ]/.test(l.lines[1] || ''), `${chart}・幅 480: 「${l.lines.join('／')}」の 2 行目の先頭が長音・小さい仮名でない`);
+  }
+  // 言葉の分け方（swimLaneWords。レーンの見出しと共通）: ひらがなの後の「ー」で分けない
+  assert.deepEqual(plain(app.window.swimLaneWords('らーめん屋')), ['らーめん', '屋']);
+  assert.deepEqual(plain(app.window.swimLaneWords('カスタマー課')), ['カスタマー', '課']);
+});
+
+test('横軸の分類の名前（指摘 2）: 数字と、その後ろの単位の漢字の間では分けない（「営業／1課」「2026年／4月」）', async (t) => {
+  const { app } = await bootGraph(t);
+  const MONTHS = ['4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月', '1月', '2月', '3月'].map((m, i) => `${i < 9 ? 2026 : 2027}年${m}`);
+  for (const chart of ['bar', 'stacked', 'grouped', 'line']) {
+    const depts = drawnLabels(app, 360, chart, DEPTS2);
+    assertLabelsFit(depts, `${chart}・幅 360`);
+    assert.deepEqual(linesOf(depts, '営業1課'), ['営業', '1課'], `${chart}・幅 360`);
+    const months = drawnLabels(app, 680, chart, MONTHS); // step 51.83: 前は「2026年4／月」「2026年1／0月」に分かれた
+    assertLabelsFit(months, `${chart}・幅 680`);
+    assert.deepEqual(linesOf(months, '2026年10月'), ['2026年', '10月'], `${chart}・幅 680`);
+    assert.deepEqual(linesOf(months, '2026年4月'), ['2026年', '4月'], `${chart}・幅 680`);
+  }
+  assert.deepEqual(plain(app.window.swimLaneWords('2026年4月')), ['2026年', '4月']);
+  assert.deepEqual(plain(app.window.swimLaneWords('営業1課')), ['営業', '1課']);
+});
+
+test('横軸の分類の名前（指摘 3）: 2 行の両方が収まる言葉の区切りの中から、長い方の行が最も短くなる区切りを選ぶ（「お客様／サポート課」）', async (t) => {
+  const { app } = await bootGraph(t);
+  for (const chart of ['bar', 'stacked', 'grouped', 'line']) {
+    const labels = drawnLabels(app, 740, chart, DEPTS2); // step 85.25: 「お客様サポート」（77）も 1 行目に入るが、2 行目が「課」1 字になる
+    assertLabelsFit(labels, `${chart}・幅 740`);
+    assert.deepEqual(linesOf(labels, 'お客様サポート課'), ['お客様', 'サポート課'], `${chart}・幅 740`);
+    assert.deepEqual(linesOf(labels, 'マーケティング課'), ['マーケティング', '課'], `${chart}・幅 740`); // 区切りが 1 つだけの名前
+  }
+});
+
+// 統括役の判断（2026-12-21）: 言葉の区切りで折り返す時の各行の幅は、step まで使ってよい（1 行の名前を step まで認めたのと同じ基準。各行が step 以下なら隣の名前と重ならない）。
+// 左右の余白 3（step − 6）は、字の幅で分けるしかない時と「…」で省く時だけに使う。前は、幅 480〜560 の「2026年」（37.4）が step − 6 を超え、「2026／年4月」に分かれた
+test('横軸の分類の名前: 言葉の区切りで折り返す行は step まで使う（「2026年」が step − 6 より広く step 以下の時も「2026年／4月」）', async (t) => {
+  const { app } = await bootGraph(t);
+  const MONTHS = ['4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月', '1月', '2月', '3月'].map((m, i) => `${i < 9 ? 2026 : 2027}年${m}`);
+  for (const chart of ['bar', 'stacked', 'grouped', 'line']) {
+    const months = drawnLabels(app, 560, chart, MONTHS); // step 41.83: 「2026年」（37.4）は step − 6（35.83）より広く、step 以下
+    const step = assertLabelsFit(months, `${chart}・幅 560`);
+    assert.ok(step - 6 < estW('2026年') && estW('2026年') <= step, `${chart}・幅 560: 「2026年」の幅が境界（${(step - 6).toFixed(1)}〜${step.toFixed(1)}）にある`);
+    assert.deepEqual(months.map((l) => l.lines), MONTHS.map((m) => m.replace(/年/, '年\n').split('\n')), `${chart}・幅 560: どの名前も「年」の後ろで折り返す`);
+  }
+});
+
+// 検査の再判定（2026-12-21）で統括役が決めた言葉の区切り: 数字の前の「第」「約」「各」「全」は数字と同じ言葉。数字の後ろには単位の字だけを 2 字までまとめる。
+// 「〜」の後ろで区切る。最初の言葉が step に収まる時は、その言葉を 1 行目に丸ごと置き、2 行目を step − 6 で「…」にする。
+// 3 回目の判定（2026-12-21）で決めた、字の幅で分ける位置の優先順位: ① 数字の続きの途中・「第」と数字の間・数字と単位の字の間・長音などの前を避けた位置、
+// ② 最後の手段として数字と直後の単位の字の間（「10／月」）。4 回目の判定（2026-12-21）: ③ 分ける位置がない名前・1 行目が step に入らない名前・2 行目が「…」だけになる名前は、
+// 「…」で省かず、直す前と同じく 1 行で全部を描く（直す前より見える字を減らさないため）
+const NTH = Array.from({ length: 10 }, (_, i) => `第${i + 1}営業課`);
+const RANGES = ['2026年度計画', '2026年度実績', '4月〜6月', '7月〜9月', '10月〜12月', '1月〜3月'];
+test('横軸の分類の名前（再判定）: 幅 480 の「第N営業課」10 個は「第1／営業課」に分ける（「第／1営業課」にしない）', async (t) => {
+  const { app } = await bootGraph(t);
+  for (const chart of ['bar', 'stacked', 'grouped', 'line']) {
+    const labels = drawnLabels(app, 480, chart, NTH);
+    assertLabelsFit(labels, `${chart}・幅 480`);
+    assert.deepEqual(labels.map((l) => l.lines), NTH.map((n) => n.replace(/営/, '\n営').split('\n')), `${chart}・幅 480`);
+  }
+});
+
+test('横軸の分類の名前（再判定）: 境界の step で、言葉の区切り・字の幅で分ける所・「…」で省く所が決めたとおりになる', async (t) => {
+  const { app } = await bootGraph(t);
+  const L = (s, step) => plain(app.window.graphAxisLabelLines(s, step));
+  const table = [
+    // [名前, step, 行, 省いたか]。step は、名前や言葉の幅（estW）ちょうどと、それより 0.1 狭い値
+    ['第1営業課', 50.6, ['第1営業課'], false],
+    ['第1営業課', 50.5, ['第1', '営業課'], false],
+    ['第10営業課', 57.2, ['第10営業課'], false],
+    ['第10営業課', 57.1, ['第10', '営業課'], false],
+    ['第1四半期', 50.5, ['第1', '四半期'], false],
+    ['2025年度第1四半期', 50.6, ['2025年度', '第1四半期'], false],
+    ['2026年度計画', 48.4, ['2026年度', '計画'], false],
+    ['1次審査担当者', 55, ['1次', '審査担当者'], false],
+    ['営業1課', 22, ['営業', '1課'], false],
+    ['2026年4月', 37.4, ['2026年', '4月'], false],
+    ['10月〜12月', 35.2, ['10月〜', '12月'], false],
+    ['4月〜6月', 30.3, ['4月〜', '6月'], false],
+    // 両方の行が収まる区切りがなく、最初の言葉が step に収まる: 最初の言葉を 1 行目に丸ごと置き、2 行目を step − 6 で「…」にする
+    ['お客様サポート課', 37.75, ['お客様', 'サ…'], true],
+    ['お客様サポート課', 33, ['お客様', 'サ…'], true],
+    // 最初の言葉が step に収まらない: 字の幅（step − 6）で分ける。数字の続きの途中では分けず、その前で分ける
+    ['お客様サポート課', 32.9, ['お客', '様…'], true],
+    ['FY2026年度', 40, ['FY', '202…'], true],
+    // 避けた位置がない時の最後の手段: 数字と直後の単位の字の間で分ける（1 行目は step − 6 に入らなければ step まで。省かない 2 行目は step まで）
+    ['2026年度計画', 48.3, ['2026', '年度計画'], false],
+    ['10月〜12月', 35.1, ['10', '月…'], true],
+    ['10月', 24.1, ['10', '月'], false],
+    ['10月', 15.2, ['10', '月'], false],
+    ['4月', 15.2, ['4', '月'], false],
+    ['4月', 11, ['4', '月'], false],
+    // 分ける位置がない（数字の途中しかない）・2 行目が「…」だけになる: 直す前と同じく 1 行で全部を描く（4 回目の判定）
+    ['10月', 11.8, ['10月'], false],
+    ['12345', 20, ['12345'], false],
+    ['2026', 20, ['2026'], false],
+    ['18:00', 20, ['18:00'], false],
+    ['4月', 10.9, ['4月'], false],
+    // 4 回目の判定の区切り: 2 字の単位の言葉（部門・年生など）は数字とまとめる
+    ['第1部門予算', 39.6, ['第1部門', '予算'], false],
+    ['1年生の担当', 39.6, ['1年生の', '担当'], false],
+    // 3 回目の判定の区切り: 単位の字に「万」「千」「億」「兆」「目」を追加し、3 字までまとめる。「約」「全」などは言葉の先頭にある時だけ数字とまとめる
+    ['10万円未満', 35.2, ['10万円', '未満'], false],
+    ['1回目以上', 28.6, ['1回目', '以上'], false],
+    ['契約1年未満', 39.6, ['契約', '1年未満'], false],
+    ['安全10箇条', 35.2, ['安全', '10箇条'], false],
+  ];
+  for (const [name, step, lines, cut] of table) assert.deepEqual(L(name, step), { lines, cut }, `${name}・step ${step}`);
+});
+
+test('横軸の分類の名前（再判定）: 範囲の名前（「〜」）と年度の名前を幅 200〜1000 で描いても、2 行目の先頭が「〜」・長音にならず、数字の途中・「第」と数字の間で分けない。数字と単位の字の間は最後の手段の時だけ', async (t) => {
+  const { app } = await bootGraph(t);
+  const UNIT = /[年月日時分秒週期度回件人円号課部係班番次位個本台社名枚歳点倍割％%]/;
+  const sets = [RANGES, NTH, ['第1四半期', '第2四半期', '第3四半期', '第4四半期'], DEPTS2];
+  for (const names of sets) for (const chart of ['bar', 'stacked', 'grouped', 'line']) for (let w = 200; w <= 1000; w += 40) {
+    const labels = drawnLabels(app, w, chart, names);
+    assertLabelsFit(labels, `${chart}・幅 ${w}`);
+    for (const l of labels.filter((x) => x.lines.length > 1)) {
+      const [e, h] = [l.lines[0].slice(-1), l.lines[1].slice(0, 1)];
+      const what = `${chart}・幅 ${w}「${l.lines.join('／')}」`;
+      assert.ok(!/^[ーｰぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ、。・）」』〜～]/.test(l.lines[1]), `${what}: 2 行目の先頭が長音・小さい仮名・記号でない`);
+      assert.ok(!(/[0-9]/.test(e) && /[0-9]/.test(h)), `${what}: 数字の途中で分けない`);
+      assert.ok(!(/[第約各全]/.test(e) && /[0-9]/.test(h)), `${what}: 「第」と数字の間で分けない`);
+      // 数字と直後の単位の字の間は、最後の手段の時だけ（1 行目が数字だけ〔前に「第」など〕の時。3 回目の判定）。2 字目以降の単位の字の前では分けない
+      assert.ok(!(/[0-9]/.test(e) && UNIT.test(h)) || /^[第約各全]?[0-9]+$/.test(l.lines[0]), `${what}: 数字と単位の字の間で分けるのは、最後の手段の時だけ`);
+      assert.ok(!(UNIT.test(e) && /[0-9]/.test(l.lines[0].slice(-2, -1)) && UNIT.test(h)), `${what}: 2 字目の単位の字の前で分けない`);
+    }
+  }
+});
+
+// 3 回目の判定（2026-12-21）: 12 か月の縦棒などで部品の幅が狭い時、「10月」などが「…」だけになっていた（PDF では <title> も使えず、名前が分からない）
+const MONTH12 = ['4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月', '1月', '2月', '3月'];
+test('横軸の分類の名前（3 回目の判定）: 12 か月を部品の幅 240〜344 で描いても、どの月の名前も 1 字以上の名前の字が見え、「…」だけの名前がない（「10／月」の形を含む）', async (t) => {
+  const { app } = await bootGraph(t);
+  for (const chart of ['bar', 'stacked', 'grouped', 'line']) for (const w of [240, 270, 300, 320, 344]) {
+    const labels = drawnLabels(app, w, chart, MONTH12);
+    const what = `${chart}・幅 ${w}`;
+    assertLabelsFit(labels, what);
+    assert.equal(labels.length, 12, what);
+    for (const l of labels) {
+      assert.ok(/[0-9月]/.test(l.lines[0]), `${what}: 「${l.lines.join('／')}」の 1 行目に名前の字がある`);
+      assert.ok(l.lines.join('').replace(/…/g, '') !== '', `${what}: 「${l.lines.join('／')}」が「…」だけでない`);
+      assert.equal(l.title, null, `${what}: 「${l.lines.join('／')}」は省かない`);
+    }
+    assert.deepEqual(linesOf(labels, '10月'), w < 348 ? ['10', '月'] : ['10月'], what);
+  }
+});
+
+// 4 回目の判定（2026-12-21）: 数字だけの名前（年・時刻）は分ける位置がない。前回の版は「2…」「1…」に省き、12 個とも同じ表示になった（直す前は 1 行で詰まって並び、読めた）
+const YEARS = Array.from({ length: 12 }, (_, i) => String(2015 + i));
+const TIMES = Array.from({ length: 12 }, (_, i) => `${7 + i}:00`);
+test('横軸の分類の名前（4 回目の判定）: 年・時刻の名前は、分類 8・10・12 個のどの幅でも、直す前と同じく 1 行で全部の字を描き、「…」で省かない', async (t) => {
+  const { app } = await bootGraph(t);
+  for (const names of [YEARS, TIMES]) for (const n of [8, 10, 12]) for (const chart of ['bar', 'stacked', 'grouped', 'line']) for (const w of [200, 240, 270, 300, 340, 380]) {
+    const labels = drawnLabels(app, w, chart, names.slice(0, n));
+    const what = `${chart}・分類 ${n} 個・幅 ${w}`;
+    assertLabelsFit(labels, what);
+    assert.deepEqual(labels.map((l) => l.lines), names.slice(0, n).map((x) => [x]), `${what}: 1 行で全部の字を描く`);
+    assert.ok(labels.every((l) => l.title == null), `${what}: 「…」で省かない`);
+  }
+});
+
+test('横軸の分類の名前（4 回目の判定）: 1 字＋「…」の行と、2 行目が「…」だけの名前を作らない（12 か月・第N営業課・範囲の名前・年・時刻 × 幅 200〜1000）', async (t) => {
+  const { app } = await bootGraph(t);
+  for (const names of [MONTH12, NTH, RANGES, YEARS, TIMES, DEPTS2]) for (const chart of ['bar', 'line']) for (let w = 200; w <= 1000; w += 40) {
+    const labels = drawnLabels(app, w, chart, names);
+    const what = `${chart}・幅 ${w}`;
+    assertLabelsFit(labels, what);
+    for (const l of labels) {
+      assert.ok(!l.lines.some((x) => x === '…'), `${what}: 「${l.lines.join('／')}」に「…」だけの行がない`); // 1 字＋「…」で step を超える行がないことは assertLabelsFit で見る
+      if (l.title != null) assert.ok(l.lines.length === 2 && l.lines[1].endsWith('…'), `${what}: 「…」で省くのは 2 行目の末尾だけ（${l.lines.join('／')}）`);
+    }
+  }
+});
