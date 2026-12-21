@@ -121,3 +121,20 @@ test('データの保存先のウィンドウ: ネットワークの共有フォ
   storage.cleanup();
   app.close();
 });
+
+test('データの保存先のウィンドウ: 既定の場所でないローカルのフォルダから移す時も、元のフォルダのデータを残すと書く（検査の指摘 N2）', async () => {
+  const info = { ...INFO, dir: 'S:\\共有データ\\モックイメージメーカー', isDefault: false, network: false };
+  const api = fakeApi({ info, choice: { ok: true, target: INFO.defaultDir, hasData: false, network: false } });
+  const { app, T, $, storage } = await boot(api);
+  T.runCommand('dataLocation');
+  await tick();
+  $('[data-dl="default"]').click();
+  await tick();
+  const confirm = $('#dialog-root .modal');
+  assert.match(text(confirm), /元のフォルダ（S:\\共有データ\\モックイメージメーカー）のデータは残します（削除するのは、既定の場所から移す時だけです）。/);
+  assert.doesNotMatch(text(confirm), /データを削除します/);
+  assert.equal(text(confirm.querySelector('[data-dlg="ok"]')), '移す');
+  assert.equal(app.document.activeElement, confirm.querySelector('[data-dlg="ok"]'), '元のデータを削除しないので、危ない操作の扱いにしない');
+  storage.cleanup();
+  app.close();
+});

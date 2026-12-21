@@ -4,7 +4,8 @@
 //    照らし合わせてから、保存先の名前に変える。途中で止まったコピーは「（コピー中）」の名前のまま残るので、データのあるフォルダと判定しない
 //    （次に移す時に作り直す。2026-12-21 の検査の指摘 A1）。途中で失敗したら、コピーを消して例外を投げる（指し先は書かない）
 //  - finishCleanup: 再起動の後に、移す前のフォルダを削除する（今の保存先に designs.json がある時だけ）。
-//    ネットワークの共有フォルダと、ほかのパソコンが使っているフォルダは削除しない（keepReason。質問 q210 の答えと検査の指摘 A2）
+//    削除するのは、移す前のフォルダが既定の場所（<userData>/data）の時だけ。ほかの場所（ネットワークの共有フォルダ・ドライブ文字で開いた共有フォルダ・
+//    別のドライブ）と、ほかのパソコンが使っているフォルダは残す（keepReason。質問 q210 の答えと検査の指摘 A2・N2。目的は C ドライブの空きを作ること）
 // 指し先の読み書きは data-location.js、フォルダのコピーと削除は data-folder.js。
 'use strict';
 
@@ -100,9 +101,11 @@ async function moveData({ from, to, onProgress }) {
   }
 }
 
-// 移す前のフォルダを残す理由。'network'（ネットワークの共有フォルダ。ほかのパソコンも使う可能性がある）・'inUse'（ほかのパソコンの新しい印がある）・null
-async function keepReason(old, me) {
+// 移す前のフォルダを残す理由。'network'（ネットワークの共有フォルダ。ほかのパソコンも使う可能性がある）・
+// 'notDefault'（既定の場所でない。ドライブ文字で開いた共有フォルダかもしれない）・'inUse'（ほかのパソコンの新しい印がある）・null（削除してよい）
+async function keepReason(old, me, userData) {
   if (L.isNetworkPath(old)) return { reason: 'network' };
+  if (!L.samePath(old, L.defaultDataDir(userData))) return { reason: 'notDefault' };
   const other = me ? otherUserOf(await readMark(old), me) : null;
   return other ? { reason: 'inUse', mark: other } : null;
 }
@@ -110,22 +113,21 @@ async function keepReason(old, me) {
 // 残した時の通知文（再起動の後の最初の画面の帯に表示する。storage.js の startNotice）
 function keptNotice(old, kept) {
   if (kept.reason === 'network') return `移す前のデータの保存先（${old}）のデータは、ほかのパソコンでも使う可能性があるため、削除せずに残しました。使わない時は、エクスプローラーで削除してください。`;
+  if (kept.reason === 'notDefault') return `移す前のデータの保存先（${old}）のデータは、削除せずに残しました（削除するのは、既定の場所から移した時だけです）。使わない時は、エクスプローラーで削除してください。`;
   return `移す前のデータの保存先（${old}）は、${kept.mark.host} が使っているため、削除せずに残しました。`;
 }
 
-// 再起動の後に、移す前のフォルダ（指し先の cleanup）を削除する。今の保存先に designs.json がない時と、
-// 削除するフォルダが既定の場所でもデータのフォルダでもない時は、削除しない。ネットワークの共有フォルダと、ほかのパソコンが使っているフォルダは残す。
-// 戻り値 { removed } か { kept, reason } か null（失敗は次の起動でやり直す）
+// 再起動の後に、移す前のフォルダ（指し先の cleanup）を削除する。今の保存先に designs.json がない時は、削除しない（次の起動でやり直す）。
+// 既定の場所でないフォルダと、ほかのパソコンが使っているフォルダは残す。戻り値 { removed } か { kept, reason } か null（失敗は次の起動でやり直す）
 async function finishCleanup({ userData, currentDir, me = null }) {
   const loc = L.readLocation(userData);
   if (!loc.cleanup) return null;
   const old = loc.cleanup;
   const keepPointer = () => L.writeLocation(userData, { dir: loc.dir, cleanup: null });
   if (L.isInsidePath(old, currentDir) || L.isInsidePath(currentDir, old)) { keepPointer(); return null; }
-  const kept = await keepReason(old, me);
+  const kept = await keepReason(old, me, userData);
   if (kept) { keepPointer(); return { kept: old, reason: kept.reason }; }
   if (!hasState(currentDir)) return null;
-  if (fs.existsSync(old) && !L.samePath(old, L.defaultDataDir(userData)) && !hasState(old)) { keepPointer(); return null; }
   try {
     await F.removeFolder(old);
   } catch (err) {

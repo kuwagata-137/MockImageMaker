@@ -98,13 +98,13 @@ test('A2: 移す前のフォルダがネットワークの共有フォルダの�
   await p.holder.stop();
 });
 
-test('A2: 移す前のフォルダに、ほかのパソコンの新しい使っている印がある時は削除しない（検査役の再現 2）。印がなければ今までどおり削除する', async (t) => {
+test('A2: 既定の場所に、ほかのパソコンの新しい使っている印がある時は削除しない（検査役の再現 2）。印がなければ削除する', async (t) => {
   const userData = tmpDir(t);
-  const old = path.join(userData, 'share', 'モックイメージメーカー');
+  const old = L.defaultDataDir(userData);
   seed(old);
   const now = new Date().toISOString();
   write(path.join(old, 'in-use.json'), JSON.stringify({ host: 'OTHER-PC', user: 'other', pid: 1, startedAt: now, updatedAt: now }));
-  const dir = L.defaultDataDir(userData);
+  const dir = path.join(userData, 'share', 'モックイメージメーカー');
   await moveData({ from: old, to: dir });
   L.writeLocation(userData, { dir, cleanup: old });
   const me = ownMark('test');
@@ -114,6 +114,41 @@ test('A2: 移す前のフォルダに、ほかのパソコンの新しい使っ�
   L.writeLocation(userData, { dir, cleanup: old });
   assert.deepEqual(await finishCleanup({ userData, currentDir: dir, me }), { removed: old });
   assert.equal(fs.existsSync(old), false);
+});
+
+test('N2: 移す前のフォルダが既定の場所でない時（ドライブ文字で開いた共有フォルダ・別のドライブ）は削除せず、起動の時に通知文を返す', async (t) => {
+  const userData = tmpDir(t);
+  const old = path.join(userData, 'S-drive', '共有データ', 'モックイメージメーカー');
+  seed(old);
+  const dir = L.defaultDataDir(userData);
+  await moveData({ from: old, to: dir });
+  L.writeLocation(userData, { dir, cleanup: old });
+  const p = await prepareDataLocation({ userData, ask: async () => 'quit', appVersion: 'test' });
+  assert.match(p.notice, /のデータは、削除せずに残しました（削除するのは、既定の場所から移した時だけです）。/);
+  assert.deepEqual(await p.cleanup(), { kept: old, reason: 'notDefault' });
+  assert.ok(fs.existsSync(path.join(old, 'designs.json')));
+  assert.deepEqual(L.readLocation(userData), { dir: null, cleanup: null });
+  await p.holder.stop();
+});
+
+test('N1: 読めない設定ファイルの名前を変えられない時は、例外で終わらずに聞く（再試行・終了する）', async (t) => {
+  const userData = tmpDir(t);
+  write(L.locationFile(userData), '{ 壊れた JSON');
+  const orig = fs.renameSync;
+  let fails = 99;
+  fs.renameSync = (...args) => { if (fails > 0) { fails -= 1; throw Object.assign(new Error('ほかのアプリが開いている'), { code: 'EBUSY' }); } return orig(...args); };
+  t.after(() => { fs.renameSync = orig; });
+  const q1 = fakeAsk(['default', 'default', 'quit']);
+  assert.deepEqual(await prepareDataLocation({ userData, ask: q1.ask, appVersion: 'test' }), { quit: true }, '検査役の再現 3: 例外で終わらない');
+  assert.deepEqual(q1.asked, ['unreadable', 'useDefault', 'setAsideFailed']);
+  fails = 1;
+  const q2 = fakeAsk(['default', 'default', 'retry']);
+  const p = await prepareDataLocation({ userData, ask: q2.ask, appVersion: 'test' });
+  fs.renameSync = orig;
+  assert.deepEqual(q2.asked, ['unreadable', 'useDefault', 'setAsideFailed']);
+  assert.equal(p.dir, L.defaultDataDir(userData), '再試行で名前を変えられたら、既定の場所で開く');
+  assert.equal(fs.existsSync(L.locationFile(userData)), false);
+  await p.holder.stop();
 });
 
 test('B1: 指し先のファイルがあって読めない時は聞く。終了・再試行・既定の場所に戻す（設定ファイルは別の名前で残す）', async (t) => {

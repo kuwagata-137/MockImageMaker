@@ -333,6 +333,15 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
     place.cleanup().catch((err) => console.warn('移す前のデータのフォルダを削除できませんでした:', err)); // データを移した後の元のフォルダ（裏で削除する）
+  }).catch(async (err) => {
+    // 起動の処理の予期しない失敗。ウィンドウを作る前なら、知らせてから終了する（窓を作らず終わりもしないまま、裏に残らないように。検査の指摘 N1）
+    console.error('モックイメージメーカーを起動できませんでした:', err);
+    if (mainWin) return;
+    if (!HEADLESS) {
+      await dialog.showMessageBox({ type: 'error', noLink: true, title: 'モックイメージメーカーを起動できません', message: 'モックイメージメーカーを起動できません。',
+        detail: `${(err && err.message) || err}`, buttons: ['終了する'] }).catch(() => {});
+    }
+    app.exit(1);
   });
 
   app.on('window-all-closed', () => {

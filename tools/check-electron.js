@@ -41,6 +41,7 @@
 // 14. データの保存先（2026-12-21。tools/check-electron-data-location.js）。「ファイル > データの保存先…」のウィンドウで選んだフォルダへデータを移し、
 //     起動し直すと新しい保存先で開いて資料を読め、移す前のフォルダが消える。接続できない保存先・ほかのパソコンの印では、聞いて終了できる。
 //     既定の場所へ戻せる（保存先は .devdata/check-userData-dl）。node tools/check-electron.js --only=data-location で、この 14 だけを動かす
+//     （選んだフォルダは \\localhost\<ドライブ>$\… の道で指す。環境変数 MIM_CHECK_DL_LOCAL=1 の時はローカルの道で動かす）
 // 窓の × と終了は、メインプロセスを --inspect で起動し、Node の inspector から呼んで再現する。
 // 保存先は作業フォルダの .devdata/check-userData（毎回消してから始める。npm start のデータとは別）。
 'use strict';

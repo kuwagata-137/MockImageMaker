@@ -7,7 +7,9 @@
 //  4. ほかのパソコンの新しい印がある時は聞き、終了を選ぶと終わる。開くを選ぶと開き、［既定の場所に戻す］で既定の場所へ移す。
 //     次の起動で、移す前のフォルダ（ネットワークの共有フォルダ）は削除せずに残し、最初の画面の帯で知らせる（質問 q210 の答え。検査の指摘 A2）
 // 実際の共有フォルダには触らない（.devdata/check-dl-share の中のフォルダを、このパソコンの共有 \\localhost\<ドライブ>$\… の道で、
-// 選んだフォルダとして使う。共有の道を使えない時は、ローカルの道で確かめ、場面 4 は移す前のフォルダを削除することを確かめる）。
+// 選んだフォルダとして使う。共有の道を使えない時と、環境変数 MIM_CHECK_DL_LOCAL=1 の時は、ローカルの道で確かめる）。
+// 場面 4 は、どちらの道でも、移す前のフォルダ（既定の場所でない）を削除せずに残すことを確かめる（検査の指摘 N2）。
+// ［移す］の後は、アプリの終了と、ウィンドウのエラーメッセージ（.modal-error）のどちらか早い方を待ち、エラーメッセージを NG の内容に書く（検査の指摘 N3）。
 // 保存先は .devdata/check-userData-dl（毎回消してから始める）。
 // node tools/check-electron.js --only=data-location で、この 14 だけを動かす。ウィンドウの見た目の撮影は tools/shoot-app-data-location.js
 // （表示しない Electron のウィンドウは描画されないため、headless の Chrome で撮る）。
@@ -26,6 +28,7 @@ const SHARE_LOCAL = path.join(SHARE_ROOT, '共有データ');
 // 同じフォルダを、このパソコンの共有（SMB）の道で指す。使えなければローカルの道
 function shareDir() {
   fs.mkdirSync(SHARE_LOCAL, { recursive: true });
+  if (process.env.MIM_CHECK_DL_LOCAL === '1') return SHARE_LOCAL;
   if (process.platform !== 'win32' || !/^[A-Za-z]:/.test(SHARE_LOCAL)) return SHARE_LOCAL;
   const unc = `\\\\localhost\\${SHARE_LOCAL[0]}$${SHARE_LOCAL.slice(2)}`;
   try {
@@ -45,7 +48,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const asked = () => (fs.existsSync(ASK_LOG) ? fs.readFileSync(ASK_LOG, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).kind) : []);
 const clearAsked = () => { if (fs.existsSync(ASK_LOG)) fs.unlinkSync(ASK_LOG); };
 
-// 窓口を開いてボタンを押し、確認のウィンドウの［移す］まで進める
+// 窓口を開いてボタンを押し、確認のウィンドウの［移す］まで進める。戻り値 { code }（アプリが終わった）か { error }（エラーメッセージ。アプリは閉じる）
 async function moveByDialog(h, app, button) {
   const { page, child } = app;
   await page.evaluate(() => window.__test__.runCommand('dataLocation'));
@@ -53,10 +56,19 @@ async function moveByDialog(h, app, button) {
   await page.click(`#dialog-root [data-dl="${button}"]`);
   await page.waitForFunction(() => { const t = document.querySelector('#dialog-root .modal h2'); return t && t.textContent === 'データを移す'; }, { timeout: 15000 });
   await page.click('#dialog-root [data-dlg="ok"]');
-  const code = await h.withTimeout(child.exited, 60000, 'データを移した後に終わらない');
+  const errorText = () => { const e = document.querySelector('#dialog-root .modal-error'); return e && !e.hidden && e.textContent.trim() ? e.textContent.trim() : null; };
+  const failed = page.waitForFunction(errorText, { timeout: 0, polling: 250 }).then((v) => v.jsonValue(), () => null);
+  const never = new Promise(() => {});
+  const first = await h.withTimeout(Promise.race([child.exited.then((code) => ({ code })), failed.then((error) => (error ? { error } : never))]),
+    120000, 'データを移した後に、アプリが終わらず、エラーメッセージも表示されない');
+  if (first.error) {
+    await closeApp(h, app, 'page').catch(() => {});
+    return first;
+  }
   app.browser.disconnect();
-  return code;
+  return first;
 }
+const movedText = (r) => (r.error ? `エラーメッセージ: ${r.error}` : `終了コード ${r.code}`);
 
 // 1. 既定の場所 → 選んだフォルダへ移す
 async function moveOut(h) {
@@ -65,14 +77,16 @@ async function moveOut(h) {
   const app = await open(h, USER_DATA, { MIM_DATA_FOLDER: SHARE });
   const info = await app.page.evaluate(() => window.dataLocationAPI.info());
   let ok = report(info.ok && info.isDefault && info.materials.files === 1, '既定の場所の大きさを表示する', `資料 ${info.materials.files} 件・合計 ${info.total.files} 件`);
-  const code = await moveByDialog(h, app, 'choose');
-  const loc = readJson(path.join(USER_DATA, 'data-location.json'));
+  const moved = await moveByDialog(h, app, 'choose');
+  const code = moved.code;
+  const locFile = path.join(USER_DATA, 'data-location.json');
+  const loc = fs.existsSync(locFile) ? readJson(locFile) : {};
   const copied = fs.existsSync(path.join(TARGET, 'designs.json')) && fs.readFileSync(path.join(TARGET, 'designs.json')).equals(before);
   ok = report(code === 0 && copied && fs.existsSync(path.join(TARGET, 'files', SYS_ID, materials[0].file)),
-    '［移す］で、選んだフォルダの中の「モックイメージメーカー」へコピーして終わる（designs.json は同じ中身・資料もコピーする）', `終了コード ${code}`) && ok;
+    '［移す］で、選んだフォルダの中の「モックイメージメーカー」へコピーして終わる（designs.json は同じ中身・資料もコピーする）', movedText(moved)) && ok;
   ok = report(loc.dir === TARGET && loc.cleanup === path.join(USER_DATA, 'data') && fs.existsSync(path.join(USER_DATA, 'data', 'designs.json')),
     '指し先に新しい保存先と、再起動の後に削除する元のフォルダを書く（元のフォルダは、まだ残す）') && ok;
-  return { ok, materials };
+  return { ok, materials, moved: code === 0 };
 }
 
 // 2. 起動し直す → 新しい保存先で開き、資料を読める。元のフォルダが消える。終了で印を消す
@@ -109,7 +123,7 @@ async function unreachable(h) {
     '接続できない保存先では、聞いて（再試行・終了）、空のデータで始めずに終わる', `聞いた中身 ${asked().join('・')}`);
 }
 
-// 4. ほかのパソコンの印 → 終了・開く。開いた後に既定の場所へ戻し、次の起動で移す前のフォルダが消える
+// 4. ほかのパソコンの印 → 終了・開く。開いた後に既定の場所へ戻し、次の起動で、移す前のフォルダ（既定の場所でない）を残して帯で知らせる
 async function inUseAndBack(h) {
   const now = new Date().toISOString();
   fs.writeFileSync(path.join(TARGET, 'in-use.json'), JSON.stringify({ host: 'PC-OTHER-01', user: 'user-b', pid: 1, startedAt: now, updatedAt: now }));
@@ -120,20 +134,16 @@ async function inUseAndBack(h) {
   const app = await open(h, USER_DATA, { MIM_DATA_ANSWERS: JSON.stringify(['open']), MIM_DATA_ASK_LOG: ASK_LOG });
   const mark = readJson(path.join(TARGET, 'in-use.json'));
   ok = report(mark.host !== 'PC-OTHER-01', '開くを選ぶと開き、使っている印を自分のものに書き換える', mark.host) && ok;
-  const backCode = await moveByDialog(h, app, 'default');
+  const back = await moveByDialog(h, app, 'default');
   const loc = fs.existsSync(path.join(USER_DATA, 'data-location.json')) ? readJson(path.join(USER_DATA, 'data-location.json')) : {};
-  ok = report(backCode === 0 && !loc.dir && loc.cleanup === TARGET && fs.existsSync(path.join(USER_DATA, 'data', 'designs.json')),
-    '［既定の場所に戻す］で、既定の場所へ移す（指し先は既定の場所・cleanup は選んだフォルダ）') && ok;
+  ok = report(back.code === 0 && !loc.dir && loc.cleanup === TARGET && fs.existsSync(path.join(USER_DATA, 'data', 'designs.json')),
+    '［既定の場所に戻す］で、既定の場所へ移す（指し先は既定の場所・cleanup は選んだフォルダ）', movedText(back)) && ok;
+  if (back.error) return false;
   const again = await open(h, USER_DATA);
   const cleared = await waitFor(() => !fs.existsSync(path.join(USER_DATA, 'data-location.json')), 15000);
-  if (isNetworkPath(TARGET)) {
-    const shown = await again.page.evaluate(() => document.body.innerText.includes('削除せずに残しました'));
-    ok = report(cleared && fs.existsSync(path.join(TARGET, 'designs.json')) && shown,
-      '次の起動で、移す前のフォルダ（ネットワークの共有フォルダ）は削除せずに残し、最初の画面の帯で知らせる') && ok;
-  } else {
-    const gone = await waitFor(() => !fs.existsSync(TARGET), 15000);
-    ok = report(cleared && gone && fs.existsSync(SHARE), '次の起動で、移す前のフォルダ（選んだフォルダの中の「モックイメージメーカー」）だけを削除する（共有の道を使えないため、ローカルの道で確かめた）') && ok;
-  }
+  const shown = await again.page.evaluate(() => document.body.innerText.includes('削除せずに残しました'));
+  ok = report(cleared && fs.existsSync(path.join(TARGET, 'designs.json')) && shown,
+    `次の起動で、移す前のフォルダ（${isNetworkPath(TARGET) ? 'ネットワークの共有フォルダ' : '既定の場所でないフォルダ'}）は削除せずに残し、最初の画面の帯で知らせる`) && ok;
   await closeApp(h, again, 'page');
   return ok;
 }
@@ -147,6 +157,7 @@ module.exports = async function checkDataLocation(h) {
   report(true, `選んだフォルダの道: ${isNetworkPath(SHARE) ? 'このパソコンの共有（UNC）' : 'ローカル'}`);
   try {
     const first = await moveOut(h);
+    if (!first.moved) return false; // 移せなかった時は、後の場面を確かめられない
     let ok = first.ok;
     ok = (await reopen(h, first.materials)) && ok;
     ok = (await unreachable(h)) && ok;

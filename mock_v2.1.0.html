@@ -32247,7 +32247,9 @@ function confirmDataLocation(info, picked) {
        <div class="dl-path">${esc(picked.target)}</div>
        ${info.network
     ? `<p>移した後、モックイメージメーカーを再起動します。元のフォルダ（${esc(info.dir)}）はネットワークの共有フォルダで、ほかのパソコンでも使う可能性があるため、元のフォルダのデータは残します。</p>`
-    : `<p>移した後、モックイメージメーカーを再起動し、元のフォルダ（${esc(info.dir)}）のデータを削除します。</p>`}
+    : info.isDefault
+      ? `<p>移した後、モックイメージメーカーを再起動し、元のフォルダ（${esc(info.dir)}）のデータを削除します。</p>`
+      : `<p>移した後、モックイメージメーカーを再起動します。元のフォルダ（${esc(info.dir)}）のデータは残します（削除するのは、既定の場所から移す時だけです）。</p>`}
        ${picked.network ? '<p class="hint">ネットワークの共有フォルダへコピーするため、時間がかかります。コピーが終わるまで、モックイメージメーカーを終了しないでください。</p>' : ''}`
     : `<p>次のフォルダのデータに切り替えます。今のデータ（${esc(info.dir)}）は、そのまま残ります。</p>
        <div class="dl-path">${esc(picked.target)}</div>
@@ -32256,7 +32258,7 @@ function confirmDataLocation(info, picked) {
     title: move ? 'データを移す' : 'データの保存先を切り替える',
     width: 600,
     okLabel: move ? '移す' : '切り替える',
-    okClass: move && !info.network ? 'danger' : 'primary', // 元のデータを削除しない時（切り替える・共有フォルダから移す）は危ない操作ではない
+    okClass: move && info.isDefault ? 'danger' : 'primary', // 元のデータを削除するのは既定の場所から移す時だけ。ほかは危ない操作ではない
     body: `${body}<div class="dl-progress" id="dl-progress" hidden></div>`,
     collect: (modal) => applyDataLocation(modal),
   });

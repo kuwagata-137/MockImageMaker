@@ -33,6 +33,12 @@ const QUESTIONS = {
       + '［既定の場所に戻す］を押すと、このパソコンの既定の場所のデータで開きます（設定ファイルは別の名前で残します）。',
     buttons: ['再試行', '既定の場所に戻す', '終了する'], answers: ['retry', 'default', 'quit'], defaultId: 0, cancelId: 2,
   }),
+  setAsideFailed: (file, err) => ({
+    title: '設定ファイルの名前を変えられません',
+    message: `データの保存先の設定ファイル（${file}）の名前を変えられません（${(err && (err.code || err.message)) || '不明'}）。`,
+    detail: 'ほかのアプリがファイルを開いている可能性があります。ファイルを閉じてから［再試行］を押してください。',
+    buttons: ['再試行', '終了する'], answers: ['retry', 'quit'], defaultId: 0, cancelId: 1,
+  }),
   unreachable: (dir) => ({
     title: 'データの保存先に接続できません',
     message: `データの保存先（${dir}）に接続できません。`,
@@ -82,12 +88,23 @@ async function readLocationAsking(userData, ask) {
   while (loc.unreadable) {
     const a = await ask('unreadable', L.locationFile(userData));
     if (a === 'quit') return null;
-    if (a === 'default' && (await ask('useDefault', L.defaultDataDir(userData))) === 'default') {
-      L.setAsideLocation(userData);
-    }
+    if (a === 'default' && (await ask('useDefault', L.defaultDataDir(userData))) === 'default' && !(await setAsideAsking(userData, ask))) return null;
     loc = L.readLocation(userData);
   }
   return loc;
+}
+
+// 読めない設定ファイルを別の名前で残す。名前を変えられない時（ほかのアプリが開いている）は聞く（検査の指摘 N1）。戻り値 false は終了する
+async function setAsideAsking(userData, ask) {
+  for (;;) {
+    try {
+      L.setAsideLocation(userData);
+      return true;
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return true; // 待つ間にファイルがなくなった
+      if ((await ask('setAsideFailed', L.locationFile(userData), err)) === 'quit') return false;
+    }
+  }
 }
 
 // 戻り値 { quit: true } か { dir, holder, notice, cleanup() }（holder.stop() で自分の印を削除する。cleanup() は移す前のフォルダの削除。
@@ -112,7 +129,7 @@ async function prepareDataLocation({ userData, ask, appVersion }) {
   const holder = holdMark(dir, me);
   await holder.ready;
   const after = L.readLocation(userData);
-  const kept = after.cleanup ? await keepReason(after.cleanup, me) : null;
+  const kept = after.cleanup ? await keepReason(after.cleanup, me, userData) : null;
   const notice = kept ? keptNotice(after.cleanup, kept) : null;
   return { dir, holder, notice, cleanup: () => finishCleanup({ userData, currentDir: dir, me }) };
 }

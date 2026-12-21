@@ -146,11 +146,11 @@ test('再起動の後: 今の保存先に designs.json があれば、移す前�
   assert.deepEqual(await finishCleanup({ userData, currentDir: dir }), { removed: old });
   assert.equal(fs.existsSync(old), false);
   assert.deepEqual(L.readLocation(userData), { dir, cleanup: null });
-  // 既定の場所でもデータのフォルダでもないフォルダは削除しない
+  // 既定の場所でないフォルダは削除しない（検査の指摘 N2）
   const stray = path.join(userData, '関係ないフォルダ');
   write(path.join(stray, 'a.txt'), 'x');
   L.writeLocation(userData, { dir, cleanup: stray });
-  assert.equal(await finishCleanup({ userData, currentDir: dir }), null);
+  assert.deepEqual(await finishCleanup({ userData, currentDir: dir }), { kept: stray, reason: 'notDefault' });
   assert.ok(fs.existsSync(path.join(stray, 'a.txt')));
   assert.deepEqual(L.readLocation(userData), { dir, cleanup: null });
 });
