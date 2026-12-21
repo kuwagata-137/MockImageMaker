@@ -275,10 +275,10 @@ test('kintone: 入口から始める → ポータル（共通ヘッダー・お
   assert.deepEqual($$(a, '#wk-stage [data-wgo="space"]').map((el) => el.textContent), ['日報管理', '営業管理', '在庫管理']);
   assert.deepEqual(goIds(a, 'design', '#wk-stage .wkk-c-app'), KT_DESIGNS, 'アプリは範囲の画面設計');
   assert.deepEqual($$(a, '#wk-stage .wkk-c-app .wkk-row').map((el) => el.textContent), ['日報', '顧客管理', '案件管理', '問い合わせ受付', '備品管理', '古い申請']);
-  // 通知: 画面設計ごとに 1 件（最大 6 件）。押すと詳細の画面。題名はサンプル値（ない時は画面設計の名前）
-  assert.deepEqual(goIds(a, 'design', '#wk-stage .wkk-c-notice'), KT_DESIGNS);
+  // 通知: 詳細の画面がある画面設計ごとに 1 件（最大 6 件。2026-12-21 に、詳細の画面がない画面設計を除いた）。押すと詳細の画面。題名はサンプル値（ない時は画面設計の名前）
+  assert.deepEqual(goIds(a, 'design', '#wk-stage .wkk-c-notice'), ['d-cust', 'd-deal']);
   assert.ok($$(a, '#wk-stage .wkk-note').every((el) => el.dataset.sk === 'detail'));
-  assert.deepEqual([...$(a, '#wk-stage .wkk-note .wkk-note-b').children].map((el) => el.textContent), ['日報', '日報', 'レコードが追加されました。', '9:00　by ユーザー名']);
+  assert.deepEqual([...$(a, '#wk-stage .wkk-note .wkk-note-b').children].map((el) => el.textContent), ['顧客管理', '顧客管理', 'レコードが追加されました。', '9:00　by ユーザー名']);
   assert.equal($(a, '#wk-stage .wkk-c-pend'), null, '未処理は描かない');
   assert.ok(!$(a, '#wk-stage').textContent.includes('開発者向けの説明'), '画面設計とアプリの説明文は描かない');
   // スペースを押す → スペースの画面（カバー画像の帯にスペース名。パンくずは置かない）
@@ -501,6 +501,11 @@ test('kintone のポータルの未処理と通知: 未処理はステータス�
   await call('layout_screen', { design: 'd-daily', screen: '日報の一覧', layout: { rows: [[{ type: 'table', tableKind: 'records', props: { columns: ['訪問先'] }, samples: { 訪問先: ['東京支店', '大阪支店'] } }]] } });
   // サンプル値のない文字（1 行）の項目（備品管理の備品名）: 通知の題名は項目の名前（2 行目のアプリ名と同じ文字を 2 行続けない）
   await call('edit_items', { design: 'd-equip', ops: [{ op: 'add', name: '数量', type: 'number' }, { op: 'add', name: '備品名', type: 'text1' }] });
+  // 通知は、詳細の画面がある画面設計だけ（2026-12-21）。日報と備品管理に、空の詳細の画面を追加する（問い合わせ受付・古い申請は詳細の画面がないまま）
+  for (const [design, name] of [['d-daily', '日報の詳細'], ['d-equip', '備品の詳細']]) {
+    await call('add_screen', { design, name, template: 'blank' });
+    await call('edit_screen', { design, ops: [{ op: 'update', screen: name, kind: 'detail' }] });
+  }
   api.startSystemWalk('kintone');
   assert.deepEqual(ktCards(a, '#wk-stage .wkk-side'), ['未処理', 'スペース', 'アプリ']);
   assert.deepEqual(goIds(a, 'design', '#wk-stage .wkk-c-pend'), ['d-deal']);
@@ -509,13 +514,14 @@ test('kintone のポータルの未処理と通知: 未処理はステータス�
   press(a, 'design', 'd-deal', '#wk-stage .wkk-c-pend');
   assert.deepEqual(place(api), { designId: 'd-deal', screenId: 's-deal-list' }, '未処理の行 → 一覧の画面');
   click(bandBtn(a, 'back'));
-  assert.deepEqual($$(a, '#wk-stage .wkk-note-b > b').map((b) => b.textContent), ['東京支店', '株式会社サンプル商事', '案件管理', '問い合わせ受付', '備品名', '古い申請']);
-  assert.deepEqual($$(a, '#wk-stage .wkk-note-b > small').map((el) => el.textContent), ['日報', '顧客管理', '案件管理', '問い合わせ受付', '備品管理', '古い申請'], '2 行目はアプリ名');  press(a, 'design', 'd-cust', '#wk-stage .wkk-c-notice', 'detail');
+  assert.deepEqual($$(a, '#wk-stage .wkk-note-b > b').map((b) => b.textContent), ['東京支店', '株式会社サンプル商事', '案件管理', '備品名']);
+  assert.deepEqual($$(a, '#wk-stage .wkk-note-b > small').map((el) => el.textContent), ['日報', '顧客管理', '案件管理', '備品管理'],
+    '2 行目はアプリ名。詳細の画面がない画面設計（問い合わせ受付・古い申請）の通知は表示しない');
+  press(a, 'design', 'd-cust', '#wk-stage .wkk-c-notice', 'detail');
   assert.deepEqual(place(api), { designId: 'd-cust', screenId: 's-cust-det' }, '通知 → 詳細の画面');
   click(bandBtn(a, 'back'));
   press(a, 'design', 'd-daily', '#wk-stage .wkk-c-notice', 'detail');
-  assert.equal(message(a), '画面設計「日報」には、画面種別が詳細の画面がありません');
-  assert.deepEqual(place(api), { page: 'home', target: 'kintone' }, '移らない');
+  assert.equal(where(a), 'システム「kintone」／ 画面設計「日報」／ 画面「日報の詳細」', '追加した詳細の画面へ移る');
 });
 
 test('kintone のアプリの帯の 2 行目: 右端に［レコードを追加する］（灰色の丸）・詳細の画面だけ［レコードを編集する］（灰色の枠）・［アプリの設定］・［オプション］。詳細と編集の画面のパンくずは「一覧: （すべて）」と「レコード: 〇〇」まで', async (t) => {

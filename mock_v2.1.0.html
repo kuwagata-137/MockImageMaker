@@ -439,6 +439,9 @@ body.screen-sorting .sl-item.dragging{opacity:.4}
 /* 第 15 段階のグラフ（積み上げ棒・じょうご・メーター）で使う赤・紫と、メーターの値・大きな数字の字の色 */
 .look-sf .pgraph [fill="#ef4444"]{fill:#fe5c4c}.look-sf .pgraph [fill="#8b5cf6"]{fill:#9050e9}
 .look-kt .pgraph [fill="#ef4444"]{fill:#e74c3c}.look-kt .pgraph [fill="#8b5cf6"]{fill:#9b59b6}
+/* 2 系列目からの折れ線（2026-12-21）の線の色 */
+.look-sf .pgraph [stroke="#f59e0b"]{stroke:#ff9a3c}.look-sf .pgraph [stroke="#10b981"]{stroke:#3ba755}.look-sf .pgraph [stroke="#ef4444"]{stroke:#fe5c4c}.look-sf .pgraph [stroke="#8b5cf6"]{stroke:#9050e9}
+.look-kt .pgraph [stroke="#f59e0b"]{stroke:#f39c12}.look-kt .pgraph [stroke="#10b981"]{stroke:#2ecc71}.look-kt .pgraph [stroke="#ef4444"]{stroke:#e74c3c}.look-kt .pgraph [stroke="#8b5cf6"]{stroke:#9b59b6}
 .look-sf .pgraph .pg-value{fill:#181818}.look-kt .pgraph .pg-value{fill:#333}
 .look-sf .pmetric{color:#181818}.look-sf .pmetric span{color:#444}.look-kt .pmetric{color:#333}.look-kt .pmetric span{color:#666}
 .look-kt{font-family:'Segoe UI','Yu Gothic UI','Meiryo',sans-serif}
@@ -608,6 +611,8 @@ body.screen-sorting .sl-item.dragging{opacity:.4}
 /* 大きな数字（第 15 段階。画像 q124） */
 .pmetric{height:100%;display:flex;align-items:center;justify-content:center;gap:6px;color:#0f172a;white-space:nowrap;overflow:hidden}
 .pmetric b{font-size:44px;font-weight:700;letter-spacing:.5px}.pmetric span{font-size:16px;color:#475569;padding-top:16px}
+/* 大きな数字の集計期間（2026-12-21）。値と単位の下に小さく表示する */
+.pmetric.pm-period{flex-direction:column;gap:0}.pm-value{display:flex;align-items:center;gap:6px}.pmetric .pg-period{font-size:11px;color:#475569}
 /* 一覧の画面用・進み具合の画面用・見た目用（画像 q26） */
 .psearch{flex:1;display:flex;align-items:center;border:1px solid #94a3b8;border-radius:6px;background:#fff;overflow:hidden;min-width:0}
 .psearch .pph{flex:1;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -1985,6 +1990,11 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 #walk-root .psearch .pph{display:flex;align-items:center;gap:6px;align-self:stretch}
 #walk-root .popt[data-winput]{cursor:pointer}
 #walk-root .wk-nohit td{text-align:center;color:#706e6b}
+/* 表（テーブル・レコード一覧）の列が表の幅に収まらない時は、実際の kintone・Salesforce の一覧と同じく、表の中を横にスクロールして全部の列を見る
+   （2026-12-21。統括役の依頼）。見出しの行も表と一緒に動く。横のスクロールバーは表の下に付ける（表の行を隠さないよう、欄を縮めない）。
+   編集の画面・PDF・PNG の出力は、今までどおり右の列を切る（設定一覧で全部の列が見える）。小さなウィンドウの下に重ねた画面は押せないので、今までどおり */
+#walk-root .ptbl-wrap{overflow-x:auto;overflow-y:hidden;flex-shrink:0;scrollbar-width:thin}
+#walk-root .sc-under .ptbl-wrap{overflow:hidden}
 /* 保存した後の通知（受入修正 B2）。Salesforce は緑のトースト、kintone と標準の見た目は画面の上の緑の帯 */
 .wk-save-toast{position:absolute;z-index:40;display:flex;align-items:center;gap:10px;color:#fff;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.2);pointer-events:none}
 .wk-save-toast.sf{left:50%;transform:translateX(-50%);top:100px;min-width:480px;padding:12px 20px;border-radius:4px;background:#2e844a}
@@ -3473,8 +3483,9 @@ const PART_TYPES = {
   // ── 第 3 段階の後半で足した部品（見た目と最初の大きさは画像 q24・q25・q26 のとおり）──
   // 表: 中身（tableKind）は テーブル（subtable。項目になる）・レコード一覧（records）・関連レコード一覧（related）。props はレコード一覧・関連レコード一覧の設定
   table: { name: '表', icon: '▦', w: 640, h: 168, label: '一覧', props: {} },
-  // target はメーターの目標の値、series は積み上げ棒グラフの凡例の名前（1 行に 1 つ。第 15 段階）
-  graph: { name: 'グラフ', icon: '📊', w: 480, h: 320, label: 'グラフ', props: { chart: 'bar', byItem: '', byUnit: '', agg: 'sum', aggItem: '', samples: '4月, 120\n5月, 180\n6月, 150\n7月, 210\n8月, 170\n9月, 240', unit: '', target: '', series: '' } },
+  // target はメーターの目標の値、series は積み上げ棒グラフの凡例の名前（1 行に 1 つ。第 15 段階）。
+  // yTitle は縦軸ラベル、xTitle は横軸ラベル、period は集計期間（2026-12-21。空の文字のグラフは今までどおり描く。normalizeProps が空の文字で補うので、データの版は上げない）
+  graph: { name: 'グラフ', icon: '📊', w: 480, h: 320, label: 'グラフ', props: { chart: 'bar', byItem: '', byUnit: '', agg: 'sum', aggItem: '', samples: '4月, 120\n5月, 180\n6月, 150\n7月, 210\n8月, 170\n9月, 240', unit: '', target: '', series: '', yTitle: '', xTitle: '', period: '' } },
   search: { name: '検索欄', icon: '🔍', w: 320, h: 40, ph: 'キーワードで検索', label: '', props: { items: [], button: true } },
   filter: { name: '絞り込み欄', pal: '絞り込み', icon: '⏷', w: 480, h: 40, label: '', props: { items: [], values: [] } },
   pager: { name: 'ページ送り', icon: '⋯', w: 360, h: 32, label: '', props: { perPage: '20', total: '200', showCount: true } },
@@ -3632,8 +3643,12 @@ function calloutLine(c, part) {
 const TABLE_LABEL_H = 28; // 表の部品の項目名の行の高さ
 const TABLE_ROW_H = 34; // 表の部品の見出しの行と、見本の行の高さ
 const DEFAULT_STATES = ['申請', '承認待ち', '承認済み', '完了'];
-// 後ろの 4 つは第 15 段階で追加した（画像 q124。ダッシュボードのグラフ）
-const CHART_NAMES = { bar: '棒グラフ', hbar: '横棒グラフ', line: '折れ線グラフ', pie: '円グラフ', stacked: '積み上げ棒グラフ', funnel: 'じょうごグラフ', gauge: 'メーター', metric: '大きな数字' };
+// 積み上げ棒からの 4 つは第 15 段階で追加した（画像 q124。ダッシュボードのグラフ）。集合棒グラフ（系列を横に並べる棒。kintone の縦棒グラフの「集合」）は 2026-12-21 に追加した
+const CHART_NAMES = { bar: '棒グラフ', hbar: '横棒グラフ', line: '折れ線グラフ', pie: '円グラフ', stacked: '積み上げ棒グラフ', grouped: '集合棒グラフ', funnel: 'じょうごグラフ', gauge: 'メーター', metric: '大きな数字' };
+// 凡例の名前（props.series）を使う種類。折れ線は、凡例の名前を 2 つ以上書くと系列ごとに線を描く（2026-12-21）
+const GRAPH_SERIES_CHARTS = ['stacked', 'grouped', 'line'];
+// 縦軸ラベル（props.yTitle）・横軸ラベル（props.xTitle）を使う、軸のあるグラフ（2026-12-21）。横棒グラフだけ、縦軸が分類・横軸が値
+const GRAPH_AXIS_CHARTS = ['bar', 'hbar', 'line', 'stacked', 'grouped'];
 const AGG_NAMES = { count: 'レコードの件数', sum: '合計', avg: '平均', max: '最大値', min: '最小値' };
 
 // 種類の引き当ては、PART_TYPES 自身の項目だけを見る（読み込んだデータの type が constructor などでも、継承した値を拾わないため）
@@ -4146,7 +4161,9 @@ function describePartLines(p, ctx = null, refs = null) {
       const agg = pr.agg === 'count' ? AGG_NAMES.count : itemNameIn(ctx, pr.aggItem) ? `${itemNameIn(ctx, pr.aggItem)}の${AGG_NAMES[pr.agg] || '合計'}` : '';
       eqIf('集計', agg && agg + (v(pr.unit) ? `（${v(pr.unit)}）` : ''));
       if (pr.chart === 'gauge') eqIf('目標の値', v(pr.target));
-      if (pr.chart === 'stacked') eqIf('凡例', String(pr.series || '').split('\n').map((s) => s.trim()).filter(Boolean).join('・'));
+      if (GRAPH_SERIES_CHARTS.includes(pr.chart)) eqIf('凡例', String(pr.series || '').split('\n').map((s) => s.trim()).filter(Boolean).join('・'));
+      if (GRAPH_AXIS_CHARTS.includes(pr.chart)) { eqIf('縦軸ラベル', v(pr.yTitle)); eqIf('横軸ラベル', v(pr.xTitle)); } // 2026-12-21
+      eqIf('集計期間', v(pr.period));
       eqIf('移動先', moveTargetText(ctx, pr)); // 2026-12-17
       eqIf('通知文', v(pr.notice));
       break;
@@ -8807,70 +8824,163 @@ function niceMax(v) {
 const graphSvgOf = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="'Segoe UI','Yu Gothic UI','Meiryo',sans-serif" aria-hidden="true">${inner}</svg>`;
 const graphText = (x, y, s, attrs = '') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="11" fill="#475569" ${attrs}>${esc(s)}</text>`;
 const graphNum = (v) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+const graphEmptySvg = (w, h) => graphSvgOf(w, h, graphText(w / 2, h / 2, 'サンプル値を書くと、グラフが出ます', 'text-anchor="middle"'));
+// 文字の幅の見積もり（全角は字の大きさ、半角はその 0.6 倍。凡例と縦軸ラベルを同じ行に置けるかを決める。Claude が決めた）
+const graphTextW = (s, size = 12) => [...String(s)].reduce((a, c) => a + (c.charCodeAt(0) > 0xff ? size : size * 0.6), 0);
+const GRAPH_ROW_H = 18; // グラフの上の行（集計期間・縦軸ラベル・凡例）と、下の横軸ラベルの行の高さ（2026-12-21）
+// グラフの絵。集計期間（props.period）を書いた時は、いちばん上の行の左に「集計期間：…」を表示し、その下にグラフを描く（2026-12-21）。
+// 大きな数字は HTML で描くので、値と単位の下に表示する（metricGraphHtml）
 function graphSvg(p) {
   const w = Math.max(40, p.w - 2);
   const h = Math.max(40, p.h - TABLE_LABEL_H - 6);
+  const period = String(p.props.period || '').trim();
+  if (!period || p.props.chart === 'metric') return graphBodySvg(p, w, h);
+  return graphSvgOf(w, h, graphText(8, 13, `集計期間：${period}`, 'class="pg-period"')
+    + `<g transform="translate(0,${GRAPH_ROW_H})">${graphBodySvg(p, w, Math.max(20, h - GRAPH_ROW_H))}</g>`);
+}
+// 種類ごとの絵。知らない種類は棒グラフで描く（今までどおり）
+function graphBodySvg(p, w, h) {
   const chart = p.props.chart;
-  if (chart === 'stacked') return stackedGraphSvg(p, w, h);
+  if (GRAPH_AXIS_CHARTS.includes(chart) && chart !== 'hbar') return axisGraphSvg(p, w, h);
   const data = parseGraphSamples(p.props.samples);
-  const svg = (inner) => graphSvgOf(w, h, inner);
-  const text = graphText;
-  if (!data.length) return svg(text(w / 2, h / 2, 'サンプル値を書くと、グラフが出ます', 'text-anchor="middle"'));
+  if (!data.length) return graphEmptySvg(w, h);
   if (chart === 'metric') return metricGraphHtml(p, data[0]);
   if (chart === 'gauge') return gaugeGraphSvg(p, w, h, data[0]);
   if (chart === 'funnel') return funnelGraphSvg(w, h, data);
+  if (chart === 'pie') return pieGraphSvg(w, h, data);
+  if (chart === 'hbar') return hbarGraphSvg(p, w, h, data);
+  return axisGraphSvg(p, w, h);
+}
+// 円グラフ。右に「分類　値（割合）」の凡例
+function pieGraphSvg(w, h, data) {
+  const total = data.reduce((s, d) => s + d.value, 0) || 1;
+  const r = Math.max(10, Math.min(h / 2 - 10, w * 0.28));
+  const cx = r + 16;
+  const cy = h / 2;
+  let a = -Math.PI / 2;
+  const whole = data.filter((d) => d.value > 0).length === 1;
+  const slices = data.map((d, i) => {
+    const da = (d.value / total) * Math.PI * 2;
+    const [x1, y1, x2, y2] = [cx + r * Math.cos(a), cy + r * Math.sin(a), cx + r * Math.cos(a + da), cy + r * Math.sin(a + da)];
+    const path = whole ? (d.value > 0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GRAPH_COLORS[i % 8]}"/>` : '')
+      : `<path d="M${cx},${cy} L${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 ${da > Math.PI ? 1 : 0},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${GRAPH_COLORS[i % 8]}"/>`;
+    a += da;
+    return path;
+  }).join('');
+  const legend = data.map((d, i) => `<rect x="${cx + r + 24}" y="${18 + i * 22}" width="11" height="11" fill="${GRAPH_COLORS[i % 8]}"/>${graphText(cx + r + 40, 28 + i * 22, `${d.label}　${d.value}（${Math.round((d.value / total) * 100)}%）`, 'font-size="12"')}`).join('');
+  return graphSvgOf(w, h, slices + legend);
+}
+// 値の軸のラベル: 軸ラベルの後ろに値の単位を「（万円）」で付ける。軸ラベルが空なら「（万円）」だけ（今までの単位の表示）
+const graphValueTitle = (p, title) => {
+  const [t, u] = [String(title || '').trim(), String(p.props.unit || '').trim()];
+  return u ? `${t}（${u}）` : t;
+};
+// 横棒グラフ。縦軸は分類、横軸は値。縦軸ラベルは左上に、横軸ラベル（値の単位）は下に表示する（2026-12-21）
+function hbarGraphSvg(p, w, h, data) {
   const max = niceMax(Math.max(...data.map((d) => d.value)));
-  if (chart === 'pie') {
-    const total = data.reduce((s, d) => s + d.value, 0) || 1;
-    const r = Math.max(10, Math.min(h / 2 - 10, w * 0.28));
-    const cx = r + 16;
-    const cy = h / 2;
-    let a = -Math.PI / 2;
-    const whole = data.filter((d) => d.value > 0).length === 1;
-    const slices = data.map((d, i) => {
-      const da = (d.value / total) * Math.PI * 2;
-      const [x1, y1, x2, y2] = [cx + r * Math.cos(a), cy + r * Math.sin(a), cx + r * Math.cos(a + da), cy + r * Math.sin(a + da)];
-      const path = whole ? (d.value > 0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GRAPH_COLORS[i % 8]}"/>` : '')
-        : `<path d="M${cx},${cy} L${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 ${da > Math.PI ? 1 : 0},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${GRAPH_COLORS[i % 8]}"/>`;
-      a += da;
-      return path;
-    }).join('');
-    const legend = data.map((d, i) => `<rect x="${cx + r + 24}" y="${18 + i * 22}" width="11" height="11" fill="${GRAPH_COLORS[i % 8]}"/>${text(cx + r + 40, 28 + i * 22, `${d.label}　${d.value}（${Math.round((d.value / total) * 100)}%）`, 'font-size="12"')}`).join('');
-    return svg(slices + legend);
-  }
-  const unit = String(p.props.unit || '').trim();
-  if (chart === 'hbar') {
-    const left = 96;
-    const bw = (h - 20) / data.length;
-    const bars = data.map((d, i) => {
-      const len = Math.max(0, ((w - left - 50) * d.value) / max);
-      const y = 10 + i * bw + bw * 0.18;
-      return `<rect x="${left}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${Math.max(0, bw * 0.64).toFixed(1)}" fill="#3b82f6"/>${text(left - 6, y + bw * 0.42, d.label, 'text-anchor="end" font-size="12"')}${text(left + len + 5, y + bw * 0.42, String(d.value))}`;
-    }).join('');
-    return svg(`<line x1="${left}" y1="6" x2="${left}" y2="${h - 6}" stroke="#64748b"/>${bars}`);
-  }
-  const [L, R, T, B] = [44, 12, unit ? 22 : 12, 24];
-  const pw = Math.max(0, w - L - R);
-  const ph = Math.max(0, h - T - B);
+  const yTitle = String(p.props.yTitle || '').trim();
+  const xTitle = graphValueTitle(p, p.props.xTitle);
+  const [top, bottom, left] = [yTitle ? GRAPH_ROW_H : 0, xTitle ? GRAPH_ROW_H : 0, 96];
+  const bw = (h - 20 - top - bottom) / data.length;
+  const bars = data.map((d, i) => {
+    const len = Math.max(0, ((w - left - 50) * d.value) / max);
+    const y = top + 10 + i * bw + bw * 0.18;
+    return `<rect x="${left}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${Math.max(0, bw * 0.64).toFixed(1)}" fill="#3b82f6"/>${graphText(left - 6, y + bw * 0.42, d.label, 'text-anchor="end" font-size="12"')}${graphText(left + len + 5, y + bw * 0.42, String(d.value))}`;
+  }).join('');
+  return graphSvgOf(w, h, `<line x1="${left}" y1="${top + 6}" x2="${left}" y2="${h - 6 - bottom}" stroke="#64748b"/>${bars}`
+    + (yTitle ? graphText(8, 13, yTitle, 'class="pg-axis"') : '')
+    + (xTitle ? graphText(left + (w - left - 50) / 2, h - 6, xTitle, 'text-anchor="middle" class="pg-axis"') : ''));
+}
+// 系列の値。積み上げ棒・集合棒と、凡例の名前を 2 つ以上書いた折れ線は、1 行に「分類, 値1, 値2…」（parseStackedSamples。値に桁の区切りの , は書けない）。
+// ほかは 1 行に「分類, 値」（parseGraphSamples。「1,200」は 1 つの値）を、値が 1 つの系列にする
+const graphSeriesNames = (p) => String(p.props.series || '').split('\n').map((s) => s.trim());
+function graphSeriesRows(p) {
+  const chart = p.props.chart;
+  const multi = chart === 'stacked' || chart === 'grouped' || (chart === 'line' && graphSeriesNames(p).filter(Boolean).length >= 2);
+  if (multi) return parseStackedSamples(p.props.samples);
+  return parseGraphSamples(p.props.samples).map((d) => ({ label: d.label, values: [d.value] }));
+}
+// 凡例の名前の並び。積み上げ棒・集合棒は値の数だけ（名前が足りない値は「値 N」）。折れ線は凡例の名前を書いた時だけ。棒グラフは出さない
+function graphLegendNames(p, n) {
+  const chart = p.props.chart;
+  const names = graphSeriesNames(p);
+  if (!GRAPH_SERIES_CHARTS.includes(chart) || (chart === 'line' && !names.some(Boolean))) return [];
+  return Array.from({ length: n }, (_, j) => names[j] || `値 ${j + 1}`);
+}
+// 軸のあるグラフの上の行。左に縦軸ラベル、右に凡例（右から詰める）。同じ行に入らない時は、凡例を次の行に置く。T はグラフを描き始める高さ
+function graphHeadSvg(w, R, title, names) {
+  const items = names.map((s, j) => ({ s, j, iw: graphTextW(s) + 26 }));
+  const legendW = items.reduce((a, x) => a + x.iw, 0);
+  const row = title && items.length && 8 + graphTextW(title, 11) + 16 + legendW > w - R ? 1 : 0;
+  let lx = w - R;
+  const legend = items.reverse().map(({ s, j, iw }) => {
+    lx -= iw;
+    const y = row * GRAPH_ROW_H;
+    return `<rect x="${lx.toFixed(1)}" y="${(y + 4.5).toFixed(1)}" width="11" height="11" fill="${GRAPH_COLORS[j % 8]}"/>${graphText(lx + 15, y + 14, s, 'font-size="11.5"')}`;
+  }).join('');
+  const rows = title || items.length ? row + 1 : 0;
+  return { svg: (title ? graphText(8, 13, title, 'class="pg-axis"') : '') + legend, T: rows ? rows * GRAPH_ROW_H + 10 : 12 };
+}
+// 軸のあるグラフ（棒・折れ線・積み上げ棒・集合棒）。上の行に縦軸ラベル（値の単位）と凡例、下に分類と横軸ラベル（2026-12-21。前は棒・折れ線と積み上げ棒を別に描いていた）
+function axisGraphSvg(p, w, h) {
+  const chart = p.props.chart;
+  const rows = graphSeriesRows(p);
+  if (!rows.length) return graphEmptySvg(w, h);
+  const n = Math.max(...rows.map((r) => r.values.length));
+  const [L, R] = [44, 12];
+  const head = graphHeadSvg(w, R, graphValueTitle(p, p.props.yTitle), graphLegendNames(p, n));
+  const xTitle = String(p.props.xTitle || '').trim();
+  const [T, B] = [head.T, xTitle ? 24 + GRAPH_ROW_H : 24];
+  const [pw, ph] = [Math.max(0, w - L - R), Math.max(0, h - T - B)];
+  const top = (r) => (chart === 'stacked' ? r.values.reduce((a, b) => a + b, 0) : Math.max(...r.values));
+  const max = niceMax(Math.max(...rows.map(top)));
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => {
     const y = T + ph * (1 - k);
-    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${w - R}" y2="${y.toFixed(1)}" stroke="${k ? '#e2e8f0' : '#64748b'}"/>${text(L - 5, y + 4, String(Math.round(max * k * 100) / 100), 'text-anchor="end" font-size="10.5"')}`;
+    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${w - R}" y2="${y.toFixed(1)}" stroke="${k ? '#e2e8f0' : '#64748b'}"/>${graphText(L - 5, y + 4, String(Math.round(max * k * 100) / 100), 'text-anchor="end" font-size="10.5"')}`;
   }).join('');
-  const step = pw / data.length;
-  const cxs = data.map((d, i) => L + step * (i + 0.5));
-  const ys = data.map((d) => T + ph * (1 - d.value / max));
-  const labels = data.map((d, i) => text(cxs[i], h - 8, d.label, 'text-anchor="middle"')).join('');
-  const marks = chart === 'line'
-    ? `<polyline points="${cxs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ')}" fill="none" stroke="#3b82f6" stroke-width="2.5"/>${cxs.map((x, i) => `<circle cx="${x.toFixed(1)}" cy="${ys[i].toFixed(1)}" r="4" fill="#fff" stroke="#3b82f6" stroke-width="2"/>`).join('')}`
-    : cxs.map((x, i) => `<rect x="${(x - step * 0.32).toFixed(1)}" y="${ys[i].toFixed(1)}" width="${(step * 0.64).toFixed(1)}" height="${Math.max(0, T + ph - ys[i]).toFixed(1)}" fill="#3b82f6"/>`).join('');
-  return svg(`${ticks}<line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="#64748b"/>${marks}${labels}${unit ? text(L, 12, `（${unit}）`, 'font-size="10.5"') : ''}`);
+  const step = pw / rows.length;
+  const xs = rows.map((r, i) => L + step * (i + 0.5));
+  const g = { rows, n, xs, step, base: T + ph, yOf: (v) => T + ph * (1 - v / max), ph, max };
+  const marks = chart === 'line' ? lineGraphMarks(g) : chart === 'stacked' ? stackedGraphMarks(g) : barGraphMarks(g);
+  const labels = rows.map((r, i) => graphText(xs[i], h - (xTitle ? 8 + GRAPH_ROW_H : 8), r.label, 'text-anchor="middle"')).join('');
+  const xt = xTitle ? graphText(L + pw / 2, h - 6, xTitle, 'text-anchor="middle" class="pg-axis"') : '';
+  return graphSvgOf(w, h, `${ticks}<line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="#64748b"/>${marks}${labels}${head.svg}${xt}`);
 }
+// 折れ線: 系列ごとに 1 本の線と点（1 本目は今までの青）。値のない分類は点を打たずに飛ばす
+const lineGraphMarks = ({ rows, n, xs, yOf }) => Array.from({ length: n }, (_, j) => {
+  const pts = rows.map((r, i) => (j < r.values.length ? [xs[i], yOf(r.values[j])] : null)).filter(Boolean);
+  const c = GRAPH_COLORS[j % 8];
+  return `<polyline points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2.5"/>`
+    + pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#fff" stroke="${c}" stroke-width="2"/>`).join('');
+}).join('');
+// 棒・集合棒: 分類ごとに、系列の棒を左から横に並べる（系列が 1 つなら今までの棒。幅は分類の幅の 64%。2 つ以上なら 80% を系列で分ける）
+const barGraphMarks = ({ rows, n, xs, step, base, yOf }) => {
+  const gw = step * (n > 1 ? 0.8 : 0.64);
+  const bw = gw / n;
+  const pad = n > 1 ? bw * 0.06 : 0;
+  return rows.map((r, i) => r.values.map((v, j) => {
+    const y = yOf(v);
+    return `<rect x="${(xs[i] - gw / 2 + bw * j + pad).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - pad * 2).toFixed(1)}" height="${Math.max(0, base - y).toFixed(1)}" fill="${GRAPH_COLORS[j % 8]}"/>`;
+  }).join('')).join('');
+};
+// 積み上げ棒: 1 本の棒を、値1 から順に下から色で分けて積む
+const stackedGraphMarks = ({ rows, xs, step, base, ph, max }) => rows.map((r, i) => {
+  let y = base;
+  return r.values.map((v, j) => {
+    const bh = (ph * v) / max;
+    y -= bh;
+    return `<rect x="${(xs[i] - step * 0.32).toFixed(1)}" y="${y.toFixed(1)}" width="${(step * 0.64).toFixed(1)}" height="${bh.toFixed(1)}" fill="${GRAPH_COLORS[j % 8]}"/>`;
+  }).join('');
+}).join('');
 
 // ── ダッシュボードのグラフ（第 15 段階。画像 q124）──
-// 大きな数字: サンプル値の 1 行目の値を大きく出す（分類の名前は出さない。グラフの名前が見出し）
+// 大きな数字: サンプル値の 1 行目の値を大きく出す（分類の名前は出さない。グラフの名前が見出し）。集計期間は値と単位の下に小さく表示する（2026-12-21）
 function metricGraphHtml(p, d) {
   const unit = String(p.props.unit || '').trim();
-  return `<div class="pmetric"><b>${esc(graphNum(d.value))}</b>${unit ? `<span>${esc(unit)}</span>` : ''}</div>`;
+  const value = `<b>${esc(graphNum(d.value))}</b>${unit ? `<span>${esc(unit)}</span>` : ''}`;
+  const period = String(p.props.period || '').trim();
+  if (!period) return `<div class="pmetric">${value}</div>`;
+  return `<div class="pmetric pm-period"><div class="pm-value">${value}</div><small class="pg-period">集計期間：${esc(period)}</small></div>`;
 }
 // 数として読める目標の値（全角の数字と桁の区切りを直す）。読めないときは null
 function graphTarget(text) {
@@ -8915,7 +9025,8 @@ function funnelGraphSvg(w, h, data) {
       + `<text x="${cx.toFixed(1)}" y="${(y0 + bh / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">${esc(graphNum(d.value))}</text>`;
   }).join(''));
 }
-// 積み上げ棒グラフのサンプル値。1 行に「分類, 値1, 値2…」。区切りは半角・全角のカンマ・「、」・タブ（積み上げ棒では値に桁の区切りの , を書けない。Claude が決めた）。
+// 積み上げ棒グラフ（2026-12-21 から集合棒グラフと、凡例の名前を 2 つ以上書いた折れ線グラフも）のサンプル値。
+// 1 行に「分類, 値1, 値2…」。区切りは半角・全角のカンマ・「、」・タブ（積み上げ棒では値に桁の区切りの , を書けない。Claude が決めた）。
 // 値の後ろの単位は読み飛ばし、数字のない値は 0。値が 1 つもない行は描かない。24 行・8 つの値まで
 function parseStackedSamples(text) {
   return String(text || '').normalize('NFKC').split('\n').map((line) => {
@@ -8924,37 +9035,7 @@ function parseStackedSamples(text) {
     return values.some((v) => v != null) ? { label: label.trim(), values: values.map((v) => v || 0) } : null;
   }).filter(Boolean).slice(0, 24);
 }
-// 積み上げ棒グラフ。凡例は右上に、値1 から順に（名前が足りない値は「値 N」）
-function stackedGraphSvg(p, w, h) {
-  const rows = parseStackedSamples(p.props.samples);
-  if (!rows.length) return graphSvgOf(w, h, graphText(w / 2, h / 2, 'サンプル値を書くと、グラフが出ます', 'text-anchor="middle"'));
-  const unit = String(p.props.unit || '').trim();
-  const names = String(p.props.series || '').split('\n').map((s) => s.trim());
-  const n = Math.max(...rows.map((r) => r.values.length));
-  const [L, R, T, B] = [44, 12, 30, 24];
-  const [pw, ph] = [Math.max(0, w - L - R), Math.max(0, h - T - B)];
-  const max = niceMax(Math.max(...rows.map((r) => r.values.reduce((a, b) => a + b, 0))));
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => {
-    const y = T + ph * (1 - k);
-    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${w - R}" y2="${y.toFixed(1)}" stroke="${k ? '#e2e8f0' : '#64748b'}"/>${graphText(L - 5, y + 4, String(Math.round(max * k * 100) / 100), 'text-anchor="end" font-size="10.5"')}`;
-  }).join('');
-  const step = pw / rows.length;
-  const bars = rows.map((r, i) => {
-    const x = L + step * (i + 0.5);
-    let y = T + ph;
-    return r.values.map((v, j) => {
-      const bh = (ph * v) / max;
-      y -= bh;
-      return `<rect x="${(x - step * 0.32).toFixed(1)}" y="${y.toFixed(1)}" width="${(step * 0.64).toFixed(1)}" height="${bh.toFixed(1)}" fill="${GRAPH_COLORS[j % 8]}"/>`;
-    }).join('') + graphText(x, h - 8, r.label, 'text-anchor="middle"');
-  }).join('');
-  let lx = w - R;
-  const legend = Array.from({ length: n }, (_, j) => names[j] || `値 ${j + 1}`).map((s, j) => ({ s, j })).reverse().map(({ s, j }) => {
-    lx -= s.length * 12 + 26;
-    return `<rect x="${lx}" y="6" width="11" height="11" fill="${GRAPH_COLORS[j % 8]}"/>${graphText(lx + 15, 15.5, s, 'font-size="11.5"')}`;
-  }).join('');
-  return graphSvgOf(w, h, `${ticks}<line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="#64748b"/>${bars}${legend}${unit ? graphText(L, 18, `（${unit}）`, 'font-size="10.5"') : ''}`);
-}
+// 積み上げ棒グラフの描き方は、2026-12-21 に軸のあるグラフ（axisGraphSvg・stackedGraphMarks）へまとめた
 
 // アイコンの部品の絵（16 種類。どれも 24 × 24 の線の絵で、Claude が描いた）
 const ICONS = {
@@ -19504,22 +19585,31 @@ function itemsHintHtml(d) {
 }
 
 // グラフの欄。グラフの種類のボタンは 3 つずつの段（右のパネルの幅に 4 つは入らないため）。大きな数字とメーターは 1 つの値なので「分類する項目」「分け方」を出さず、
-// メーターだけ「目標の値」、積み上げ棒グラフだけ「凡例の名前」を出す（第 15 段階。画像 q124）
+// メーターだけ「目標の値」、積み上げ棒グラフだけ「凡例の名前」を出す（第 15 段階。画像 q124）。
+// 2026-12-21: 凡例の名前は集合棒グラフと折れ線グラフにも出す。軸のあるグラフ（GRAPH_AXIS_CHARTS）に「縦軸ラベル」「横軸ラベル」、どのグラフにも「集計期間」を出す
 const GRAPH_SAMPLE_HINTS = {
-  stacked: '（1 行に「分類, 値1, 値2…」。値に桁の区切りの , は書かない）', funnel: '（1 行に「分類, 値」。上から順に描く）',
-  gauge: '（1 行目の「名前, 値」が今の値）', metric: '（1 行目の「名前, 値」の値を大きく出す）',
+  stacked: '（1 行に「分類, 値1, 値2…」。値に桁の区切りの , は書かない）', grouped: '（1 行に「分類, 値1, 値2…」。値に桁の区切りの , は書かない）',
+  line: '（1 行に「分類, 値」。凡例の名前を 2 つ以上書いた時は「分類, 値1, 値2…」で、値に桁の区切りの , は書かない）',
+  funnel: '（1 行に「分類, 値」。上から順に描く）', gauge: '（1 行目の「名前, 値」が今の値）', metric: '（1 行目の「名前, 値」の値を大きく出す）',
 };
+const GRAPH_VALUE_AXIS_HINT = '（値の軸。値の単位を後ろに付けて表示する）';
 function graphFieldsHtml(p) {
   const pr = p.props;
   const items = (currentDesign() || { items: [] }).items.filter((it) => isInputType(it.type)).map((it) => [it.id, it.name]);
   const single = pr.chart === 'gauge' || pr.chart === 'metric';
+  const hbar = pr.chart === 'hbar';
   return pfSeg('props.chart', 'グラフの種類', pr.chart, Object.entries(CHART_NAMES).map(([k, n]) => [k, n.replace('グラフ', '')]), 'grid3')
     + (single ? '' : pfRow(pfSelect('props.byItem', '分類する項目', pr.byItem, [['', '（なし）'], ...items]), pfText('props.byUnit', '分け方', pr.byUnit, { placeholder: '例: 月ごと' })))
     + pfRow(pfSelect('props.agg', '集計方法', pr.agg, Object.entries(AGG_NAMES).map(([k, n]) => [k, k === 'count' ? '件数' : n])), pfSelect('props.aggItem', '集計する項目', pr.aggItem, [['', '（なし）'], ...items]))
     + pfArea('props.samples', 'サンプル値', pr.samples, { hint: GRAPH_SAMPLE_HINTS[pr.chart] || '（1 行に「分類, 値」を 1 組）', rows: 6 })
     + (pr.chart === 'gauge' ? pfText('props.target', '目標の値', pr.target, { hint: '（メーターの右の端）', placeholder: '例: 5,000' }) : '')
-    + (pr.chart === 'stacked' ? pfArea('props.series', '凡例の名前', pr.series, { hint: '（色ごとの名前。1 行に 1 つ。値1・値2 の順）', rows: 3 }) : '')
-    + pfText('props.unit', '値の単位', pr.unit, { placeholder: '例: 万円' });
+    + (GRAPH_SERIES_CHARTS.includes(pr.chart) ? pfArea('props.series', '凡例の名前', pr.series, { hint: '（色ごとの名前。1 行に 1 つ。値1・値2 の順）', rows: 3 }) : '')
+    + pfText('props.unit', '値の単位', pr.unit, { placeholder: '例: 万円' })
+    + (GRAPH_AXIS_CHARTS.includes(pr.chart)
+      ? pfText('props.yTitle', '縦軸ラベル', pr.yTitle, { hint: hbar ? '（分類の軸）' : GRAPH_VALUE_AXIS_HINT, placeholder: hbar ? '例: 担当者' : '例: 受注額' })
+        + pfText('props.xTitle', '横軸ラベル', pr.xTitle, { hint: hbar ? GRAPH_VALUE_AXIS_HINT : '（分類の軸）', placeholder: hbar ? '例: 受注額' : '例: 月' })
+      : '')
+    + pfText('props.period', '集計期間', pr.period, { hint: pr.chart === 'metric' ? '（値の下に表示する）' : '（グラフの左上に表示する）', placeholder: '例: 2026年4月〜9月' });
 }
 
 // 部品の種類ごとの欄（仕様_細かい決めごと.md の「部品の細かい決めごと」）
@@ -21901,7 +21991,7 @@ function walkBack(fromHistory = false) {
   hideWalkMessage();
   renderWalk();
   const stage = $('#wk-stage');
-  if (stage && at.scroll) { stage.scrollTop = at.scroll.top; stage.scrollLeft = at.scroll.left; }
+  if (stage && at.scroll) { stage.scrollTop = at.scroll.top; stage.scrollLeft = at.scroll.left; walkTableScrollTo(stage, at.scroll.tables); } // 表の中の横の位置も戻す
   focusWalkStage();
   if (!fromHistory) backWalkHistory();
 }
@@ -21915,7 +22005,7 @@ function walkGoTo(at0, statusBefore = null, again = false) {
   const same = !again && JSON.stringify(walkAt(at)) === JSON.stringify(walkAt(walk)) && JSON.stringify(before) === JSON.stringify(walk.status);
   if (!same) {
     const stage = $('#wk-stage');
-    const scroll = stage ? { top: stage.scrollTop, left: stage.scrollLeft } : null;
+    const scroll = stage ? { top: stage.scrollTop, left: stage.scrollLeft, tables: walkTableScrollOf(stage) } : null; // tables: 表の中の横の位置（2026-12-21）
     // app: 戻った時に表示する Salesforce のアプリ（v2.1.0 の受入修正）
     // rec: 戻った時に開くレコード（再検査の N1）
     walk.trail.push({ ...walkAt(walk), ...(walk.app ? { app: walk.app } : {}), ...(scroll ? { scroll } : {}), rec: walkRecSnap() });
@@ -22907,8 +22997,20 @@ function walkDropKey(e) {
 function redrawWalk() {
   const stage = $('#wk-stage');
   const top = stage ? stage.scrollTop : 0, left = stage ? stage.scrollLeft : 0;
+  const tables = stage ? walkTableScrollOf(stage) : null;
   renderWalk();
-  if (stage) { stage.scrollTop = top; stage.scrollLeft = left; }
+  if (stage) { stage.scrollTop = top; stage.scrollLeft = left; walkTableScrollTo(stage, tables); }
+}
+// 表（テーブル・レコード一覧）の中の横のスクロールの位置（2026-12-21。列が表の幅に収まらない表は、表の中を横にスクロールする。CSS の #walk-root .ptbl-wrap）。
+// アイテムの id → scrollLeft（0 の表は持たない）。描き直した時（redrawWalk。列のボタン・値を選んだ時など）と［← 戻る］（walkBack）で、同じ位置に戻す
+const walkTableScrollOf = (stage) => Object.fromEntries([...stage.querySelectorAll('.part[data-part-id] > .ptbl-wrap')]
+  .filter((w) => w.scrollLeft > 0).map((w) => [w.parentElement.dataset.partId, w.scrollLeft]));
+function walkTableScrollTo(stage, pos) {
+  if (!pos || !Object.keys(pos).length) return;
+  stage.querySelectorAll('.part[data-part-id] > .ptbl-wrap').forEach((w) => {
+    const x = pos[w.parentElement.dataset.partId];
+    if (x > 0) w.scrollLeft = x;
+  });
 }
 
 // ── 選んだ値で分かれるルート（props.routes）──
@@ -23104,7 +23206,10 @@ function onWalkWheel(e) {
   const stage = e.shiftKey && !e.deltaX && e.deltaY && e.target.closest ? e.target.closest('#wk-stage') : null;
   if (!stage) return;
   e.preventDefault();
-  stage.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  // 表の上では、表の中を横に送る（列が表の幅に収まらない表。2026-12-21）。表の端まで送った後は、帯の下の欄を送る
+  const wrap = e.target.closest('.part[data-part-id] > .ptbl-wrap');
+  const room = wrap && !wrap.closest('.sc-under') && (e.deltaY < 0 ? wrap.scrollLeft > 0 : wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth);
+  (room ? wrap : stage).scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
 }
 
 // アイテムを押した時の動き。{ go: { designId, screenId } }（移動先の画面に切り替える）か { msg }（帯の下に表示する通知）。ボタン・リンクの文字でなければ null。
@@ -24521,13 +24626,15 @@ function walkKtRecordTitle(d) {
 const wkkNoteHtml = (scope, d) => `<div class="wkk-note wk-go"${wgo('design', d.id, 'detail')} title="${esc(d.name)}">${wkkAppIc(walkDesignColor(scope, d), 'wkk-note-ic')}`
   + `<div class="wkk-note-b"><b>${esc(walkKtRecordTitle(d))}</b><small>${esc(d.name)}</small><p>レコードが追加されました。</p><time>${WKK_TIME}　by ユーザー名</time></div></div>`;
 // ポータル（5-2）。カバー画像の帯の下に 2 列（左 約 6 割に［お知らせ］［通知］、右 約 4 割に［未処理］［スペース］［アプリ］）。
-// 通知は画面設計ごとに 1 件（最大 6 件。押すと詳細の画面）。未処理はステータスの項目がある画面設計で、ない時は部位ごと描かない（実際の画面と同じ）
+// 通知は、詳細の画面がある画面設計ごとに 1 件（最大 6 件。押すと詳細の画面）。未処理はステータスの項目がある画面設計で、ない時は部位ごと描かない（実際の画面と同じ）
 function walkKtPortalHtml(scope, at = {}) {
   const C = WKK_COLORS, K = WKK_CARD_I;
   const info = wkkCard('wkk-c-info', C.notice, K.notice, 'お知らせ',
     `<div class="wkk-info"><p>■ ${esc(scope.label)} の試作品</p><p>スペースとアプリを押すと、その画面へ移ります。</p></div><div class="wkk-info-f"><span>${WKK_TIME}</span><span>ユーザー名</span></div>`,
     wkkAct('お知らせの編集', WKK_I.write));
-  const notes = scope.designs.slice(0, WKK_NOTE_MAX).map((d) => wkkNoteHtml(scope, d));
+  // 通知は、詳細の画面がある画面設計だけ（kintone の通知はレコードの詳細を開くもので、詳細の画面がない画面設計〔ダッシュボードなど〕には通知するレコードがない。
+  // 押しても移れない行を描かないため。2026-12-21。統括役の判断）
+  const notes = scope.designs.filter((d) => walkKindScreen(d, 'detail')).slice(0, WKK_NOTE_MAX).map((d) => wkkNoteHtml(scope, d));
   const bar = `<div class="wkk-note-bar"><span class="wkk-note-all wk-go"${wgoNone('通知の絞り込み')} title="通知の絞り込み"><span>すべて</span>${WKK_I.down}</span>`
     + `<span class="wkk-tab on">未読</span><span class="wkk-tab wk-go"${wgoNone('既読の通知')} title="既読の通知">既読</span></div>`;
   const notice = wkkCard('wkk-c-notice', C.bell, K.bell, '通知', bar + (notes.length ? `<div class="wkk-notes">${notes.join('')}</div>` : wkkNone('未読の通知はありません')));
@@ -27808,8 +27915,14 @@ function aiPick(list, ref, what, { nameOf = (x) => x.name, candidate = (x) => ({
   const hits = list.filter((x) => cleanName(nameOf(x)) === name);
   if (hits.length === 1) return hits[0];
   if (hits.length > 1) throw new AiRefusal('ambiguous', `「${key}」という${what}が ${hits.length} つあります。id で指してください。`, { candidates: hits.map(candidate) });
+  // id の先頭の部分（例 d-f0048778。AI が長い id を縮めて書いた時）。1 つだけに当たる時は、それを指す（2026-12-21。別セッションの報告）
+  const byHead = aiIdHead(key) ? list.filter((x) => typeof x.id === 'string' && x.id.startsWith(key)) : [];
+  if (byHead.length === 1) return byHead[0];
+  if (byHead.length > 1) throw new AiRefusal('ambiguous', `「${key}」で始まる id の${what}が ${byHead.length} つあります。id を全部書いてください。`, { candidates: byHead.map(candidate) });
   throw new AiRefusal('not_found', `「${key}」という${what}は見つかりません。`);
 }
+// id の先頭の部分として読む文字か（「d-」「s-」などの印と、英数字 4 字以上。名前と取り違えないため、空白と日本語を含むものは読まない）
+const aiIdHead = (key) => /^[a-z]+-[0-9a-z][0-9a-z-]{3,}$/i.test(key);
 // 画面設計・システム。一覧にあるものを先に探し、なければごみ箱を探す。write のとき、ごみ箱のものは断る（人に一覧へ戻してもらう）
 function aiPickLiveFirst(list, ref, what, write) {
   const cand = (x) => ({ id: x.id, name: x.name, updatedAt: x.updatedAt, ...(x.trashedAt ? { trashed: true } : {}) });
@@ -28161,11 +28274,17 @@ const AI_PROP_NOTES = {
       + 'ステータスを通さない記録の行のボタン（例 取り消し）に使う',
   },
   graph: {
-    chart: `グラフの種類: ${Object.keys(CHART_NAMES).map((k) => `"${k}"（${CHART_NAMES[k]}）`).join('・')}。ダッシュボードの数字は "metric"、目標に対する達成は "gauge"、段階ごとの件数は "funnel"`,
+    chart: `グラフの種類: ${Object.keys(CHART_NAMES).map((k) => `"${k}"（${CHART_NAMES[k]}）`).join('・')}。ダッシュボードの数字は "metric"、目標に対する達成は "gauge"、段階ごとの件数は "funnel"。`
+      + '比較の相手（目標と実績・今年と前年）と並べる時は、"grouped"（系列の棒を横に並べる）か、series を 2 つ以上書いた "line"（系列ごとに線を描く）にする（"stacked" は値を積み上げるので、比較には使わない）',
     byItem: '分類する項目（項目名か id）', byUnit: '分け方（例 "月ごと"）',
     agg: `集計方法: ${Object.keys(AGG_NAMES).map((k) => `"${k}"（${AGG_NAMES[k]}）`).join('・')}`, aggItem: '集計する項目（項目名か id）',
-    samples: 'サンプル値（1 行に「分類, 値」。"metric"・"gauge" は 1 行目の値だけを描く。"stacked" は 1 行に「分類, 値1, 値2…」で、値に桁の区切りのカンマを書かない）', unit: '値の単位（例 "万円"）',
-    target: 'メーター（"gauge"）の目標の値（数字の文字。右の端になり、「目標 N の P%」を出す）', series: '積み上げ棒（"stacked"）の凡例の名前（1 行に 1 つの文字。値1・値2 の順）',
+    samples: 'サンプル値（1 行に「分類, 値」。"metric"・"gauge" は 1 行目の値だけを描く。"stacked"・"grouped" と、series を 2 つ以上書いた "line" は 1 行に「分類, 値1, 値2…」で、値に桁の区切りのカンマを書かない）',
+    unit: '値の単位（例 "万円"）。軸のあるグラフでは、値の軸のラベルの後ろに「（万円）」で表示する',
+    target: 'メーター（"gauge"）の目標の値（数字の文字。右の端になり、「目標 N の P%」を出す）',
+    series: '凡例の名前（1 行に 1 つの文字。値1・値2 の順）。"stacked"・"grouped"・"line" で使う。"line" は 2 つ以上書くと、samples を 1 行に「分類, 値1, 値2…」で読み、系列ごとに線を描く',
+    yTitle: '縦軸ラベル（例 "受注額"。2026-12-21）。"bar"・"line"・"stacked"・"grouped" は値の軸（後ろに unit を付けて表示する）、"hbar" は分類の軸。軸のないグラフでは表示しない',
+    xTitle: '横軸ラベル（例 "月"。2026-12-21）。"bar"・"line"・"stacked"・"grouped" は分類の軸、"hbar" は値の軸（後ろに unit を付けて表示する）。軸のないグラフでは表示しない',
+    period: '集計期間（例 "2026年4月〜9月"。2026-12-21）。グラフの左上（"metric" は値の下）に「集計期間：…」で表示する',
     notice: '押した時に表示する通知文（"" で外す。2026-12-17）。グラフを押した時の移動先（製品で開く元のレポート〔一覧〕）は、アイテムの to に書く（画面・{ "back": true }・null。URL は書けない）',
   },
   search: { items: '検索する項目（項目名か id の配列）', button: '「検索」ボタンを表示する（true・false）' },
@@ -28298,6 +28417,7 @@ const KT_NO_FIELD_TYPES = ['recordHead', 'activity', 'tree', 'calendar', 'mail',
 // （kintone のヘルプと kintone.app.getReports の chartType で確かめた。2026-10-29）。じょうご・メーター・大きな数字はない
 const KT_CHART_NOTES = {
   stacked: 'kintone の縦棒グラフの表示モード「積み上げ」で作る。',
+  grouped: 'kintone の縦棒グラフの表示モード「集合」で作る。', // 2026-12-21
   funnel: 'kintone にじょうごグラフはないので、横棒グラフで作るか、JavaScript かプラグインで作る。',
   gauge: 'kintone にメーターはないので、表（集計の値だけ）で作るか、JavaScript かプラグインで作る。',
   metric: 'kintone に大きな数字だけを出すグラフはないので、表（集計の値だけ）で作るか、JavaScript かプラグインで作る。',
@@ -32199,16 +32319,19 @@ const dataLocationFail = (res) => (res && res.error && res.error.message) || '�
 function dataLocationBodyHtml(info) {
   const kind = info.isDefault ? '既定の場所（このパソコンのアプリのデータのフォルダ）' : info.network ? '選んだフォルダ（ネットワークの共有フォルダ）' : '選んだフォルダ';
   return `
-    <p>画面設計のデータと資料のファイルを保存するフォルダです。保存先を変更すると、モックイメージメーカーを再起動します。</p>
+    <p>画面設計のデータ・資料のファイル・AI の出力を保存するフォルダです（既定の場所の時は、AI の出力をドキュメントに保存します）。保存先を変更すると、モックイメージメーカーを再起動します。</p>
     <table class="dl-table">
       <tr><th>今の保存先</th><td><div class="dl-path">${esc(info.dir)}</div><div class="hint">${esc(kind)}</div></td></tr>
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
       <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
+      ${info.ai ? `<tr><th>AI の出力</th><td>${esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
       <tr><th>合計</th><td>${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}</td></tr>
+      ${info.aiLeft ? `<tr><th>ドキュメントに残っている AI の出力</th><td>${esc(`${info.aiLeft.files} 件・${dataSizeText(info.aiLeft.bytes)}`)}<div class="dl-path-inline hint">${esc(info.aiLeft.dir)}</div></td></tr>` : ''}
     </table>
     <div class="dl-buttons">
       <button class="btn" data-dl="choose">保存先を変更する…</button>
       <button class="btn" data-dl="default"${info.isDefault ? ' disabled' : ''}>既定の場所に戻す</button>
+      ${info.aiLeft ? '<button class="btn" data-dl-ai="move">AI の出力を保存先へ移す…</button>' : ''}
     </div>
     <div class="hint">既定の場所: <span class="dl-path-inline">${esc(info.defaultDir)}</span></div>`;
 }
@@ -32219,6 +32342,7 @@ async function openDataLocationDialog() {
   if (!res || !res.ok) { toast(dataLocationFail(res)); return; }
   if (isDialogOpen()) return;
   let picked = null; // 保存先を決めたら、このウィンドウを閉じてから確認のウィンドウを開く
+  let moveAi = false; // ［AI の出力を保存先へ移す…］を押したら、このウィンドウを閉じてから確認のウィンドウを開く
   await showDialog({
     title: 'データの保存先',
     width: 640,
@@ -32235,15 +32359,50 @@ async function openDataLocationDialog() {
         picked = r;
         $('[data-dlg="cancel"]', modal).click();
       }));
+      const ai = $('[data-dl-ai]', modal);
+      if (ai) ai.addEventListener('click', () => { moveAi = true; $('[data-dlg="cancel"]', modal).click(); });
     },
   });
   if (picked) await confirmDataLocation(res, picked);
+  else if (moveAi) await confirmMoveAiOutput(res);
+}
+// ドキュメントに残っている AI の出力を、データの保存先の「AI の出力」へ移す確認のウィンドウ（2026-12-21。元を削除するので最初のフォーカスは［キャンセル］）
+function confirmMoveAiOutput(info) {
+  return showDialog({
+    title: 'AI の出力を移す',
+    width: 600,
+    okLabel: '移す',
+    okClass: 'danger',
+    body: `<p>ドキュメントに残っている AI の出力（${esc(`${info.aiLeft.files} 件・${dataSizeText(info.aiLeft.bytes)}`)}）を、次のフォルダへ移します。</p>
+      <div class="dl-path">${esc(info.ai.dir)}</div>
+      <p>コピーしてファイルの数と大きさを照らし合わせた後、元のフォルダ（${esc(info.aiLeft.dir)}）を削除します。同じ名前のファイルは「名前 (2)」のように名前を変えて入れます。</p>
+      ${info.network ? '<p class="hint">ネットワークの共有フォルダへコピーするため、時間がかかります。コピーが終わるまで、モックイメージメーカーを終了しないでください。</p>' : ''}
+      <div class="dl-progress" id="dl-progress" hidden></div>`,
+    collect: async (modal) => {
+      if (dataMoving) return { keepOpen: true };
+      dataMoving = true;
+      const buttons = [...modal.querySelectorAll('.modal-actions button')];
+      buttons.forEach((b) => { b.disabled = true; });
+      const progress = $('#dl-progress', modal);
+      progress.hidden = false;
+      progress.textContent = 'AI の出力を移しています…';
+      window.dataLocationAPI.onProgress((p) => {
+        progress.textContent = `コピーしています… ${p.done}／${p.total} 件（${dataSizeText(p.bytes)}／${dataSizeText(p.totalBytes)}）`;
+      });
+      const res = await window.dataLocationAPI.moveAi();
+      dataMoving = false;
+      buttons.forEach((b) => { b.disabled = false; });
+      if (!res || !res.ok) return { error: dataLocationFail(res) };
+      toast(res.removed ? `AI の出力（${res.files} 件）を移しました。` : `AI の出力（${res.files} 件）を移しました。元のフォルダ（${res.from}）を削除できなかったため、エクスプローラーで削除してください。`);
+      return true;
+    },
+  });
 }
 // 確認のウィンドウ。移す時は危ない操作なので、最初のフォーカスを［キャンセル］に置く（okClass 'danger'）
 function confirmDataLocation(info, picked) {
   const move = !picked.hasData;
   const body = move
-    ? `<p>今のデータ（画面設計のデータと資料。${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}）を、次のフォルダへ移します。</p>
+    ? `<p>今のデータ（画面設計のデータと資料${info.isDefault && info.ai && info.ai.files ? '・ドキュメントの AI の出力' : ''}。${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}）を、次のフォルダへ移します。</p>
        <div class="dl-path">${esc(picked.target)}</div>
        ${info.network
     ? `<p>移した後、モックイメージメーカーを再起動します。元のフォルダ（${esc(info.dir)}）はネットワークの共有フォルダで、ほかのパソコンでも使う可能性があるため、元のフォルダのデータは残します。</p>`

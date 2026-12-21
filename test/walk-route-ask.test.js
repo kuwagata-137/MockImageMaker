@@ -148,3 +148,22 @@ test('巡回ツール: 操作のボタンのウィンドウの選択肢を全部
   assert.deepEqual([...new Set(r.deadEnds.filter((x) => x.label === '保存').map((x) => x.screen))], ['備品管理／備品の追加']);
   assert.deepEqual([r.deadEnds.length, r.pageErrors.length], [check.deadEnds.length, 0], r.deadEnds.map((x) => `${x.screen} ${x.kind} ${x.label}`).join(' / '));
 });
+
+// 試験役の報告（2026-12-21）: kintone のホーム画面（ポータル）の通知の行は、画面設計の詳細の画面へ移る。詳細の画面がない画面設計（備品管理）の行を押すと、
+// 知らせて移らなかった。通知は、詳細の画面がある画面設計の行だけを表示する（統括役の判断。kintone の通知はレコードの詳細を開くため）
+test('kintone のポータルの通知: 詳細の画面がない画面設計（備品管理）の行は表示しない。操作確認用 HTML も同じ', async (t) => {
+  const { a, api } = await boot(t);
+  const noteIds = (doc) => [...doc.querySelectorAll('#wk-stage .wkk-c-notice [data-wgo="design"]')].map((el) => el.dataset.id);
+  api.startSystemWalk('kintone');
+  await settle();
+  assert.deepEqual(noteIds(a.document), ['d-req'], '申請管理（詳細の画面がある）だけ');
+  assert.ok([...a.document.querySelectorAll('#wk-stage .wkk-c-app [data-wgo="design"]')].some((el) => el.dataset.id === 'd-goods'), 'アプリの一覧には、備品管理も表示する');
+  const html = api.buildWalkHtml(api.store.state, 'kintone');
+  a.close();
+  const w = bootApp({ html, url: 'https://localhost/vendor/kintone_操作確認.html' });
+  t.after(() => w.close());
+  await w.api();
+  await settle();
+  assert.ok(w.document.querySelector('#walk-root'), '操作確認用 HTML は、操作確認モードで開く');
+  assert.deepEqual(noteIds(w.document), ['d-req'], '操作確認用 HTML のポータル');
+});
