@@ -138,6 +138,7 @@ test('抜け道 1: 根拠が正しくても、指示文にない言葉のある�
     ['今後の画面削除は必須', ['削除']],
     ['日付の項目は 필수 にする', ['필수']],
     ['日付の項目は消す', ['消']],
+    ['日付の項目は必須にしない', ['しない']],
     ['日付の項目は必須にし、赤にする', ['赤']],
   ];
   for (const [text, words] of bad) {
@@ -145,7 +146,7 @@ test('抜け道 1: 根拠が正しくても、指示文にない言葉のある�
     assert.equal(r.ok, false, text);
     assert.equal(r.error.code, 'not_in_instruction', text);
     words.forEach((w) => assert.ok(r.error.message.includes(`「${w}」`), `${text}: ${r.error.message}`));
-    assert.match(r.error.message, /指示文の言葉だけで書き直してください/);
+    assert.match(r.error.message, /書き直してください/);
   }
   assert.equal((await learn(memory, run, 'かならずけすこと')).error.code, 'not_in_instruction', '照合できる言葉のない文は、指示文にそのままある時だけ登録する');
   assert.deepEqual([run.slots, run.notLearned], [0, []]);
@@ -163,6 +164,7 @@ test('普通の指示: 時期の言葉・適用範囲の名前・全角と半角
     ['次からＰＤＦの用紙はＡ４にして', 'pdf の用紙は A4 にする', 'common'],
     ['吹き出しは\n敬語で書いて', '説明文の吹き出しは、敬語で書く', 'text'],
     ['以後、色は赤にして', '色は赤にして', 'common'],
+    ['これからは、敬語を使わないで', '敬語は使わない', 'text'],
   ];
   for (const [said, text, scope] of cases) {
     const r = await learn(memory, say(createRuns(), said), text, { scope });
@@ -195,26 +197,28 @@ test('語の置き換え: 直した後の語は、開いている画面設計の
 test('矛盾する決まり: 登録済み・有効・同じ適用範囲か「共通」の決まりだけを、3 件まで受け付ける。外れた id があれば保存しない', async (t) => {
   const { memory } = tmp(t);
   const add = (scope, text) => memory.add({ scope, text });
-  const item = await add('item', 'a');
-  const common = await add('common', 'b');
-  const screen = await add('screen', 'c');
-  const off = await add('item', 'd');
+  const item = await add('item', '日付は必須にしない');
+  const common = await add('common', '必須の印は使わない');
+  const screen = await add('screen', '日付は右に置く');
+  const off = await add('item', '日付は西暦にする');
+  const other = await add('item', '金額は税込にする');
   await memory.setEnabled({ id: off.id, rev: off.rev, enabled: false });
-  const more = [await add('item', 'e'), await add('item', 'f')];
+  const more = [await add('item', '日付を先に置く'), await add('item', '日付は和暦にする')];
   const run = say(createRuns(), '以後、日付の項目は必須にして');
   const reg = (conflictsWith) => learn(memory, run, '日付の項目は必須にする', { conflictsWith });
-  for (const [ids, re] of [[[screen.id], /適用範囲が違います/], [[off.id], /無効です/], [['mffffffffffff'], /登録されていません/], [[item.id, screen.id], /適用範囲が違います/], [[item.id, common.id, ...more.map((r) => r.id)], /3 件まで/]]) {
+  for (const [ids, re] of [[[screen.id], /適用範囲が違います/], [[off.id], /無効です/], [[other.id], /共通の言葉がない/], [['mffffffffffff'], /登録されていません/], [[item.id, screen.id], /適用範囲が違います/], [[item.id, common.id, ...more.map((r) => r.id)], /3 件まで/]]) {
     const r = await reg(ids);
     assert.equal(r.ok, false, String(re));
     assert.equal(r.error.code, 'bad_conflict');
     assert.match(r.error.message, re);
   }
-  assert.equal((await memory.list()).rules.length, 6, '外れた時は保存しない');
+  assert.equal((await memory.list()).rules.length, 7, '外れた時は保存しない');
   assert.equal(run.slots, 0);
   const ok = await reg([item.id, common.id, item.id]);
   assert.deepEqual(ok.result.registered.conflicts.map((c) => c.id), [item.id, common.id]);
-  // 新しい決まりを優先する仕様は変えない
-  assert.deepEqual((await memory.list()).rules.filter((r) => r.status === 'suspended').map((r) => r.id), [item.id, common.id]);
+  // 新しい決まりを優先する仕様は変えない。ただし、適用範囲の狭い決まりは「共通」の決まりを止めない（ほかの範囲でも適用されなくなるため）
+  assert.deepEqual((await memory.list()).rules.filter((r) => r.status === 'suspended').map((r) => r.id), [item.id]);
+  assert.deepEqual((await memory.list()).conflicts.map((c) => c.older.id), [item.id, common.id], '止めない時も、矛盾として並べて選んでもらう');
 });
 
 test('抜け道 2: 設計ノート・業務フロー図・スイムレーン図・資料の一覧を読んだ指示では登録しない。画面設計を読んだだけなら登録できる', async (t) => {
@@ -552,4 +556,14 @@ test('AI メモリを読んでいる間の中止と次の送信: 起動せずに
   await w.send({ runId: 'r3', text: 'x' });
   await waitFor(() => w.events.some((e) => e.runId === 'r3' && e.type === 'done'));
   assert.match(w.events.find((e) => e.runId === 'r3' && e.type === 'progress').text, /AI メモリを読めないため/);
+});
+
+test('否定の食い違い: 指示文の否定を落とした決まりは登録しない。根拠に、否定のある別の部分を含めなければ登録できる', async (t) => {
+  const { memory } = tmp(t);
+  const run = say(createRuns(), '以後、見出しは消さないで。日付の項目は必須にして');
+  const dropped = await learn(memory, run, '見出しは消す', { evidence: '見出しは消さないで' });
+  assert.deepEqual([dropped.ok, dropped.error && dropped.error.code], [false, 'not_in_instruction']);
+  assert.match(dropped.error.message, /否定/);
+  assert.equal((await learn(memory, run, '見出しは消さない', { evidence: '見出しは消さないで' })).ok, true);
+  assert.equal((await learn(memory, run, '日付の項目は必須にする', { evidence: '日付の項目は必須にして' })).ok, true);
 });

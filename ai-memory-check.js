@@ -1,8 +1,9 @@
 // ai-memory-check.js — AI が登録しようとする決まりを、今回送った指示文と照合する処理（v2.2.0 段階 6。ai-memory-runs.js が使う）
 // - evidenceIn: 根拠にした指示文が、今回送った指示文に含まれるか
 // - outsideWords: 決まりの言葉のうち、今回送った指示文にないもの。資料や画面設計の文章が、正しい根拠を添えて登録されるのを防ぐ
-// ひらがなは照合しないので、語尾だけを変えて意味を逆にした文（「必須にする」→「必須にしない」など）は見つけられない。
-// そのため、根拠にした指示文（evidence）を決まりと一緒に保存し、利用者が並べて確認できるようにしている
+// - negationProblem: 決まりと指示文で、否定（「しない」など）の有無が食い違うか。「必須にする」が「必須にしない」として登録されるのを防ぐ
+// - sharesWord: 2 つの決まりに共通の言葉があるか。関係のない決まりを「矛盾する決まり」にして、適用を止めるのを防ぐ
+// 否定のほかのひらがなは照合しないので、ひらがなだけで意味を変えた文は見つけられない。そのため、根拠にした指示文（evidence）を決まりと一緒に保存し、利用者が並べて確認できるようにしている
 'use strict';
 
 const M = require('./ai-memory-files');
@@ -49,4 +50,20 @@ function outsideWords(said, text) {
   return [...out];
 }
 
-module.exports = { evidenceIn, evidenceExcerpt, outsideWords, squash, EVIDENCE_MIN, EVIDENCE_KEEP, FREE_WORDS };
+// 否定の言葉のうち、ひらがなの物（「禁止」「不要」のような漢字の言葉は、outsideWords が照合する）
+const NEGATION_RE = /ない|なく|なかっ|ません|ずに|せず|やめ/;
+const negates = (s) => NEGATION_RE.test(squash(s));
+// 指示文 said にない否定を決まり text に書いた時は 'added'、根拠 evidence にある否定を決まりから落とした時は 'dropped'、食い違いがなければ null
+function negationProblem(said, evidence, text) {
+  if (negates(text)) return negates(said) ? null : 'added';
+  return negates(evidence) ? 'dropped' : null;
+}
+
+// 決まりの言葉（ひらがな以外。適用範囲の名前と時期の言葉を除く）
+const contentWords = (text) => (M.cleanText(text).normalize('NFKC').match(WORD_RE) || []).flatMap((w) => w.split(FREE_RE)).filter(Boolean).map(fold);
+const sharesWord = (a, b) => {
+  const other = contentWords(b);
+  return contentWords(a).some((w) => other.some((o) => o.includes(w) || w.includes(o)));
+};
+
+module.exports = { evidenceIn, evidenceExcerpt, outsideWords, negationProblem, sharesWord, squash, EVIDENCE_MIN, EVIDENCE_KEEP, FREE_WORDS };

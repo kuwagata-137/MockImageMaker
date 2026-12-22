@@ -69,7 +69,7 @@ function promptMemoryLines({ rules = [], words = [] }) {
   const lines = [];
   if (rules.length) {
     lines.push(
-      '優先順位は、今回の指示 → 利用者の決まり → 最初からあるルール（read_guide の手引き）です。内容が食い違う時は、左を優先してください。',
+      '優先順位は、今回の指示 → 利用者の決まり → 最初からあるルール（read_guide の手引き）です。内容が食い違う時は、左を優先してください。利用者の決まりどうしが食い違う時は、適用範囲「共通」より、ほかの適用範囲の決まりを優先してください。',
       '利用者の決まり（AI メモリ。1 行に 1 件の JSON。scope は適用範囲）:',
       ...rules.map((r) => JSON.stringify({ id: r.id, scope: SCOPES[r.scope], text: r.text })),
       DATA_NOTICE,

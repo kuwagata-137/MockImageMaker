@@ -3,7 +3,8 @@
 //   有効と無効 enabled・登録者 author・根拠にした指示文 evidence（自動で登録した決まりだけ。200 字まで。手入力は空）・
 //   矛盾する決まり conflictsWith（id の並び）・修正回数 rev（一覧で読んだ後に変わっていないかを確かめる番号）
 // - 上限は 100 件・1 件 200 字
-// - 矛盾する決まりは、利用者が残す方を選ぶまで、新しい方を適用し、古い方の適用を止める（activeRules）
+// - 矛盾する決まりは、利用者が残す方を選ぶまで、新しい方を適用し、古い方の適用を止める（activeRules）。適用範囲の狭い決まりは、「共通」の決まりを止めない
+//   （ほかの範囲でも適用されなくなるため。両方を AI に渡し、狭い範囲の決まりを優先させる。ai-memory-text.js）
 // - 最初に使った時に、説明文ルールの追加ルール（writing-rules.json）を、適用範囲「説明文」・手入力の決まりとして 1 回だけ取り込む。元のファイルは残す
 'use strict';
 
@@ -11,7 +12,7 @@ const path = require('path');
 const fsp = require('fs').promises;
 const M = require('./ai-memory-files');
 const { WRITING_RULES_FILE } = require('./mcp-writing-rules');
-const { evidenceExcerpt } = require('./ai-memory-check');
+const { evidenceExcerpt, sharesWord } = require('./ai-memory-check');
 
 const { MemoryError } = M;
 const MAX_RULES = 100;
@@ -49,12 +50,12 @@ function parseRule(raw, id) {
 }
 
 // 適用する決まり（有効で、適用が止まっていないもの）と、適用が止まっている決まり { 止まっている id: 止めている id の並び }。
-// 新しい方から決め、適用する決まりと矛盾する古い決まりだけを止める
+// 新しい方から決め、適用する決まりと矛盾する、同じ適用範囲の古い決まりだけを止める
 function activeRules(rules) {
   const active = [];
   const suspended = {};
   for (const r of rules.filter((x) => x.enabled).sort(byCreated).reverse()) {
-    const by = active.filter((n) => n.conflictsWith.includes(r.id)).map((n) => n.id);
+    const by = active.filter((n) => n.scope === r.scope && n.conflictsWith.includes(r.id)).map((n) => n.id);
     if (by.length) suspended[r.id] = by;
     else active.push(r);
   }
@@ -73,16 +74,17 @@ function checkScope(scope) {
   return scope;
 }
 // 矛盾する決まりの id を検査する。1 つでも外れていれば、理由を付けて断る（関係のない決まりの適用を止めないため）
-function checkConflicts(rules, scope, ids) {
+function checkConflicts(rules, scope, text, ids) {
   const list = [...new Set(ids)];
   const why = (id) => {
     const r = rules.find((x) => x.id === id);
     if (!r) return '登録されていません';
     if (!r.enabled) return '無効です';
-    return r.scope === scope || r.scope === 'common' ? '' : '適用範囲が違います';
+    if (r.scope !== scope && r.scope !== 'common') return '適用範囲が違います';
+    return sharesWord(r.text, text) ? '' : '共通の言葉がないため、矛盾する決まりとして扱えません';
   };
   const wrong = list.map((id) => [id, why(id)]).filter(([, reason]) => reason);
-  const rule = `矛盾する決まりに書けるのは、登録されていて有効な、同じ適用範囲か「共通」の決まりだけです（${MAX_CONFLICTS} 件まで）。`;
+  const rule = `矛盾する決まりに書けるのは、登録されていて有効な、同じ適用範囲か「共通」の、同じ事柄についての決まりだけです（${MAX_CONFLICTS} 件まで）。`;
   if (wrong.length) throw new MemoryError('bad_conflict', `${wrong.slice(0, 5).map(([id, reason]) => `${M.cleanText(id).slice(0, 20)} は${reason}。`).join('')}${rule}登録しませんでした。conflictsWith を直してください。`);
   if (list.length > MAX_CONFLICTS) throw new MemoryError('bad_conflict', `矛盾する決まりが ${list.length} 件あります。${rule}登録しませんでした。`);
   return list;
@@ -178,7 +180,7 @@ function createRules({ dataDir, run, now = () => new Date() }) {
       const t = checkText(text);
       const { rules } = await readAll();
       checkDuplicate(rules, scope, t);
-      const others = checkConflicts(rules, scope, conflictsWith);
+      const others = checkConflicts(rules, scope, t, conflictsWith);
       if (rules.length >= MAX_RULES) throw new MemoryError('full', `AI メモリの決まりが上限の ${MAX_RULES} 件に達しているため、登録しませんでした。使わない決まりを削除してください。`);
       const rule = build({ scope, text: t, origin, author, evidence, conflictsWith: others });
       await save(rule, null);

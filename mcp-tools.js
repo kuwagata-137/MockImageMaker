@@ -374,8 +374,10 @@ const MATERIAL_ORIGIN = {
   edit_process: false, add_revision: false, restore_revision: false,
   // アプリの名前・説明・件数、アプリ相関図（MPD からは作れない）、操作確認の結果
   list_systems: false, create_system: false, add_to_system: false, remove_from_system: false, get_app_relation: false, set_app_relation: false, check_walkthrough: false,
+  // 変更を断る時の文に、スイムレーン図の役割名・設計ノートの文が入ることがあるもの
+  set_swimlane: true, update_notes: true,
   // 返事が、id・件数・進捗・出力したファイルの場所だけのもの
-  set_swimlane: false, update_notes: false, set_stage: false, export_design: false, export_system_doc: false, export_walkthrough: false, register_memory: false,
+  set_stage: false, export_design: false, export_system_doc: false, export_walkthrough: false, register_memory: false,
   // モックイメージメーカーに最初からある文
   read_guide: false, get_catalog: false,
 };

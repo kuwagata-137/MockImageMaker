@@ -9,7 +9,7 @@
 const crypto = require('crypto');
 const M = require('./ai-memory-files');
 const { SCOPES, checkScope } = require('./ai-memory-rules');
-const { evidenceIn, evidenceExcerpt, outsideWords, squash, EVIDENCE_MIN } = require('./ai-memory-check');
+const { evidenceIn, evidenceExcerpt, outsideWords, negationProblem, squash, EVIDENCE_MIN } = require('./ai-memory-check');
 const { returnsMaterial } = require('./mcp-tools');
 
 const { MemoryError } = M;
@@ -94,6 +94,12 @@ async function registerMemory({ args, run, memory }) {
       if (outside.length) {
         const shown = outside.slice(0, 10).map((w) => `「${[...w].slice(0, 40).join('')}」`).join('');
         throw new MemoryError('not_in_instruction', `登録する決まりに書かれた${shown}が、今回送られた指示文にないため、登録しませんでした。指示文の言葉だけで書き直してください。`);
+      }
+      const negation = negationProblem(run.text, a.evidence, a.text);
+      if (negation) {
+        throw new MemoryError('not_in_instruction', negation === 'added'
+          ? '登録する決まりに、今回送られた指示文にない否定（「しない」など）があるため、登録しませんでした。指示文と同じ意味で書き直してください。'
+          : 'evidence の文にある否定（「しない」など）が、登録する決まりにないため、登録しませんでした。指示文と同じ意味で書き直すか、evidence には、決まりの根拠になる部分だけを写してください。');
       }
     }
     if (word && !squash(run.text).includes(squash(a.from) || '\n')) throw new MemoryError('no_evidence', '直す前の語 from が、今回送られた指示文に含まれていないため、登録しませんでした。');
