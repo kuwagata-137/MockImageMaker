@@ -95,6 +95,7 @@ Windows のデスクトップアプリ（Electron）として作り、インス�
 | `materials-main.js`・`material-*.js` | 資料の置き場（`<userData>/data/files/`）と IPC・資料を読む部品（文字・画像・PDF・Word・Excel） |
 | `bdm-*.js` | MPD（MultipurposeDiagramMaker で保存した HTML）の読み取り（read_material の要約とスイムレーン図の案）と、スイムレーン図を MPD に出力する HTML の組み立て（第 11 段階） |
 | `mcp-*.js` | AI の入口 `mcp-server.js`（MCP・stdio）と、道具の名前と説明・入力の形・手引き |
+| `ai-sidebar-*.js`・`ai-memory-*.js` | AI サイドバー（使う人の Claude Code を起動し、返事を読む）と、AI メモリ（利用者の決まりと語の置き換えの保存・登録の条件） |
 | `automation*.js` | AI の入口と main とページをつなぐ名前付きパイプ・画像と出力・タスクトレイ・登録の文 |
 | `manual/` | 人向けの使用説明書。原稿 `作成ツール/content.js` から `npm run manual` で `manual.html`（「ヘルプ > 使い方」で開く）と Word の別冊を作る。画像は `npm run manual:shoot` |
 | `test/` | `npm test`（node --test と jsdom。`test/harness.js` がアプリを起動する） |
