@@ -658,6 +658,29 @@ test('並べ直した時: 同じ項目とボタンを置き直した分は、配
   assert.match(badge(env, run3), /^元に戻しました/);
 });
 
+test('並べ直した時の画面の印: 位置が変わった同じアイテムは「AI が変更した」、新しく置いたアイテムは「AI が追加した」。［変更点を見る］も位置の変更として並べる', async (t) => {
+  const env = await boot(t);
+  const layout = (rows) => ({ design: 'd1', screen: '新規登録', mode: 'replace', layout: { columns: 1, rows } });
+  const tags = () => Object.fromEntries(env.$$('#stage .screen .part').map((el) => {
+    const part = env.design('d1').screens[0].parts.find((p) => p.id === el.dataset.partId);
+    return [env.design('d1').items.find((i) => i.id === part.itemId).name, text(el.querySelector('.ai-tag'))];
+  }));
+  const run = await env.send();
+  await env.ai('layout_screen', layout([[{ item: '顧客コード' }], [{ item: '区分' }], [{ item: '顧客名' }]]), run);
+  assert.deepEqual(tags(), { 顧客コード: '', 区分: 'AI が変更した', 顧客名: 'AI が変更した' }, '位置も大きさも番号も同じアイテムには、会話の一覧と同じく印を付けない');
+  // 同じ指示の 2 回目の並べ直し。印は、指示の前と比べた合計
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, run);
+  await env.ai('layout_screen', layout([[{ item: '顧客名' }], [{ item: '電話番号' }], [{ item: '区分' }], [{ item: '顧客コード' }]]), run);
+  env.end(run);
+  assert.deepEqual(tags(), { 顧客名: 'AI が変更した', 電話番号: 'AI が追加した', 区分: 'AI が変更した', 顧客コード: 'AI が変更した' });
+  assert.match(text(env.card(run).querySelector('.ais-changes')), /位置・大きさ・番号 3 個を変更した/);
+  env.$('[data-action="ai-show-changes"]').click();
+  await tick();
+  const table = text(env.$('#dialog-root .cg-wrap'));
+  assert.match(table, /位置変更/);
+  assert.equal((table.match(/削除/g) || []).length, (table.match(/吹き出し.*?削除/g) || []).length, table);
+});
+
 test('［元に戻す］の後の指示: 元に戻した指示を、次の送信で 1 回だけ伝える。一部だけ戻した時と、失敗した送信の後も正しく伝える', async (t) => {
   const env = await boot(t);
   const SID = '0b6e3c2a-1111-2222-3333-444455556666';
