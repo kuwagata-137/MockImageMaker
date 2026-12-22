@@ -212,7 +212,7 @@ test('stream-json の読み取り: ツールの使用・考えた文・ツール
     { type: 'progress', kind: 'text', text: '読みます。 次に直します。' },
     { type: 'progress', kind: 'tool', text: '項目を変更しています（edit_items）' },
   ]);
-  assert.equal(toolStep('mcp__mockimagemaker__export_design'), 'ツール「export_design」を実行しています');
+  assert.equal(toolStep('mcp__mockimagemaker__new_tool'), 'ツール「new_tool」を実行しています', '説明のない名前');
   assert.deepEqual(streamEvents({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content: [{ type: 'text', text: '前の版を見ているため' }] }, { type: 'tool_result', is_error: false, content: 'ok' }] } }),
     [{ type: 'progress', kind: 'warn', text: 'ツールがエラーを返しました（前の版を見ているため）' }]);
   assert.deepEqual(streamEvents({ type: 'result', subtype: 'success', is_error: false, result: '追加しました。', session_id: '0b6e3c2a-1111-2222-3333-444455556666' }),
