@@ -15453,12 +15453,14 @@ function renderSysMain(y) {
   const keep = same ? keepScroll(['#sys-view', '#sys-swim', '#sys-map']) : () => {};
   const focus = same ? keepSysFocus() : () => {};
   el.dataset.key = key;
-  swimEditor = null; // 図の上の文字の欄は、描き直すと消える（AI が書いたときなど）
+  const editor = same ? keepSwimEditor() : () => {}; // 図の上の文字の欄は、描き直すと消えるため、開き直す（v2.2.0 段階 4）
+  swimEditor = null;
   el.innerHTML = (y.relation ? REL_MAIN : isBizFlow(y) ? BIZ_MAIN : SYS_MAIN)[ui.sysPanel](y);
   markSwimState();
   if (isAppDiagramPanel()) { applyMapZoom(); updateAppMapTools(); } // アプリの図の倍率と手のひらツールの印（v2.0.0 #v2-3）
   keep();
   focus();
+  editor();
   if (ui.sysPanel === 'swimlane') fitSwimlaneFirst(y);
   if (isAppDiagramPanel() && !same) fitAppMapFirst();
   // 設計ノートの進み具合のメニューを開いたまま描き直した（AI が書いたときなど）: 作り直したボタンに合わせて置き直す
@@ -15765,10 +15767,12 @@ function zoomSwimlane(cmd) {
 function redrawSwimlane(y, sys = y) {
   const box = $('#sys-swim');
   if (!box) return;
+  const editor = keepSwimEditor();
   swimEditor = null;
   box.innerHTML = swimInnerHtml(y, sys);
   markSwimState();
   if (ui.swimPaste && swimMouse) drawSwimPasteGhost(swimMouse); // 貼り付けモードの薄い形を描き直す
+  editor();
 }
 // システムのスイムレーン図を、このアプリを開いてから初めて出すときの倍率。図の幅が真ん中の欄に収まらなければ、幅を合わせる倍率
 // （ただし 50% より小さくしない）、収まれば 100%（縦向きも幅だけで決める。q141）。欄の幅が分からない（0）ときは、まだ決めない
@@ -18873,7 +18877,7 @@ function openSwimEditor(kind, id) {
   input.setAttribute('aria-label', input.placeholder);
   Object.assign(input.style, { left: at.x + 'px', top: at.y + 'px', width: at.w + 'px' });
   host.appendChild(input);
-  swimEditor = { kind, id, input };
+  swimEditor = { kind, id, input, from: value };
   input.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229) return; // 日本語の変換中の Enter・Esc は、変換に任せる
     if (ev.key === 'Enter') { ev.preventDefault(); commitSwimEditor(); }
@@ -18938,6 +18942,22 @@ function syncSwimSideField(sw, attr, id, value) {
   document.querySelectorAll(`#sys-side [data-sw="${sw}"]`).forEach((el) => {
     if (el.dataset[attr] === id && el.value !== value) el.value = value;
   });
+}
+// 図の上の文字の欄を控え、図を描き直した後に同じ欄を開き直して、入力中の文字とカーソルを戻す関数を返す（AI の変更・拡大縮小と重なった時。v2.2.0 段階 4）。
+// 文字を変えていない時は、描き直した後の文字を表示する（AI が書いた文字を、前の文字で上書きしないため）
+function keepSwimEditor() {
+  const ed = swimEditor;
+  if (!ed) return () => {};
+  const text = ed.input.value;
+  const [a, b] = [ed.input.selectionStart, ed.input.selectionEnd];
+  return () => {
+    openSwimEditor(ed.kind, ed.id);
+    if (!swimEditor || text === ed.from) return;
+    const { input } = swimEditor;
+    input.value = text;
+    input.setSelectionRange(a, b);
+    onTyping(input, imeComposing);
+  };
 }
 function cancelSwimEditor() {
   const ed = swimEditor;
@@ -22383,10 +22403,12 @@ function nextZoom(dir, cur = ui.zoom) {
 function zoomAt(vx, vy, zoom) {
   const wrap = $('#canvas-wrap');
   const before = ui.zoom;
-  if (!wrap || zoom === before) return;
+  if (!wrap) return;
+  ui.zoomAuto = false; // 人が決めた倍率（今と同じ値を選んだ時も）は、中央の欄の大きさが変わっても保つ（refitScreen）
+  if (zoom === before) return;
   const cx = (vx + wrap.scrollLeft - stageOffsetX()) / before;
   const cy = (vy + wrap.scrollTop) / before;
-  Object.assign(ui, { zoom, zoomAuto: false }); // 人が変えた倍率は、中央の欄の大きさが変わっても保つ（refitScreen）
+  ui.zoom = zoom;
   applyZoom();
   wrap.scrollLeft = Math.max(0, stageOffsetX() + cx * zoom - vx);
   wrap.scrollTop = Math.max(0, cy * zoom - vy);

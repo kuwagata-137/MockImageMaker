@@ -213,3 +213,25 @@ test('AI が同じ画面設計を変更して右のパネルを描き直して�
   assert.equal($('#side-settings [data-field="screen-name"]').value, name);
   assert.notEqual(app.document.activeElement.dataset.field, 'screen-name');
 });
+
+test('AI が同じアプリを変更しても、アプリの画面の説明・工程の設定・図の上の文字の欄に入力中の文字が残る', async (t) => {
+  const { app, T, $, saved, input, focus } = await boot(t, systemState());
+  const ai = async (description) => assert.equal(plain(await T.aiDispatch('update_system', { system: 'y1', description }, { session: 's', client: 'claude-code' })).ok, true);
+  const texts = () => { const y = saved().systems[0]; return [y.swimlane.steps[0].text, y.swimlane.steps[0].memo]; };
+  const id = T.store.state.systems[0].swimlane.steps[0].id;
+  T.openSystem('y1', { panel: 'overview' });
+  input(focus('#sys-view [data-sy="name"]'), '新しい名前');
+  await ai('AI の説明 1');
+  assert.deepEqual([app.document.activeElement.dataset.sy, app.document.activeElement.value], ['name', '新しい名前']);
+  await wait();
+  assert.equal(saved().systems[0].name, '新しい名前');
+  T.openSystem('y1', { panel: 'swimlane' });
+  T.runCommand('sysStepSelect', id);
+  T.ui.stepSels = [id];
+  T.openSwimEditor('step', id);
+  input($('.swim-edit'), '図の上で入力');
+  await ai('AI の説明 2');
+  assert.equal($('.swim-edit') && $('.swim-edit').value, '図の上で入力');
+  await wait();
+  assert.equal(texts()[0], '図の上で入力');
+});

@@ -278,6 +278,9 @@ test('倍率: 人が変えた後は、一覧の固定・幅の変更・帯の表
   measure();
   T.runCommand('zoomFit');
   assert.equal(T.ui.zoom, 1);
+  T.runCommand('zoomReset');
+  assert.equal(T.ui.zoomAuto, false, '自動で 100% の時に倍率の数字を押しても、人が決めた倍率にする');
+  T.runCommand('zoomFit');
   size.width = 664;
   T.setSideWidth(400);
   assert.equal(T.ui.zoom, 0.5, '自動の間は合わせ直す（(664 - 24) ÷ 1280）');
