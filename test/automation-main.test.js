@@ -57,7 +57,7 @@ async function startAutomation(t, { win, background = false }) {
     await automation.stop();
     removeDir(dir);
   });
-  return { automation, quits: () => quits };
+  return { automation, quits: () => quits, dir };
 }
 
 test('人の窓を最小化しているだけなら、AI のつながりが 0 でも終わる時計を回さない', async (t) => {
@@ -135,12 +135,29 @@ test('AI の出力の既定のフォルダは「ドキュメント\\モックイ
 
   delete process.env.MIM_AI_EXPORT_DIR;
   assert.equal(createRenderFinisher({ app: app(true), renderer: {} }).exportDir(), expected, 'インストールした版の既定');
-  assert.deepEqual(asked, ['documents'], 'ドキュメントのフォルダを引く');
+  assert.ok(asked.includes('documents'), 'ドキュメントのフォルダを引く');
   assert.equal(createRenderFinisher({ app: app(false), renderer: {} }).exportDir(), expected, '開発版でも、環境変数がなければ既定');
 
   process.env.MIM_AI_EXPORT_DIR = path.join(ROOT, 'other-sample');
   assert.equal(createRenderFinisher({ app: app(true), renderer: {} }).exportDir(), expected, 'インストールした版は環境変数を読まない');
   assert.equal(createRenderFinisher({ app: app(false), renderer: {}, headless: true }).exportDir(), path.resolve(process.env.MIM_AI_EXPORT_DIR), '確かめ（headless）では環境変数で変わる');
+});
+
+// 2026-12-21: データの保存先を既定の場所から変えた時は、AI の出力を <データの保存先>\AI の出力 に書く（C ドライブを圧迫しないように）
+test('AI の出力のフォルダは、データの保存先が既定の場所でない時は <データの保存先>\\AI の出力', (t) => {
+  const saved = process.env.MIM_AI_EXPORT_DIR;
+  t.after(() => {
+    if (saved === undefined) delete process.env.MIM_AI_EXPORT_DIR;
+    else process.env.MIM_AI_EXPORT_DIR = saved;
+  });
+  delete process.env.MIM_AI_EXPORT_DIR;
+  fs.mkdirSync(path.join(ROOT, 'test-tmp'), { recursive: true });
+  const userData = fs.mkdtempSync(path.join(ROOT, 'test-tmp', 'ai-export-dir-'));
+  t.after(() => require('../data-folder').removeFolder(userData));
+  const dataDir = path.join(userData, '共有データ', 'モックイメージメーカー');
+  require('../data-location').writeLocation(userData, { dir: dataDir });
+  const app = { isPackaged: true, getPath: (name) => (name === 'documents' ? path.join(userData, 'Documents') : userData) };
+  assert.equal(createRenderFinisher({ app, renderer: {} }).exportDir(), path.join(dataDir, 'AI の出力'));
 });
 
 test('AI の入口の手引きと export_design の説明には、出力のフォルダの名前「AI の出力」が書いてある', () => {
@@ -226,4 +243,42 @@ test('export_bdm の仕上げ: 資料の窓口がなければ unavailable。bdmE
   assert.deepEqual(failed, noSteps);
   const thrown = await createRenderFinisher({ app, renderer: {}, headless: true, materials: { bdmExport: async () => { throw new Error('壊れた'); } } }).finish(bdmPage());
   assert.deepEqual([thrown.ok, thrown.error.code], [false, 'render_failed']);
+});
+
+// 版のずれの対策（2026-12-15。mcp-toolset.js）: toolset: true を名乗った入口に、hello の返事で自分のツールセットを渡す。
+// 入口が入力を確かめていない頼み（validate: true）は、ページへ送る前に、自分の mcp-tools.js の形で確かめる
+test('ツールセット: hello の返事で mcp-tools.js のツールの一覧と手引きを渡し、validate: true の依頼の入力を、ページへ送る前に確かめる', async (t) => {
+  const net = require('net');
+  const P = require('../automation-protocol');
+  const { TOOLS } = require('../mcp-tools');
+  const sent = [];
+  const win = fakeWindow();
+  win.webContents.send = (ch, msg) => sent.push([ch, msg]);
+  const { dir } = await startAutomation(t, { win });
+  let info = null;
+  for (let i = 0; i < 100 && !info; i++) {
+    info = P.readAutomationFile(dir);
+    if (!info) await delay(20);
+  }
+  assert.ok(info, 'automation.json ができる');
+  const socket = net.connect(info.pipe);
+  t.after(() => socket.destroy());
+  const inbox = [];
+  P.readLines(socket, (m) => inbox.push(m));
+  await new Promise((r) => socket.once('connect', r));
+  const next = async () => {
+    for (let i = 0; i < 200 && !inbox.length; i++) await delay(20);
+    return inbox.shift();
+  };
+  P.sendLine(socket, { type: 'hello', token: info.token, protocol: P.PROTOCOL, session: 's', client: 'c', version: '1.00', toolset: true });
+  const hello = await next();
+  assert.equal(hello.ok, true);
+  assert.deepEqual(hello.toolset.tools.map((x) => x.name), TOOLS.map((x) => x.name));
+  assert.equal(hello.toolset.version, '1.00');
+  assert.equal(typeof hello.toolset.guides.overview.text, 'string');
+  P.sendLine(socket, { id: 1, tool: 'list_designs', args: { quary: '顧客' }, validate: true });
+  const bad = await next();
+  assert.deepEqual([bad.ok, bad.error.code], [false, 'invalid_args']);
+  assert.match(bad.error.message, /^Input validation error: Invalid arguments for tool list_designs: .*quary/s);
+  assert.deepEqual(sent.filter(([ch]) => ch === 'ai:request'), [], 'ページへは送らない');
 });

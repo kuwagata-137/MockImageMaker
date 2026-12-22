@@ -83,7 +83,7 @@ test('最初の画面: システムの見出し名を押すと、システムの
   assert.equal(api.ui.systemId, REL);
   assert.equal(api.ui.sysPanel, 'swimlane', '最初はアプリ相関図');
   assert.equal($('#sys-title').textContent, 'kintone（システム）');
-  assert.equal(list(), '✎概要名前と説明⇶アプリ相関図工程なし◷履歴まだありませんアプリ3つ出張申請アプリ画面設計1つ承認アプリ画面設計1つ出張台帳アプリ画面設計1つ＋アプリを追加する');
+  assert.equal(list(), '✎概要名前と説明⇶アプリ相関図工程なし▶操作確認ホーム画面から◷履歴まだありませんアプリ3つ出張申請アプリ画面設計1つ承認アプリ画面設計1つ出張台帳アプリ画面設計1つ＋アプリを追加する');
   assert.equal($('#sys-view h3').textContent, 'アプリ相関図（kintone）');
   assert.equal($('#toolbar [data-action="export"]'), null, 'システムの画面には出力のボタンがない');
   // アプリの行を押すと、そのアプリの画面を開く
@@ -106,7 +106,7 @@ test('システムの画面の入口: 概要（名前は変更できない・説
   assert.equal(api.ui.sysPanel, 'swimlane');
   api.openSystemPanel('history');
   assert.match($('#sys-view').textContent, /まだ履歴はありません/);
-  assert.deepEqual($$('#sys-list .sys-entry').map((b) => b.dataset.panel), ['overview', 'swimlane', 'history']);
+  assert.deepEqual($$('#sys-list .sys-entry').map((b) => b.dataset.panel), ['overview', 'swimlane', 'walk', 'history']); // 操作確認は v2.1.0
 });
 
 // ── レーンとアプリ ──

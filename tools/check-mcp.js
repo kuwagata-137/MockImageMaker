@@ -4,8 +4,10 @@
 // （窓の × は、check-electron と同じく BrowserWindow.close() を inspector から呼んで再現する。ページの window.close() は close の知らせを通らないため）。
 //  A. 最初の頼みで、アプリを --background で起動する（かかった時間を出す）。画面設計を作って部品を並べると、designs.json に残る。
 //     画面の画像は長い辺が 1568 以下の PNG。出力（PDF・PNG・HTML）は MIM_AI_EXPORT_DIR に書き、同じ名前には番号を付ける。
-//     道具は 41 個。edit_process でステータスと操作を書き、移る先を持つボタンを並べると、get_flow で読め、get_view_image は PNG（長い辺が 1568 以下。第 8 段階）。
+//     道具は 43 個。edit_process でステータスと操作を書き、移る先を持つボタンを並べると、get_flow で読め、get_view_image は PNG（長い辺が 1568 以下。第 8 段階）。
 //     システムを作って役割・画面設計・スイムレーンを書くと、get_system・list_systems で読め、designs.json に残り、スイムレーン図の画像は PNG（第 9 段階）。
+//     そのアプリのシステム（Salesforce）の操作確認用 HTML を export_walkthrough で MIM_AI_EXPORT_DIR に書け、画面設計のないシステムは断られ、
+//     get_view_image（view "home"）のホーム画面の画像は PNG（v2.1.0 段階 D）。
 //     edit_items で kintone の欄を書くと、get_kintone_app が kintone の MCP サーバーに渡す形を返す（第 13 段階）。
 //     グループ枠・縦に重ねる形・レコードの見出しのボタンで画面を並べると、get_screen が inFrame を返し、get_kintone_app がグループ（GROUP）を返す（第 14 段階）。
 //     レコード一覧のかんばんと大きな数字・メーターのグラフを並べると、get_screen で読め、get_kintone_app の warnings で知らせる（第 15 段階）。
@@ -15,10 +17,10 @@
 //     AI がつながっている間の窓の ×（BrowserWindow.close()）では、窓を隠して動き続ける。入口を閉じると、5 秒（MIM_IDLE_QUIT_MS）たって終わり始め（automation.json が消える）、プロセスも消える
 //  B. 次の入口で、アプリをまた起動し、A で作った画面設計が一覧に出る。入口を強制終了しても、5 秒たってアプリが終わる
 //  C. 2 つ目の起動（--background なし。人がアプリを起動した）では窓を出す印が付き、入口を閉じても終わらない。AI のつながりがないときの窓の × では終わる
-//  D. 資料の置き場（第 9 段階の後半。check-mcp-materials.js）: 起動の前に見本のシステムと資料 8 つを置き、道具が 41 個・list_materials・read_material
+//  D. 資料の置き場（第 9 段階の後半。check-mcp-materials.js）: 起動の前に見本のシステムと資料 8 つを置き、道具が 43 個・list_materials・read_material
 //     （7 つ同時に頼んでも読める・仕込んだ指示の文字・Excel の番地・PDF の日本語の文字と 3 ページ目の画像・古い形の old_format）・swimlane_from_bdm（replace なしは断られ、replace: true で入る）・get_system・
 //     export_bdm（第 11 段階。入れた図を元の MPD に入れて MIM_AI_EXPORT_DIR に書く。読み直すと同じで、元の資料は変わらない）
-//  E. 設計ノート（第 10 段階の前半。check-mcp-notes.js）と説明書（第 10 段階の後半。export_system_doc）: 起動の前に見本のシステムを置き、アプリを起動する前に、道具が 41 個・prompts が 3 つ（design_system・make_screen・fix_design。
+//  E. 設計ノート（第 10 段階の前半。check-mcp-notes.js）と説明書（第 10 段階の後半。export_system_doc）: 起動の前に見本のシステムを置き、アプリを起動する前に、道具が 43 個・prompts が 3 つ（design_system・make_screen・fix_design。
 //     引数の必須と省略、文の中身）・resources が 7 つ（mim://guide/stages が読める）を確かめる。そのあと update_notes（set_findings・add_question・add_decision・set_memo）→ set_stage（read を doing → review → done。
 //     todo は断られる）→ get_notes・list_systems・get_system の stages で読め、入口を閉じた後の designs.json に残る
 //  最後に、窓を出さなかった起動では window-state.json を書き換えていない（人が最大化して使っていたことが残る）
@@ -46,7 +48,7 @@ const PACKAGED = ((process.argv.find((a) => a.startsWith('--packaged=')) || '').
 const ONLY = ((process.argv.find((a) => a.startsWith('--only=')) || '').slice(7)) || null; // 'materials'（場面 D）か 'notes'（場面 E）だけを確かめる
 if (ONLY && !['materials', 'notes'].includes(ONLY)) { console.error('--only= は materials か notes'); process.exit(2); }
 const wants = (scene) => !ONLY || ONLY === scene; // scene: 'materials'（場面 D）・'notes'（場面 E）。場面 A〜C は --only= がないときだけ
-const TOOL_COUNT = 41; // 入口の道具の数（第 10 段階の前半で設計ノートの 3 個が増えて 33 個、後半で説明書の export_system_doc が増えて 34 個、第 11 段階で export_bdm が増えて 35 個、第 13 段階で get_kintone_app が増えて 36 個、v2.0.0 #v2-4 で get_app_relation・set_app_relation が増えて 38 個、#v2-5 で業務フロー図の 3 個が増えて 41 個）
+const TOOL_COUNT = 43; // 入口の道具の数（第 10 段階の前半で設計ノートの 3 個が増えて 33 個、後半で説明書の export_system_doc が増えて 34 個、第 11 段階で export_bdm が増えて 35 個、第 13 段階で get_kintone_app が増えて 36 個、v2.0.0 #v2-4 で get_app_relation・set_app_relation が増えて 38 個、#v2-5 で業務フロー図の 3 個が増えて 41 個、v2.1.0 段階 D で export_walkthrough が増えて 42 個、段階 5 で check_walkthrough が増えて 43 個）
 const PKG_DIR = PACKAGED ? path.resolve(ROOT, PACKAGED) : null;
 const PKG_EXE = PKG_DIR ? path.join(PKG_DIR, 'MockImageMaker.exe') : null;
 // アプリの起動の文（2 つ目の起動と、入口がアプリを起動するときの差し替え）
@@ -137,6 +139,21 @@ function status() {
   });
 }
 
+// 版のずれの対策（2026-12-15）: toolset: true を名乗った入口として hello を送り、アプリの返事（ツールセット）を受け取って切る
+function helloWithToolset() {
+  const info = appInfo();
+  if (!info) return Promise.reject(new Error('automation.json がない'));
+  return new Promise((resolve, reject) => {
+    const s = net.connect(info.pipe);
+    const timer = setTimeout(() => { s.destroy(); reject(new Error('hello の返事が来ない')); }, 5000);
+    s.once('error', reject);
+    P.readLines(s, (m) => {
+      if (m.type === 'hello') { clearTimeout(timer); s.destroy(); resolve(m); }
+    });
+    s.once('connect', () => P.sendLine(s, { type: 'hello', token: info.token, protocol: P.PROTOCOL, session: 'check', client: 'check-mcp', version: require('../package.json').version, toolset: true }));
+  });
+}
+
 // 2 つ目の起動（すぐ終わる）
 function secondLaunch(background) {
   const env = { ...process.env, MIM_HEADLESS: '1', MIM_USER_DATA: USER_DATA };
@@ -169,6 +186,10 @@ async function closeWindow() {
 
 async function phaseA() {
   const { client } = await openEntry();
+  // 入口が送る notifications/tools/list_changed を数える（アプリと入口の版が同じなので、0 回のはず）
+  const { ToolListChangedNotificationSchema } = require('@modelcontextprotocol/sdk/types.js');
+  let listChanged = 0;
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { listChanged++; });
   const t0 = Date.now();
   const list = await tool(client, 'list_designs');
   const info = appInfo();
@@ -235,9 +256,18 @@ async function phaseA() {
   // 第 8 段階の道具（ステータスの移り方と画面の移り方）
   const tl = await client.listTools();
   const NEW_TOOLS = ['edit_process', 'get_flow', 'get_view_image', 'list_systems', 'get_system', 'create_system', 'update_system', 'add_to_system', 'remove_from_system', 'set_swimlane',
-    'list_materials', 'read_material', 'swimlane_from_bdm', 'get_notes', 'update_notes', 'set_stage', 'export_system_doc', 'export_bdm', 'get_kintone_app'];
-  check(`A. 道具は ${TOOL_COUNT} 個（第 8 段階の edit_process・get_flow・get_view_image と、第 9 段階のシステムの 7 個・資料の 3 個、第 10 段階の設計ノートの 3 個・説明書の 1 個、第 11 段階の MPD への出力の 1 個、第 13 段階の kintone のアプリの形の 1 個を含む）`,
+    'list_materials', 'read_material', 'swimlane_from_bdm', 'get_notes', 'update_notes', 'set_stage', 'export_system_doc', 'export_bdm', 'get_kintone_app', 'export_walkthrough', 'check_walkthrough'];
+  check(`A. 道具は ${TOOL_COUNT} 個（第 8 段階の edit_process・get_flow・get_view_image と、第 9 段階のシステムの 7 個・資料の 3 個、第 10 段階の設計ノートの 3 個・説明書の 1 個、第 11 段階の MPD への出力の 1 個、第 13 段階の kintone のアプリの形の 1 個、v2.1.0 段階 D の操作確認用 HTML の 1 個を含む）`,
     tl.tools.length === TOOL_COUNT && NEW_TOOLS.every((n) => tl.tools.some((x) => x.name === n)), `${tl.tools.length} 個`);
+  // 版のずれの対策（2026-12-15）。入口は tools.listChanged を宣言し、アプリは toolset: true を名乗った入口に、hello の返事でツールセットを渡す。
+  // 版が同じなので、入口と同じ中身で、入口は一覧を置き換えず list_changed も送らない（置き換えて list_changed を送る動きは test/mcp.test.js の身代わりのアプリで確かめる）
+  const hs = await helloWithToolset();
+  const { ownToolset, readToolset, sameToolset } = require('../mcp-toolset');
+  const got = readToolset(hs.toolset);
+  check('A. 入口は tools.listChanged を宣言し、アプリは toolset: true の入口にツールセット（入口と同じ中身）を渡す。入口は list_changed を送らない',
+    !!(client.getServerCapabilities().tools || {}).listChanged && !!got && sameToolset(got, ownToolset(require('../package.json').version))
+      && got.tools.length === TOOL_COUNT && listChanged === 0,
+    `ツールセット ${got ? got.tools.length : 0} 個・手引き ${got ? Object.keys(got.guides).length : 0} 個・list_changed ${listChanged} 回`);
   await tool(client, 'edit_process', { design: made.id, ops: [
     { op: 'set_states', states: ['申請', '承認待ち', '完了'] },
     { op: 'add_action', name: '申請する', from: '申請', to: '承認待ち', role: '申請者' },
@@ -319,6 +349,7 @@ async function checkSystemTools(client, made) {
   const vb = vim ? Buffer.from(vim.data, 'base64') : Buffer.alloc(0);
   const [vw, vh] = vb.length > 24 ? [vb.readUInt32BE(16), vb.readUInt32BE(20)] : [0, 0];
   check('A. get_view_image（swimlane）は PNG で、長い辺が 1568 以下', !vi.isError && vb.subarray(1, 4).toString() === 'PNG' && Math.max(vw, vh) <= 1568 && vw >= 400, `${vw} × ${vh}`);
+  await checkWalkthrough(client, ys);
   const rm = await tool(client, 'remove_from_system', { system: ys.id, design: made.id });
   const after = await tool(client, 'get_system', { system: ys.id });
   check('A. remove_from_system で外しても、画面設計は残る', rm.design.id === made.id && after.designs.length === 0 && (await tool(client, 'list_designs')).designs.some((d) => d.id === made.id));
@@ -326,6 +357,46 @@ async function checkSystemTools(client, made) {
   const ut = await tool(client, 'update_system', { system: ys.id, expect: after.updatedAt, target: 'kintone' });
   const moved = await tool(client, 'get_system', { system: ys.id });
   check('A. update_system の target で、アプリのシステムを変更できる（返事と get_system の target が kintone）', ut.target === 'kintone' && moved.target === 'kintone', `返事 ${ut.target}・get_system ${moved.target}`);
+}
+
+// v2.1.0 段階 D: 操作確認用 HTML（export_walkthrough）とホーム画面の画像（get_view_image の view "home"）。
+// ys は Salesforce のアプリで、画面設計 1 つ（target は kintone）が入っている（checkSystemTools の途中で呼ぶ）
+async function checkWalkthrough(client, ys) {
+  const wt = await tool(client, 'export_walkthrough', { target: 'Salesforce' });
+  const file = wt.files && wt.files[0];
+  const text = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  check('A. export_walkthrough は、決めたフォルダに Salesforce_操作確認.html を書き、中に操作確認用 HTML の埋め込みの形がある（v2.1.0 段階 D）',
+    wt.folder === EXPORT_DIR && wt.files.length === 1 && path.basename(file) === 'Salesforce_操作確認.html' && /"format":"mockimagemaker-walkthrough"/.test(text)
+      && wt.target === 'Salesforce' && wt.designs === 1 && wt.apps.length === 1 && wt.apps[0].id === ys.id,
+    `${(wt.files || []).map((f) => path.basename(f)).join('・')} ／ アプリ ${(wt.apps || []).length}・画面設計 ${wt.designs}`);
+  const none = await client.callTool({ name: 'export_walkthrough', arguments: { target: 'Claude で作るアプリ' } });
+  const noneText = none.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+  check('A. export_walkthrough は、画面設計がないシステムを断る', none.isError === true && /画面設計がないため、出力できません/.test(noneText), noneText.split('\n')[0]);
+  const hi = await client.callTool({ name: 'get_view_image', arguments: { view: 'home', target: 'Salesforce', system: ys.id } });
+  const him = hi.content.find((c) => c.type === 'image');
+  const hb = him ? Buffer.from(him.data, 'base64') : Buffer.alloc(0);
+  const [hw, hh] = hb.length > 24 ? [hb.readUInt32BE(16), hb.readUInt32BE(20)] : [0, 0];
+  const hr = JSON.parse(hi.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') || '{}');
+  // Salesforce のアプリを書いた時は、操作確認を始めた時に最初に表示する画面（v2.1.0 の受入修正）。ys には画面種別がホームの画面がないので、
+  // ナビゲーションバーの先頭の画面設計の一覧の画面（一覧の画面がない時は最初の画面）
+  check('A. get_view_image（home）は PNG で、長い辺が 1568 以下。返事に描いたアプリと場所の名前（v2.1.0 段階 D。Salesforce はアプリの最初の画面）',
+    !hi.isError && hb.subarray(1, 4).toString() === 'PNG' && Math.max(hw, hh) <= 1568 && hw >= 1000 && /^画面設計「出張申請（確かめ）」／ 画面「/.test(hr.place || '') && hr.system && hr.system.id === ys.id,
+    `${hw} × ${hh} ／ place ${hr.place}`);
+  // v2.1.0 段階 5: check_walkthrough（画面一覧と同じ判定）。返事の形だけを確かめる（判定は test/walk-screen-list.test.js）
+  const cw = await tool(client, 'check_walkthrough', { target: 'Salesforce' });
+  // 押しても移らない所 deadEnds と分岐の欠け branchGaps も、形だけを確かめる（判定は test/walk-routes.test.js。v2.1.0 の 2 回目の受入検査）
+  check('A. check_walkthrough は、範囲の画面の数・たどり着けない画面・詳細の画面がない画面設計・押しても移らない所・分岐の欠けを返す（v2.1.0 段階 5）',
+    cw.target === 'Salesforce' && typeof cw.screens === 'number' && cw.screens > 0 && Array.isArray(cw.unreachable) && Array.isArray(cw.noDetail)
+      && Array.isArray(cw.deadEnds) && Array.isArray(cw.branchGaps) && [...cw.deadEnds, ...cw.branchGaps].every((x) => x.design && x.design.id && typeof x.reason === 'string'),
+    `画面 ${cw.screens}・たどり着けない ${(cw.unreachable || []).length}・詳細なし ${(cw.noDetail || []).length}・押しても移らない ${(cw.deadEnds || []).length}・分岐の欠け ${(cw.branchGaps || []).length}`);
+  // 件数の要約 summary と、返事の目安で分ける nextCursor・画面設計で絞る design（v2.1.0）
+  const sum = cw.summary || {};
+  const firstDesign = (sum.byDesign || [])[0];
+  const cwd = firstDesign ? await tool(client, 'check_walkthrough', { target: 'Salesforce', design: firstDesign.design.id }) : null;
+  check('A. check_walkthrough は、件数の要約 summary（種類ごと・画面設計ごと）を返し、design で絞ると、その画面設計の行だけを返す（v2.1.0）',
+    ['unreachable', 'noDetail', 'deadEnds', 'branchGaps'].every((k) => typeof sum[k] === 'number') && Array.isArray(sum.byDesign) && 'nextCursor' in cw
+      && (!cwd || ([...cwd.deadEnds, ...cwd.branchGaps].every((x) => x.design.id === firstDesign.design.id) && cwd.only && cwd.only.design.id === firstDesign.design.id)),
+    `要約 ${JSON.stringify({ ...sum, byDesign: (sum.byDesign || []).length })}・nextCursor ${cw.nextCursor}`);
 }
 
 async function phaseB() {

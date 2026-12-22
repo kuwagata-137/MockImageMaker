@@ -499,6 +499,9 @@ props: {
   `session` は入口が起動したときに作る乱数で、「AI が直す前の状態」の行を残す単位に使う（8-3）。
 - `protocol` が合わないとき（アプリを新しい版に入れ替えた後も、古い入口が動いているときなど）は、
   「アプリの版が変わりました。AI のアプリを起動し直してください」と返す。
+- 2026-12-15（v2.1.0）に、版の照合を追加した（`protocol` は 1 のまま）。入口は hello に、自分の版・場所・ツールセットを受け取れる印（`toolset: true`）を入れ、アプリは hello の返事で自分のツールセット（ツールの一覧・手引き・instructions）を渡す。
+  入口は、受け取ったツールセットが自分のものと違えば、ツールの一覧を置き換えて AI のアプリに notifications/tools/list_changed を送る（Claude デスクトップアプリでは、人が入口を接続し直せないため）。
+  ツールセットを受け取れない古い入口で版が違う時は、アプリが返事に注意文を入れる（詳細は `仕様_細かい決めごと.md` の「AI の入口とアプリの版の照らし合わせの決定事項」）。
 - 時間切れ（Claude の案）: 1 つの頼みは 60 秒、出力は 5 分で切り、「アプリが応えません」と返す。
 
 ### 7-4. アプリが動いていないときの起動（裏で動く）
@@ -1023,8 +1026,11 @@ PowerShell で 1 回だけ実行する。インストール先は `%LOCALAPPDATA
 （管理者の権限なしで入れる 1 クリックのインストーラは、package.json の `name` のフォルダに入れる。2026-10-14 に electron-builder の作りで確かめた）。
 
 ```powershell
-claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user mockimagemaker 'C:\Users\<ユーザー名>\AppData\Local\Programs\mockimagemaker\MockImageMaker.exe' 'C:\Users\<ユーザー名>\AppData\Local\Programs\mockimagemaker\resources\app.asar\mcp-server.js'
+claude mcp remove --scope user mockimagemaker 2>$null; claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user mockimagemaker 'C:\Users\<ユーザー名>\AppData\Local\Programs\mockimagemaker\MockImageMaker.exe' 'C:\Users\<ユーザー名>\AppData\Local\Programs\mockimagemaker\resources\app.asar\mcp-server.js'
 ```
+
+- 2026-12-15（v2.1.0）に、先に登録を解除してから登録する形にした（同じ名前の登録があると add が失敗するため。何回実行しても、同じ登録になる。解除する登録がない時のエラーは `2>$null` で表示しない）。
+  連携の解除だけを行う `claude mcp remove --scope user mockimagemaker` は、「AI と連携」のウィンドウの欄「連携を解除する」に表示する。
 
 - 実際の文は、アプリの「ヘルプ > AI とつなぐ…」の窓に、インストール先の実際の場所を入れて出す（「コピー」で写せる。第 7 段階。`automation-connect.js`）。
 - `--env` は後ろの値をいくつでも受け取るので、`--scope` の前に置く（サーバーの名前を `--env` の値と取られないように）。

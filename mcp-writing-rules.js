@@ -1,5 +1,6 @@
 // mcp-writing-rules.js — 説明文ルールの「追加ルール」（v1.05 段階 E。質問 q179）
-// 人が「ヘルプ > AI と連携…」のウィンドウで追加したルールを、<userData>/data/writing-rules.json に保存する。
+// 人が「ヘルプ > AI と連携…」のウィンドウで追加したルールを、データのフォルダの writing-rules.json に保存する
+// （データのフォルダは、データの保存先の指し先〔data-location.js〕が指すフォルダ。なければ <userData>/data。2026-12-21）。
 // - アプリ（automation-main.js）: ウィンドウの入力欄に表示する・保存する
 // - AI の入口（mcp-server.js）: read_guide の "writing" の最後に追加して返す（ファイルを直接読むので、アプリが動いていなくても返す）
 // 画面設計のデータ（designs.json）とは別のファイルなので、出力した HTML には含まれず、「元に戻す」の履歴にも入らない。
@@ -7,12 +8,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const { dataDirOf } = require('./data-location');
 
 const WRITING_RULES_FILE = 'writing-rules.json';
 const MAX_RULES = 30; // 追加ルールの数の上限（Claude が決めた。手引きが長くなりすぎないように）
 const MAX_RULE_CHARS = 100; // 追加ルール 1 項目の文字数の上限（Claude が決めた）
 
-const rulesFile = (userData) => path.join(userData, 'data', WRITING_RULES_FILE);
+const rulesFile = (userData) => path.join(dataDirOf(userData), WRITING_RULES_FILE);
 const charCount = (s) => [...s].length;
 
 // 入力欄の値（1 行に 1 項目）を、ルールの配列にする。空の行は除く。戻り値は { rules } か { error }

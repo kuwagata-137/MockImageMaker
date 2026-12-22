@@ -211,7 +211,7 @@ test('deleteMaterial: 行だけを消す（ファイルは消さない）。元�
 
 test('「AI が変更する前の状態」の写し（systemContentOf）に資料は入らない', async (t) => {
   const { api, sys } = await boot(t);
-  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'target', 'roles', 'swimlane', 'designIds']);
+  assert.deepEqual(plain(api.SYSTEM_CONTENT_KEYS), ['name', 'description', 'target', 'roles', 'swimlane', 'designIds', 'navTabs', 'spaceLinks']); // navTabs と spaceLinks は 2 回目の受入検査の直しで追加
   assert.equal('materials' in api.systemContentOf(sys('y-trip')), false);
   assert.equal('materials' in api.systemRevisionRow(sys('y-trip'), 'ai').snapshot, false);
 });

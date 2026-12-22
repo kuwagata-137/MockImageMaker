@@ -189,7 +189,8 @@ test('グループ枠: 中のアイテムだけを複製したときは、置い
   assert.equal('inFrame' in api.currentScreen().parts.at(-1), false);
 });
 
-test('グループ枠: 読み込むときに、ない・中に入れられないアイテムを指す inFrame を消す', async (t) => {
+// ない・中に入れられないアイテムを指していたアイテムは、真ん中がある同じ画面のグループ枠に入れ直す（v2.1.0 の受入修正。p2・p3 は f1 の中、p5 はどこにも入らない）
+test('グループ枠: 読み込むときに、ない・中に入れられないアイテムを指す inFrame を、位置から入れ直すか消す', async (t) => {
   const P = (id, type, x, y, extra = {}) => ({ id, type, x, y, w: type === 'frame' ? 400 : 160, h: type === 'frame' ? 240 : 64, no: null, label: 'x', props: type === 'frame' ? { color: 'blue' } : {}, ...extra });
   const state = {
     schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, systems: [],
@@ -214,7 +215,7 @@ test('グループ枠: 読み込むときに、ない・中に入れられない
   const { api } = await bootScreen(t, { localStorage: { 'mockimagemaker.v1': JSON.stringify(state) } });
   const parts = api.store.state.designs[0].screens[0].parts;
   const inFrame = Object.fromEntries(parts.map((p) => [p.id, 'inFrame' in p ? p.inFrame : '（なし）']));
-  assert.deepEqual(plain(inFrame), { f1: '（なし）', p1: 'f1', p2: '（なし）', p3: '（なし）', f2: '（なし）', p4: '（なし）', p5: '（なし）' });
+  assert.deepEqual(plain(inFrame), { f1: '（なし）', p1: 'f1', p2: 'f1', p3: 'f1', f2: '（なし）', p4: '（なし）', p5: '（なし）' });
 });
 
 // ── 描き方・見た目・右のパネル・設定一覧（作る順 2）──

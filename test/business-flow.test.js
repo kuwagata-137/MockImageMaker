@@ -293,7 +293,11 @@ test('［▶ 操作確認］: リンク先の画面から操作確認モード�
   assert.equal(btn.disabled, false);
   assert.match(btn.title, /リンク先の画面「申請の入力」から、操作確認モードを始めます/);
   click(btn);
-  assert.deepEqual(plain(b.api.walkState()), { designId: 'd-trip', screenId: 's-in', trail: [] });
+  // 操作確認モードの状態は、場所の欄（アプリの WALK_AT_KEYS）と戻り先（trail）だけを比べる（確かめた画面の記録 seen・倍率・ステータス・
+  // 選んだ値・入力した値などの欄は比べない。欄が増えても壊れないように）
+  const ws = plain(b.api.walkState());
+  const at = Object.fromEntries(['page', 'target', 'appId', 'designId', 'screenId', 'trail'].filter((k) => ws[k] != null).map((k) => [k, ws[k]]));
+  assert.deepEqual(at, { designId: 'd-trip', screenId: 's-in', trail: [] });
   assert.ok(b.$('#walk-root'));
   b.api.endWalkthrough();
   assert.deepEqual([b.api.ui.view, b.api.ui.designId, b.api.ui.editorFrom], ['editor', 'd-trip', id]);

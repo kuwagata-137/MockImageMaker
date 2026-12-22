@@ -38,6 +38,10 @@
 // 13. 使い方の窓（2026-10-24。tools/check-electron-manual.js）。アプリのメニューの「ヘルプ > 使い方」で使い方の窓（manual/manual.html）が開き、
 //     題名と目次が出て、本文の画像がすべて読める。もう一度開いても窓は 1 つのまま。アプリの窓を閉じると使い方の窓も閉じて、アプリが終わる
 //     （保存先は .devdata/check-userData-manual）。node tools/check-electron.js --only=manual で、この 13 だけを動かす
+// 14. データの保存先（2026-12-21。tools/check-electron-data-location.js）。「ファイル > データの保存先…」のウィンドウで選んだフォルダへデータを移し、
+//     起動し直すと新しい保存先で開いて資料を読め、移す前のフォルダが消える。接続できない保存先・ほかのパソコンの印では、聞いて終了できる。
+//     既定の場所へ戻せる（保存先は .devdata/check-userData-dl）。node tools/check-electron.js --only=data-location で、この 14 だけを動かす
+//     （選んだフォルダは \\localhost\<ドライブ>$\… の道で指す。環境変数 MIM_CHECK_DL_LOCAL=1 の時はローカルの道で動かす）
 // 窓の × と終了は、メインプロセスを --inspect で起動し、Node の inspector から呼んで再現する。
 // 保存先は作業フォルダの .devdata/check-userData（毎回消してから始める。npm start のデータとは別）。
 'use strict';
@@ -600,6 +604,8 @@ const checkMaterialsScene = () => require('./check-electron-materials')({ launch
 const checkNotesScene = () => require('./check-electron-notes')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT, MAIN_PORT, evalInMain, MAIN_CLOSE, USER_DATA_NOTES });
 // 13. 使い方の窓（check-electron-manual.js。メニューを押すのと、アプリの窓を閉じるのに、メインプロセスの inspector の道具も渡す）
 const checkManualScene = () => require('./check-electron-manual')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT, MAIN_PORT, evalInMain, USER_DATA_MANUAL });
+// 14. データの保存先（check-electron-data-location.js）
+const checkDataLocationScene = () => require('./check-electron-data-location')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT });
 
 (async () => {
   if (process.argv.includes('--only=materials')) {
@@ -611,6 +617,11 @@ const checkManualScene = () => require('./check-electron-manual')({ launch, conn
     const notesOk = await checkNotesScene();
     console.log(notesOk ? 'OK' : 'NG');
     process.exit(notesOk ? 0 : 1);
+  }
+  if (process.argv.includes('--only=data-location')) {
+    const dlOk = await checkDataLocationScene();
+    console.log(dlOk ? 'OK' : 'NG');
+    process.exit(dlOk ? 0 : 1);
   }
   if (process.argv.includes('--only=manual')) {
     const manualOk = await checkManualScene();
@@ -675,7 +686,8 @@ const checkManualScene = () => require('./check-electron-manual')({ launch, conn
   const matOk = await checkMaterialsScene();
   const notesOk = await checkNotesScene();
   const manualOk = await checkManualScene();
-  const ok = firstOk && typedOk && againOk && migrateOk && v2Ok && sysOk && matOk && notesOk && manualOk;
+  const dlOk = await checkDataLocationScene();
+  const ok = firstOk && typedOk && againOk && migrateOk && v2Ok && sysOk && matOk && notesOk && manualOk && dlOk;
   console.log(ok ? 'OK' : 'NG');
   process.exit(ok ? 0 : 1);
 })().catch((e) => {

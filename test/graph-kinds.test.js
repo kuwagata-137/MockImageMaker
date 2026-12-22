@@ -35,12 +35,12 @@ async function bootGraph(t, props = {}) {
   return { app, api, did, sid, id, part, update, el: () => partEl(app, id) };
 }
 
-test('グラフの種類: 今の 4 つの後ろに 積み上げ棒・じょうご・メーター・大きな数字。目標の値と凡例の名前の欄は空の文字', async (t) => {
+test('グラフの種類: 今の 4 つの後ろに 積み上げ棒・集合棒（2026-12-21）・じょうご・メーター・大きな数字。目標の値と凡例の名前の欄は空の文字', async (t) => {
   const { app, api, id, part } = await bootGraph(t);
   assert.deepEqual(plain([part().props.target, part().props.series]), ['', '']);
   api.selectPart(id);
   const values = $$(app, '#side-settings [data-pf="props.chart"]').map((r) => r.value);
-  assert.deepEqual(values, ['bar', 'hbar', 'line', 'pie', 'stacked', 'funnel', 'gauge', 'metric']);
+  assert.deepEqual(values, ['bar', 'hbar', 'line', 'pie', 'stacked', 'grouped', 'funnel', 'gauge', 'metric']);
 });
 
 test('大きな数字: 1 行目の値を桁の区切りを付けて大きく出し、値の単位を小さく出す（分類の名前は出さない）', async (t) => {
@@ -101,12 +101,12 @@ test('今のグラフの種類（棒・横棒・折れ線・円）の描き方�
   assert.equal(el().querySelectorAll('.pgraph svg path').length, 2);
 });
 
-test('右のパネル: 種類のボタンは 8 つ（3 つずつの段）。大きな数字とメーターは「分類する項目」を出さず、メーターだけ目標の値、積み上げ棒だけ凡例の名前', async (t) => {
+test('右のパネル: 種類のボタンは 9 つ（3 つずつの段）。大きな数字とメーターは「分類する項目」を出さず、メーターだけ目標の値、積み上げ棒・集合棒・折れ線だけ凡例の名前', async (t) => {
   const { app, api, id, part } = await bootGraph(t);
   api.selectPart(id);
   const side = (sel) => $(app, `#side-settings ${sel}`);
   const labels = $$(app, '#side-settings .seg.grid3 [data-pf="props.chart"]').map((r) => r.nextElementSibling.textContent);
-  assert.deepEqual(labels, ['棒', '横棒', '折れ線', '円', '積み上げ棒', 'じょうご', 'メーター', '大きな数字']);
+  assert.deepEqual(labels, ['棒', '横棒', '折れ線', '円', '積み上げ棒', '集合棒', 'じょうご', 'メーター', '大きな数字']);
   assert.ok(side('[data-pf="props.byItem"]'));
   assert.equal(side('[data-pf="props.target"]'), null);
   assert.equal(side('[data-pf="props.series"]'), null);

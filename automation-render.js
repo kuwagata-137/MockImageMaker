@@ -1,7 +1,9 @@
-// automation-render.js — AI の画面の画像・図の画像と出力（get_screen_image・get_view_image・export_design・export_system_doc〔第 10 段階の後半〕・export_bdm〔第 11 段階〕）と資料を読む（read_material）の、main の側の仕上げ（第 7 段階の T6）
+// automation-render.js — AI の画面の画像・図の画像と出力（get_screen_image・get_view_image・export_design・export_system_doc〔第 10 段階の後半〕・export_bdm〔第 11 段階〕・
+// export_walkthrough〔v2.1.0 段階 D。render kind は export_design の HTML と同じ 'files'〕）と資料を読む（read_material）の、main の側の仕上げ（第 7 段階の T6）
 // ページの AI の窓口は、ファイルに書かず、印刷用の HTML（render）を返す。ここでそれを PNG・PDF にする。
 //  - 画面の画像（render.kind 'image'）: PNG（長い辺を 1568 ピクセルまでに縮める）にして、返事の image（base64）に入れる
-//  - 出力（'pdf'・'png'・'files'）: 決めたフォルダ（ドキュメント\モックイメージメーカー\AI の出力）に書き、場所を返事の files に入れる。
+//  - 出力（'pdf'・'png'・'files'）: AI の出力のフォルダ（データの保存先が既定の場所の時は ドキュメント\モックイメージメーカー\AI の出力、
+//    既定の場所でない時は <データの保存先>\AI の出力。data-ai-output.js。2026-12-21）に書き、場所を返事の files に入れる。
 //    同じ名前のファイルは上書きせず、番号を付けた別のファイルにする（writeUnique）。PDF は開かない
 //  - 資料を読む（'material'。第 9 段階の後半）: 資料の窓口（materials-main.js の finishRead）が読み、中身を返事の result に、画像の PNG（base64）を images に入れる。
 //    断り書き notice は result の JSON のいちばん前に置く（資料の文より先に読まれるように）
@@ -12,6 +14,8 @@
 const path = require('path');
 const { writeUnique } = require('./automation');
 const { safeName } = require('./export');
+const { dataDirOf } = require('./data-location');
+const { aiOutputDirOf } = require('./data-ai-output');
 
 const IMAGE_MAX_SIDE = 1566; // 画面の画像の長い辺（1568 に収める。細かさの端数で 1 ピクセル増えないように少し小さく）
 const IMAGE_SCALE = 2; // 小さい画面（スマホなど）は 2 倍まで細かくする
@@ -20,7 +24,7 @@ const IMAGE_SCALE = 2; // 小さい画面（スマホなど）は 2 倍まで細
 function createRenderFinisher({ app, renderer, headless = false, materials = null }) {
   const exportDir = () => ((headless || !app.isPackaged) && process.env.MIM_AI_EXPORT_DIR
     ? path.resolve(process.env.MIM_AI_EXPORT_DIR)
-    : path.join(app.getPath('documents'), 'モックイメージメーカー', 'AI の出力'));
+    : aiOutputDirOf({ userData: app.getPath('userData'), dataDir: dataDirOf(app.getPath('userData')), documentsDir: app.getPath('documents') }));
 
   async function makeFile(kind, f) {
     if (kind === 'pdf') return renderer.renderPdf({ html: f.html, pageSize: f.pageSize });

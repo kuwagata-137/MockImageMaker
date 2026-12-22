@@ -14,6 +14,8 @@ const DEVICES = ['pc', 'tablet', 'phone'];
 // 見た目（第 12 段階）と画面の項目の出し方。ページの LOOKS・ITEM_VIEWS（get_catalog の looks・itemViews）と同じ
 const LOOKS = ['standard', 'salesforce', 'kintone'];
 const ITEM_VIEWS = ['input', 'show'];
+// 画面種別（v2.1.0）。ページの SCREEN_KINDS と同じ
+const SCREEN_KINDS = ['list', 'add', 'detail', 'edit', 'home', 'other'];
 const BAND_TABS_MAX = 12;
 // 小さなウィンドウの位置とヘッダーの形（第 16 段階）。ページの WINDOW_POS・HEADER_KINDS（get_catalog の window.positions・headerKinds）と同じ
 const WINDOW_POS = ['center', 'bottomRight', 'right'];
@@ -37,19 +39,35 @@ const S = {
   item: ref('データベースの項目の id か項目名'),
   expect: opt(z.string().describe('読んだときの更新日時（get_design などの updatedAt）。今の更新日時と違えば断る（人がモックイメージメーカーで変更した後に上書きしないため）。省くと確かめない')),
   cursor: opt(z.string().describe('続きを読むときに、前の返事の nextCursor を書く')),
-  props: z.record(z.any()).describe('設定の欄 { 欄の名前: 値 }。使える欄と値の形は get_catalog の parts[].props'),
+  props: z.record(z.any()).describe('設定の欄 { 欄の名前: 値 }。使える欄と値の形は get_catalog の parts[].props（例 ボタン・リンクの noAction: true は、同じ名前のステータスの操作を実行せず移動先へ移るだけ。notice は、押した時に画面を移らずに表示する通知文。移動先の欄 routes・rowTo・colButtons・tabTargets・tabRoutes・tileTargets・lineTargets もここに書く）'),
   to: z.union([
     z.string(),
     obj({ screen: z.union([z.string(), z.number()]).describe('画面の id か名前'), design: opt(z.union([z.string(), z.number()]).describe('ほかの画面設計の画面のとき、その画面設計の id か名前')) }),
     obj({ url: z.string() }),
+    obj({ back: z.literal(true).describe('前の画面に戻る') }),
     z.null(),
-  ]).describe('ボタン・リンクの移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・URL（{ "url": "https://…" }）・null（なし）'),
+  ]).describe('ボタン・リンクの移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・URL（{ "url": "https://…" }）・'
+    + '前の画面に戻る（{ "back": true }。開いた元によって戻り先が変わる［保存］［キャンセル］など）・null（なし）。'
+    + 'ルックアップの項目を置いたアイテム（edit_parts の update）にも書ける（詳細の画面で値を押した時に開く画面。画面か null だけ。なしの時は、ルックアップ元の詳細の画面のうち、検索に使う元の項目を置いた画面）。'
+    + 'ルックアップでない入力の項目（文字・数値・ドロップダウン・ラジオボタンなど）を置いたアイテム（edit_parts の update）にも書ける（値移動先: 詳細・一覧の画面で値を押した時の動き。画面・前の画面に戻る・null だけ。値はリンクの見た目になる。押した時の通知文は props の notice。追加・編集の画面では押せない）。'
+    + 'グラフにも書ける（押した時に開く元のレポート〔一覧〕の画面。画面・前の画面に戻る・null だけ）'),
+  // 移動先（ステータスの操作の after など。v2.1.0 の受入修正）。to と同じ書き方。get_flow などで読んだ { screenId, designId } の形でも書ける
+  screenRef: z.union([
+    z.string(), z.number(),
+    obj({
+      screen: opt(z.union([z.string(), z.number()]).describe('画面の id か名前')), design: opt(z.union([z.string(), z.number()]).describe('ほかの画面設計の画面のとき、その画面設計の id か名前')),
+      screenId: opt(z.string()), designId: opt(z.string()),
+    }),
+    z.null(),
+  ]).describe('移動先: この画面設計の画面（"一覧" か { "screen": "一覧" }）・ほかの画面設計の画面（{ "design": "経費精算", "screen": "精算の入力" }）・null（なし）'),
   labelPos: z.enum(['top', 'left']).describe('項目名の位置: "top"（入力欄の上）・"left"（入力欄の左）'),
   rows: z.number().int().min(1).max(20).describe('表のサンプルの行数（1〜20）'),
   current: z.string().describe('ステータス表示・進捗バーで、サンプルとして表示するステータス'),
   // 表の見本の値（第 13 段階。q114 の ⑤）
-  samples: z.record(z.array(z.union([z.string(), z.number(), z.null()])).max(20))
-    .describe('表のサンプル値 { 列名か列の id: [上の行からの値, …] }（20 行まで）。書いた列だけを変更し、値の数がサンプルの行数より多いときは行を増やす'),
+  // null（全部の列を空にする）と、列の値の null（その列を空にする）は v2.1.0 の受入修正
+  samples: z.union([z.record(z.union([z.array(z.union([z.string(), z.number(), z.null()])).max(20), z.null()])), z.null()])
+    .describe('表のサンプル値 { 列名か列の id: [上の行からの値, …] }（20 行まで）。書いた列だけを変更し、値の数がサンプルの行数より多いときは行を増やす。'
+      + '列の値を null にするとその列を空にし、samples を null にすると全部の列を空にする（消した列の値は、自動で外れる）'),
   look: z.enum(LOOKS).describe('見た目: "standard"（標準）・"salesforce"（Salesforce に似せる）・"kintone"（kintone に似せる）。ヘッダーの形と高さ、アイテムの色と枠が変わる'),
   bandTabs: z.array(z.string()).max(BAND_TABS_MAX).describe(`Salesforce の見た目のヘッダーに並べるタブ（文字の配列。${BAND_TABS_MAX} 個まで。空なら「ホーム」と画面設計の名前）`),
   // お客さまポータルのヘッダー（第 16 段階）
@@ -161,11 +179,19 @@ const screenOps = z.discriminatedUnion('op', [
     screen: S.screen, name: opt(z.string()), device: opt(z.enum(DEVICES).describe('機器: "pc"・"tablet"・"phone"')), height: opt(z.number().max(MAX_SCREEN_HEIGHT).describe(`画面の高さ（ドット。${MAX_SCREEN_HEIGHT} まで）`)),
     showHeader: opt(z.boolean().describe('ヘッダーを表示する')), tablePos: opt(z.enum(['right', 'bottom']).describe('設定一覧の位置')),
     itemView: opt(z.enum(ITEM_VIEWS).describe('項目の表示: "input"（入力欄で表示。入力欄の枠）・"show"（値だけ表示。値と下の線。詳細の画面に使う）')),
+    kind: opt(z.enum(SCREEN_KINDS).describe('画面種別: "list"（一覧）・"add"（追加）・"detail"（詳細）・"edit"（編集）・"home"（ホーム）・"other"（その他）。'
+      + '操作確認で、レコード一覧の行（→ 詳細）・［＋］（→ 追加）・鉛筆（→ 編集）・アプリやタブ（→ 一覧）を押した時に移る画面を決める。'
+      + '"home" の画面は、Salesforce のアプリのホーム（ダッシュボードなど）に表示する（kintone と標準の見た目では "other" と同じ）')),
+    editTo: opt(z.string().nullable().describe('編集移動先: 詳細の画面の帯の鉛筆・［編集］を押した時に移る、画面種別が編集か追加の画面の名前か id（同じ画面設計の画面）。'
+      + '画面種別が編集の画面が 2 つ以上ある時、または編集の画面がなく追加の画面が 2 つ以上ある時（kintone はレコードの編集を追加と同じフォームで行う）に使う。'
+      + 'null・"" で外す（最初の編集の画面、ない時は最初の追加の画面へ移る）')),
+    addTo: opt(z.string().nullable().describe('追加移動先: 一覧・詳細の画面の帯の［＋］・［新規］を押した時に移る、画面種別が追加の画面の名前か id（同じ画面設計の画面）。'
+      + '画面種別が追加の画面が 2 つ以上ある時に使う。null・"" で外す（最初の追加の画面へ移る）')),
     overlay: opt(z.union([S.overlay, z.null()]).describe('小さなウィンドウ（ほかの画面の上に開くウィンドウ）にする・位置と大きさを変更する。null でふつうの画面に戻す（アイテムはそのまま）。'
       + '初めて下に重ねる画面を選ぶと、今のアイテムをウィンドウの中の左上へ移す。ウィンドウの画面の機器は、下に重ねる画面と同じ')),
     headerKind: opt(z.enum(HEADER_KINDS).describe('ヘッダーの形: "app"（業務アプリのヘッダー。見た目で決まる）・"portal"（お客さまポータル。高さ 72）。高さが変わると、ヘッダーの下のアイテムと吹き出しをずらす')),
     portalMenu: opt(z.string().describe('お客さまポータルのヘッダーで下線を付けるメニュー（"" なら画面の名前と同じメニュー）')),
-  }, '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・小さなウィンドウを変更する'),
+  }, '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・画面種別・編集移動先・追加移動先・小さなウィンドウを変更する'),
   op('move', { screen: S.screen, ...where }, '画面を並べ替える'),
   op('delete', { screen: S.screen }, '画面を消す（最後の 1 つは消せない）'),
 ]);
@@ -175,6 +201,7 @@ const partOps = z.discriminatedUnion('op', [
   op('update', {
     part: S.part, label: opt(z.string()), required: opt(z.boolean()), memo: opt(z.string()), props: opt(S.props), style: opt(S.style), to: opt(S.to),
     labelPos: opt(S.labelPos), sample: opt(z.string()), placeholder: opt(z.string()), numbered: opt(z.boolean().describe('赤い番号を付ける・外す')), no: opt(S.no),
+    viewers: opt(z.array(z.string()).nullable().describe('表示対象: このアイテムを表示する役割の名前の並び（アプリの役割の名前。例 ["課長"]）。null・[] は全員に表示する。操作確認モードで閲覧者を選ぶと、その役割の表示対象にないアイテムを表示しない')),
     rows: opt(S.rows), samples: opt(S.samples), current: opt(S.current),
   }, 'アイテムを変更する（項目を指すアイテムでは、項目名・必須・メモ・設定は項目に書かれる）'),
   op('move', { part: S.part, ...rect }, 'アイテムの位置と大きさを数で変更する（8 ドットのマス目にそろう）'),
@@ -209,8 +236,16 @@ const processOps = z.discriminatedUnion('op', [
   op('add_action', {
     name: z.string().describe('操作の名前（例 "承認する"）'), from: stateRef('前のステータス'), to: stateRef('次のステータス'),
     role: opt(z.string().describe('操作できる人（例 "上長"）')), cond: opt(z.string().describe('条件（例 "金額が 10 万円まで"）')),
+    button: opt(z.string().describe('ボタン名（押すボタンの文字。例 "申請する"）。省くと操作の名前。製品で 1 つのボタンから条件で操作が選ばれる時（［申請する］で「申請する（課長省略）」など）は、それらの操作に同じボタンの文字を書く')),
+    auto: opt(z.boolean().describe('自動実行（true の時、製品が自動で進める操作。ほかのアプリの操作や外部のシステムで進み、画面にボタンはない）')),
+    after: opt(S.screenRef.describe('実行後移動先（操作を実行した後に移る画面。例 最後の承認の後の一覧の画面）。省くと、ボタンの移動先（なければ同じ画面）')),
   }, '操作（ステータスを進めるボタン）を追加する（いちばん下）'),
-  op('update_action', { action: actionRef, name: opt(z.string()), from: opt(stateRef('前のステータス')), to: opt(stateRef('次のステータス')), role: opt(z.string()), cond: opt(z.string()) }, '操作を変更する'),
+  op('update_action', {
+    action: actionRef, name: opt(z.string()), from: opt(stateRef('前のステータス')), to: opt(stateRef('次のステータス')), role: opt(z.string()), cond: opt(z.string()),
+    button: opt(z.string().describe('ボタン名（押すボタンの文字。"" で外し、操作の名前に戻す）')),
+    auto: opt(z.boolean().describe('自動実行（false で外す）')),
+    after: opt(S.screenRef.describe('実行後移動先（操作を実行した後に移る画面。null で外す）')),
+  }, '操作を変更する'),
   op('move_action', { action: actionRef, ...where }, '操作を並べ替える（before・after・index のどれか）'),
   op('delete_action', { action: actionRef }, '操作を消す'),
 ]);

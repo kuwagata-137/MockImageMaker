@@ -250,7 +250,11 @@ test('to: ボタンとリンクの移動先を、この画面設計の画面・�
   ng(await upd(by('受注へ').id, { screen: '詳細' }), 'not_found');
   ng(await upd(by('受注へ').id, { design: '出張申請', screen: '一覧' }), 'trashed');
   ng(await upd(by('受注へ').id, { screen: '一覧', url: 'https://example.com' }), 'bad_request');
-  ng(await call('edit_parts', { design: 'd1', screen: '新規登録', ops: [{ op: 'update', part: 1, to: '一覧' }] }), 'bad_request');
+  // 入力の項目のアイテムの to は、値移動先（項目の props に書く。2 回目の受入検査の直し）。URL は断る
+  ok(await call('edit_parts', { design: 'd1', screen: '新規登録', ops: [{ op: 'update', part: 1, to: '一覧' }] }));
+  const i1 = d('d1').items.find((x) => x.id === 'i1').props;
+  assert.deepEqual([i1.to, i1.screenId], ['screen', 's2']);
+  ng(await call('edit_parts', { design: 'd1', screen: '新規登録', ops: [{ op: 'update', part: 1, to: { url: 'https://example.com' } }] }), 'bad_request');
   ng(await call('layout_screen', { design: 'd1', screen: '一覧', layout: { rows: [[{ type: 'heading', label: '見出し', to: '新規登録' }]] } }), 'bad_request');
   app.close();
 });

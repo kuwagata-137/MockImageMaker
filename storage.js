@@ -5,13 +5,21 @@
 //  - 本体が読めなければ .bak を読む（読めない本体は別の名前で残す）。どちらも読めなければ { ok: false } を返し、ページは保存を止める
 //  - 本体がなく、書き終わった .tmp があれば .tmp を読む（本体を .bak へ回した後に置き換えられなかったとき。.bak より新しい）
 //  - Windows で一時的に書けない（EPERM・EBUSY・EACCES）ときは、少し待ってやり直す
-//  - 書き込みは 1 本の列（saveChain）に並べる。終了の前に whenIdle() で書き終わりを待てる
+//  - 書き込みは 1 つずつ行い、書いている間に届いた保存は、最新の中身だけを次に書く（storage-queue.js。2026-12-21）。終了の前に whenIdle() で書き終わりを待てる
+//  - データのフォルダは、データの保存先の指し先（data-location.js）が指すフォルダ（なければ <userData>/data）。起動の時に 1 回だけ決める（2026-12-21）
+//  - 保存に失敗した中身は 30 秒ごとに書き直し、書けたら onRecovered で知らせる。失敗したまま終了する時と、終了の時に書き込みが
+//    QUIT_WAIT_MS で終わらない時は、このパソコンにコピーを残す（flushRescue・storage-rescue.js。2026-12-21）
+//  - データの保存先を変えている間は、保存を断る（freeze。data-location-main.js）
 // CheckListMaker の画像の保存（image:*・使われない画像の掃除）は写していない。
 // ページ側の対になる処理は mock_v*.html の FileAdapter。
 'use strict';
 
 const path = require('path');
 const fsp = require('fs').promises;
+const { dataDirOf, defaultDataDir, samePath } = require('./data-location');
+const { isReachable } = require('./data-folder');
+const { writeRescue, removeRescue, pickRescue } = require('./storage-rescue');
+const { createSaveQueue } = require('./storage-queue');
 
 const STATE_FILE_NAME = 'designs.json';
 
@@ -30,8 +38,17 @@ async function retryBusy(fn) {
   }
 }
 
-function initStorage(app, ipcMain) {
-  const dataDir = () => path.join(app.getPath('userData'), 'data');
+const RETRY_MS = 30000; // 保存に失敗した中身を書き直す間隔
+const QUIT_WAIT_MS = 10000; // 終了の時に、書き込みの終わりを待つ時間の上限（接続が切れた共有フォルダは、数十秒待ってから失敗することがある）
+const FROZEN_MESSAGE = 'データの保存先を変更しているため、保存できません。';
+
+// options.dataDir はデータのフォルダ（main.js が起動の確認の後に渡す。省くと指し先から決める）。
+// options.onRecovered は、失敗した保存を書き直せた時に呼ぶ関数。options.startNotice は、最初の読み込みで帯に表示する通知文
+function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = null, startNotice = null } = {}) {
+  const userData = app.getPath('userData');
+  const dir = fixedDir || dataDirOf(userData);
+  const isDefaultDir = samePath(dir, defaultDataDir(userData));
+  const dataDir = () => dir;
   const stateFile = () => path.join(dataDir(), STATE_FILE_NAME);
 
   // ── 読み込み ─────────────────────────────────────────────
@@ -92,7 +109,6 @@ function initStorage(app, ipcMain) {
 
   // ── 書き込み（tmp に書く → 今の本体を .bak へ → tmp を本体へ）─────
   // どこで落ちても「前の版か新しい版のどちらか」が必ず読める。
-  let saveChain = Promise.resolve();
   async function writeState(json) {
     await fsp.mkdir(dataDir(), { recursive: true });
     const file = stateFile();
@@ -109,9 +125,32 @@ function initStorage(app, ipcMain) {
     mainUnreadable = false;
   }
 
+  // 書き込みの列（storage-queue.js）。書けた後に、起動の時に読み込んだコピーがあれば削除する
+  let frozen = false;
+  let rescueInUse = false; // 起動の時に、このパソコンに残したコピーを読み込んだか
+  const queue = createSaveQueue({
+    write: writeState,
+    afterWrite: async () => {
+      if (!rescueInUse) return;
+      rescueInUse = false;
+      await removeRescue(userData);
+    },
+    retryMs: RETRY_MS,
+    onRecovered,
+    isFrozen: () => frozen,
+  });
+  const { enqueue, whenIdle } = queue;
+
   ipcMain.handle('storage:load', async () => {
     try {
-      return { ok: true, ...(await readStateJson()) };
+      // 選んだ保存先（既定の場所でない）に接続できない時は、空のデータで始めない（起動の時の確認の後に切れた時）
+      if (!isDefaultDir && !(await isReachable(dir))) throw new Error('データの保存先に接続できません。ネットワークの接続を確認してから、モックイメージメーカーを起動し直してください');
+      const r = await readStateJson();
+      const rescue = await pickRescue(userData, stateFile());
+      if (rescue && rescue.use) rescueInUse = true;
+      const notices = rescue && rescue.use ? [rescue.notice] : [r.notice, rescue && rescue.notice];
+      const notice = [...notices, startNotice].filter(Boolean).join(' ') || null;
+      return { ok: true, json: rescue && rescue.use ? rescue.text : r.json, notice };
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
     }
@@ -121,17 +160,37 @@ function initStorage(app, ipcMain) {
     if (typeof json !== 'string' || !json) {
       return { ok: false, error: '保存するデータが正しくありません。' };
     }
-    // 書き込みは並べて 1 つずつ行う（rename の順が入れ替わると .bak が壊れるため）
-    const task = saveChain.then(() => writeState(json));
-    saveChain = task.catch(() => {});
-    return task
+    if (frozen) return { ok: false, error: FROZEN_MESSAGE };
+    return enqueue(json)
       .then(() => ({ ok: true }))
       .catch((err) => ({ ok: false, error: String(err.message || err) }));
   });
 
-  // 終了の前に、並んでいる書き込みが全部終わるのを待つ（main.js の will-quit）。
-  // dataDir は data フォルダの場所を返す関数（資料の置き場 materials-main.js が、同じ data の下の files/ と designs.json.bak を使う）
-  return { whenIdle: () => saveChain, dataDir };
+  // 終了の前に、保存に失敗したままの中身があれば、このパソコンにコピーを残す（戻り値はコピーの場所か null）。
+  // 書き込みが timeoutMs で終わらない時は、書いている途中の中身と並んでいる最新の中身（queue.newest）をコピーに残す（検査の指摘 B3）
+  async function flushRescue(timeoutMs = QUIT_WAIT_MS) {
+    const idle = await queue.whenIdle(timeoutMs);
+    const json = idle ? queue.unsaved() : queue.newest();
+    if (json === null) return null;
+    try {
+      return await writeRescue(userData, json);
+    } catch (err) {
+      console.warn('保存できなかった変更のコピーを残せませんでした:', err);
+      return null;
+    }
+  }
+
+  // whenIdle は、並んでいる書き込みが全部終わるのを待つ（main.js の will-quit）。
+  // dataDir はデータのフォルダの場所を返す関数（資料の置き場 materials-main.js が、同じフォルダの下の files/ と designs.json.bak を使う）。
+  // freeze・unfreeze は、データの保存先を変えている間の保存の停止と再開（data-location-main.js）
+  return {
+    whenIdle,
+    dataDir,
+    flushRescue,
+    freeze: () => { frozen = true; },
+    unfreeze: () => { frozen = false; },
+    hasUnsaved: () => queue.unsaved() !== null,
+  };
 }
 
 module.exports = { initStorage, STATE_FILE_NAME };

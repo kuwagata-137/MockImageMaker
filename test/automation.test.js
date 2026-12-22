@@ -91,7 +91,8 @@ async function startServer(t, opts = {}) {
   return { srv, info, dir };
 }
 
-const hello = (info, extra = {}) => ({ type: 'hello', token: info.token, protocol: P.PROTOCOL, session: `s-${++sessionSeq}`, client: 'test', ...extra });
+// 入口の版（version）は、受け口の版（startServer の appVersion '1.00'）と同じにする（版の違う入口の試験は extra で変える）
+const hello = (info, extra = {}) => ({ type: 'hello', token: info.token, protocol: P.PROTOCOL, session: `s-${++sessionSeq}`, client: 'test', version: '1.00', ...extra });
 
 async function greet(info, extra = {}) {
   const c = await openClient(info.pipe);
@@ -187,9 +188,10 @@ test('正しい hello で ok:true が返り、客の数が onClientsChanged で�
   c.send(hello(info, { session: 'sess-1', client: 'claude-code' }));
   assert.deepEqual(await c.next(), { type: 'hello', ok: true, appVersion: '1.00', protocol: P.PROTOCOL });
   await waitFor(() => changes.length === 1, 3000, '1 回目の知らせ');
-  assert.deepEqual(changes[0], { n: 1, list: [{ session: 'sess-1', client: 'claude-code' }] });
+  const entry = { session: 'sess-1', client: 'claude-code', version: '1.00', execPath: null, script: null, versionState: 'same', adapts: false };
+  assert.deepEqual(changes[0], { n: 1, list: [entry] });
   assert.equal(srv.clientCount(), 1);
-  assert.deepEqual(srv.clients(), [{ session: 'sess-1', client: 'claude-code' }]);
+  assert.deepEqual(srv.clients(), [entry]);
 
   await c.close();
   await waitFor(() => changes.length === 2, 3000, '2 回目の知らせ');
@@ -222,6 +224,75 @@ test('protocol が違うと、code protocol と日本語の文が来て切れる
   });
   await expectClosed(c);
   assert.equal(srv.clientCount(), 0);
+});
+
+// 版の照合（2026-12-15。モックイメージメーカーを入れ替えても、前から動いているセッションの入口が古いツールの一覧で動き続けた不具合の再発防止。
+// automation-version.js・mcp-toolset.js）
+const OLD_ENTRY_NOTICE = '注意: AI の入口（古い版）と、動いているモックイメージメーカー（v1.00）の版が違います。使えるツールが古いままです。'
+  + 'AI のアプリで新しいセッション（会話）を始めてください。Claude Code の端末版では、/mcp から mockimagemaker を接続し直しても直せます。'
+  + '新しいセッションでも直らない時は、モックイメージメーカーの［AI と連携］のウィンドウにある登録コマンドを PowerShell で実行してから、新しいセッションを始めてください。';
+
+test('版の照合: hello に版がない古い入口もつなぐが、すべての返事の result とエラーメッセージに注意文を入れる（古い入口は result と error.message だけを AI に渡すため）', async (t) => {
+  const changes = [];
+  const { srv, info } = await startServer(t, {
+    toolset: () => ({ tools: [] }),
+    onClientsChanged: (n, list) => changes.push(list),
+    onRequest: async ({ tool }) => {
+      if (tool === 'list') return { ok: true, result: [{ id: 'd1' }] };
+      if (tool === 'bad') return { ok: false, error: { code: 'not_found', message: '画面設計がありません。' } };
+      return { ok: true, result: { name: '顧客管理' } };
+    },
+  });
+  const c = await openClient(info.pipe);
+  c.send(hello(info, { version: undefined, session: 'old', client: 'claude-code' }));
+  assert.deepEqual(await c.next(), { type: 'hello', ok: true, appVersion: '1.00', protocol: P.PROTOCOL }, 'つなぐことは断らない。toolset: true を名乗らない入口にはツールセットを渡さない');
+  await waitFor(() => changes.length === 1, 3000, 'つながりの知らせ');
+  assert.deepEqual(srv.clients(), [{ session: 'old', client: 'claude-code', version: null, execPath: null, script: null, versionState: 'unknown', adapts: false }]);
+  c.send({ id: 1, tool: 'get' });
+  const r1 = await c.next();
+  assert.deepEqual(r1, { id: 1, ok: true, result: { versionWarning: OLD_ENTRY_NOTICE, name: '顧客管理' } });
+  assert.deepEqual(Object.keys(r1.result), ['versionWarning', 'name'], '注意文は result の先頭の欄（JSON の文字列の最初に読まれる）');
+  c.send({ id: 2, tool: 'list' });
+  assert.deepEqual((await c.next()).result, { versionWarning: OLD_ENTRY_NOTICE, result: [{ id: 'd1' }] }, 'オブジェクトでない result は包む');
+  c.send({ id: 3, tool: 'bad' });
+  assert.deepEqual(await c.next(), { id: 3, ok: false, error: { code: 'not_found', message: `${OLD_ENTRY_NOTICE}\n画面設計がありません。` } });
+  c.send({ id: 4 });
+  assert.match((await c.next()).error.message, /^注意: AI の入口（古い版）と.*\n依頼に tool/s, '形の違う頼みへの返事にも入れる');
+  c.send({ type: 'status' });
+  assert.deepEqual(await c.next(), { type: 'status', clients: 1 }, 'status（type のある返事）には入れない');
+});
+
+test('版の照合: toolset: true を名乗った入口には、hello の返事でツールセットを渡し、版が違っても注意文を入れない。validate: true の依頼は onRequest に伝える', async (t) => {
+  const set = { version: '1.00', tools: [{ name: 'x' }], guides: {}, instructions: '' };
+  const seen = [];
+  const { srv, info } = await startServer(t, { toolset: () => set, onRequest: async (r) => { seen.push(r.validate); return { ok: true, result: { n: 1 } }; } });
+  const c = await openClient(info.pipe);
+  c.send(hello(info, { version: '0.9.0', toolset: true, session: 'n', execPath: '/old/MockImageMaker', script: '/old/resources/app.asar/mcp-server.js' }));
+  assert.deepEqual(await c.next(), { type: 'hello', ok: true, appVersion: '1.00', protocol: P.PROTOCOL, toolset: set });
+  c.send({ id: 1, tool: 'x', validate: true });
+  assert.deepEqual(await c.next(), { id: 1, ok: true, result: { n: 1 } });
+  c.send({ id: 2, tool: 'x' });
+  await c.next();
+  assert.deepEqual(seen, [true, false]);
+  assert.deepEqual(srv.clients(), [{ session: 'n', client: 'test', version: '0.9.0', execPath: '/old/MockImageMaker', script: '/old/resources/app.asar/mcp-server.js', versionState: 'older', adapts: true }]);
+});
+
+test('版の照合: ツールセットを受け取れない入口の版が違う時の注意文。入口が新しい時は「起動し直す」の注意文。開発版の登録の名前。版が同じなら何も付けない', async (t) => {
+  const { srv, info } = await startServer(t, { serverName: 'mockimagemaker-dev', onRequest: async () => ({ ok: true, result: { n: 1 } }) });
+  const older = await greet(info, { version: '0.9.0', session: 'o' });
+  older.send({ id: 1, tool: 'x' });
+  assert.match((await older.next()).result.versionWarning, /^注意: AI の入口（v0\.9\.0）と、動いているモックイメージメーカー（v1\.00）の版が違います。.*\/mcp から mockimagemaker-dev を接続し直しても直せます/);
+  // toolset: true を名乗った入口は、ツールセットを受け取れなくても、自分で返事の先頭に注意文を付けるので、受け口は入れない
+  const named = await greet(info, { version: '0.9.0', toolset: true, session: 't' });
+  named.send({ id: 1, tool: 'x' });
+  assert.deepEqual(await named.next(), { id: 1, ok: true, result: { n: 1 } });
+  const newer = await greet(info, { version: '1.1.0', session: 'n' });
+  newer.send({ id: 1, tool: 'x' });
+  assert.match((await newer.next()).result.versionWarning, /^注意: AI の入口（v1\.1\.0）と、動いているモックイメージメーカー（v1\.00）の版が違います。モックイメージメーカーが、更新する前の古い版のまま動いています。モックイメージメーカーを終了して.*起動し直してください。/);
+  const same = await greet(info, { version: '1.0.0', session: 's' }); // '1.00' と '1.0.0' は数として同じ
+  same.send({ id: 1, tool: 'x' });
+  assert.deepEqual(await same.next(), { id: 1, ok: true, result: { n: 1 } });
+  assert.deepEqual(srv.clients().map((c) => [c.session, c.versionState, c.adapts]), [['o', 'older', false], ['t', 'older', false], ['n', 'newer', false], ['s', 'same', false]]);
 });
 
 test('hello が来ないと helloTimeoutMs で切れる。hello の前に頼み・status が来ても切れる', async (t) => {

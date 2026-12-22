@@ -2,6 +2,7 @@
 //  - AI がつながっている間と、窓を閉じて裏で動いている間だけ出す（人だけで使っているときは出さない）
 //  - 紺の四角に白い画面の絵。AI がつながっている間は右下に紫の点。マウスを乗せると状態、押すと窓を出す
 //  - 右クリックのメニュー: つながっている AI（押せない）・モックイメージメーカーを開く・AI とつなぐ…・終了
+//  - 版の違う AI の入口がつながっている間は、ツールチップとメニューに知らせる（メニューの行を押すと「AI と連携」のウィンドウ。2026-12-15）
 //  - AI がつながっている間に窓の × で隠したときは、起動してから最初の 1 回だけ Windows の通知で知らせる
 // アイコンの絵は、画像のファイルを持たずに、ここで PNG を作る（16・24・32 ドット）。確かめの起動（MIM_HEADLESS）では出さない。
 'use strict';
@@ -13,10 +14,16 @@ const APP_NAME = 'モックイメージメーカー';
 const CLIENT_NAMES = { 'claude-code': 'Claude Code', 'claude-ai': 'Claude' };
 const clientLabel = (c) => CLIENT_NAMES[c] || String(c || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'AI';
 
-// アイコンを出すか・紫の点・マウスを乗せたときの文（Windows は 127 字まで）・メニューのいちばん上の行
+// 版の違う入口のうち、ツールの一覧を合わせられないもの（automation.js の clients の versionState が 'same' でなく、adapts でない。
+// 前から動いている AI のセッションの、この対策より前の入口。人が新しいセッションを始める必要がある）
+const isStaleEntry = (c) => !!(c && c.versionState && c.versionState !== 'same' && !c.adapts);
+
+// アイコンを表示するか・紫の点・ツールチップ（Windows は 127 字まで）・メニューのいちばん上の行・版の違う入口の通知（ないときは ''）
 function trayModel({ clients = [], visible = true } = {}) {
   const labels = clients.map((c) => clientLabel(c && c.client));
+  const stale = clients.filter(isStaleEntry).map((c) => clientLabel(c.client));
   const lines = [APP_NAME, labels.length ? `AI と連携しています（${labels.join('・')}）` : '裏で動いています（AI とは連携していません）'];
+  if (stale.length) lines.push('AI の入口の版が違います。［AI と連携］で対処方法を確認してください。');
   if (!visible) lines.push('ウィンドウは閉じています。押すと開きます。');
   return {
     show: labels.length > 0 || !visible,
@@ -24,6 +31,7 @@ function trayModel({ clients = [], visible = true } = {}) {
     labels,
     tooltip: lines.join('\n').slice(0, 127),
     connected: labels.length ? `連携している AI：${labels.join('・')}` : '連携している AI はありません',
+    staleWarning: stale.length ? `⚠ AI の入口の版が違います（${stale.join('・')}）。対処方法を表示する…` : '',
   };
 }
 
@@ -127,6 +135,7 @@ function initTray({ automation, showWindow, openConnect, quit, headless = false 
     tray.setToolTip(model.tooltip);
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: model.connected, enabled: false },
+      ...(model.staleWarning ? [{ label: model.staleWarning, click: () => openConnect() }] : []),
       { type: 'separator' },
       { label: 'モックイメージメーカーを開く', click: () => showWindow() },
       { label: 'AI と連携…', click: () => openConnect() },
@@ -154,4 +163,4 @@ function initTray({ automation, showWindow, openConnect, quit, headless = false 
   };
 }
 
-module.exports = { initTray, trayModel, trayIconPng, iconPixels, encodePng, clientLabel, CLIENT_NAMES, ICON_SIZES };
+module.exports = { initTray, trayModel, isStaleEntry, trayIconPng, iconPixels, encodePng, clientLabel, CLIENT_NAMES, ICON_SIZES };

@@ -1,9 +1,12 @@
 // automation-client.js — AI の入口（mcp-server.js）の側の、アプリへのつなぎ役（第 7 段階）
 // 役割:
-//  - <userData>/automation.json を読み、名前付きパイプにつないで合言葉を名乗る（hello）
+//  - <userData>/automation.json を読み、名前付きパイプにつないで合言葉を名乗る（hello）。hello には入口の版と場所と、
+//    ツールセットを受け取れること（toolset: true）を入れる。返事（アプリの版 appVersion・ツールセット toolset）は onHello に渡す
+//    （版の照合とツールの一覧の置き換え。automation-version.js・mcp-toolset.js。2026-12-15 の再発防止）
 //  - アプリが動いていなければ、--background で 1 回だけ起動し、つながるまで待つ（最大 30 秒）
 //  - 頼みを送り、id の合う返事を待つ。送った後に切れたら、読む頼みだけ 1 回やり直す（書く頼みは、入ったか分からないのでやり直さない）
 // つなぐのは最初の頼みのとき（AI のアプリを起動するたびに、裏のアプリが立ち上がらないように）。
+// ただし、動いているアプリの版が入口と違う時は、入口を始める前に、起動しないでつなぐ（tryConnect。ツールの一覧を先に合わせるため）。
 // 設計は AI設計基盤_設計書.md の 7-3・7-4。やりとりの決まりは automation-protocol.js。
 'use strict';
 
@@ -56,10 +59,13 @@ function appTarget({ dirname = ROOT, env = process.env, execPath = process.execP
   };
 }
 
-function createAppLink({ target, session, clientName = () => '', launchWaitMs = LAUNCH_WAIT_MS, env = process.env }) {
+// entry: 入口の版と場所 { version, execPath, script }（hello に入れる。アプリが版の違う入口を見分けて、画面に場所を表示する）。
+// onHello: つないだ時に hello の返事を渡す（入口がツールの一覧を合わせる。mcp-server.js）
+function createAppLink({ target, session, clientName = () => '', launchWaitMs = LAUNCH_WAIT_MS, env = process.env, entry = {}, onHello = null }) {
   let conn = null; // { socket, pending: Map<id, { resolve, reject }>, hello }
   let opening = null;
   let nextId = 0;
+  let lastHello = null; // 最後につないだ時の hello の返事（appVersion・toolset）
 
   function launch() {
     return new Promise((resolve) => {
@@ -107,6 +113,15 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
           if (msg.ok) {
             done = true;
             clearTimeout(timer);
+            c.hello = msg;
+            lastHello = msg;
+            if (onHello) {
+              try {
+                onHello(msg);
+              } catch (err) {
+                console.error('[automation-client] hello の返事の処理で失敗しました:', err);
+              }
+            }
             resolve(c);
           } else {
             const e = msg.error || {};
@@ -120,7 +135,10 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
         p.resolve(msg);
       });
       socket.once('connect', () => {
-        P.sendLine(socket, { type: 'hello', token: info.token, protocol: P.PROTOCOL, session, client: clientName() || null });
+        P.sendLine(socket, {
+          type: 'hello', token: info.token, protocol: P.PROTOCOL, session, client: clientName() || null,
+          version: entry.version || null, execPath: entry.execPath || null, script: entry.script || null, toolset: true,
+        });
       });
     });
   }
@@ -160,7 +178,21 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
     return opening;
   }
 
-  function send(c, tool, args, slow) {
+  // アプリが動いていればつなぐ（起動しない）。つなげなければ null
+  async function tryConnect() {
+    if (conn && !conn.socket.destroyed) return conn;
+    if (opening) return opening.catch(() => null);
+    const info = P.readAutomationFile(target.userData);
+    if (!info) return null;
+    try {
+      conn = await connect(info);
+      return conn;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function send(c, tool, args, slow, validate) {
     const id = ++nextId;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -171,7 +203,7 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
         resolve: (msg) => { clearTimeout(timer); resolve(msg); },
         reject: (err) => { clearTimeout(timer); reject(err); },
       });
-      if (!P.sendLine(c.socket, { id, tool, args })) {
+      if (!P.sendLine(c.socket, { id, tool, args, ...(validate ? { validate: true } : {}) })) {
         c.pending.delete(id);
         clearTimeout(timer);
         reject(Object.assign(new AppLinkError('disconnected', 'モックイメージメーカーとの接続が切れました。'), { notSent: true }));
@@ -179,12 +211,13 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
     });
   }
 
-  // 戻り値はアプリの返事 { id, ok, result?, image?, error? }。つなげない・切れた・時間切れは AppLinkError を投げる
-  async function call(tool, args, { slow = false, write = false } = {}) {
+  // 戻り値はアプリの返事 { id, ok, result?, image?, error? }。つなげない・切れた・時間切れは AppLinkError を投げる。
+  // validate: 入口が入力を確かめていない（アプリのツールセットで動いている）。アプリが確かめる
+  async function call(tool, args, { slow = false, write = false, validate = false } = {}) {
     for (let attempt = 0; ; attempt++) {
       const c = await ensure();
       try {
-        return await send(c, tool, args || {}, slow);
+        return await send(c, tool, args || {}, slow, validate);
       } catch (err) {
         if (err.code !== 'disconnected') throw err;
         if (!err.notSent && (write || attempt >= 1)) {
@@ -202,7 +235,7 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
     conn = null;
   }
 
-  return { call, close, connected: () => !!(conn && !conn.socket.destroyed) };
+  return { call, close, tryConnect, connected: () => !!(conn && !conn.socket.destroyed), lastHello: () => lastHello };
 }
 
 module.exports = { appTarget, createAppLink, childEnv, AppLinkError };
