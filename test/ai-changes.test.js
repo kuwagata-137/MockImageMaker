@@ -562,6 +562,140 @@ test('件数: 紫の帯と、会話の「変更を保存 N 件」は同じ数。
   assert.deepEqual([badge(env, run2), count()], ['変更を保存 1 件', 1]);
 });
 
+// ── 再監査の直し（2026-12-22）──
+const warnText = (env) => text(env.$('#ai-warn'));
+
+test('次の指示がほかの対象を変更した時: 前の指示の帯を閉じる。何も変更しなかった時は残す。オレンジの帯は、会話の［元に戻す］を先に案内する', async (t) => {
+  const changes = [
+    ['アプリの説明', (env, run) => env.ai('update_system', { system: 'y1', description: '営業の仕事をまとめる' }, run)],
+    ['設計ノート', (env, run) => env.ai('update_notes', { system: 'y1', ops: [{ op: 'add_decision', stage: 'items', text: '確認したこと' }] }, run)],
+    ['ほかの画面設計', (env, run) => env.ai('update_design', { design: 'd2', description: '受注から請求まで' }, run)],
+    ['アプリ相関図', (env, run) => env.ai('set_app_relation', { target: 'kintone', steps: [{ role: '営業管理システム', text: '受注を登録する' }] }, run)],
+  ];
+  for (const [name, change] of changes) {
+    const env = await boot(t);
+    const run1 = await env.send();
+    await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, run1);
+    env.end(run1);
+    const idle = await env.send('質問です');
+    env.end(idle);
+    assert.equal(bandBtn(env).dataset.run, run1, `${name}: 何も変更しない指示の後は残す`);
+    const run2 = await env.send();
+    await change(env, run2);
+    env.end(run2);
+    assert.equal(bandBtn(env), null, `${name}: 前の指示の［元に戻す］を残さない`);
+    assert.doesNotMatch(bandText(env), /顧客管理」を変更しました/, name);
+    assert.equal(env.$$('#stage .ai-tag').length, 0, `${name}: 前の指示の強調も消す`);
+    if (name !== 'アプリ相関図') assert.match(warnText(env), /AI の変更を戻すときは、「AI に指示する」の会話の［元に戻す］を押してください。/, name);
+    if (name === 'ほかの画面設計') assert.match(warnText(env), /会話の［元に戻す］を押してください。「受注管理」の改訂履歴の「Claude Code が変更する前の状態」からも戻せます。$|からも戻せます。/);
+    env.undoBtn(run2).click();
+    assert.match(badge(env, run2), /^元に戻しました/);
+    assert.ok(env.design('d1').items.some((i) => i.name === '電話番号'), `${name}: 1 つ目の指示の変更は残る`);
+    env.undoBtn(run1).click();
+    assert.ok(!env.design('d1').items.some((i) => i.name === '電話番号'));
+  }
+});
+
+test('オレンジの帯: 次の指示が開いている画面設計を変更したら、前の指示の案内を閉じる。別に接続した AI の案内は、今までどおり', async (t) => {
+  const env = await boot(t);
+  env.T.actions.updateDesignInfo('d1', { description: '人が書いた説明' }); // 元に戻すの履歴を作る
+  const run1 = await env.send();
+  await env.ai('update_system', { system: 'y1', description: '1 回目' }, run1);
+  env.end(run1);
+  assert.match(warnText(env), /履歴を消しました/);
+  const run2 = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('住所')] }, run2);
+  env.end(run2);
+  assert.equal(env.$('#ai-warn'), null);
+  assert.equal(bandBtn(env).dataset.run, run2);
+  await env.ai('update_system', { system: 'y1', description: 'ほかの AI' });
+  assert.equal(bandBtn(env), null, '別に接続した AI が変更した時も、前の指示の帯を閉じる');
+  assert.match(warnText(env), /AI の変更を戻すときは、「営業管理システム」の履歴の「cursor が変更する前の状態」から戻せます。/);
+  assert.doesNotMatch(warnText(env), /会話の［元に戻す］/);
+});
+
+test('複数の対象を変更した指示の帯: 対象の数と、全部の件数を表示する。会話の件数と同じ', async (t) => {
+  const env = await boot(t);
+  const run = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号'), addItem('住所')] }, run);
+  assert.match(bandText(env), /「顧客管理」を変更しました（変更点 2 件）。/);
+  await env.ai('update_design', { design: 'd2', description: '受注から請求まで' }, run);
+  await env.ai('update_system', { system: 'y1', description: '営業の仕事をまとめる' }, run);
+  env.end(run);
+  assert.equal(badge(env, run), '変更を保存 4 件');
+  assert.match(bandText(env), /「顧客管理」ほか 2 つを変更しました（全部で 4 件）。/);
+  assert.doesNotMatch(warnText(env), /開いている「顧客管理」は変わっていません/, 'この指示で変更した画面設計を、変わっていないと書かない');
+  bandBtn(env).click();
+  assert.equal(badge(env, run), '元に戻しました（4 件）');
+});
+
+// ── 本物の Claude Code での確認の直し（2026-12-22）──
+test('並べ直した時: 同じ項目とボタンを置き直した分は、配置と削除ではなく、位置の変更として表示する。消した物と新しく置いた物は、今までどおり', async (t) => {
+  const env = await boot(t);
+  const layout = (rows) => ({ design: 'd1', screen: '新規登録', mode: 'replace', layout: { columns: 1, rows } });
+  const run0 = await env.send();
+  await env.ai('layout_screen', layout([[{ item: '顧客コード' }], [{ item: '顧客名' }], [{ item: '区分' }], { align: 'right', parts: [{ type: 'button', label: '登録する' }, { type: 'button', label: '取り消す' }] }]), run0);
+  env.end(run0);
+  const run1 = await env.send();
+  await env.ai('layout_screen', layout([[{ item: '顧客名' }], [{ item: '顧客コード' }], [{ item: '区分' }], { align: 'right', parts: [{ type: 'button', label: '登録する' }, { type: 'button', label: '取り消す' }] }]), run1);
+  env.end(run1);
+  const card = text(env.card(run1).querySelector('.ais-changes'));
+  assert.doesNotMatch(card, /を配置|を削除|個 → /, card);
+  assert.match(card, /位置・大きさ・番号 2 個を変更した（(顧客名・顧客コード|顧客コード・顧客名)）/);
+  assert.equal(badge(env, run1), '変更を保存 1 件');
+  assert.match(bandText(env), /（変更点 1 件）/);
+  const run2 = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, run2);
+  await env.ai('layout_screen', layout([[{ item: '顧客名' }], [{ item: '電話番号' }], [{ item: '区分' }], { align: 'right', parts: [{ type: 'button', label: '登録する' }] }]), run2);
+  env.end(run2);
+  assert.match(text(env.card(run2).querySelector('.ais-changes')), /5 個 → 4 個（電話番号を配置、(顧客コード・取り消す|取り消す・顧客コード)を削除）/);
+  // 同じ並びで置き直しただけの時も、何をしたかを表示する
+  const run3 = await env.send();
+  await env.ai('layout_screen', layout([[{ item: '顧客名' }], [{ item: '電話番号' }], [{ item: '区分' }], { align: 'right', parts: [{ type: 'button', label: '登録する' }] }]), run3);
+  env.end(run3);
+  assert.match(text(env.card(run3).querySelector('.ais-changes')), /画面「新規登録」アイテムを同じ位置に置き直した/);
+  env.undoBtn(run3).click();
+  assert.match(badge(env, run3), /^元に戻しました/);
+});
+
+test('［元に戻す］の後の指示: 元に戻した指示を、次の送信で 1 回だけ伝える。一部だけ戻した時と、失敗した送信の後も正しく伝える', async (t) => {
+  const env = await boot(t);
+  const SID = '0b6e3c2a-1111-2222-3333-444455556666';
+  const last = () => env.sidebar.sent.at(-1).reverted;
+  const run1 = await env.send('電話番号を追加して');
+  assert.deepEqual(last(), []);
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, run1);
+  env.end(run1, 'done', { sessionId: SID });
+  env.undoBtn(run1).click();
+  const failed = await env.send('区分を必須にして');
+  assert.deepEqual(last(), [{ text: '電話番号を追加して', part: false }]);
+  env.end(failed, 'error', { ok: false, message: '失敗', sessionId: SID });
+  const run2 = await env.send('住所とメモを追加して');
+  assert.deepEqual(last(), [{ text: '電話番号を追加して', part: false }], '届いていないかもしれないので、もう一度伝える');
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('住所')] }, run2);
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('メモ')] }, run2);
+  env.end(run2, 'done', { sessionId: SID });
+  env.T.runCommand('undo');
+  const run3 = await env.send('続けて');
+  assert.deepEqual(last(), [{ text: '住所とメモを追加して', part: true }], '伝えた分は、繰り返さない');
+  env.end(run3, 'done', { sessionId: SID });
+  const run4 = await env.send('続けて');
+  assert.deepEqual(last(), []);
+  env.end(run4, 'done', { sessionId: SID });
+  // 一部だけ戻したことを伝えた後に、残りも戻した時は、改めて伝える
+  env.undoBtn(run2).click();
+  const run5 = await env.send('続けて');
+  assert.deepEqual(last(), [{ text: '住所とメモを追加して', part: false }]);
+  env.end(run5, 'done', { sessionId: SID });
+  // やり直した後にもう一度戻した時も、改めて伝える
+  env.T.runCommand('undo');
+  env.undoBtn(run2).click();
+  // 新しい会話の AI は前の指示を知らないので、伝えない
+  env.$('[data-action="ais-new"]').click();
+  await env.send('続けて');
+  assert.deepEqual(last(), []);
+});
+
 test('この指示で変更した画面と項目の名前を、返事の touched に付ける（語の置き換えの登録で確かめる）。別に接続した AI の返事には付けない', async (t) => {
   const env = await boot(t);
   const call = async (args, runId) => plain(await env.T.aiDispatch('edit_items', args, { session: 's', client: 'claude-code', runId }));

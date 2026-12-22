@@ -266,10 +266,24 @@ test('アイテム一覧からのドラッグ: 押した位置から 24 ドッ�
   const open = { list: true, edge: false };
   assert.deepEqual(await drag([126, 300]), { parts: n, ...open }, '6 ドットずれて押した時');
   assert.deepEqual(await drag([136, 317]), { parts: n, ...open }, '23.3 ドット');
-  assert.deepEqual(await drag([500, 400], [130, 300]), { parts: n, ...open }, '離れてから、押した位置へ戻した時');
   assert.deepEqual(await drag([500, 400], [80, 400]), { parts: n, ...open }, '画面設計の外で放した時');
   assert.deepEqual(await drag([500, 400], [700, 500]), { parts: n + 1, ...open }, '重ならない所では、一覧を開いておく');
   assert.deepEqual(await drag([130, 400], [140, 500]), { parts: n + 2, list: false, edge: true }, '一覧があった所へまっすぐ置ける。一覧と重なるので、帯に縮める');
+  assert.deepEqual(await drag([500, 400], [130, 300]), { parts: n + 3, list: false, edge: true }, '離れてから、押した位置の近くへ戻した時も置ける（置く位置の影が見えているため）');
+});
+
+test('縮めたアイテム一覧の帯: 画面設計を横に送ると消える（左端のアイテムに重なって、押せなくなるため）。縦に送っても消えない', async (t) => {
+  const { app, $, click, fire } = await boot(t);
+  fakeLayout(app);
+  click('[data-action="toggle-item-list"]');
+  fire($('.pal-btn[data-type="number"]'), 'mousedown', { clientX: 120, clientY: 300 });
+  fire(app.document, 'mousemove', { clientX: 140, clientY: 500 });
+  fire(app.document, 'mouseup', { clientX: 140, clientY: 500 });
+  await tick();
+  const wrap = $('#canvas-wrap');
+  const scroll = (at) => { Object.assign(wrap, at); wrap.dispatchEvent(new app.window.Event('scroll')); return !$('#pal-edge').hidden; };
+  assert.deepEqual([scroll({ scrollTop: 80 }), scroll({ scrollLeft: 60 })], [true, false]);
+  assert.equal($('#pal-panel').hidden, true);
 });
 
 test('縮めたアイテム一覧の帯: 0.15 秒重ねると開く。検索の文字は残し、マウスが離れても閉じない。入力欄にフォーカスがある時は開かない。Esc は選択が先で、画面設計を押すと消える', async (t) => {

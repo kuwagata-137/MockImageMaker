@@ -22,6 +22,7 @@ async function boot(t, state = sampleState()) {
   const leave = (el) => { el.dispatchEvent(new app.window.Event('change', { bubbles: true })); el.blur(); };
   return { app, T, $, text, saved, input, focus, leave };
 }
+const REFUSED = '入力中（この名前は保存できません）';
 const descOf = (st, id = 'd1') => st.designs.find((d) => d.id === id).description;
 
 test('入力が止まると、欄を離れなくても保存する。保存するまでは「入力中」と表示し、「保存済み」と表示しない', async (t) => {
@@ -106,21 +107,50 @@ test('AI がほかの所を変更しても、入力中の文字は欄にもフ�
   assert.ok(saved().designs.find((d) => d.id === 'd2').items.some((i) => i.name === '電話番号'));
 });
 
-test('使えない名前（空欄）は保存せず、「入力中」のままにする。欄を離れると元の名前に戻り、「保存済み」に戻る', async (t) => {
+test('使えない名前（空欄・ほかと同じ名前）は保存せず、保存できないことと理由を表示する。欄を離れると元の名前に戻り、「保存済み」に戻る', async (t) => {
   const { T, $, text, saved, input, focus, leave } = await boot(t);
   T.openDesign('d1');
   T.actions.updateDesignInfo('d1', { description: 'x' });
   const el = focus('#side-settings [data-field="screen-name"]');
   const name = el.value;
   input(el, '');
+  assert.equal(text(), '入力中', '入力が止まるまでは、理由を出さない');
   await wait();
-  assert.equal(text(), '入力中');
+  assert.equal(text(), REFUSED);
+  assert.equal($('#save-state').title, '名前を空にはできません。入力中の名前は保存していません。このまま欄を離れると、元の名前に戻ります');
+  assert.equal($('#save-state').getAttribute('aria-label'), REFUSED);
   assert.equal($('#toast').hidden, true, '入力の途中で、できない理由を通知しない');
   assert.equal(el.value, '');
   assert.equal(saved().designs[0].screens[0].name, name);
+  input(el, '別の名前');
+  assert.equal(text(), '入力中', '入力を続けると、理由を消す');
+  await wait();
+  assert.match(text(), /^保存済み/);
+  input(el, '');
+  await wait();
+  assert.equal(text(), REFUSED);
   leave(el);
   assert.equal(el.value, name);
   assert.match(text(), /^保存済み/);
+  assert.equal(saved().designs[0].screens[0].name, name, '途中で保存した名前も、元の名前に戻す');
+  // 変わる中身がない入力（後ろの空白だけ）は、保存する物がないので「入力中」のままにしない
+  const again = focus('#side-settings [data-field="screen-name"]');
+  input(again, `${name} `);
+  await wait();
+  assert.match(text(), /^保存済み/);
+});
+
+test('アプリの役割の名前が、ほかの役割と同じ時と空欄の時は、保存できない理由を表示する', async (t) => {
+  const { T, $, text, input, focus } = await boot(t, systemState());
+  T.openSystem('y1', { panel: 'roles' });
+  const [a, b] = T.store.state.systems[0].roles;
+  const el = focus(`#sys-view [data-sy="role-name"][data-role="${b.id}"]`);
+  for (const [value, why] of [[a.name, `「${a.name}」`], ['', '空にはできません']]) {
+    input(el, value);
+    await wait();
+    assert.equal(text(), REFUSED);
+    assert.ok($('#save-state').title.includes(why), $('#save-state').title);
+  }
 });
 
 test('アプリの画面の説明と設計ノート、図の上の文字の欄も、欄を離れる前に保存する', async (t) => {

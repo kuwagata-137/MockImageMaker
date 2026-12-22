@@ -189,6 +189,71 @@ test('その場限りの指示: 「今回だけ」「この画面だけ」など
   }
 });
 
+test('その場限りの言葉: 「だけでなく」は断らない。「今日だけ」「とりあえず」などは断る', async (t) => {
+  const { memory } = tmp(t);
+  for (const said of ['この画面だけでなく、ほかの画面も見出しを太字にして', 'この項目だけではなく、見出しは全部太字にして', '今回だけじゃなく、見出しはこの先も太字にして']) {
+    const r = await learn(memory, say(createRuns(), said), '見出し');
+    assert.equal(r.error && r.error.code, 'no_evidence', '4 字より短い');
+    const ok = await learn(memory, say(createRuns(), said), said);
+    assert.equal(ok.ok, true, `${said}: ${JSON.stringify(ok.error)}`);
+    await memory.remove({ id: ok.result.registered.id });
+  }
+  for (const said of ['今日だけ見出しは消して', 'ここだけ見出しは消して', 'この一覧だけ見出しは消して', 'とりあえず見出しは消して', 'ひとまず、見出しは消して', 'この画面だけでなく、一覧も今回だけ見出しは消して']) {
+    assert.equal((await learn(memory, say(createRuns(), said), '見出しは消し')).error.code, 'one_time', said);
+  }
+});
+
+test('作業の指示が前に混ざった決まり: 登録せずに、今後の決まりだけを 1 つの文で指示する案内を会話に残す。条件の言葉は断らない', async (t) => {
+  const { memory } = tmp(t);
+  const refused = [
+    '項目「宿泊数」を追加して、区分を必須にして、これからは数値の項目には単位を付けて',
+    '項目「宿泊数」を追加し、今後は数値の項目には単位を付けて',
+    '見出しを消してください、以後、数値の項目には単位を付けて',
+    '宿泊数を追加して、金額の項目では、いつも数値の項目には単位を付けて',
+    '見出しを青に変えないで、これからは数値の項目には単位を付けて',
+    '宿泊数を追加してこれからは数値の項目には単位を付けて',
+  ];
+  for (const said of refused) {
+    const run = say(createRuns(), said);
+    assert.equal((await learn(memory, run, '数値の項目には単位')).error && run.notLearned[0].code, 'mixed_task', said);
+    assert.equal(run.notLearned[0].text, said);
+    assert.match(run.notLearned[0].message, /今後の決まりだけを 1 つの文にして指示すると、登録できます。/);
+  }
+  // 根拠が 2 つの文にまたがる時も、前の文の作業の指示を保存しない
+  const two = say(createRuns(), '宿泊数を追加して。これからは数値の項目には単位を付けて');
+  assert.equal((await learn(memory, two, '追加して。これからは数値の項目には単位')).error.code, 'mixed_task');
+  assert.equal((await learn(memory, two, '数値の項目には単位')).result.registered.text, 'これからは数値の項目には単位を付けて');
+  await memory.remove({ id: two.learned[0].id });
+  const kept = [
+    '金額の項目では、これからは数値の項目には単位を付けて',
+    '一覧の画面で、今後は数値の項目には単位を付けて',
+    '数値の項目について、これからは数値の項目には単位を付けて',
+    '項目を追加して、画面に置く時は、いつも数値の項目には単位を付けて',
+    '項目を追加した時、いつも数値の項目には単位を付けて',
+    'これからは、項目を追加して、数値の項目には単位を付けて',
+    '「追加して、」と書いた時も、これからは数値の項目には単位を付けて',
+    '日付を先に置いて、数値の項目には単位を付けて', // 今後を表す言葉がない文は、機械では判定しない
+  ];
+  for (const said of kept) {
+    const r = await learn(memory, say(createRuns(), said), '数値の項目には単位');
+    assert.equal(r.ok || r.error.code === 'ambiguous_evidence', true, `${said}: ${JSON.stringify(r.error)}`);
+    if (r.ok) await memory.remove({ id: r.result.registered.id });
+  }
+});
+
+test('指示文と手引きに、決まりの中の済んだ作業を行わないことを書く。決まりがない時は書かない', async (t) => {
+  const { memory, userData } = tmp(t);
+  const DONE = /登録した時の作業の指示（項目の追加・配置など）は、もう済んでいるので行わないでください。今後の決まりの部分だけを守ってください。/;
+  const base = { text: 'x', design: { id: 'd1', name: '顧客管理' }, screen: null };
+  assert.match(sidebarPrompt({ ...base, rules: [{ id: 'm1', scope: 'item', text: 'これからは単位を付けて、宿泊数を追加して' }] }), DONE);
+  assert.doesNotMatch(sidebarPrompt(base), DONE);
+  const { memorySection, writingSection } = require('../ai-memory-text');
+  assert.doesNotMatch(writingSection(userData), DONE);
+  await memory.add({ scope: 'text', text: '文末は「です・ます」にする' });
+  assert.match(writingSection(userData), DONE);
+  assert.match(require('../mcp-guide').GUIDES.memory.text + memorySection(userData), DONE);
+});
+
 test('無効にした決まりと同じ内容の登録: 会話に理由と、その決まりの id を残す。有効な決まりと同じ時は残さない', async (t) => {
   const { memory } = tmp(t);
   const said = '以後、日付は必須にして';
@@ -414,7 +479,7 @@ test('「質問だけ」の引数: 読み取り専用のツールだけを許可
   assert.deepEqual(of('--allowedTools'), TOOLS.filter((x) => x.readOnly).map((x) => x.name));
   assert.deepEqual(of('--disallowedTools'), TOOLS.filter((x) => !x.readOnly).map((x) => x.name));
   assert.ok(of('--disallowedTools').includes('register_memory') && of('--disallowedTools').includes('edit_items'));
-  for (const [flag, value] of [['--tools', ''], ['--permission-mode', 'dontAsk'], ['--setting-sources', 'user'], ['--resume', SID]]) assert.equal(args[args.indexOf(flag) + 1], value);
+  for (const [flag, value] of [['--tools', ''], ['--permission-mode', 'dontAsk'], ['--setting-sources', ''],['--resume', SID]]) assert.equal(args[args.indexOf(flag) + 1], value);
   assert.ok(args.includes('--strict-mcp-config'));
   assert.equal(claudeArgs({ mcpConfigPath: 'm.json' }).includes('--disallowedTools'), false);
   assert.equal(isReadOnlyTool('知らないツール'), false, '知らないツールは、書き込むツールとして扱う');

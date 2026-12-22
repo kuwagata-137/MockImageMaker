@@ -10,7 +10,7 @@
 const crypto = require('crypto');
 const M = require('./ai-memory-files');
 const { SCOPES, checkScope, MAX_RULE_CHARS } = require('./ai-memory-rules');
-const { evidenceIn, ruleFromEvidence, isOneTime, squash, EVIDENCE_MIN } = require('./ai-memory-check');
+const { evidenceIn, ruleFromEvidence, isOneTime, hasTaskBefore, squash, EVIDENCE_MIN } = require('./ai-memory-check');
 const { returnsMaterial } = require('./mcp-tools');
 
 const { MemoryError } = M;
@@ -19,7 +19,7 @@ const KEEP_ENDED = 20; // 終わった送信の記録を残す数（中止した
 const KEEP_SESSIONS = 1000; // 資料を読んだかを覚える会話の数。古い会話から忘れ、忘れた会話は資料を読んだ扱いになる
 const MEMORY_TOOL = 'register_memory';
 // 会話の結果に、登録しなかった理由として表示する code（ほかは、AI が直して登録し直すことがあるので表示しない）
-const SHOW_CODES = new Set(['full', 'words_full', 'run_limit', 'material_read', 'storage', 'one_time', 'sentence_too_long', 'duplicate_off']);
+const SHOW_CODES = new Set(['full', 'words_full', 'run_limit', 'material_read', 'storage', 'one_time', 'mixed_task', 'sentence_too_long', 'duplicate_off']);
 
 function createRuns() {
   const runs = new Map(); // key → 送信の記録
@@ -92,6 +92,7 @@ function ruleOf(said, evidence) {
   const rule = ruleFromEvidence(said, evidence);
   if (rule.ambiguous) throw new MemoryError('ambiguous_evidence', 'evidence の部分が、指示文の 2 か所以上にあるため、登録しませんでした。1 か所に決まるように、前後の言葉まで含めて、evidence に入れてください。');
   if (isOneTime(rule.text)) throw new MemoryError('one_time', '「今回だけ」「この画面だけ」のような、その場限りを表す言葉がある文のため、登録しませんでした。今後の指示にも適用する時は、ウィンドウ「AI メモリ」で追加してください。');
+  if (hasTaskBefore(rule.text)) throw new MemoryError('mixed_task', '今後の決まりの前に、「〜して、」のような作業の指示がある文のため、登録しませんでした。今後の決まりだけを 1 つの文にして指示すると、登録できます。');
   const n = M.charCount(rule.text);
   if (n > MAX_RULE_CHARS) throw new MemoryError('sentence_too_long', `決まりを含む一文が ${n} 字あり、上限の ${MAX_RULE_CHARS} 字を超えるため、登録しませんでした。必要な時は、短い文にして、ウィンドウ「AI メモリ」で追加してください。`);
   return rule;

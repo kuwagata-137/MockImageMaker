@@ -145,7 +145,7 @@ const TOOLS = [
     { design: S.design, expect: S.expect, name: z.string().optional(), target: targetField(`画面設計のシステム（${TARGET_VALUES}）。省くと今のまま`), look: S.look.optional(), bandTabs: S.bandTabs.nullable().optional(), portal: S.portal.nullable().optional(), description: z.string().optional(), flowOrientation: flowOrient }),
   write('edit_items', 'データベースの項目を変更する',
     'データベースの項目を追加する・変更する・消す・並べ替える・ルックアップを付ける・ほかの画面設計から取り込む・取り込んだ項目の連動を解除する・項目一覧に戻す（ops に並べて 1 回で行う）。' +
-    'add・update の kintone で、kintone のフィールドの情報（kintone の種類・フィールドコード・kintone の計算式）を書ける。',
+    'add・update の kintone で、kintone のフィールドの情報（kintone の種類・フィールドコード・kintone の計算式）を書ける。数値の単位は、項目の設定（props.unit）に書き、項目名には付けない。',
     { design: S.design, expect: S.expect, ops: itemOps }),
   write('add_screen', '画面を追加する',
     '画面を追加する。template（ひな形）か copyOf（複製する画面）で中身を決め、layout を書くとアイテムをその並べ方で追加する。パソコン以外の機器の画面は、template "blank" と layout で作る。',
@@ -160,7 +160,7 @@ const TOOLS = [
     '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・画面種別（kind。"home" にすると Salesforce のアプリのホームに表示する）・小さなウィンドウ（overlay）を変更する・並べ替える・画面を消す（ops に並べて 1 回で行う）。',
     { design: S.design, expect: S.expect, ops: screenOps }),
   write('layout_screen', 'アイテムを並べて置く',
-    '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。',
+    '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。項目を作る時、数値の単位は、項目の設定（props.unit）に書き、項目名には付けない。',
     { design: S.design, screen: S.screen, expect: S.expect, layout, mode: z.enum(['append', 'replace']).optional().describe('既定は "append"') }),
   write('edit_parts', 'アイテムを変更する',
     'アイテムを変更する（表のサンプル値 samples も）・位置と大きさを数で変更する・ずらす・消す・赤い番号を振り直す・揃える・表の中身を変える・番号を付け外しする（ops に並べて 1 回で行う）。' +
@@ -350,6 +350,7 @@ const TOOLS = [
     '登録するのは、今後の指示にも適用する決まりだけ（例「今後は、金額を税込にして」「一覧の画面には、いつも検索欄を置いて」）。今回だけの指示は登録しない。' +
     '決まりは、evidence の部分を含む一文の全体（句点・感嘆符・疑問符・改行まで。読点では区切らない）を、指示文の原文のまま保存する（AI は決まりの文章を書かない）。' +
     '登録するのは、その一文だけを読んで分かる決まりだけ。「これも同じように」のように前の文を見ないと分からない文と、「今回だけ」「この画面だけ」の指示が混ざっている文は、登録しない。' +
+    '今後の決まりの前に作業の指示がある一文（例「項目を追加して、これからは単位を付けて」）は、済んだ作業の指示が残るため断り、決まりだけを 1 つの文で指示する案内を、利用者の会話に表示する。' +
     '指示の最後まで読んでから登録し、後の文で取り消した内容と変えた内容は登録しない。語の置き換えは、読み替えた画面か項目を変更した後に登録する。' +
     '1 回の指示につき 2 件まで。同じ決まりがある時・上限に達した時は、理由を返して断る。登録した内容は、利用者が会話の中で取り消せる。削除と修正のツールはない。',
     memoryInputs, { inMain: true }),

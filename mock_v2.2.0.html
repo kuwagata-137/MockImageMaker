@@ -1137,6 +1137,7 @@ button.side-tab:hover{background:#f8fafc}
 .save-state{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:var(--ui-fs-xs);white-space:nowrap;color:#cbd5e1}
 .save-state .ui-ic{color:#94a3b8}
 .save-state.saved .ui-ic{color:#4ade80}
+.save-state.refused .ui-ic{color:#fbbf24}
 .save-state.failed{color:#fecaca;font-weight:700}
 .save-state.failed .ui-ic{color:#f87171}
 .ui-top.with-search .ui-top-l{flex:1 1 auto} /* 幅が足りない時は、検索の欄（.ui-search）を先に狭め、次に名前を省略表示にする */
@@ -1614,7 +1615,7 @@ body.swim-dragging .swim-over{display:none}
 .nt-tab.review i{color:#c2410c}
 /* 作業中の ▶ は、字の形がほかの印より大きいので小さくする */
 .nt-tab.doing i{color:#2563eb;font-size:var(--ui-fs-xs)}
-.nt-tab.todo i,.nt-tab.skipped i{color:var(--ui-text-weak)}
+.nt-tab.todo i,.nt-tab.skipped i{color:#475569}
 /* 確認を飛ばした札は点線の枠（下の辺は、札の下の線とつながるように付けないまま） */
 .nt-tab.skipped{border-style:dashed dashed none}
 .nt-tab.on{background:#1d3f6e;color:#fff;border-color:#1d3f6e;font-weight:700}
@@ -8897,7 +8898,7 @@ function showBanner(message) {
 let toastTimer = null;
 // stay なら、時間で消さずに出したままにする（次のお知らせで置き換えるか、endWorking で消す）
 function toast(message, { stay = false } = {}) {
-  if (store && store.typingProbe) return; // 入力中の文字の保存では、できない理由を通知しない（欄を離れた時に通知する）
+  if (store && store.typingProbe) { typing.why = message; return; } // 入力中の文字の保存では、できない理由を通知せず、保存状態表示に出す（欄を離れた時に通知する）
   const el = $('#toast');
   el.textContent = message;
   el.hidden = false;
@@ -8943,10 +8944,12 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
         </div>
       </div>`;
     const modal = $('.modal', root);
+    const panelFocus = keepPanelFocus(); // 右のパネルと真ん中の欄から開いた時は、閉じた後に、開いた欄へフォーカスを戻す（v2.2.0 段階 4。区画 8-2）
     const close = (value) => {
       document.removeEventListener('keydown', onKey, true);
       root.innerHTML = '';
       appEl().removeAttribute('inert');
+      panelFocus();
       resolve(value);
     };
     // collect の戻り値: { error } は文を出して閉じない。{ keepOpen: true } は閉じない（保存してもウィンドウを開いたままにする時）。ほかは閉じて返す
@@ -15177,11 +15180,11 @@ function updateSysToolbar() {
   const zoomable = sysZoomable();
   document.querySelectorAll('#toolbar [data-sys-zoom]').forEach((b) => { b.disabled = !zoomable; });
   $('#sys-zoom-label').textContent = Math.round(ui.sysZoom * 100) + '%';
-  // 貼り付け・スペース挿入・スペース調整・グループ枠のモードの間は、そのメニューのボタンだけを青にする
-  const menuMode = !!(ui.swimGap || ui.swimPaste || ui.swimFrameDraw);
+  // 貼り付け・スペース挿入・スペース調整・グループ枠のモードの間は、そのメニューのボタンだけを、工程の種類を選んで図に置く前の間は、右のパネルのその種類だけを青にする
+  const otherMode = !!(ui.swimGap || ui.swimPaste || ui.swimFrameDraw || ui.swimPal);
   [['#sys-mode-select', 'select'], ['#sys-mode-connect', 'connect'], ['#sys-mode-hand', 'hand']].forEach(([sel, mode]) => {
     $(sel).disabled = !zoomable;
-    $(sel).classList.toggle('on', zoomable && ui.swimMode === mode && !menuMode);
+    $(sel).classList.toggle('on', zoomable && ui.swimMode === mode && !otherMode);
   });
   $('#sys-del').disabled = !zoomable || !(ui.stepSels.length || ui.edgeSel || ui.frameSel);
   $('#sys-copy').disabled = !zoomable || !ui.stepSels.length;
@@ -15275,12 +15278,13 @@ function renderSysSide(y) {
   const key = `${ui.sysPanel}:${ui.stepSels.join(',')}:${ui.edgeSel || ''}:${ui.swimPaste ? 'paste' : ''}`;
   const same = el.dataset.key === key;
   const top = same ? el.scrollTop : 0;
-  const focus = same ? keepSysSideFocus() : () => {};
+  const [focus, panelFocus] = same ? [keepSysSideFocus(), keepPanelFocus()] : [() => {}, () => {}]; // 後の方は、data-sw のない欄（v2.2.0 段階 4。区画 8-2）
   el.dataset.key = key;
   el.innerHTML = sysSideHtml(y);
   el.scrollTop = top;
   focus();
   renderSysBox(y);
+  panelFocus();
 }
 // 左のアイコンの列・下の横並びと、開いているメニューを描き直す
 function refreshSysList() {
@@ -15477,7 +15481,7 @@ function renderSysMain(y) {
   const key = y.id + ':' + ui.sysPanel;
   const same = el.dataset.key === key;
   const keep = same ? keepScroll(['#sys-view', '#sys-swim', '#sys-map']) : () => {};
-  const focus = same ? keepSysFocus() : () => {};
+  const [focus, panelFocus] = same ? [keepSysFocus(), keepPanelFocus()] : [() => {}, () => {}]; // 後の方は、data-sy のない欄（v2.2.0 段階 4。区画 8-2）
   el.dataset.key = key;
   const editor = same ? keepSwimEditor() : () => {}; // 図の上の文字の欄は、描き直すと消えるため、開き直す（v2.2.0 段階 4）
   swimEditor = null;
@@ -15487,6 +15491,7 @@ function renderSysMain(y) {
   keep();
   focus();
   editor();
+  panelFocus();
   if (ui.sysPanel === 'swimlane') fitSwimlaneFirst(y);
   if (isAppDiagramPanel() && !same) fitAppMapFirst();
   // 設計ノートの進み具合のメニューを開いたまま描き直した（AI が書いたときなど）: 作り直したボタンに合わせて置き直す
@@ -17242,8 +17247,8 @@ function sysSideHtml(y) {
       + hint('1 つのファイルは 50 MB まで。古い形（.doc・.xls）は読めないので、新しい形（.docx・.xlsx）で保存し直して追加してください。');
     // 設計ノート（第 10 段階の前半。画像 k75 の右の欄）
     case 'notes': return '<div class="panel-title">設計ノートについて</div>'
-      + hint('AI は段階の終わりに、案をチャットに出して止まり、段階のタブを「確認待ち」（オレンジ）にします。チャットで「よい」と答えると、AI が「確認済み」（緑）にして次の段階へ進みます。')
-      + hint('タブの色: 緑＝確認済み・オレンジ＝確認待ち・青＝作業中・灰色＝未着手・点線の枠＝確認を飛ばした。')
+      + hint('AI は段階の終わりに、案をチャットに出して止まり、段階のタブを「確認待ち」（● オレンジ）にします。チャットで「よい」と答えると、AI が「確認済み」（✓ 緑）にして次の段階へ進みます。')
+      + hint('タブの印と色: ✓ 緑＝確認済み・● オレンジ＝確認待ち・▶ 青＝作業中・– 灰色＝未着手・⤼ 点線の枠＝確認を飛ばした。') // 印は NOTE_STATE_MARKS と同じ
       + hint('① のタブを押すと、① で資料から読み取ったこと（業務の要約・登場人物・今の手順・様式の欄）が出ます。')
       + hint('AI と連携していないときは、「この段階の進捗」のボタンを押して、進捗を変えられます。')
       + hint('まだ決まっていないことに答えを書くと「決まった」になり、表の下へ移ります。')
@@ -19245,6 +19250,14 @@ function initPalHover() {
     el.addEventListener('mouseleave', stop);
     el.addEventListener('mousedown', () => clearTimeout(timer));
   });
+  // 画面設計を横に送ったら、帯を消す（左端のアイテムに重なって、押せなくなるため）
+  const wrap = $('#canvas-wrap');
+  let left = wrap.scrollLeft;
+  wrap.addEventListener('scroll', () => {
+    if (wrap.scrollLeft === left) return;
+    left = wrap.scrollLeft;
+    if (palFolded()) closePalOverlay();
+  });
 }
 function togglePalette() {
   if (store.isViewing) return;
@@ -20240,8 +20253,10 @@ function editorDiff() {
 function renderItemsView(d) {
   const el = $('#db-view');
   const top = el.scrollTop;
+  const focus = keepPanelFocus();
   el.innerHTML = itemTableHtml(d);
   el.scrollTop = top;
+  focus();
 }
 
 function itemTableHtml(d) {
@@ -20422,7 +20437,7 @@ function renderSettings(d) {
   const el = $('#side-settings');
   const key = ui.panel === 'items' ? 'item:' + ui.itemId : ['map', 'process', 'flow'].includes(ui.panel) ? ui.panel : ui.sel.length > 1 ? 'multi' : ui.partId || ui.calloutId || 'screen:' + ui.screenId;
   const top = el.dataset.key === key ? el.scrollTop : 0;
-  const focus = el.dataset.key === key ? keepSideFocus() : () => {}; // 入力中の欄（v2.2.0 段階 4。区画 8-2）
+  const focus = el.dataset.key === key ? keepPanelFocus() : () => {}; // 操作中の欄（v2.2.0 段階 4。区画 8-2）
   if (ui.foldPeek &&ui.foldPeek.subject !== key) ui.foldPeek = null; // ほかを選んだら、区分の開閉を記録のとおりに戻す
   const p = currentSubject();
   const co = ui.panel === 'screen' ? findCallout(currentScreen(), ui.calloutId) : null;
@@ -22982,8 +22997,12 @@ function startPlace(ev, type, itemId = null) {
 }
 
 const PLACE_GRAB = 8; // 置くときの影の左上から、マウスの位置までの幅（窓の上のドット）
-const PLACE_START = 24; // 押した位置からこれより離れた所で放すと置く（窓の上のドット。押した時に少しずれただけで、一覧の裏にアイテムを追加しないように）
-const placeReady = (pl, ev) => Math.hypot(ev.clientX - pl.sx, ev.clientY - pl.sy) > PLACE_START;
+const PLACE_START = 24; // 押した位置からこれより離れると、置ける状態になる（窓の上のドット。押した時に少しずれただけで、一覧の裏にアイテムを追加しないように）
+// 1 回離れたら、放すまで置ける状態を保つ（押した位置の近くに戻しても、置く位置の影が見えている所には置けるように。v2.2.0 の監査の指摘）。pl は drag（放した後は done）
+const placeReady = (pl, ev) => {
+  if (Math.hypot(ev.clientX - pl.sx, ev.clientY - pl.sy) > PLACE_START) pl.left = true;
+  return !!pl.left;
+};
 // 置いた物（el）が、画面設計の上に重ねたアイテム一覧で隠れる時は、一覧を細い帯に縮める。重ならない時は、続けて置けるように開いておく（v2.2.0 の監査の指摘）
 function uncoverPlaced(el) {
   if (!el || !palShown() || panelPrefs.palPinned) return;
@@ -23047,7 +23066,7 @@ function dropPlace(done, ev) {
   const hit = document.elementFromPoint ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
   const zone = $('#co-zone');
   $('#pal-panel').classList.remove('away'); // 放した所（hit）を調べた後に、アイテム一覧を戻す
-  if (!placeReady(done, ev)) return; // 押した位置の近くで放した時は、取りやめる
+  if (!placeReady(done, ev)) return; // 押した位置の近くから離れないまま放した時は、取りやめる
   if (done.type === 'callout') {
     if (!scr || !hit || !zone || !zone.contains(hit)) return;
     const r = scr.getBoundingClientRect();
@@ -29048,12 +29067,13 @@ const saveState = { kind: 'none', at: null };
 const SAVE_VIEWS = {
   none: () => ['saved', '自動保存', '変更すると、自動で保存します。起動してから、まだ変更していません'],
   typing: () => ['edit', '入力中', '入力中の文字は、まだ保存していません。入力が止まると、自動で保存します'],
+  refused: () => ['warn', '入力中（この名前は保存できません）', `${typing.why}入力中の名前は保存していません。このまま欄を離れると、元の名前に戻ります`],
   saving: () => ['history', '保存中', '変更を保存しています'],
   saved: () => ['saved', `保存済み ${fmtDateTime(saveState.at).slice(11)}`, `${fmtDateTime(saveState.at)} に保存しました。変更すると、自動で保存します`],
   failed: () => ['warn', '保存できていません', '最後の変更を保存できていません。画面の上の赤い帯で、理由を確認してください'],
   blocked: () => ['warn', '保存を停止中', '保存を止めています。画面の上の赤い帯で、理由を確認してください'],
 };
-const saveKind = () => (store && store.blockReason ? 'blocked' : typing.dirty && saveState.kind !== 'failed' ? 'typing' : saveState.kind);
+const saveKind = () => (store && store.blockReason ? 'blocked' : typing.dirty && saveState.kind !== 'failed' ? (typing.why ? 'refused' : 'typing') : saveState.kind);
 const saveStateHtml = () => (standalone ? '' : `<span class="save-state" id="save-state" data-kind=""></span>`);
 function renderSaveState() {
   if (typing.el && !typing.el.isConnected) endTyping(); // 描き直しで、入力中の欄がなくなった
@@ -29062,7 +29082,7 @@ function renderSaveState() {
   const kind = saveKind();
   const bad = kind === 'failed' || kind === 'blocked';
   el.hidden = !!store && store.isViewing && !bad;
-  const key = `${kind} ${kind === 'saved' ? saveState.at : ''}`;
+  const key = `${kind} ${kind === 'saved' ? saveState.at : kind === 'refused' ? typing.why : ''}`;
   if (el.dataset.kind === key) return;
   el.dataset.kind = key;
   const [icon, text, title] = SAVE_VIEWS[kind]();
@@ -29094,9 +29114,9 @@ function noteSaving(st) {
 
 // 入力中の文字の保存（監査の指摘）。文字の欄は、欄を離れた時に 1 回の変更として確定する（元に戻すも 1 回）。離れる前にアプリが強制終了しても文字が残るように、
 // 入力が止まって 1 秒たつと、入力中の文字を反映した写しを作り、その写しだけをファイルに書く。アプリの中身・履歴・画面は変えないので、入力中の欄・カーソル・変換は動かない。
-// typing: el は入力中の欄、dirty は保存していない文字があるか、inFile はファイルに入力中の文字が入っているか、leaving は欄を離れた時の保存の途中か
+// typing: el は入力中の欄、dirty は保存していない文字があるか、inFile はファイルに入力中の文字が入っているか、leaving は欄を離れた時の保存の途中か、why は入力中の名前を保存できない理由（空欄・ほかと同じ名前）
 const TYPING_WAIT_MS = 1000;
-const typing = { el: null, timer: 0, dirty: false, inFile: false, leaving: false };
+const typing = { el: null, timer: 0, dirty: false, inFile: false, leaving: false, why: '' };
 const TYPING_KEYS = ['sy', 'sw', 'co', 'mt', 'tb', 'fl', 'lk', 'ps', 'pa', 'pf', 'field']; // saveSideField が保存する欄の data-
 function isTypingField(el) {
   if (standalone || !store || store.isViewing || !el || !el.matches || !isTextInput(el) || !el.closest('#side-settings, #sys-view, #sys-side')) return false;
@@ -29111,7 +29131,7 @@ function bindTypingSave(app) {
 function onTyping(el, composing) {
   if (typing.el !== el) endTyping();
   clearTimeout(typing.timer);
-  Object.assign(typing, { el, dirty: true });
+  Object.assign(typing, { el, dirty: true, why: '' });
   if (!composing) typing.timer = setTimeout(saveTypingNow, TYPING_WAIT_MS);
   renderSaveState();
 }
@@ -29122,13 +29142,16 @@ function saveTypingNow() {
   if (drag) { onTyping(el, false); return; }
   const untyped = fieldUntyped(el);
   const typed = untyped ? null : typedStateOf(el);
-  if (typed || (untyped && typing.inFile)) store.persist(typed);
-  // 使えない名前などで反映できない時は、「入力中」のままにする（欄を離れた時に、理由を通知して元に戻す）
-  if (typed || untyped) Object.assign(typing, { dirty: false, inFile: !!typed });
+  // 使えない名前の時は、理由を保存状態表示に出す（欄を離れた時に、理由を通知して元に戻す）。理由がなく、変わる中身もない時（後ろに空白だけを入力した時など）は、保存する物がない
+  const same = !typed && !typing.why && typed !== undefined;
+  if (typed || (same && typing.inFile)) store.persist(typed);
+  if (typed || same) Object.assign(typing, { dirty: false, inFile: !!typed });
   renderSaveState();
 }
-// 入力中の欄 el を今離れた時の中身を、写しで返す。欄を離れた時と同じ保存の処理を写しに対して行い、反映した所で抜ける。反映できない文字の時は null
+// 入力中の欄 el を今離れた時の中身を、写しで返す。欄を離れた時と同じ保存の処理を写しに対して行い、反映した所で抜ける。
+// 変わる中身がない時と、使えない名前の時（typing.why に理由が入る。toast）は null、処理が失敗した時は undefined
 function typedStateOf(el) {
+  typing.why = '';
   const real = store.state;
   store.state = cloneState(real);
   store.typingProbe = true;
@@ -29136,7 +29159,7 @@ function typedStateOf(el) {
     applyTyped(el);
     return null;
   } catch (e) {
-    if (e !== TYPING_APPLIED) { console.error('入力中の文字を保存できませんでした:', e); return null; }
+    if (e !== TYPING_APPLIED) { console.error('入力中の文字を保存できませんでした:', e); return undefined; }
     return store.state;
   } finally {
     store.state = real;
@@ -29159,26 +29182,92 @@ function endTyping(el = null) {
   if (!typing.el || (el && typing.el !== el && typing.el.isConnected)) return;
   clearTimeout(typing.timer);
   const { inFile } = typing;
-  Object.assign(typing, { el: null, timer: 0, dirty: false, inFile: false });
+  Object.assign(typing, { el: null, timer: 0, dirty: false, inFile: false, why: '' });
   if (inFile) store.persist();
   renderSaveState();
 }
-// 右のパネルを描き直しても入力を続けられるように、入力中の文字の欄を控え、描き直した後に同じ欄（data- が全部同じ欄）へ、フォーカス・カーソル・確定していない文字を戻す関数を返す。
-// 欄を離れた時の保存による描き直しでは戻さない（Tab キーやクリックで移る先へのフォーカスを妨げないため）
-function keepSideFocus() {
-  const el = document.activeElement;
-  if (typing.leaving || !isTypingField(el) || !el.closest('#side-settings')) return () => {};
-  const same = JSON.stringify(el.dataset);
-  const text = fieldUntyped(el) ? null : el.value;
-  const [a, b] = [el.selectionStart, el.selectionEnd];
+// 描き直した後のフォーカス（v2.2.0 段階 4 の再確認の指摘 中A）。右のパネル・真ん中の欄・ウィンドウの中の欄を操作して描き直した時に、同じ欄へフォーカスを戻す。
+// 戻さないと、フォーカスがページ全体に移り、続けて押した矢印キー・Delete が、選んでいるアイテムと工程を動かす・削除する操作になるため。
+// 呼ぶ所は 2 つ: 描き直す関数（同じ物を描き直す時）と、クリックと change の処理の終わり（bindPanelFocus。別の物を表示した時と、一部だけの描き直しも含む）
+const FOCUS_ROOTS = ['#side-settings', '#db-view', '#sys-view', '#sys-side-panel', '#dialog-root'];
+const FOCUS_NEXT_ROOTS = [...FOCUS_ROOTS, '#screen-list', '#sys-list']; // 欄から Tab キーで移る先は、下の横並びの一覧（描き直す所）も含む
+const FOCUS_FIELDS = 'select, input, textarea, button, summary, [tabindex]';
+const FOCUS_ROW_KEYS = ['id', 'step', 'edge', 'role', 'mat', 'note', 'i', 'item']; // 何の行かを表す data-（似た欄を探す時は見ない）
+let focusGoing = null; // Tab キーとマウスで欄を離れる時の、移る先の要素（{ el }）。離れた時の保存で描き直しても、移る先へフォーカスを移すため
+const foldKeyOf = (el) => { const f = el.closest('details[data-fold-key]'); return f ? f.dataset.foldKey : ''; };
+const focusMark = (el, skip = []) => JSON.stringify([el.tagName, el.type || '', skip.length ? '' : el.id, el.name || '', el.type === 'radio' ? el.value : '',
+  Object.entries(el.dataset).filter(([k]) => !skip.includes(k))]);
+const focusable = (el) => !el.disabled && el.tabIndex >= 0 && !(el.type === 'radio' && !el.checked) && (!el.checkVisibility || el.checkVisibility());
+// 今フォーカスのある欄を控え、描き直した後に呼ぶ関数を返す。同じ欄がなくなった時は、似た欄（別の工程の同じボタンなど）→ 同じ区分の次の欄・前の欄 → 区分の見出し →
+// ほかの区分の近い欄の順に移す。操作の処理がほかへフォーカスを移した時は、何もしない
+function keepPanelFocus() {
+  const from = focusGoing ? focusGoing.el : document.activeElement;
+  const rootSel = from && FOCUS_NEXT_ROOTS.find((sel) => from.closest(sel));
+  if (!rootSel) return () => {};
+  const list = [...$(rootSel).querySelectorAll(FOCUS_FIELDS)];
+  const at = list.indexOf(from);
+  if (at < 0) return () => {};
+  const old = { at, marks: list.map((x) => focusMark(x)), folds: list.map(foldKeyOf), like: focusMark(from, FOCUS_ROW_KEYS) };
+  old.lone = list.filter((x) => focusMark(x, FOCUS_ROW_KEYS) === old.like).length === 1;
+  const typed = !typing.leaving && isTypingField(from) && !fieldUntyped(from) ? from.value : null; // まだ確定していない文字
+  const caret = isTextInput(from) ? [from.selectionStart, from.selectionEnd] : [null, null];
   return () => {
-    const now = [...document.querySelectorAll(`#side-settings ${el.tagName}`)].find((x) => JSON.stringify(x.dataset) === same);
-    if (!now || now.disabled) return;
-    now.focus({ preventScroll: true });
-    if (text !== null && text !== now.value) { now.value = text; onTyping(now, imeComposing); }
-    if (a != null) now.setSelectionRange(Math.min(a, now.value.length), Math.min(b, now.value.length));
+    const active = document.activeElement;
+    if (active === from || (active && active !== document.body)) return;
+    const root = $(rootSel);
+    if (!root || root.hidden) return;
+    const same = from.isConnected ? from : sameFieldOf(root, old);
+    if (same && !same.disabled) {
+      same.focus({ preventScroll: true });
+      if (document.activeElement === same) { restoreTyped(same, typed, caret); return; }
+    }
+    nearFieldsOf(root, old).some((el) => { el.focus(); return document.activeElement === el; });
   };
 }
+function sameFieldOf(root, { marks, at }) {
+  const nth = marks.slice(0, at).filter((m) => m === marks[at]).length;
+  const found = [...root.querySelectorAll(FOCUS_FIELDS)].filter((x) => focusMark(x) === marks[at]);
+  return found[Math.min(nth, found.length - 1)];
+}
+// 文字の欄のカーソルの位置と、確定していない文字を戻す（使えない途中の文字も残す）
+function restoreTyped(el, typed, [a, b]) {
+  if (typed !== null && typed !== el.value) { el.value = typed; onTyping(el, imeComposing); }
+  if (a != null && isTextInput(el)) el.setSelectionRange(Math.min(a, el.value.length), Math.min(b, el.value.length));
+}
+// 同じ欄がなくなった時に、フォーカスを移す欄の候補を、近い順に並べる。選ぶと矢印が追加される欄（link-to）は、続けて押した矢印キーで追加されないように除く
+function nearFieldsOf(root, { marks, folds, at, like, lone }) {
+  const now = [...root.querySelectorAll(FOCUS_FIELDS)].filter((x) => focusable(x) && x.dataset.sw !== 'link-to');
+  const byMark = new Map(now.map((x) => [focusMark(x), x]));
+  const alike = now.filter((x) => focusMark(x, FOCUS_ROW_KEYS) === like);
+  const order = [...marks.keys()].filter((i) => i !== at).sort((i, j) => (i < at) - (j < at) || Math.abs(i - at) - Math.abs(j - at)); // 次の欄 → 前の欄
+  const near = (inFold) => order.filter((i) => (folds[i] === folds[at]) === inFold && byMark.has(marks[i])).map((i) => byMark.get(marks[i]));
+  const heads = now.filter((x) => x.tagName === 'SUMMARY' && folds[at] && foldKeyOf(x) === folds[at]);
+  return [...(lone ? alike : []), ...near(true).filter((x) => x.tagName !== 'SUMMARY'), ...heads, ...alike, ...near(false), ...now];
+}
+// Tab キーで移る先の要素（画面に並ぶ順）
+function tabTargetOf(el, back) {
+  const list = [...document.querySelectorAll(`${FOCUS_FIELDS}, a[href]`)].filter((x) => x === el || focusable(x));
+  return list[list.indexOf(el) + (back ? -1 : 1)] || null;
+}
+// マウスで押した所の、フォーカスを受ける要素（ラベルを押した時は、その欄）
+function pressTargetOf(el) {
+  if (!el || !el.closest) return null;
+  const label = el.closest('label');
+  return (label && label.control) || el.closest(FOCUS_FIELDS);
+}
+function bindPanelFocus() {
+  const inRoots = (el) => !!el && !!el.closest && FOCUS_ROOTS.some((sel) => el.closest(sel));
+  let keep = null;
+  ['click', 'change'].forEach((type) => {
+    window.addEventListener(type, (e) => { keep = inRoots(e.target) ? keepPanelFocus() : null; }, true);
+    window.addEventListener(type, () => { const back = keep; keep = null; if (back) back(); });
+  });
+  window.addEventListener('keydown', (e) => { focusGoing = e.key === 'Tab' && inRoots(e.target) ? { el: tabTargetOf(e.target, e.shiftKey) } : null; }, true);
+  window.addEventListener('mousedown', (e) => { focusGoing = { el: pressTargetOf(e.target) }; }, true);
+  ['keyup', 'mouseup'].forEach((type) => window.addEventListener(type, () => { focusGoing = null; }, true));
+}
+// 右のパネルの中を操作している間は、矢印キー・Delete を、画面設計のアイテムと図の工程の操作にしない（画面設計か図を押すと、フォーカスがパネルから外れて効く）
+const isPanelKey = (e) => /^(Arrow|Delete$|Backspace$)/.test(String(e.key || '')) && !!e.target && !!e.target.closest && !!e.target.closest('#side-panel, #sys-side-panel');
 // 入力中に、ほかの変更（AI など）で今の中身を書いた時は、ファイルから消えた入力中の文字を書き直す
 function onPersistedWhileTyping() {
   if (!typing.inFile) return;
@@ -29445,7 +29534,7 @@ function designCheckRows(state, d) {
     const [reason, todo] = checkMoveTexts(state, d, x);
     const row = {
       kind: 'move', via: x.via, at: x.at, key: `move|${s.id}|${x.part ? `${x.part.id}|${x.via}|${x.at == null ? '' : x.at}` : x.label}`, title: s.name + SEARCH_AT + (x.part ? (x.part.no != null ? `${x.part.no} ` : '') + x.label : `ヘッダーの「${x.label}」`),
-      reason, todo, screen: s, screenId: s.id, partId: x.part ? x.part.id : null, itemId: null, part: x.part, label: x.label, via: x.via, more: 0,
+      reason, todo, screen: s, screenId: s.id, partId: x.part ? x.part.id : null, itemId: null, part: x.part, label: x.label, more: 0,
     };
     if (band) bands.set(band, row);
     rows.push(row);
@@ -30178,12 +30267,13 @@ function onKeyDown(e) {
   // （メニューが閉じて部品が動く・消えていた。デバッグとリリースの見直し⑤-6）
   const inMenu = e.target && e.target.closest && e.target.closest('[role="menu"], .fold-pop');
   if (e.key === 'Escape' && (isDiagramPanel() || isHomeMap() || isAppDiagramPanel()) && ui.mode === 'hand' && !inField && !inMenu && !isDialogOpen()) { e.preventDefault(); setMode('select'); return; }
-  if (ui.view === 'editor' && !inField && !inMenu && !e.altKey && !e.isComposing) {
+  const inPanel = isPanelKey(e); // 右のパネルの中の矢印キー・Delete（v2.2.0 段階 4。区画 8-2）
+  if (ui.view === 'editor' && !inField && !inMenu && !inPanel && !e.altKey && !e.isComposing) {
     const partCmd = editorKeyCommand(e);
     if (partCmd) { e.preventDefault(); runCommand(partCmd); return; }
   }
   // システムの画面のスイムレーン図（T6b）: Delete・Backspace で選んだものを消す・Esc でつなぐ途中と置き場の種類と選んだものをやめる・c と v でモード
-  if (ui.view === 'system' && !inField && !inMenu && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+  if (ui.view === 'system' && !inField && !inMenu && !inPanel && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
     const swimCmd = swimKeyCommand(e);
     if (swimCmd) { e.preventDefault(); runCommand(swimCmd); return; }
   }
@@ -33318,7 +33408,7 @@ function aiRelationHistoryMode(tx, beforeMap, beforeSys) {
 // AI がアプリ相関図を変更した後のお知らせ。元に戻すの履歴を消したときは、履歴から戻せることも書く
 function aiNoteRelationEdited(tx, mode, hadHistory) {
   if (mode === 'clear' && aiView.band && (aiView.band.kind === 'edited' || aiView.band.kind === 'system')) aiView.band.undoable = false;
-  const cleared = mode === 'clear' && hadHistory ? '元に戻す（Ctrl+Z）の履歴を消しました。戻すときは、システムの画面の「履歴」から戻せます。' : '';
+  const cleared = mode === 'clear' && hadHistory ? `元に戻す（Ctrl+Z）の履歴を消しました。戻すときは、${tx.ctx.runId ? AI_UNDO_IN_SIDE : ''}システムの画面の「履歴」から${tx.ctx.runId ? 'も' : ''}戻せます。` : '';
   toast(`${aiClientLabel(tx.ctx.client)} が「${targetLabel(tx.relation)}」のアプリ相関図を変更しました。${cleared}`);
 }
 // 書いた矢印の並び。id（今ある矢印の id）を書いた矢印は、その矢印の id と知らない欄を残す。id を書かない矢印は、今のスイムレーンに
@@ -33643,7 +33733,7 @@ function aiBizHistoryMode(tx, beforeMap, beforeSys) {
 // AI が業務フロー図を変更した後のお知らせ。元に戻すの履歴を消したときは、履歴から戻せることも書く
 function aiNoteBizEdited(tx, mode, hadHistory) {
   if (mode === 'clear' && aiView.band && (aiView.band.kind === 'edited' || aiView.band.kind === 'system')) aiView.band.undoable = false;
-  const cleared = mode === 'clear' && hadHistory ? '元に戻す（Ctrl+Z）の履歴を消しました。戻すときは、業務フロー図の画面の「履歴」から戻せます。' : '';
+  const cleared = mode === 'clear' && hadHistory ? `元に戻す（Ctrl+Z）の履歴を消しました。戻すときは、${tx.ctx.runId ? AI_UNDO_IN_SIDE : ''}業務フロー図の画面の「履歴」から${tx.ctx.runId ? 'も' : ''}戻せます。` : '';
   const f = findBizFlow(store.state, tx.bizFlow);
   toast(`${aiClientLabel(tx.ctx.client)} が業務フロー図「${f ? f.name : ''}」を変更しました。${cleared}`);
 }
@@ -33923,7 +34013,10 @@ function aiStageState(v) {
 const aiDesignBrief = (d) => ({ id: d.id, name: d.name, updatedAt: d.updatedAt });
 // 右の欄の打ちかけの文字を入れてから写す（8-5）。ただし日本語の変換中は確定しない（未確定のかなが人の 1 回の変更として履歴に入り、紫の帯も閉じるため）
 function aiFlushBeforeRead() {
-  if (!imeComposing) flushSideField();
+  if (imeComposing) return;
+  const editor = keepSwimEditor(); // 図の上の文字の欄は、確定すると閉じるため、開き直して入力を続けられるようにする（v2.2.0 段階 4）
+  flushSideField();
+  editor();
 }
 // 画面の画像。withTable が true なら、部品の設定の一覧表と吹き出しも写す（出力の PNG と同じ形）。false なら画面だけ
 async function aiGetScreenImage(args) {
@@ -34385,34 +34478,46 @@ function aiBandHtml() {
   const run = b.runId ? aiRuns.get(b.runId) : null; // AI サイドバーの指示による変更の時（v2.2.0 段階 6）
   const undoBtn = run ? aiBandUndoHtml(run) : b.undoable ? '<button class="btn small" data-action="undo">元に戻す（Ctrl+Z）</button>' : '';
   const count = run ? aiRunChanges(run).length : b.count; // 会話の「変更を保存 N 件」と同じ数え方
+  // 指示 1 回で複数の対象を変更した時は、対象の数と、全部の件数を書く
+  const more = run ? aiRunTargets(run).length - 1 : 0;
+  const lead = more > 0 && findDesign(aiState(), run.designId); // 指示を送った画面設計も変更した時は、その名前を先に書く
+  const name = `「${esc(lead && aiRunTouched(b.runId, lead) ? lead.name : b.name)}」`;
+  const edited = more > 0 ? `${name}ほか ${more} ${more < 10 ? 'つ' : '個'}を変更しました（全部で ${count} 件）` : `${name}を変更しました（変更点 ${count} 件）`;
+  const made = `${name}を作りました${more > 0 ? `。この指示では、ほか ${more} ${more < 10 ? 'つ' : '個'}も変更しました（全部で ${count} 件）` : ''}`;
+  const same = (open) => (open && !aiRunTouched(b.runId, open) ? `開いている「${esc(open.name)}」は変わっていません。` : '');
   if (b.kind === 'edited') {
-    text = `${who} が「${esc(b.name)}」を変更しました（変更点 ${count} 件）。変更したアイテムを紫の枠で強調しています。`;
+    text = `${who} が${edited}。変更したアイテムを紫の枠で強調しています。`;
     btns = '<button class="btn small" data-action="ai-show-changes">変更点を見る</button>' + undoBtn;
   } else if (b.kind === 'system') {
     // システム（第 9 段階）は、光らせる部品がないので、帯の文と件数と「開く」（そのシステムの画面。もう開いていれば出さない）
     const here = ui.view === 'system' && ui.systemId === b.systemId;
     const open = ui.view === 'editor' ? currentDesign() : ui.view === 'system' && !here ? findSwim(store.state, ui.systemId) : null;
-    text = `${who} が「${esc(b.name)}」を${b.created ? '作りました' : `変更しました（変更点 ${count} 件）`}。${open ? `開いている「${esc(open.name)}」は変わっていません。` : ''}`;
+    text = `${who} が${b.created ? made : edited}。${same(open)}`;
     // 設計ノートだけを直したときの「開く」は、設計ノートの入口で開く（第 10 段階。オレンジの帯の「設計ノートを開く」とそろえる）
     const act = b.notesOnly ? 'ai-open-system-notes' : 'ai-open-system';
     btns = (here ? '' : `<button class="btn small" data-action="${act}" data-id="${esc(b.systemId)}">${open ? `「${esc(b.name)}」を開く` : 'このアプリを開く'}</button>`) + undoBtn;
   } else {
     const open = ui.view === 'editor' ? currentDesign() : null;
-    text = `${who} が「${esc(b.name)}」を${b.kind === 'created' ? '作りました' : '変更しました'}。${open ? `開いている「${esc(open.name)}」は変わっていません。` : ''}${esc(b.sysNote || '')}`;
-    btns = `<button class="btn small" data-action="ai-open-design" data-id="${esc(b.designId)}">${open ? `「${esc(b.name)}」を開く` : 'この画面設計を開く'}</button>`;
+    text = `${who} が${b.kind === 'created' ? made : run ? edited : `${name}を変更しました`}。${same(open)}${esc(b.sysNote || '')}`;
+    btns = `<button class="btn small" data-action="ai-open-design" data-id="${esc(b.designId)}">${open ? `「${esc(b.name)}」を開く` : 'この画面設計を開く'}</button>` + (run ? undoBtn : '');
   }
   return `<div class="ai-band" id="ai-band" role="status"><span class="ic">✦</span><span>${text}</span><span class="spacer"></span>${btns}${aiCloseBtn('ai-band-close')}</div>`;
 }
+const AI_UNDO_IN_SIDE = '「AI に指示する」の会話の［元に戻す］を押してください。';
 function aiWarnHtml() {
   const w = aiView.warn;
   if (!w) return '';
   // 開いている画面設計か、開いているシステム（システムの画面。第 9 段階）
   const open = ui.view === 'editor' ? currentDesign() : ui.view === 'system' ? findSwim(store.state, ui.systemId) : null;
   let text = `<b>${esc(w.label)}</b> が「${esc(w.name)}」を${w.created ? '作った' : '変更した'}ので、元に戻す（Ctrl+Z）の履歴を消しました。`;
-  if (open && !w.openChanged && !(ui.view === 'system' && open.id === w.systemId)) text += `開いている「${esc(open.name)}」は変わっていません。`;
+  if (open && !w.openChanged && !aiRunTouched(w.runId, open) && !(ui.view === 'system' && open.id === w.systemId)) text += `開いている「${esc(open.name)}」は変わっていません。`;
   if (w.sysNote) text += esc(w.sysNote); // 画面設計の道具が、開いているシステムも変えたとき
   // システム（第 9 段階）の「AI が直す前の状態」の行は、システムの画面の「履歴」にある。設計ノートだけを直したとき（第 10 段階）は行が残らないので書かない
-  if (!w.created && !w.notesOnly) text += `<br>AI の変更を戻すときは、「${esc(w.name)}」の${w.systemId ? '履歴' : '改訂履歴'}の「${esc(w.label)} が変更する前の状態」から戻せます。`;
+  // AI サイドバーの指示の時は、会話の［元に戻す］を先に案内する（v2.2.0 段階 6）
+  const inRow = !w.created && !w.notesOnly;
+  const row = `「${esc(w.name)}」の${w.systemId ? '履歴' : '改訂履歴'}の「${esc(w.label)} が変更する前の状態」から`;
+  if (w.runId) text += `<br>AI の変更を戻すときは、${AI_UNDO_IN_SIDE}${inRow ? `${row}も戻せます。` : ''}`;
+  else if (inRow) text += `<br>AI の変更を戻すときは、${row}戻せます。`;
   let btn;
   // システムは、作ったときは「開く」、直したときは「履歴を開く」（そのシステムの画面の「履歴」の入口を開く。onAiClick）、
   // 設計ノートだけを直したときは「設計ノートを開く」（設計ノートの入口を開く）
@@ -34486,9 +34591,20 @@ function aiViewBefore(S, systems = new Map(), sys = null, runId = '') {
   const snap = designSnapshot(open);
   return { open: openId, content: designContent(open), snap, base: keep ? aiView.band.base : snap, systems, notes };
 }
+// AI サイドバーの前の指示の帯（紫とオレンジ）を、次の指示か別に接続した AI が変更した時に閉じる（帯の［元に戻す］で、1 つ前の指示を戻してしまわないように）。
+// 別に接続した AI どうしの帯は、今までどおり残す（runId はどちらも空）
+function aiForgetOtherRun(runId) {
+  if (aiView.band && (aiView.band.runId || '') !== runId) aiCloseBand();
+  if (aiView.warn && aiView.warn.runId && aiView.warn.runId !== runId) aiView.warn = null;
+}
+// AI サイドバーの指示が変更した対象（画面設計・アプリ・アプリ相関図・業務フロー図）の鍵の並び
+const aiRunTargets = (run) => [...run.entries.keys()].filter((key) => !['settings', 'root'].includes(aiPartKind(key)));
+// 開いている画面設計かアプリ x を、この指示で変更したか（「開いている…は変わっていません」を書かないため）
+const aiRunTouched = (runId, x) => { const run = aiRuns.get(runId); return !!run && aiRunTargets(run).some((key) => aiPartId(key) === x.id); };
 // AI が直した後の知らせ（aiWrite で、中身が変わったときに呼ぶ。描き直しは呼ぶ側）。mode は元に戻すの履歴の扱い（true か 'clear'）。
 // システムの道具（tx.system・tx.createdSystem）は、知らせの名前をシステムの名前にする（第 9 段階）
 function aiAfterWrite(tx, mode, hadHistory, beforeMap, seen) {
+  aiForgetOtherRun(tx.ctx.runId || '');
   if (tx.relation != null) { aiNoteRelationEdited(tx, mode, hadHistory); return; } // アプリ相関図（v2.0.0 #v2-4）
   if (tx.bizFlow != null) { aiNoteBizEdited(tx, mode, hadHistory); return; } // 業務フロー図（v2.0.0 #v2-5）
   const S = store.state;
@@ -34517,13 +34633,13 @@ function aiAfterWrite(tx, mode, hadHistory, beforeMap, seen) {
   const notesOnly = aiOnlyNotesChanged(sys, created, seen, tx.afterSys);
   if (mode === 'clear' && hadHistory) {
     aiView.warn = what ? {
-      designId: target ? target.id : null, systemId: sys ? sys.id : null, name: what.name, label, created, openChanged: openChanged || openSysChanged, sysNote, notesOnly,
+      designId: target ? target.id : null, systemId: sys ? sys.id : null, name: what.name, label, created, openChanged: openChanged || openSysChanged, sysNote, notesOnly, runId,
     } : null;
     aiView.cleared = what ? what.name : '画面設計';
   } else if (sys) {
     aiNoteSystemEdited(sys, seen, label, created, mode === true, notesOnly, runId);
   } else if (!openChanged && target && target.id !== seen.open) {
-    aiView.band = { kind: created ? 'created' : 'other', designId: target.id, name: target.name, label, sysNote };
+    aiView.band = { kind: created ? 'created' : 'other', designId: target.id, name: target.name, label, sysNote, runId };
   }
   aiView.undoMark = { len: store.undoStack.length, top: store.undoStack[store.undoStack.length - 1] };
 }
@@ -35640,6 +35756,21 @@ function toggleAiSidebar() {
   else if (!aiSide.open && $('#ais-toggle')) $('#ais-toggle').focus();
 }
 
+// この会話の前の指示のうち、利用者が元に戻したもの（part は一部だけ）で、まだ AI に伝えていないもの。
+// 次の送信に添え、返事が届いたら伝え終わりにする（aiSideFinish）。会話を続けない送信では、AI が前の指示を知らないので伝えない
+function aiSideReverted(conv) {
+  if (!conv.sessionId) return [];
+  const from = conv.turns.map((t) => t.role).lastIndexOf('new') + 1;
+  const { parts } = aiChangeParts(aiState());
+  return conv.turns.slice(from).filter((t) => t.role === 'ai' && t.ask).flatMap((t) => {
+    const run = aiRuns.get(t.runId);
+    if (!run) return [];
+    const st = aiRunState(run, parts);
+    const now = st.kind === 'undone' ? 'all' : st.kind === 'changed' && st.partial ? 'part' : '';
+    if (!now) run.told = ''; // やり直した後に、もう一度戻した時は、改めて伝える
+    return now && run.told !== now ? [{ runId: t.runId, text: t.ask, part: now === 'part' }] : [];
+  });
+}
 // 指示を送信する（［指示を送信する］・Ctrl+Enter。命令 aiSideSend）。画面設計と対象（画面と選んだアイテム）を添えて main に渡す。
 // 対象は送信した時に決めて指示と一緒に残すので、作業の途中で画面を移っても変わらない
 async function aiSideSend() {
@@ -35659,7 +35790,8 @@ async function aiSideSend() {
   const mode = aiSide.mode;
   const conv = aiSideConv(d.id);
   const runId = `r${Date.now().toString(36)}${++aiSideSeq}`;
-  aiSide.run = { runId, designId: d.id, designName: d.name, startedAt: Date.now(), steps: [], stopping: false, mode, text, late: [] };
+  const reverted = aiSideReverted(conv);
+  aiSide.run = { runId, designId: d.id, designName: d.name, startedAt: Date.now(), steps: [], stopping: false, mode, text, late: [], reverted };
   aiRunStart(runId, d.id);
   aiSidePush(conv, { role: 'user', text, target: aiSideTargetText(target), mode });
   Object.assign(aiSide, { draft: '', notice: '', fixing: false, targetMenu: false });
@@ -35675,6 +35807,7 @@ async function aiSideSend() {
     res = await window.aiSidebarAPI.send({
       runId, text, design: { id: d.id, name: d.name }, screen: s ? { id: s.id, name: s.name } : null,
       parts: target.parts.map((p) => ({ id: p.id, name: aiSidePartName(d, p) })), mode, sessionId: conv.sessionId,
+      reverted: reverted.map((x) => ({ text: x.text, part: x.part })),
     });
   } catch (e) {
     res = { ok: false, error: { message: (e && e.message) || String(e) } };
@@ -35730,10 +35863,11 @@ function aiSideFinish(ev) {
   const kind = ['done', 'stopped'].includes(ev.type) ? ev.type : 'error';
   const memory = aiSideMemoryOf(ev.memory);
   const turn = {
-    role: 'ai', kind, ok: kind === 'stopped' || (kind === 'done' && !!ev.ok), runId: r.runId, acts: {}, more: false, memory,
+    role: 'ai', kind, ok: kind === 'stopped' || (kind === 'done' && !!ev.ok), runId: r.runId, ask: r.text, acts: {}, more: false, memory,
     text: kind === 'error' ? str(ev.message) || 'Claude Code の処理に失敗しました。' : str(ev.text).trim(),
     results: aiSideResultsOf(ev.results),
   };
+  if (kind === 'done' && ev.ok) r.reverted.forEach((x) => { const run = aiRuns.get(x.runId); if (run) run.told = x.part ? 'part' : 'all'; }); // 返事が届いたので、伝え終わり
   aiSidePush(conv, turn);
   r.late.forEach((x) => aiSideAddLearned(x));
   aiSide.unread = !aiSide.open; // ［設定］を表示している間に終わった時は、［AI に指示する］に印を付ける
@@ -36002,10 +36136,34 @@ function aiSystemChanges(a, b) {
   if (out.length) return out;
   return [{ title, lines: [{ text: systemContent(a) !== systemContent(b) ? CHANGED : '履歴を変更した' }] }];
 }
+// 並べ直し（layout_screen の "replace"）では、同じアイテムも消して置き直すため、id が変わる。同じ画面にある同じ項目（項目のないアイテムは、同じ種類と同じ文字）を
+// 1 つずつ組にし、前の中身 a の id を今の id に読み替えた写しを返す（配置と削除ではなく、位置の変更として比べるため）。改訂履歴の比べ方（designDiff）は変えない
+function aiReplacedParts(a, b) {
+  const ids = new Map();
+  const screens = [];
+  b.screens.forEach((sb) => {
+    const sa = a.screens.find((x) => x.id === sb.id);
+    if (!sa) return;
+    const same = (d, p) => JSON.stringify([p.type, p.itemId || null, p.itemId ? '' : partTitle(resolvePart(d, p))]);
+    const gone = sa.parts.filter((p) => !sb.parts.some((x) => x.id === p.id));
+    const size = ids.size;
+    sb.parts.filter((p) => !sa.parts.some((x) => x.id === p.id)).forEach((p) => {
+      const i = gone.findIndex((x) => same(a, x) === same(b, p));
+      if (i >= 0) ids.set(gone.splice(i, 1)[0].id, p.id);
+    });
+    if (ids.size > size) screens.push(sb.name);
+  });
+  if (!ids.size) return { a, screens };
+  const swap = (v) => (typeof v === 'string' ? ids.get(v) || v : Array.isArray(v) ? v.map(swap) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v);
+  return { a: { ...a, screens: a.screens.map(swap) }, screens }; // 吹き出しの矢印の先など、アイテムを指す所も読み替える
+}
 // 画面設計 1 つ分。designDiff の行を、項目・画面・画面設計ごとにまとめる。isOwn は、指示を送った画面設計か（違う時は、画面設計の名前を付ける）
 // diff は、計算済みの designDiff の結果（省くと計算する）
-function aiDesignChanges(a, b, isOwn, diff = null) {
+function aiDesignChanges(before, b, isOwn, diff0 = null) {
   const name = `画面設計「${b.name}」`;
+  const replaced = before ? aiReplacedParts(before, b) : { a: before, screens: [] };
+  const { a } = replaced;
+  const diff = a === before ? diff0 : null; // 置き直したアイテムがある時は、比べ直す
   if (!a) return [{ title: name, lines: [{ from: 'なし', to: `作成（画面 ${b.screens.length} 個・項目 ${b.items.length} 個）` }] }];
   const S = aiState();
   const groups = new Map();
@@ -36021,6 +36179,7 @@ function aiDesignChanges(a, b, isOwn, diff = null) {
   (diff || designDiff(a, b, S)).rows.forEach((r) => aiPutDiffRow(r, { put, added, isItem, moved, name }));
   moved.forEach((names, screen) => put(`画面「${screen}」`, { label: '位置・大きさ・番号', text: `${names.size} 個を変更した（${aiNameList([...names])}）` }));
   aiPutScreenCounts(a, b, put);
+  if (!groups.size) replaced.screens.forEach((s) => put(`画面「${s}」`, { text: 'アイテムを同じ位置に置き直した' }));
   if (!groups.size) put(name, { text: (a.revisions || []).filter((r) => r.kind !== 'ai').length !== (b.revisions || []).filter((r) => r.kind !== 'ai').length ? '改訂履歴に行を追加した' : 'そのほかの設定を変更した' });
   return [...groups].map(([title, lines]) => ({ title: isOwn || title === name ? title : `${title}（${name}）`, lines }));
 }
@@ -36409,6 +36568,7 @@ function bindGlobalEvents() {
   // 文字の欄にフォーカスしたときの値を控える（人が打っていない欄は保存しない。fieldUntyped）
   app.addEventListener('focusin', (e) => rememberFieldValue(e.target));
   bindTypingSave(app); // 入力中の文字の保存（v2.2.0 段階 4。区画 8-2）
+  bindPanelFocus(); // 描き直した後のフォーカス（v2.2.0 段階 4。区画 8-2）
   // システムの画面のスイムレーン図のダブルクリック（文字の欄・作業を足す）と右クリック（消す。ブラウザのメニューを出さない）（第 9 段階の T6b）
   app.addEventListener('dblclick', (e) => {
     if (isDialogOpen()) return;

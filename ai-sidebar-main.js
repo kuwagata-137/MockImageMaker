@@ -1,7 +1,8 @@
 // ai-sidebar-main.js — AI サイドバー（v2.0.0 #v2-6）の main の側。編集の画面の「AI に指示する」欄と、使う人の Claude Code をつなぐ
 // IPC（preload.js の aiSidebarAPI）:
 //  - aiSidebar:status { refresh? } → { found: true, version } か { found: false }。Claude Code を探した結果は、アプリを閉じるまで覚える
-//  - aiSidebar:send { runId, text, design: { id, name }, screen: { id, name } | null, parts?: [{ id, name }], mode?: 'auto'|'ask', sessionId } → { ok: true } か { ok: false, error }
+//  - aiSidebar:send { runId, text, design: { id, name }, screen: { id, name } | null, parts?: [{ id, name }], mode?: 'auto'|'ask', sessionId, reverted?: [{ text, part }] } → { ok: true } か { ok: false, error }
+//    reverted は、この会話の前の指示のうち、利用者が元に戻したもの（part は一部だけ。指示文に書いて AI に伝える）。
 //    mode 'ask' は「質問だけ」（書き込むツールと AI メモリの登録を使わせない）。通知は aiSidebar:event でページへ送る:
 //    { runId, type: 'session', sessionId } … 起動の直後。中止した後も、この番号で会話を続けられる
 //    { runId, type: 'progress', kind, text }
@@ -22,7 +23,7 @@ const path = require('path');
 const { locateClaude } = require('./ai-sidebar-locate');
 const { childEnv } = require('./ai-sidebar-spawn');
 const { sidebarMcpConfig, claudeArgs, sidebarPrompt, runClaude, validSession, RUN_TIMEOUT_MS } = require('./ai-sidebar-run');
-const { splitReport } = require('./ai-sidebar-reply');
+const { splitReport, plainReply, hideToolCalls } = require('./ai-sidebar-reply');
 const { createRuns } = require('./ai-memory-runs');
 const { SCOPES } = require('./ai-memory-rules');
 
@@ -33,6 +34,8 @@ const SESSION_LOST_RE = /No conversation found/i; // --resume の会話が残っ
 const fail = (code, message) => ({ ok: false, error: { code, message } });
 const cleanText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const cleanRef = (v) => (v && typeof v === 'object' && cleanText(v.id, 200) ? { id: cleanText(v.id, 200), name: cleanText(v.name, 200) } : null);
+const REVERTED_MAX = 5; // 指示文に書く、元に戻した指示の数の上限（新しい順）
+const cleanReverted = (v) => (Array.isArray(v) ? v : []).filter((x) => x && cleanText(x.text, 200)).slice(-REVERTED_MAX).map((x) => ({ text: cleanText(x.text, 200), part: !!x.part }));
 
 // where: { packaged, execPath, resourcesPath, root }（MCP の入口の場所。automation-connect.js の mcpServerEntry と同じ）。
 // runs: 送信の記録（ai-memory-runs.js。automation-main.js と同じもの）。memory: AI メモリ（ai-memory-main.js の createMemory。ない時は、決まりを添えない）。
@@ -102,11 +105,13 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
     }
     if (ev.type !== 'done' || !ev.ok) return { ...ev, results: [], memory: memoryPart };
     const { text, report } = splitReport(ev.text);
-    if (!report) return { ...ev, results: [], memory: memoryPart };
+    const shown = plainReply(hideToolCalls(text)).trim(); // 表示する文章だけ、Markdown の記号を外す
+    if (!report) return { ...ev, text: shown, results: [], memory: memoryPart };
+    const results = report.results.map((r) => ({ ...r, instruction: plainReply(r.instruction), note: plainReply(r.note) }));
     // 指示文に添えた決まりの id だけを、使ったメモリとして扱う
     memoryPart.used = rules.filter((r) => report.usedMemory.includes(r.id)).map((r) => ({ id: r.id, scope: r.scope, scopeLabel: SCOPES[r.scope], text: r.text }));
     if (memory && memoryPart.used.length) memory.touch(memoryPart.used.map((r) => r.id)).catch((err) => console.warn('決まりの最終使用日を保存できませんでした:', err));
-    return { ...ev, text, results: report.results, memory: memoryPart };
+    return { ...ev, text: shown, results, memory: memoryPart };
   }
 
   async function send(wc, req) {
@@ -145,12 +150,13 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
       finish({ type: 'stopped', sessionId });
       return { ok: true };
     }
-    try {
+    const prompt = sidebarPrompt({ text, design, screen: cleanRef(req.screen), parts, readOnly, rules: mem.rules, words: mem.words, reverted: cleanReverted(req.reverted) });
+    const launch = (userSettings) => {
       const { work, configPath } = prepareFolder({ runKey: run.key, readOnly });
-      child = runClaude({
+      return runClaude({
         launch: f.launch,
-        args: claudeArgs({ mcpConfigPath: configPath, sessionId, readOnly }),
-        prompt: sidebarPrompt({ text, design, screen: cleanRef(req.screen), parts, readOnly, rules: mem.rules, words: mem.words }),
+        args: claudeArgs({ mcpConfigPath: configPath, sessionId, readOnly, userSettings }),
+        prompt,
         cwd: work,
         env: childEnv(env),
         timeoutMs,
@@ -160,6 +166,21 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
           tell(wc, { runId, type: 'session', sessionId: id });
         },
       });
+    };
+    // 認証の方法を利用者の設定ファイルに書いている人は、設定を読まないとログインできない。モデルを使う前に失敗した時だけ、設定を読んで 1 回だけ起動し直す
+    const retryLogin = (ev) => {
+      if (stopped || !child.loginMissing(ev)) return ev;
+      tell(wc, { runId, type: 'progress', kind: 'warn', text: 'ログインを確認できなかったため、Claude Code の利用者の設定を読み込んで、起動し直しています。' });
+      try {
+        child = launch(true);
+      } catch (e) {
+        console.warn('Claude Code を起動し直せませんでした:', e);
+        return ev;
+      }
+      return child.done;
+    };
+    try {
+      child = launch(false);
     } catch (e) {
       unwatch();
       runs.end(run);
@@ -167,7 +188,7 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
       return fail('spawn', `Claude Code を起動できませんでした（${(e && e.message) || e}）。`);
     }
     if (mem.warning) tell(wc, { runId, type: 'progress', kind: 'warn', text: mem.warning });
-    child.done.then((ev) => finish(ev, mem.rules));
+    child.done.then(retryLogin).then((ev) => finish(ev, mem.rules));
     return { ok: true };
   }
 

@@ -54,6 +54,13 @@ async function checkStraight(page, check, shot, tag) {
   out.push(await same('Esc', [await pointOf(page, 32, 480)]));
   out.push(await same('左のアイコンの列', [rail]), await same('上の帯', [top]), await same('ツールバー', [bar]), await same('右のパネル', [side]));
   check(out.every((x) => x.ok), `${tag} 配置: 24 ドット以内と、Esc と、画面設計の外で放した時は取りやめ、一覧を元に戻す`, out);
+  // 1 回離れてから、押した位置の近くへ戻した時は、影の見えている所に置ける
+  await openList(page);
+  const n0 = (await state(page)).n;
+  await drag(page, 'number', [([x, y]) => [x + 200, y], ([x, y]) => [x + 10, y + 10]]);
+  const near = await state(page);
+  check(near.n === n0 + 1 && !near.rest, `${tag} 配置: 離れてから、押した位置の近くへ戻しても置ける`, near);
+  await openList(page);
   await page.click('#pal-pin');
   const pin = [await same('固定した一覧の上', [([x, y]) => [x + 60, y + 120]]), await same('固定した一覧へ戻す', [([x, y]) => [x + 400, y], ([x, y]) => [x + 50, y + 100]])];
   const a = await state(page);
@@ -82,13 +89,24 @@ async function checkEdge(page, check, shot, tag) {
   const edge = await mid(page, '#pal-edge');
   const rail = await mid(page, '#ed-rail [data-rail="palette"]');
   const away = [edge[0] + 300, edge[1]];
-  await page.mouse.move(...away);
-  await page.mouse.move(...edge);
-  await wait(60);
-  await page.mouse.move(...away);
-  await wait(HOVER_MS);
-  const pass = await state(page);
-  check(!pass.list && pass.edge, `${tag} 帯: 0.06 秒の通りすがりでは開かない`, pass);
+  // 重ねた時間を画面の中で測る。パソコンの負荷で、開く時間（0.15 秒）の近くまで延びた時は、判定せずにやり直す
+  await T(() => {
+    const e = document.querySelector('#pal-edge');
+    e.addEventListener('mouseenter', () => { window.__edgeIn = performance.now(); });
+    e.addEventListener('mouseleave', () => { window.__edgeMs = performance.now() - window.__edgeIn; });
+  });
+  let pass = null;
+  for (let i = 0; i < 5; i++) {
+    await page.mouse.move(...away);
+    await page.mouse.move(...edge);
+    await wait(60);
+    await page.mouse.move(...away);
+    await wait(HOVER_MS);
+    pass = { ...(await state(page)), ms: await T(() => Math.round(window.__edgeMs)) };
+    if (pass.ms < 130) break;
+    if (!pass.edge) await fold();
+  }
+  check(!pass.list && pass.edge && pass.ms < 130, `${tag} 帯: 0.06 秒の通りすがりでは開かない`, pass);
   const opened = [];
   for (const at of [edge, rail]) {
     await page.mouse.move(...at, { steps: 3 });

@@ -48,7 +48,7 @@ test('起動の引数: このアプリの MCP だけを読ませ、使えるツ�
   assert.deepEqual(args, [
     '-p', '--output-format', 'stream-json', '--verbose',
     '--mcp-config', W('Users', 'user', 'AppData', 'Roaming', 'MockImageMaker', 'ai-sidebar', 'mcp-config.json'), '--strict-mcp-config',
-    '--setting-sources', 'user', '--tools', '', '--allowedTools', 'mcp__mockimagemaker__*', '--permission-mode', 'dontAsk',
+    '--setting-sources', '', '--tools', '', '--allowedTools', 'mcp__mockimagemaker__*', '--permission-mode', 'dontAsk',
   ]);
   assert.equal(ALLOWED_TOOLS, 'mcp__mockimagemaker__*');
   const at = args.indexOf('--allowedTools');
@@ -392,6 +392,123 @@ test('IPC: 時間切れは error で知らせる', async (t) => {
   await env.ipc('aiSidebar:send', REQ);
   await waitFor(() => env.events().some((e) => e.type === 'error'));
   assert.equal(env.events().at(-1).code, 'timeout');
+});
+
+// ── 本物の Claude Code での確認の直し（2026-12-22）──
+const callsOf = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
+const sourceOf = (call) => call.args[call.args.indexOf('--setting-sources') + 1];
+const SID = '0b6e3c2a-1111-2222-3333-444455556666';
+
+test('起動の引数: 利用者の設定（指示・フック・スキル・プラグイン）を読まない。空の引数は、直接の起動でも失われない', async (t) => {
+  const dir = tmpDir(t);
+  const log = path.join(dir, 'log.json');
+  for (const readOnly of [false, true]) {
+    const args = claudeArgs({ mcpConfigPath: path.join(dir, 'm.json'), sessionId: SID, readOnly });
+    await runClaude({ launch: fakeLaunch(), args, prompt: 'x', cwd: dir, env: { ...process.env, FAKE_CLAUDE_LOG: log } }).done;
+    const got = readLog(log).args;
+    assert.deepEqual(got, args);
+    assert.equal(got[got.indexOf('--setting-sources') + 1], '');
+    assert.equal(got[got.indexOf('--setting-sources') + 2], '--tools', '次の引数を、値として読ませない');
+  }
+  assert.equal(sourceOf({ args: claudeArgs({ mcpConfigPath: 'm.json', userSettings: true }) }), 'user', '起動し直す時だけ使う');
+});
+
+test('ログインの不足: モデルを使う前に失敗した時だけ、利用者の設定を読んで 1 回だけ起動し直す', async (t) => {
+  const calls = path.join(tmpDir(t), 'calls.txt');
+  const env = setupMain(t, { env: { FAKE_CLAUDE_MODE: 'login', FAKE_CLAUDE_CALLS: calls } });
+  await env.ipc('aiSidebar:send', { ...REQ, sessionId: SID });
+  await waitFor(() => env.events().some((e) => e.type === 'done'));
+  const two = callsOf(calls);
+  assert.deepEqual(two.map(sourceOf), ['', 'user']);
+  assert.equal(two[0].input, two[1].input);
+  assert.deepEqual(two[1].args.slice(-2), ['--resume', SID], '前の会話の続きから始める');
+  assert.equal(two[1].args[two[1].args.indexOf('--tools') + 1], '', 'ツールの制限は弱めない');
+  assert.equal(two[1].args[two[1].args.indexOf('--permission-mode') + 1], 'dontAsk');
+  assert.equal(env.events().filter((e) => e.type === 'done').length, 1);
+  assert.equal(env.events().at(-1).ok, true);
+  assert.ok(env.events().some((e) => e.type === 'progress' && e.text === 'ログインを確認できなかったため、Claude Code の利用者の設定を読み込んで、起動し直しています。'));
+  assert.equal(env.events().some((e) => e.type === 'progress' && /Not logged in/.test(e.text)), false, '起動し直す時は、1 回目のエラーを表示しない');
+});
+
+test('ログインの不足: 起動し直しても失敗した時・モデルを使った後の失敗・ほかの失敗・中止では、それ以上起動し直さない', async (t) => {
+  for (const [mode, n] of [['login-never', 2], ['login-used', 1], ['fail-other', 1]]) {
+    const calls = path.join(tmpDir(t), 'calls.txt');
+    const env = setupMain(t, { env: mode === 'fail-other' ? { FAKE_CLAUDE_MODE: 'error', FAKE_CLAUDE_RESULT: '使用量の上限に達しました。', FAKE_CLAUDE_CALLS: calls } : { FAKE_CLAUDE_MODE: mode, FAKE_CLAUDE_CALLS: calls } });
+    await env.ipc('aiSidebar:send', REQ);
+    await waitFor(() => env.events().some((e) => e.type === 'done'));
+    assert.equal(callsOf(calls).length, n, mode);
+    assert.equal(env.events().at(-1).ok, false, mode);
+    assert.equal(env.main.running(), false);
+  }
+  // 起動し直した後の Claude Code も、中止で止まる
+  const calls = path.join(tmpDir(t), 'calls.txt');
+  const env = setupMain(t, { env: { FAKE_CLAUDE_MODE: 'login-hang', FAKE_CLAUDE_CALLS: calls } });
+  await env.ipc('aiSidebar:send', REQ);
+  await waitFor(() => callsOf(calls).length === 2);
+  env.ipc('aiSidebar:stop', { runId: 'r1' });
+  await waitFor(() => env.events().some((e) => e.type === 'stopped'));
+  assert.equal(callsOf(calls).length, 2);
+});
+
+test('指示の文: 「質問だけ」で変更を頼まれた時は、画面の選択肢の名前で送信し直す案内をさせ、対応不可にさせる', () => {
+  const base = { text: 'x', design: { id: 'd1', name: '顧客管理' }, screen: null };
+  const ask = sidebarPrompt({ ...base, readOnly: true });
+  const html = fs.readFileSync(path.join(ROOT, fs.readdirSync(ROOT).find((f) => /^mock_v.*\.html$/.test(f))), 'utf8');
+  const [, auto, only] = /AI_SIDE_MODES = \{ auto: '([^']+)', ask: '([^']+)' \}/.exec(html);
+  assert.ok(ask.includes(`入力欄の下の「${only}」を「${auto}」に変えて、もう一度送信してください`), ask);
+  assert.match(ask, /status を impossible/);
+  assert.doesNotMatch(sidebarPrompt(base), /もう一度送信してください/);
+});
+
+test('指示の文: 返事の書き方（見出し・表・太字を使わない。id とツール名と引数名を書かない）と、単位の決まり、元に戻した指示を書く', () => {
+  const base = { text: 'x', design: { id: 'd1', name: '顧客管理' }, screen: null };
+  for (const readOnly of [false, true]) {
+    const p = sidebarPrompt({ ...base, readOnly });
+    assert.match(p, /見出し・表・太字を使わず、短い文と「・」の箇条書き/);
+    assert.match(p, /利用者の決まりの id・ツール名・引数名・エラーの code を書かないでください/);
+    assert.doesNotMatch(p, /元に戻した指示/);
+  }
+  const p = sidebarPrompt({ ...base, reverted: [{ text: '電話番号を\n追加して', part: false }, { text: '"住所"を追加して', part: true }] });
+  const lines = p.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('利用者が元に戻した指示'));
+  assert.deepEqual(lines.slice(at + 1, at + 3), ['{"instruction":"電話番号を 追加して","reverted":"全部"}', '{"instruction":"\\"住所\\"を追加して","reverted":"一部"}']);
+  assert.match(lines[at + 3], /戻された変更は、頼まれない限り、やり直さないでください/);
+});
+
+test('返事の Markdown: 見出し・太字・箇条書き・表の記号を外して文字にする。コードの中と、名前に含まれる * と # は変えない', () => {
+  const { plainReply } = require('../ai-sidebar-reply');
+  assert.equal(plainReply('## 今の設定\n\n- **区分**は任意です。\n  - 補足\n**変更した内容**'), '今の設定\n\n・区分は任意です。\n  ・補足\n変更した内容');
+  assert.equal(plainReply('| 番号 | 項目名 | 必須 |\n|---|:---:|---|\n| 5 | **担当者名** | なし |\n| 6 | 契約\\|開始日 | |\n続き'), '・番号: 5 ／ 項目名: 担当者名 ／ 必須: なし\n・番号: 6 ／ 項目名: 契約|開始日\n続き');
+  assert.equal(plainReply('項目 | 値\n--- | ---\n区分 | 法人'), '・項目: 区分 ／ 値: 法人');
+  for (const same of [
+    '項目「**重要**」と「#番号」と「顧客名*」を追加しました。', '「**」と「**」', '#番号 と C# と 2 * 3 * 4', 'a ** b ** c', 'パスワード **** と ****', '`**太字**` と `# 見出し`',
+    '```\n# 見出し\n- **太字**\n| a | b |\n|---|---|\n```', '-5 と - だけ', '| だけの行 |', '<b>**</b>', '',
+  ]) assert.equal(plainReply(same), same, same);
+  assert.equal(plainReply('**「顧客名*」を変更**しました'), '「顧客名*」を変更しました');
+  assert.equal(plainReply('**<img src=x onerror=alert(1)>**'), '<img src=x onerror=alert(1)>', 'HTML の文字は、そのまま渡し、画面で文字として表示する');
+});
+
+test('途中経過: ツールの呼び出しの記述と、エラーの末尾の JSON と、Markdown の記号を表示しない', () => {
+  const say = (text) => streamEvents({ type: 'assistant', message: { content: [{ type: 'text', text }] } }).map((e) => e.text);
+  const call = '<invoke name="mcp__mockimagemaker__read_guide">\n<parameter name="topic">memory</parameter>\n</invoke>';
+  assert.deepEqual(say(`To ${call}\n<invoke name="mcp__mock`), []);
+  assert.deepEqual(say(`手引きを読みます。\n<function_calls>\n${call}\n</function_calls>`), ['手引きを読みます。']);
+  assert.deepEqual(say(`先に読みます。\n${call}\n次に直します。`), ['先に読みます。 次に直します。']);
+  assert.deepEqual(say('「<invoke>」という名前の項目'), ['「<invoke>」という名前の項目']);
+  assert.deepEqual(say('## 確認\n- **区分**'), ['確認 ・区分']);
+  const err = (content) => streamEvents({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content }] } })[0].text;
+  assert.equal(err([{ type: 'text', text: '変更されました（今の更新日時: 2026-12-22）。' }, { type: 'text', text: '{"code":"stale"}' }]), 'ツールがエラーを返しました（変更されました（今の更新日時: 2026-12-22）。）');
+  assert.equal(err('見つかりません。\n{"code":"not_found","candidates":[{"id":"a"}]}'), 'ツールがエラーを返しました（見つかりません。）');
+  assert.equal(err('{"code":"stale"}'), 'ツールがエラーを返しました（理由は分かりません）');
+  assert.equal(err('{x} は使えません'), 'ツールがエラーを返しました（{x} は使えません）');
+});
+
+test('手引きとツールの説明: 数値の単位は props.unit に書き、項目名には付けない', () => {
+  const { TOOLS } = require('../mcp-tools');
+  const { GUIDES } = require('../mcp-guide');
+  const RULE = /数値の単位は、?項目の設定（?props\.unit）?に書き、項目名には付けない/;
+  for (const name of ['edit_items', 'layout_screen']) assert.match(TOOLS.find((x) => x.name === name).description, RULE, name);
+  assert.match(GUIDES.layout.text, RULE);
 });
 
 // ── preload と、インストーラの対象 ─────────────────────────────

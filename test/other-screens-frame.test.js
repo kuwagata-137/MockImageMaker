@@ -193,6 +193,27 @@ test('貼り付け中とグループ枠を描く間は、［編集］［グル�
   }
 });
 
+test('工程の種類を選んで図に置く前の間は、［選択］の青を消し、右のパネルのその種類だけを青にする。やめると元に戻す', async (t) => {
+  const { biz } = states();
+  const { T, $$, click, key } = await boot(t, biz);
+  const blue = () => $$('#toolbar .fold-btn.on, #sys-mode-select.on, #sys-mode-connect.on, #sys-mode-hand.on, #sys-box .pal-btn.on').map((b) => b.textContent.trim());
+  const kind = (k) => `#sys-box [data-kind="${k}"]`;
+  for (const id of [tripOf(biz), biz.bizFlows[0].id]) {
+    T.openSystem(id, { panel: 'swimlane' });
+    click(kind('decision'));
+    assert.deepEqual(blue(), ['判断']);
+    click(kind('task'));
+    assert.deepEqual(blue(), ['作業'], 'ほかの種類に切り替える');
+    click(kind('task'));
+    assert.deepEqual(blue(), ['選択'], '同じ種類をもう一度押すとやめる');
+    click('#sys-mode-connect');
+    click(kind('task'));
+    assert.deepEqual(blue(), ['作業']);
+    key('Escape');
+    assert.deepEqual(blue(), ['選択']);
+  }
+});
+
 // 2 つの色（#rrggbb）の明度差
 function contrast(a, b) {
   const lum = (hex) => [0.2126, 0.7152, 0.0722].reduce((sum, w, i) => {
@@ -203,7 +224,7 @@ function contrast(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-test('フォーカスの枠と背景の明度差は 3:1 以上、設計ノートの確認待ちと確認済みの印は 4.5:1 以上', () => {
+test('フォーカスの枠と背景の明度差は 3:1 以上、設計ノートのタブの印は、全部の状態で 4.5:1 以上', () => {
   // 画面ごとの実際の枠は、Electron で Tab キーを押して測る。ここでは、枠と印に使う色の値を確かめる
   const css = fs.readFileSync(path.join(ROOT, HTML_NAME), 'utf8').split('</style>')[0];
   const colorOf = (pattern) => { const m = css.match(pattern); assert.ok(m, `${pattern} がない`); return m[1]; };
@@ -214,8 +235,8 @@ test('フォーカスの枠と背景の明度差は 3:1 以上、設計ノート
   ['#2563eb', '#1d3f6e', '#dc2626', '#7c3aed'].forEach((bg) => assert.ok(contrast('#ffffff', bg) >= 3, `白と ${bg}`));
   const fixed = css.split('\n').filter((l) => /:focus-visible[^{]*\{[^}]*outline:[^}]*#60a5fa/.test(l)).filter((l) => !/^\.(sys-list button|ui-search|sys-strip )/.test(l));
   assert.deepEqual(fixed, [], '明るい青の枠を直接書くのは、濃紺の所だけ');
-  ['review', 'done'].forEach((s) => {
-    const mark = colorOf(new RegExp(`\\.nt-tab\\.${s} i\\{color:(#[0-9a-f]{6})\\}`));
+  ['review', 'done', 'doing', 'skipped'].forEach((s) => { // 未着手（todo）は、「確認を飛ばした」（skipped）と同じ行で指定する
+    const mark = colorOf(new RegExp(`\\.nt-tab\\.${s} i\\{color:(#[0-9a-f]{6})[;}]`));
     ['#f8fafc', '#eef2f7'].forEach((bg) => assert.ok(contrast(mark, bg) >= 4.5, `${s} の印 ${mark} と ${bg}`));
   });
 });

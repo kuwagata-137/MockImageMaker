@@ -154,7 +154,7 @@ test('送信: 開いている画面設計と画面を添えて送り、進み具
   const { T, $, $$, sidebar, ai } = env;
   const req = await send(env, '  この画面に、項目「電話番号」を追加して  ');
   assert.match(req.runId, /^r[\w]+$/);
-  assert.deepEqual({ ...req, runId: 'x' }, { runId: 'x', text: 'この画面に、項目「電話番号」を追加して', design: { id: 'd1', name: '顧客管理' }, screen: { id: 's1', name: '新規登録' }, parts: [], mode: 'auto', sessionId: null });
+  assert.deepEqual({ ...req, runId: 'x' }, { runId: 'x', text: 'この画面に、項目「電話番号」を追加して', design: { id: 'd1', name: '顧客管理' }, screen: { id: 's1', name: '新規登録' }, parts: [], reverted: [], mode:'auto', sessionId: null });
   assert.equal($('#ais-text').value, '', '送った指示は欄から消す');
   assert.equal($('#ais-text').disabled, true, 'AI の作業中は入力できない');
   assert.equal($('#ais-text').placeholder, '作業が終わるまで入力できません');

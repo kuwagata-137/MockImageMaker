@@ -5,7 +5,8 @@
 
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { sampleState } = require('../test/ai-fixtures');
+const { sampleState, systemState } = require('../test/ai-fixtures');
+const { plainReply } = require('../ai-sidebar-reply');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIZES = [[1264, 735], [1584, 895]]; // 枠を含めて 1280 × 800・1600 × 960 のウィンドウの中身
@@ -28,7 +29,7 @@ const memoryList = (rules = RULES, extra = {}) => ({
 });
 const ref = (r) => ({ id: r.id, scope: r.scope, scopeLabel: r.scopeLabel, text: r.text });
 
-async function openPage(browser, { ROOT, HTML_NAME }, [width, height], { memory = memoryList(), words = [] } = {}) {
+async function openPage(browser, { ROOT, HTML_NAME }, [width, height], { memory = memoryList(), words = [], state = sampleState() } = {}) {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('NG ページのエラー', e.message));
   await page.setViewport({ width, height });
@@ -47,7 +48,7 @@ async function openPage(browser, { ROOT, HTML_NAME }, [width, height], { memory 
     localStorage.clear();
     localStorage.setItem('mockimagemaker.v1', data);
     localStorage.setItem('mockimagemaker.panels.v1', '{"aiOpen":true}');
-  }, JSON.stringify(sampleState()), memory, words);
+  }, JSON.stringify(state), memory, words);
   await page.goto(pathToFileURL(path.join(ROOT, HTML_NAME)).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__test__ && window.__test__.ready);
   await page.evaluate(() => window.__test__.openDesign('d1'));
@@ -217,6 +218,47 @@ async function fixedScenes(browser, env, size, save) {
   await page.close();
 }
 
+// 3 回目の監査と、本物の Claude Code での確認の後に直した場面
+const finish = (page, text, results = []) => emit(page, { type: 'done', ok: true, text, sessionId: SID, results, memory: { used: [], learned: [], notLearned: [] } });
+async function recheckScenes(browser, env, size, save) {
+  let page = await openPage(browser, env, size, { state: systemState() });
+  await sendAndFinish(page);
+  await send(page, 'アプリの説明を書いて');
+  await ai(page, 'update_system', { system: 'y1', description: '営業の仕事をまとめる' });
+  await finish(page, 'アプリの説明を書きました。');
+  await sleep(700);
+  await logTo(page, 'end');
+  await save(page, '25_次の指示の後の帯');
+  await page.close();
+
+  page = await openPage(browser, env, size, { state: systemState() });
+  await send(page, '宿泊数を追加して、受注管理とアプリの説明も書いて');
+  await ai(page, 'edit_items', EDITS);
+  await ai(page, 'update_design', { design: 'd2', description: '受注から請求まで' });
+  await ai(page, 'update_system', { system: 'y1', description: '営業の仕事をまとめる' });
+  await finish(page, '宿泊数を追加し、2 つの説明を書きました。');
+  await sleep(700);
+  await save(page, '26_複数の対象の帯');
+  await page.close();
+
+  page = await openPage(browser, env, size);
+  await send(page, '登録画面を並べ直して');
+  await ai(page, 'layout_screen', { design: 'd1', screen: '新規登録', mode: 'replace', layout: { columns: 1, rows: [[{ item: '顧客名' }], [{ item: '顧客コード' }], [{ item: '区分' }]] } });
+  await finish(page, plainReply('## 変更した内容\n\n画面「新規登録」を **1 列** に並べ直しました。\n\n| 順 | 項目名 | 必須 |\n|---|---|---|\n| 1 | 顧客名 | なし |\n| 2 | 顧客コード | 必須 |\n\n- 項目と設定は、変更していません。'),
+    [{ instruction: '登録画面を 1 列に並べ直す', status: 'done', statusLabel: '対応済み', note: '' }]);
+  await sleep(700);
+  await logTo(page, 'top');
+  await save(page, '27_並べ直しと返事の表示');
+  await page.close();
+
+  page = await openPage(browser, env, size);
+  await sendAndFinish(page, { used: [], learned: [], notLearned: [{ kind: 'rule', code: 'mixed_task', text: '項目「宿泊数」を追加して、区分を必須にして、これからは数値の項目には単位を付けて',
+    message: '今後の決まりの前に、「〜して、」のような作業の指示がある文のため、登録しませんでした。今後の決まりだけを 1 つの文にして指示すると、登録できます。' }] });
+  await logTo(page, 'end');
+  await save(page, '28_作業の指示が混ざった決まり');
+  await page.close();
+}
+
 async function memoryScenes(browser, env, size, save) {
   const open = async (opts) => {
     const page = await openPage(browser, env, size, opts);
@@ -267,6 +309,7 @@ module.exports = async function shootAiMemory(browser, env) {
     };
     await sidebarScenes(browser, env, size, save);
     await fixedScenes(browser, env, size, save);
+    await recheckScenes(browser, env, size, save);
     await memoryScenes(browser, env, size, save);
   }
 };

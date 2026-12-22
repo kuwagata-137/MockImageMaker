@@ -15,7 +15,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const HTML_NAME = PKG.build.files.find((f) => f.endsWith('.html'));
 const VERSION = HTML_NAME.replace(/^mock_v|\.html$/g, '');
-// 引数: [出力先のフォルダ] [--only=場面の組の名前（home・editor・parts・db・parts2・callout・multi・map・flow・screens・export・revisions・ai・systems・toolbar・materials・notes・doc・looks・kintone・crm・dash・portal・sample・frame・search をカンマで区切る）]
+// 引数: [出力先のフォルダ] [--only=場面の組の名前（home・editor・parts・db・parts2・callout・multi・map・flow・screens・export・revisions・ai・systems・toolbar・materials・notes・doc・looks・kintone・crm・dash・portal・sample・frame・search・focus をカンマで区切る）]
 // ai-sidebar の場面（AIサイドバー_01〜08。編集の画面の AI サイドバー。v2.0.0 #v2-6）は tools/shoot-app-ai-sidebar.js にある
 // ai の場面（94〜100）は tools/shoot-app-ai.js、systems の場面（107〜133。システムとスイムレーン図）は tools/shoot-app-systems.js にある
 // toolbar の場面（134〜137）は、編集の画面のメニューバーを窓の幅ごとに撮る（q73・q74）
@@ -953,6 +953,7 @@ async function shootRevisions(browser) {
     if (wants('sample')) await require('./shoot-app-sample')(browser, { ROOT, HTML_NAME, shot, OUT, VERSION });
     if (wants('frame')) await require('./shoot-app-frame')(browser, { ROOT, HTML_NAME, shot, sample: PARTS_SAMPLE }); // 編集の画面の枠（v2.2.0）
     if (wants('search')) await require('./shoot-app-search')(browser, { ROOT, HTML_NAME, shot }); // 全体検索・画面設計点検・保存状態表示（v2.2.0 段階 4）
+    if (wants('focus')) await require('./shoot-app-focus')(browser, { ROOT, HTML_NAME, shot }); // 欄を操作した後のフォーカス（v2.2.0 段階 4）
     if (wants('editing')) await require('./shoot-app-editing')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能（v2.2.0 段階 3）
     if (wants('editing-audit')) await require('./shoot-app-editing-audit')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能の監査の指摘
     if (wants('editing-recheck')) await require('./shoot-app-editing-recheck')(browser, { ROOT, HTML_NAME, shot }); // 配置・帯・ドラッグの取り消し

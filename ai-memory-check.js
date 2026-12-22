@@ -3,6 +3,7 @@
 // - ruleFromEvidence: evidence を含む一文の全体（保存する決まり。指示文の原文のまま）。文の終わりは、句点・感嘆符・疑問符・改行。読点では区切らない
 //   （読点で区切ると、「見出しを消して、というのは今回だけ」の打ち消しや条件が落ち、逆の意味の決まりになるため。2026-12-22 の 2 回目の監査）
 // - isOneTime: その場限りを表す言葉（「今回だけ」「この画面だけ」など）があるか
+// - hasTaskBefore: 今後を表す言葉（「これからは」など）の前に、作業の指示が混ざっているか
 // - sharesWord: 2 つの決まりに共通の言葉があるか。関係のない決まりを「矛盾する決まり」にして、適用を止めるのを防ぐ
 // AI には決まりの文章を書かせない。AI が書いた文章を指示文と照合する形では、資料の文章や逆の意味の文章が通る抜け道をなくせなかったため（2026-12-22）
 'use strict';
@@ -25,8 +26,25 @@ const evidenceExcerpt = (evidence) => [...M.cleanText(evidence)].slice(0, EVIDEN
 const SENTENCE_END = /[。｡！？!?\n\r\u2028\u2029]/;
 const PAUSE_TAIL = /[、，､,\s]+$/;
 // その場限りを表す言葉。空白を除き、全角と半角をそろえてから調べる
-const ONE_TIME_RE = /今回(?:だけ|のみ|は|限り|に限)|(?:この|選んだ|選択した)(?:画面設計|画面|アイテム|項目|アプリ|ボタン|図|表)(?:だけ|のみ|に限)|今だけ|(?:一度|一回|1回|1度)(?:だけ|のみ|限り)/;
-const isOneTime = (text) => ONE_TIME_RE.test(squash(text).normalize('NFKC'));
+const ONE_TIME_RE = /今回(?:だけ|のみ|は|限り|に限)|(?:この|選んだ|選択した)(?:画面設計|画面|アイテム|項目|アプリ|ボタン|一覧|図|表)(?:だけ|のみ|に限)|(?:今|今日|ここ)だけ|(?:一度|一回|1回|1度)(?:だけ|のみ|限り)|とりあえず|ひとまず/;
+const NOT_ONLY_RE = /だけ(?:では?|じゃ)なく/g; // 「この画面だけでなく、ほかの画面も」は、その場限りではない
+const isOneTime = (text) => ONE_TIME_RE.test(squash(text).normalize('NFKC').replace(NOT_ONLY_RE, ''));
+// 今後を表す言葉の前に、作業の指示（「〜して、」「〜し、」「〜ください、」など）があるか。ある時は、済んだ作業の指示が決まりに残る。
+// 後ろに続く作業の指示は、機械では見分けられないので、決まりに添える説明（ai-memory-text.js の DONE_NOTICE）で防ぐ
+const FUTURE_RE = /これからは|今後は|以後|いつも/;
+const TASK_END_RE = /(?:て|[いん]で|し|ください|下さい)$/; // 「一覧の画面で、」の「で」は含めない
+const TOPIC_END_RE = /(?:について|に関して|に対して|に対し|において|によって|にとって|として|しかし|ただし|もし)$/;
+const CONDITION_END_RE = /(?:時|とき|場合|際|たら|なら|れば)(?:に?は|に|も)?$/; // 「項目を追加して、画面に置く時は、いつも」は、条件の言葉
+function hasTaskBefore(text) {
+  const s = squash(text).normalize('NFKC');
+  const inside = insideBrackets(s);
+  const plain = [...Array(s.length).keys()].map((i) => (inside[i] ? '・' : s[i])).join(''); // かっこの中は、名前や例なので調べない
+  const at = plain.search(FUTURE_RE);
+  if (at <= 0) return false;
+  const clauses = plain.slice(0, at).split(/[、,。｡!?]/).filter(Boolean);
+  const task = clauses.findLastIndex((c) => TASK_END_RE.test(c) && !TOPIC_END_RE.test(c));
+  return task >= 0 && !clauses.slice(task + 1).some((c) => CONDITION_END_RE.test(c));
+}
 const BRACKETS = { '「': '」', '『': '』', '（': '）', '(': ')', '【': '】', '“': '”' };
 
 // 対になっているかっこの中の位置。閉じていないかっこは、かっことして扱わない
@@ -93,4 +111,4 @@ const sharesWord = (a, b) => {
   return contentWords(a).some((w) => other.some((o) => o.includes(w) || w.includes(o)));
 };
 
-module.exports = { evidenceIn, evidenceExcerpt, ruleFromEvidence, isOneTime, sharesWord, squash, EVIDENCE_MIN, EVIDENCE_KEEP };
+module.exports = { evidenceIn, evidenceExcerpt, ruleFromEvidence, isOneTime, hasTaskBefore, sharesWord, squash, EVIDENCE_MIN, EVIDENCE_KEEP };
