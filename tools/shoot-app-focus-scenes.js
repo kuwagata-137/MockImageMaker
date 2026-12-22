@@ -105,7 +105,7 @@ async function checkDialogs(page, check, { operate }) {
 
 async function checkRefusedName(page, check, { shot }) {
   await page.evaluate(() => window.__test__.openDesign(window.__test__.store.state.systems[0].designIds[0]));
-  for (const width of [1584, 1264, 1000]) {
+  for (const width of [1584, 1264, 1000, 760]) {
     await page.setViewport({ width, height: 895 });
     await new Promise((r) => setTimeout(r, 100));
     await page.click('#stage .screen', { offset: { x: 3, y: 3 } }).catch(() => {});
