@@ -5,6 +5,7 @@
 'use strict';
 
 const path = require('path');
+const { homeAddMenu } = require('./check-electron-through-ui');
 const { pathToFileURL } = require('url');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +60,7 @@ module.exports = async function shootSample(browser, env) {
   };
 
   // 257・258: 「＋ 新しいシステム」のウィンドウ（最初は白紙のシステム／CRM の見本を選んだとき）
-  await page.click('.home-head [data-action="new-system"]');
+  await homeAddMenu(page, 'new-system');
   await page.waitForSelector('.modal [data-sys-kind]');
   await modalShot('257_sample_新しいシステムのウィンドウ_白紙のシステム');
   await page.click('.modal [data-sys-kind="crm"]');

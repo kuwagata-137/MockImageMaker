@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const checkFix = require('./shoot-app-check-fix');
 
 const STATE = path.resolve(__dirname, '..', 'test', 'fixtures', 'other-screens-state.json');
 const LONG_NAME = '情報システム部門の備品とソフトウェアの利用権を管理するための画面設計（令和 9 年度の見直し案）';
@@ -33,7 +34,7 @@ function checkDesign() {
 const cleanDesign = () => ({ ...checkDesign(), id: 'd-clean', name: '備品の棚卸し', target: 'claude', items: [item('i-c', '棚番号')], screens: [{ ...checkDesign().screens[0], id: 's-c', parts: [field('p-c', 'i-c', 1, 24, 80)] }] });
 function sampleState() {
   const { biz } = JSON.parse(fs.readFileSync(STATE, 'utf8'));
-  biz.designs.push(checkDesign(), cleanDesign());
+  biz.designs.push(checkDesign(), cleanDesign(), checkFix.lendDesign(), checkFix.kindDesign());
   return biz;
 }
 
@@ -264,5 +265,8 @@ module.exports = async function shootSearchScenes(browser, env) {
     await shootSaveStates(page, snap, w);
     await shootStandalone(browser, env, page, size);
     await page.close();
+    const fixPage = await openPage(browser, env, size, sampleState());
+    await checkFix.run(fixPage, (name) => env.shot(fixPage, `段階4_${name}_${w}`), check, w);
+    await fixPage.close();
   }
 };

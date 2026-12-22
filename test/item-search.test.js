@@ -128,3 +128,18 @@ test('絞り込みは、保存データと履歴を変えない。ほかの画�
   T.openDesign('d2');
   assert.equal(input().value, '');
 });
+
+test('名前と違う言葉でも見つかる。どの言葉で一致したかを表示する', async (t) => {
+  const { $, click, type, kinds } = await boot(t);
+  click('[data-action="toggle-item-list"]');
+  const by = (kind) => { const e = $(`#side-box .pal-btn[data-type="${kind}"] .pal-by`); return e && e.textContent; };
+  for (const [word, kind, text] of [['レコード', 'table', 'レコード一覧'], ['一覧', 'table', 'レコード一覧'], ['プルダウン', 'dropdown', 'プルダウン'], ['担当者', 'user', '担当者'], ['ふぃるた', 'filter', 'フィルター']]) {
+    type(word);
+    assert.ok(kinds().includes(kind), `「${word}」で ${kind}`);
+    assert.equal(by(kind), text);
+  }
+  type('ボタン');
+  assert.deepEqual([kinds().includes('button'), by('button')], [true, null], '名前で一致した時は、付けない');
+  type('');
+  assert.equal($('#side-box .pal-by'), null);
+});

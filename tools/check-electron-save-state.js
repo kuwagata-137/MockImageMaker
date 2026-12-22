@@ -3,6 +3,7 @@
 //  1. 画面設計の名前を続けて変更し、変更の直後は「保存中」、「保存済み」と表示した時点で、ファイルの中身が変更後になっている（ファイルの更新日時が、表示した時刻より前）
 //  2. データのフォルダに書けない時は「保存できていません」と赤い帯を表示し、「保存済み」を残さない。書けるようになった後の変更で「保存済み」に戻り、赤い帯を閉じる
 //  3. 書けない間の変更は、main が書き直した時（30 秒ごと）に、変更しなくても「保存済み」に戻る
+//  4. 欄を離れずに文字を入力し、2 秒後に強制終了しても、起動し直すと文字が残っている（右のパネルの説明と、スイムレーン図の図の上の文字の欄）
 // 保存先は .devdata/check-userData-save（毎回消してから始め、終わったら消す）。node tools/check-electron.js --only=save-state で、この 15 だけを動かす。
 'use strict';
 
@@ -59,6 +60,35 @@ async function checkFailure(page, { again }) {
     `${((Date.now() - t0) / 1000).toFixed(1)} 秒後 ／ ファイルの名前「${name}」`) && failedOk;
 }
 
+// 欄を離れずに入力し、2 秒後に強制終了する。起動し直して read が返す文字を確かめる。戻り値は { ok, app（起動し直したアプリ） }
+async function checkKilledWhileTyping(h, { page }, { name, text, read }) {
+  await page.keyboard.type(text);
+  const typing = (await stateOf(page)).text;
+  await new Promise((r) => setTimeout(r, 2000));
+  const before = await stateOf(page);
+  const inApp = await page.evaluate(read);
+  await killLeftovers(); // 起動した Electron を、子のプロセスごと強制終了する
+  const app = await open(h, USER_DATA);
+  const after = await app.page.evaluate(read);
+  return { app, ok: report(typing === '入力中' && before.text.startsWith('保存済み') && inApp !== text && after === text, `${name}に入力し、欄を離れずに 2 秒後に強制終了しても、文字が残る`, `入力の直後「${typing}」 ／ 2 秒後「${before.text}」 ／ 起動し直した後「${after}」`) };
+}
+async function checkKills(h, app) {
+  await app.page.evaluate(() => { const T = window.__test__; T.actions.updateDesignInfo(T.ui.designId, { description: '' }); });
+  await waitText(app.page, '保存済み');
+  await app.page.click('#side-settings [data-field="design-desc"]');
+  const first = await checkKilledWhileTyping(h, app, { name: '画面設計の説明', text: '備品の貸出と返却を記録する。', read: () => window.__test__.store.state.designs[0].description });
+  await first.app.page.evaluate(() => {
+    const T = window.__test__;
+    const id = T.actions.createSystem({ name: '備品の貸出' });
+    T.actions.addRole(id, '総務');
+    T.openSystem(id, { panel: 'swimlane' });
+    T.openSwimEditor('role', T.store.state.systems[0].roles[0].id);
+  });
+  await waitText(first.app.page, '保存済み');
+  const second = await checkKilledWhileTyping(h, first.app, { name: '図の上の文字の欄', text: '管理部', read: () => window.__test__.store.state.systems[0].roles[0].name });
+  return { app: second.app, ok: first.ok && second.ok };
+}
+
 module.exports = async function checkSaveStateScene(h) {
   fs.rmSync(USER_DATA, { recursive: true, force: true });
   try {
@@ -68,7 +98,9 @@ module.exports = async function checkSaveStateScene(h) {
     await page.evaluate(() => { const T = window.__test__; const d = T.actions.createDesign('顧客管理', 'kintone'); T.openDesign(d.id || d); });
     await waitText(page, '保存済み');
     const results = [report(start === '自動保存', '起動した直後は、時刻を表示しない', `表示「${start}」`), await checkSaves(page), await checkFailure(page, { again: true }), await checkFailure(page, { again: false })];
-    await closeApp(h, app);
+    const kills = await checkKills(h, app);
+    results.push(kills.ok);
+    await closeApp(h, kills.app);
     return results.every(Boolean);
   } finally {
     await killLeftovers();

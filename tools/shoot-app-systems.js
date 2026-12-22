@@ -4,6 +4,7 @@
 'use strict';
 
 const path = require('path');
+const { homeAddMenu } = require('./check-electron-through-ui');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EMPTY = { schemaVersion: 3, settings: { customTargets: [], mapPos: {} }, systems: [], designs: [] };
@@ -190,7 +191,7 @@ async function shootHome(page, shot) {
   await shot(page, '113_システム_共通の画面設計をごみ箱へ移す確かめの窓');
   await cancelDialog(page);
   // 115: 新しいシステムの窓（書いて「作る」を押す。作ったシステムは、114 のためにごみ箱へ移す）
-  await page.click('.sys-list [data-action="new-system"]');
+  await homeAddMenu(page, 'new-system');
   await page.waitForSelector('.modal [name=name]');
   await page.type('.modal [name=name]', '会議室予約システム');
   await page.type('.modal [name=description]', '会議室の予約と、使った後の報告をまとめる（古い案）。');
@@ -280,9 +281,9 @@ async function shootSwimlane(page, shot) {
 
 // 126〜132: 概要・役割・役割を消す確かめの窓・履歴（AI が直した後）・戻す確かめの窓・左のカードの「…」・編集の画面の「← システムへ」
 async function shootPanels(page, shot, call) {
-  await page.click('#sys-list [data-panel="overview"]');
+  await page.click('#sys-rail button[data-panel="overview"]');
   await shot(page, '126_システム_概要');
-  await page.click('#sys-list [data-panel="roles"]');
+  await page.click('#sys-rail button[data-panel="roles"]');
   await shot(page, '127_システム_役割');
   await clickAt(page, '#sys-view [data-action="sys-role-del"][aria-label*="経理"]');
   await page.waitForSelector('.modal');
@@ -291,7 +292,7 @@ async function shootPanels(page, shot, call) {
   await call('update_system', { system: SYS_A, description: '出張の事前申請と、上長の承認、旅費の精算までをまとめるシステム。日帰りの出張も含む。',
     ops: [{ op: 'set_memo', role: '経理', memo: '経理課の旅費の担当' }] }, 's-2'); // 別の会話から直す（履歴に 2 つ目の行が残る）
   await sleep(100);
-  await page.click('#sys-list [data-panel="history"]');
+  await page.click('#sys-rail button[data-panel="history"]');
   await shot(page, '129_システム_履歴（AIが直した後の紫の帯と行）');
   await clickAt(page, '#sys-view [data-action="sys-rev-restore"]');
   await page.waitForSelector('.modal');

@@ -274,3 +274,32 @@ test('画面設計が 100 個ある時も、目録の作成と 1 回の検索が
   assert.ok($$('.gs-row').length <= 90, '表示する行は、組ごとに上限がある');
   assert.match($$('.gs-more').at(-1).textContent, /^ほか [\d,]+ 件あります。文字を追加して絞り込んでください。$/);
 });
+
+// ── 監査の指摘（段階 4）──
+test('空白で区切った語を全部含む行を表示する。空白を除いてつなげた語との一致も残す', async (t) => {
+  const { key, type, groups } = await boot(t);
+  key('k', { ctrlKey: true });
+  const names = () => groups().flatMap(([, r]) => r);
+  type('登録 顧客');
+  assert.ok(names().includes('ボタン 顧客を登録する｜新規登録'), JSON.stringify(names()));
+  type('顧客　コード');
+  assert.equal(names()[0], '項目 顧客コード｜新規登録', 'つなげた語と一致する行を先に並べる');
+  type('受注管理 顧客名');
+  assert.deepEqual(names(), ['項目 顧客名｜受注管理 ＞ 画面に置いていません'], '画面設計と画面の名前も、語の照合に使う');
+  type('受注管理 新規登録');
+  assert.deepEqual(names(), [], '名前に 1 語も含まない行は表示しない');
+});
+
+test('開いている画面設計がない画面では、結果の見出しを「画面設計」にする', async (t) => {
+  const { T, key, type, groups } = await boot(t, { open: null });
+  key('k', { ctrlKey: true });
+  type('顧客');
+  assert.deepEqual(groups().map(([h]) => h), ['システム・アプリ・業務フロー図', '画面設計']);
+  key('Escape');
+  await tick();
+  T.openSystem('y1');
+  T.actions.updateSystem('y1', { name: '営業管理' });
+  key('k', { ctrlKey: true });
+  type('顧客');
+  assert.deepEqual(groups().map(([h]) => h), ['システム・アプリ・業務フロー図（開くと、元に戻す履歴は消えます）', '画面設計（開くと、元に戻す履歴は消えます）'], '元に戻せる変更がある時だけ、消えることを書く');
+});

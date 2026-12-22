@@ -41,7 +41,8 @@ async function openPage(browser, { ROOT, HTML_NAME }, [width, height], { memory 
     const done = async () => ({ ok: true });
     window.aiMemoryAPI = {
       list: async () => list, words: async () => ({ ok: true, words: wordList, limits: { words: 300, wordChars: 60 }, notice: '', broken: 0, brokenFiles: [] }), onChanged() {},
-      add: done, update: done, setEnabled: done, remove: done, removeBroken: done, undo: done, resolve: done, addWord: done, removeWord: done,
+      add: done, update: done, setEnabled: done, remove: done, removeBroken: done, resolve: done,
+      undo: async () => ({ ok: true, restored: [{ id: 'm9', scope: 'item', scopeLabel: 'データベースの項目', text: '数値の項目には、単位を付けない' }] }), addWord: done, removeWord: done,
     };
     localStorage.clear();
     localStorage.setItem('mockimagemaker.v1', data);
@@ -170,6 +171,52 @@ async function sidebarScenes(browser, env, size, save) {
   await page.close();
 }
 
+// 指示の直後（スクロールする前）に、会話の［元に戻す］と［修正を指示する］が全部見えているか
+async function checkButtons(page, name) {
+  const r = await run(page, () => {
+    const log = document.querySelector('#ais-log').getBoundingClientRect();
+    const list = [...document.querySelectorAll('#ais-log .ais-btns')];
+    const b = list[list.length - 1].getBoundingClientRect();
+    return { over: Math.round(b.bottom - log.bottom), above: Math.round(log.top - b.top), logH: Math.round(log.height), changes: document.querySelector('#ais-log .ais-badge').textContent };
+  });
+  console.log(`${r.over <= 0 && r.above <= 0 ? 'OK' : 'NG'} ${name} ボタンの下端は会話の範囲の下端から ${-r.over} ドット上（会話の高さ ${r.logH}・${r.changes}）`);
+}
+// 2 回目の監査で直した場面
+async function fixedScenes(browser, env, size, save) {
+  for (const [name, ask] of [['19_直後_変更3件と長い返事', ASK], ['20_直後_長い指示', LONG.repeat(6)]]) {
+    const page = await openPage(browser, env, size);
+    await send(page, ask);
+    await ai(page, 'edit_items', EDITS);
+    await ai(page, 'layout_screen', { design: 'd1', screen: '新規登録', mode: 'append', layout: { columns: 2, rows: [[{ item: '宿泊数' }]] } });
+    await emit(page, { type: 'done', ok: true, text: LONG.repeat(6), sessionId: SID, results: [], memory: { used: [], learned: [], notLearned: [] } });
+    await sleep(700);
+    await checkButtons(page, `${name}_${size.join('x')}`);
+    await save(page, name);
+    await page.close();
+  }
+  let page = await openPage(browser, env, size);
+  await sendAndFinish(page);
+  await run(page, () => window.__test__.runCommand('undo'));
+  await save(page, '21_一部だけ戻した後');
+  await page.click('[data-action="ais-undo"]');
+  await run(page, () => window.__test__.actions.updateDesignInfo('d1', { description: '人が書いた説明' }));
+  await save(page, '22_元に戻した後の編集');
+  await page.close();
+
+  page = await openPage(browser, env, size);
+  await sendAndFinish(page, { notLearned: [
+    { kind: 'rule', id: 'm4', text: '画面遷移図は、左から右へ並べる', code: 'duplicate_off', message: '同じ決まりが、無効の状態で登録されています。使う時は、有効に戻してください。' },
+    { kind: 'rule', text: 'この画面だけ、見出しを消して', code: 'one_time', message: '「今回だけ」「この画面だけ」のような、その場限りを表す言葉がある文のため、登録しませんでした。今後の指示にも適用する時は、ウィンドウ「AI メモリ」で追加してください。' },
+  ] });
+  await page.click('[data-action="ais-mem-undo"]');
+  await sleep(100);
+  await run(page, () => document.querySelector('.ais-restored').scrollIntoView({ block: 'center' }));
+  await save(page, '23_取消で戻した決まり');
+  await logTo(page, 'end');
+  await save(page, '24_登録しなかった内容と無効の決まり');
+  await page.close();
+}
+
 async function memoryScenes(browser, env, size, save) {
   const open = async (opts) => {
     const page = await openPage(browser, env, size, opts);
@@ -219,6 +266,7 @@ module.exports = async function shootAiMemory(browser, env) {
       await env.shot(page, full);
     };
     await sidebarScenes(browser, env, size, save);
+    await fixedScenes(browser, env, size, save);
     await memoryScenes(browser, env, size, save);
   }
 };

@@ -4,7 +4,7 @@
 // 操作はどれも本物のマウスとキー（check-electron-through-ui.js）。できた中身は、ページの中の状態で確かめる。
 'use strict';
 
-const { noModal, dialogOk, typeField, selectByText, stateOf, report } = require('./check-electron-through-ui');
+const { noModal, dialogOk, typeField, selectByText, homeAddMenu, stateOf, report } = require('./check-electron-through-ui');
 const { SAMPLE_FILES } = require('./material-sample-place');
 
 const SYSTEM = '出張申請システム';
@@ -18,11 +18,11 @@ const NOTE = {
 };
 
 const systemOf = (s, name = SYSTEM) => s.systems.find((y) => y.name === name && !y.trashedAt);
-const openPanel = (page, panel) => page.click(`#sys-list .db-entry[data-panel="${panel}"]`);
+const openPanel = (page, panel) => page.click(`#sys-rail button[data-panel="${panel}"]`);
 
 // 最初の画面の「＋ 新しいシステム」→ 名前と説明 →「作る」→ 左の一覧で選ばれたシステムの「開く」
 async function createSystem(page) {
-  await page.click('.home-head [data-action="new-system"]');
+  await homeAddMenu(page, 'new-system');
   await page.waitForSelector('.modal [name=name]');
   await page.type('.modal [name=name]', SYSTEM);
   await page.type('.modal [name=description]', '出張の事前申請と、上長の承認、旅費の精算までをまとめる。');
@@ -63,15 +63,30 @@ async function addRole(page) {
   await page.keyboard.press('Tab');
 }
 
-// 図の中の位置（帯 roleName・列 col の枠の真ん中）を、画面の上のマウスの位置にする（swimPoint の逆）
-function cellPoint(page, roleName, col) {
-  return page.evaluate((name, c) => {
+// レーン roleName の真ん中で、工程 stepText と同じ段の所を、画面の上のマウスの位置にする（swimPoint の逆。縦向きはレーンが横に、横向きは縦に並ぶ）
+async function lanePoint(page, roleName, stepText) {
+  const at = await page.evaluate((name, text) => {
     const T = window.__test__;
     const y = T.store.state.systems.find((x) => x.id === T.ui.systemId);
     const lane = T.swimlaneLayout(T.swimlaneModel(T.store.state, y), y).lanes.find((l) => l.role.name === name);
-    const r = document.querySelector('#sys-swim .swim-inner').getBoundingClientRect();
-    return { x: r.left + (T.SWIM_X0 + c * T.SWIM_COL + 100) * T.ui.sysZoom, y: r.top + (lane.y + lane.h / 2) * T.ui.sysZoom };
-  }, roleName, col);
+    const box = document.querySelector('#sys-swim');
+    const inner = box.querySelector('.swim-inner');
+    const node = box.querySelector(`.mnode[data-node="w:${y.swimlane.steps.find((w) => w.text === text).id}"]`);
+    const vertical = T.swimOrientOf(y) === 'vertical';
+    const target = () => {
+      const o = inner.getBoundingClientRect();
+      const r = node.getBoundingClientRect();
+      return vertical
+        ? { x: o.left + (lane.x + lane.w / 2) * T.ui.sysZoom, y: r.top + r.height / 2 }
+        : { x: r.left + r.width / 2, y: o.top + (lane.y + lane.h / 2) * T.ui.sysZoom };
+    };
+    const view = box.getBoundingClientRect(); // 隠れている時は、見える所まで送る
+    box.scrollLeft += Math.max(0, target().x - (view.right - 60));
+    box.scrollTop += Math.max(0, target().y - (view.bottom - 60));
+    return target();
+  }, roleName, stepText);
+  if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(`レーン「${roleName}」の位置が分からない: ${JSON.stringify(at)}`);
+  return at;
 }
 
 // スイムレーン図: 全体を表示 → 置き場の「作業」を押して総務の帯に置き、文字を打つ → 接続モードで「概算払いを処理する」からつなぐ →
@@ -80,7 +95,7 @@ async function editSwimlane(page) {
   await openPanel(page, 'swimlane');
   await page.click('#toolbar [data-action="zoom-fit"]');
   await page.click('#sys-box .pal-btn[data-kind="task"]');
-  const at = await cellPoint(page, NEW_ROLE, 1);
+  const at = await lanePoint(page, NEW_ROLE, '概算払いを処理する');
   await page.mouse.click(at.x, at.y);
   await typeField(page, '#sys-side [data-sw="text"]', NEW_STEP);
   await page.click('#sys-box .pal-btn[data-kind="task"]'); // もう一度押して、置くのをやめる

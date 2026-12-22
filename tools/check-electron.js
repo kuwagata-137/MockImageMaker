@@ -44,13 +44,15 @@
 //     （選んだフォルダは \\localhost\<ドライブ>$\… の道で指す。環境変数 MIM_CHECK_DL_LOCAL=1 の時はローカルの道で動かす）
 // 15. 保存状態表示（v2.2.0 段階 4。tools/check-electron-save-state.js）。「保存中」「保存済み 時刻」が、designs.json への実際の書き込みと合う。
 //     node tools/check-electron.js --only=save-state で、この 15 だけを動かす（main の書き直しを待つため、1 分ほどかかる）
+// 16. ドラッグ中の Alt（v2.2.0 段階 3。tools/check-electron-alt-menu.js）。押して放しても、アプリのメニューへフォーカスが移らない。
+//     node tools/check-electron.js --only=alt-menu の時だけ動かす
 // 窓の × と終了は、メインプロセスを --inspect で起動し、Node の inspector から呼んで再現する。
 // 保存先は作業フォルダの .devdata/check-userData（毎回消してから始める。npm start のデータとは別）。
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const puppeteer = require('puppeteer');
 const electronPath = require('electron');
 
@@ -68,6 +70,7 @@ const V2_STATE = require('../test/fixtures/v2-state.json').state; // 版 2 の�
 const PORT = 9333; // ページ（renderer）の remote debugging
 const MAIN_PORT = 9334; // メインプロセスの inspector（窓の × と終了で使う）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const WAIT_MS = 60000; // アプリの起動と終了を待つ時間。パソコンの負荷が高い時に 15 秒では足りなかった（2026-12-22）
 
 // 3 で打つ文字。how: 'x' は窓の ×、'quit' はファイル > 終了、'page' はページの window.close()。key は designs.json の項目
 const TYPING_CASES = [
@@ -78,16 +81,25 @@ const TYPING_CASES = [
 ];
 const MAIN_CLOSE = { x: 'BrowserWindow.getAllWindows()[0].close()', quit: 'app.quit()' }; // メインプロセスで呼ぶ閉じ方
 
+// 起動した Electron のうち、まだ終わっていないもの。途中で止まった時（時間切れを含む）も残さないように、このスクリプトが終わる時に、子のプロセスごと止める。
+// 残すと、単独起動の印とポートを持ち続けて、次の確認が失敗する。ほかのプログラムが起動した Electron には触らない
+const launched = new Set();
+process.on('exit', () => launched.forEach((child) => {
+  console.error(`終わらなかった Electron を止めます（プロセス ${child.pid}）`);
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  else child.kill('SIGKILL');
+}));
 function launch(extraArgs = [], userData = USER_DATA, extraEnv = {}) {
   const env = { ...process.env, MIM_HEADLESS: '1', MIM_USER_DATA: userData, ...extraEnv };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(electronPath, ['.', ...extraArgs], { cwd: ROOT, env, stdio: 'ignore', windowsHide: true });
-  child.exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  launched.add(child);
+  child.exited = new Promise((resolve) => child.on('exit', (code) => { launched.delete(child); resolve(code); }));
   return child;
 }
 
 async function connect() {
-  for (let i = 0; i < 60; i++) {
+  for (const end = Date.now() + WAIT_MS; Date.now() < end;) {
     try {
       return await puppeteer.connect({ browserURL: `http://127.0.0.1:${PORT}`, defaultViewport: null });
     } catch (_) {
@@ -98,11 +110,11 @@ async function connect() {
 }
 
 async function appPage(browser) {
-  for (let i = 0; i < 40; i++) {
+  for (const end = Date.now() + WAIT_MS; Date.now() < end;) {
     const pages = await browser.pages();
     const page = pages.find((p) => /mock_v.*\.html$/.test(p.url()));
     if (page) {
-      await page.waitForSelector('#home-cards');
+      await page.waitForSelector('#home-cards', { timeout: WAIT_MS });
       return page;
     }
     await sleep(250);
@@ -143,6 +155,7 @@ async function evalInMain(expression) {
   ws.close();
   const err = msg.error || (msg.result && msg.result.exceptionDetails);
   if (err) throw new Error('メインプロセスでの評価に失敗しました: ' + JSON.stringify(err));
+  return msg.result.result.value; // 数・文字・真偽だけ（ほかは undefined）
 }
 
 async function firstRun() {
@@ -191,12 +204,12 @@ async function firstRun() {
   const title = await page.$eval('#ed-title', (e) => e.textContent);
 
   const second = launch();
-  const secondCode = await withTimeout(second.exited, 15000, '2 つ目の起動が終わらない');
+  const secondCode = await withTimeout(second.exited, WAIT_MS, '2 つ目の起動が終わらない');
   const firstAlive = child.exitCode === null;
 
   await page.evaluate(() => window.close());
   browser.disconnect();
-  const code = await withTimeout(child.exited, 15000, '1 つ目が閉じない');
+  const code = await withTimeout(child.exited, WAIT_MS, '1 つ目が閉じない');
   return { title, secondCode, firstAlive, code };
 }
 
@@ -219,7 +232,7 @@ async function typeThenClose({ how, field, key, text }) {
   if (MAIN_CLOSE[how]) await evalInMain(`require('electron').${MAIN_CLOSE[how]}`);
   else await page.evaluate(() => window.close());
   browser.disconnect();
-  const code = await withTimeout(child.exited, 15000, `閉じない（${how}）`);
+  const code = await withTimeout(child.exited, WAIT_MS, `閉じない（${how}）`);
   return { before, after: savedDesign()[key], focused, code };
 }
 
@@ -249,7 +262,7 @@ async function secondRun() {
   const mapBox = await page.$eval('#design-map .mnode', (e) => `${e.style.left}, ${e.style.top}`);
   await page.evaluate(() => window.close());
   browser.disconnect();
-  await withTimeout(child.exited, 15000, '起動し直したアプリが閉じない');
+  await withTimeout(child.exited, WAIT_MS, '起動し直したアプリが閉じない');
   return { names, name, desc, parts, callouts, items, mapBox, screens, revs, band, viewDesc };
 }
 
@@ -290,7 +303,7 @@ async function migrateRun() {
   await sleep(500);
   await page.evaluate(() => window.close());
   browser.disconnect();
-  await withTimeout(child.exited, 15000, 'v1 の形を読んだアプリが閉じない');
+  await withTimeout(child.exited, WAIT_MS, 'v1 の形を読んだアプリが閉じない');
   const saved = JSON.parse(fs.readFileSync(STATE_FILE_V1, 'utf8'));
   const bak = JSON.parse(fs.readFileSync(STATE_FILE_V1 + '.bak', 'utf8'));
   return { names, labels, rows, saved, bakVersion: bak.schemaVersion };
@@ -316,7 +329,7 @@ async function v2Run({ add }) {
   await sleep(500);
   await page.evaluate(() => window.close());
   browser.disconnect();
-  await withTimeout(child.exited, 15000, 'v2 の形を読んだアプリが閉じない');
+  await withTimeout(child.exited, WAIT_MS, 'v2 の形を読んだアプリが閉じない');
   return { badge, notes, states, cards };
 }
 async function migrateV2() {
@@ -378,7 +391,7 @@ async function closeSysApp({ child, browser, page }, how = 'page') {
   if (MAIN_CLOSE[how]) await evalInMain(`require('electron').${MAIN_CLOSE[how]}`);
   else await page.evaluate(() => window.close());
   browser.disconnect();
-  return withTimeout(child.exited, 15000, `システムの確かめのアプリが閉じない（${how}）`);
+  return withTimeout(child.exited, WAIT_MS, `システムの確かめのアプリが閉じない（${how}）`);
 }
 // AI の道具を呼ぶ。接続（session）ごとに、前からあるシステムへの最初の変更で「AI が直す前の状態」の行が入る
 async function aiCall(page, session, tool, args) {
@@ -613,7 +626,15 @@ const checkDataLocationScene = () => require('./check-electron-data-location')({
 // 15. 保存状態表示（check-electron-save-state.js）
 const checkSaveStateScene = () => require('./check-electron-save-state')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT });
 
+// 16. ドラッグ中の Alt とメニュー（check-electron-alt-menu.js）
+const checkAltMenuScene = () => require('./check-electron-alt-menu')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT, MAIN_PORT, evalInMain });
+
 (async () => {
+  if (process.argv.includes('--only=alt-menu')) {
+    const altOk = await checkAltMenuScene();
+    console.log(altOk ? 'OK' : 'NG');
+    process.exit(altOk ? 0 : 1);
+  }
   if (process.argv.includes('--only=save-state')) {
     const saveOk = await checkSaveStateScene();
     console.log(saveOk ? 'OK' : 'NG');

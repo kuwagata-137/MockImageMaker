@@ -713,11 +713,12 @@ test('関連図（v1.05 段階 B）: 最初の画面と編集の画面の関連�
   assert.deepEqual(plain(api.wireOverlaps(routes('#design-map'))), []);
 });
 
-test('最初の画面の関連図（v1.05 段階 B・q171 案A）: 上の行の［ボックスを自動で並べ直す］の左に、選択・手のひらツール・拡大・縮小・全体を表示・倍率を置く。倍率は編集の画面の図と別', async (t) => {
+test('最初の画面の関連図（v1.05 段階 B・q171 案A）: 上の行の［ボックスを自動で並べ直す］の左に、編集の画面のツールバーと同じ名前・並び・線画のアイコンで、モードと倍率を置く。倍率は編集の画面の図と別', async (t) => {
   const { app, api, dailyId, node } = await bootMap(t);
   api.goHome();
   click($(app, '[data-action="home-map"]'));
-  assert.deepEqual($$(app, '.map-head button').map((b) => b.textContent), ['➤ 選択', '✋ 手のひらツール', '＋ 拡大', '－ 縮小', '⊡ 全体を表示', '100%', 'ボックスを自動で並べ直す']);
+  assert.deepEqual($$(app, '.map-head button').map((b) => b.textContent || b.getAttribute('aria-label')), ['選択', '手のひら', '縮小する', '100%', '拡大する', '全体', 'ボックスを自動で並べ直す']);
+  assert.equal($$(app, '.map-head .mz-group svg.ui-ic').length, 5, '倍率のほかは線画のアイコンを付ける');
   assert.ok($(app, '#home-mode-select').classList.contains('on'));
   const inner = () => $(app, '#home-map .map-inner');
   // 拡大・縮小・100%

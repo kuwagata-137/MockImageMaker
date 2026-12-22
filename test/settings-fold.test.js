@@ -13,7 +13,8 @@ async function boot(t, { prefs = null, state = sampleState(), open = 'd1', ...op
   t.after(() => app.close());
   const $ = (sel) => app.document.querySelector(sel);
   const $$ = (sel) => [...app.document.querySelectorAll(sel)];
-  const fold = (key) => $(`#side-settings [data-fold-key="${key}"]`);
+  // 種類の欄（type）のキーは、「type:ボタン」のように種類ごとに分かれる
+  const fold = (key) => $(`#side-settings [data-fold-key${key === 'type' ? '^="type:' : `="${key}`}"]`);
   const ctx = {
     app, T, $, $$, fold,
     isOpen: (key) => fold(key).open,
@@ -59,8 +60,8 @@ test('見出しを押すと開閉し、別のアイテムと次の起動でも�
   toggle('type');
   assert.deepEqual([isOpen('valueMove'), isOpen('type')], [true, false]);
   T.selectPart('p3');
-  assert.deepEqual([isOpen('valueMove'), isOpen('type')], [true, false]);
-  assert.deepEqual(saved().folds, { valueMove: true, type: false });
+  assert.deepEqual([isOpen('valueMove'), isOpen('type')], [true, true], '値移動先は、どの種類でも同じ。種類の欄は、種類ごと（テキスト〔1行〕を閉じても、ドロップダウンは開いたまま）');
+  assert.deepEqual(saved().folds, { valueMove: true, 'type:text1': false });
   assert.deepEqual([JSON.stringify(T.store.state), T.store.canUndo()], [before, false]);
   const next = await boot(t, { prefs: saved() });
   next.T.selectPart('p1');
@@ -68,11 +69,11 @@ test('見出しを押すと開閉し、別のアイテムと次の起動でも�
 });
 
 test('壊れた保存値は使わない。区分の開閉を保存しても、アイテム一覧の固定と右のパネルの幅は残る', async (t) => {
-  const { T, isOpen, toggle, saved } = await boot(t, { prefs: { sideW: 360, palPinned: true, folds: { valueMove: 'はい', type: false, constructor: 1 } } });
+  const { T, isOpen, toggle, saved } = await boot(t, { prefs: { sideW: 360, palPinned: true, folds: { valueMove: 'はい', 'type:text1': false, constructor: 1 } } });
   T.selectPart('p1');
   assert.deepEqual([isOpen('valueMove'), isOpen('type')], [false, false]);
   toggle('kintone');
-  assert.deepEqual([saved().sideW, saved().palPinned, saved().folds], [360, true, { type: false, kintone: true }]);
+  assert.deepEqual([saved().sideW, saved().palPinned, saved().folds], [360, true, { 'type:text1': false, kintone: true }]);
 });
 
 test('入力中の文字は、見出しを押して開閉しても保存される', async (t) => {
@@ -126,7 +127,7 @@ test('ボタン・タブ・表: 条件別移動先・タブ移動先・行移動
   assert.ok($$('#side-settings .pf-sec summary').length >= 2);
 });
 
-test('画面の設定・いくつか選んだ時・ステータスの流れの区分も開閉できる', async (t) => {
+test('画面の設定・いくつか選んだ時の区分も開閉できる', async (t) => {
   const { T, isOpen, toggle, now } = await boot(t);
   for (const key of ['designInfo', 'screenInfo']) {
     assert.equal(isOpen(key), true);
@@ -137,12 +138,55 @@ test('画面の設定・いくつか選んだ時・ステータスの流れの�
   T.runCommand('selectAll');
   toggle('multiAlign');
   assert.equal(isOpen('multiAlign'), false);
-  T.actions.addPart('d1', T.currentScreen().id, 'status', { x: 40, y: 500 });
-  T.runCommand('openProcess');
-  assert.deepEqual([isOpen('states'), isOpen('actions')], [true, true]);
+});
+
+test('ステータスの流れの画面では、折りたたまない。編集の画面で閉じても、［ステータスを追加する］［操作を追加する］は消えない', async (t) => {
+  const { T, $, $$, isOpen, toggle, now } = await boot(t);
+  T.selectPart(T.actions.addPart('d1', T.currentScreen().id, 'status', { x: 40, y: 500 }));
   toggle('states');
   assert.equal(isOpen('states'), false);
   assert.match(now('states')[0], /申請/);
+  toggle('actions');
+  toggle('type');
+  T.actions.addPart('d1', T.currentScreen().id, 'steps', { x: 40, y: 560 });
+  T.runCommand('openItems');
+  T.selectItem(T.currentDesign().items.find((x) => x.type === 'status').id);
+  toggle('itemOnly');
+  T.runCommand('openProcess');
+  for (const a of ['ps-add', 'pa-add']) {
+    const b = $(`#side-settings [data-action="${a}"]`);
+    assert.ok(b && !b.closest('details'), `${a} は、いつも見える`);
+  }
+  assert.ok($$('#side-settings .pf-ro, #side-settings .set-fixed').some((e) => /ステータス/.test(e.textContent)), '見出しは残る');
+});
+
+test('点検の行と全体検索から移動した時は、対象の欄を含む区分を、その時だけ開く。記録は変えない', async (t) => {
+  const state = sampleState();
+  state.designs[0].screens[0].parts.push({ id: 'b1', type: 'button', x: 40, y: 400, w: 96, h: 40, no: 4, label: '登録する', labelPos: 'top', sample: '', placeholder: '', required: false, memo: '', props: { style: 'primary', action: '', to: '', designId: '', screenId: '', url: '' } },
+    { id: 'tb', type: 'tabs', x: 40, y: 460, w: 480, h: 40, no: 5, label: '', labelPos: 'top', sample: '', placeholder: '', required: false, memo: '', props: { tabs: ['基本情報', '明細'], current: '基本情報' } });
+  const folds = { 'type:button': false, item: false };
+  const { T, isOpen, toggle, app } = await boot(t, { state, prefs: { folds } });
+  const rows = () => T.designCheckRows(T.store.state, T.currentDesign());
+  T.selectPart('b1');
+  assert.equal(isOpen('type'), false);
+  T.runCommand('designCheck');
+  T.runCommand('openCheckRow', rows().find((r) => r.partId === 'b1').key);
+  assert.equal(isOpen('type'), true, 'ボタンの欄（移動先）');
+  toggle('type');
+  assert.equal(isOpen('type'), false, '見出しを押すと閉じる');
+  T.runCommand('openCheckRow', rows().find((r) => r.partId === 'tb').key);
+  assert.equal(isOpen('tabTargets'), true, 'タブ移動先');
+  T.selectPart('b1');
+  assert.equal(isOpen('type'), false, 'ほかを選ぶと、記録のとおりに戻る');
+  // 全体検索から、項目名の欄のある「項目の設定」を開く
+  T.runCommand('globalSearch', '顧客名');
+  await tick();
+  app.document.querySelector('.gs-row').click();
+  await tick();
+  assert.deepEqual([T.ui.partId, isOpen('item')], ['p2', true]);
+  T.selectPart('p1');
+  assert.equal(isOpen('item'), false);
+  assert.deepEqual(plain(T.panelPrefs.folds), folds);
 });
 
 test('出力した HTML: 開閉できるが、どこにも保存しない', async (t) => {

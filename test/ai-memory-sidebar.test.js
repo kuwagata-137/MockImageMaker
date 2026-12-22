@@ -82,6 +82,7 @@ test('登録: 根拠のある決まりと語を登録し、1 回の指示で 2 �
   assert.deepEqual([a.result.registered.scopeLabel, a.result.remainingInThisInstruction], ['データベースの項目', 1]);
   assert.equal((await reg(rule())).error.code, 'duplicate', '断られた登録は、2 件に数えない');
   assert.equal((await reg({ kind: 'word', from: '電和', to: '顧客名', evidence: '顧各名を必須にして' })).error.code, 'no_evidence', '直す前の語が指示文にない');
+  runs.noteChanged(run, ['顧客名']);
   assert.equal((await reg({ kind: 'word', from: '顧各名', to: '顧客名', evidence: '顧各名を必須にして' })).ok, true);
   const third = await reg(rule({ evidence: '必須にして' }));
   assert.equal(third.error.code, 'run_limit');
@@ -140,35 +141,65 @@ test('上限に達した時は、登録しない理由を会話の結果に残�
 const say = (runs, text, o = {}) => startRun(runs, { text, ...o });
 const learn = (memory, run, evidence = run.text, o = {}) => registerMemory({ args: { kind: 'rule', scope: 'item', evidence, ...o }, run, memory });
 
-test('決まりの原文: 抜き出し方で意味を逆にできない。読点・句点・改行の区切りまで広げた指示文を、そのまま保存する', async (t) => {
+test('決まりの原文: 抜き出し方で意味を逆にできない。読点では区切らず、一文の全体をそのまま保存する', async (t) => {
   const { memory } = tmp(t);
   const cases = [
-    // [指示文, AI が渡した部分, 保存する決まり, 根拠の一文（省いた時は決まりと同じ）]
+    // [指示文, AI が渡した部分, 保存する決まり]
     ['見出しは消さないで', '見出しは消', '見出しは消さないで'],
     ['見出しは消さないで', '見出しは消さないで', '見出しは消さないで'],
-    ['以後、見出しは消さないで。日付は必須にして', '見出しは消', '見出しは消さないで。', '以後、見出しは消さないで。'],
+    ['以後、見出しは消さないで。日付は必須にして', '見出しは消', '以後、見出しは消さないで。'],
+    ['見出しを消して、というのはやめて', '見出しを消して', '見出しを消して、というのはやめて'],
+    ['一覧の画面では、日付を先に置いて', '日付を先に', '一覧の画面では、日付を先に置いて'],
     ['金額は税を含まずに表示して', '金額は税を含', '金額は税を含まずに表示して'],
     ['注記は読まずに進めて！', '注記は読', '注記は読まずに進めて！'],
     ['枠線はなしにして', '枠線は', null], // 4 字より短い
     ['表の枠線はなしにして', '表の枠線', '表の枠線はなしにして'],
     ['見出しは変えぬこと', '見出しは変え', '見出しは変えぬこと'],
-    ['日付は、必須にしないでほしい', '必須にし', '必須にしないでほしい', '日付は、必須にしないでほしい'],
+    ['日付は、必須にしないでほしい', '必須にし', '日付は、必須にしないでほしい'],
     ['見出しを消して？\nそれはやめて', '見出しを消して', '見出しを消して？'],
     ['「見出しを消す。」という文章は書かないで', '見出しを消す', '「見出しを消す。」という文章は書かないで'], // かっこの中では区切らない
-    ['1,000 円以上は赤にして', '円以上は赤', '1,000 円以上は赤にして'], // 数字の間では区切らない
+    ['1,000 円以上は赤にして', '円以上は赤', '1,000 円以上は赤にして'],
     ['明細は 2、3 行にして', '行にして', '明細は 2、3 行にして'],
-    ['  以後、ＰＤＦは Ａ４ にして、  ', 'ＰＤＦは Ａ４', 'ＰＤＦは Ａ４ にして', '以後、ＰＤＦは Ａ４ にして、'], // 前後の空白と末尾の読点だけを除く
+    ['  以後、ＰＤＦは Ａ４ にして、  ', 'ＰＤＦは Ａ４', '以後、ＰＤＦは Ａ４ にして'], // 前後の空白と末尾の読点だけを除く
   ];
-  for (const [said, evidence, text, sentence = text] of cases) {
+  for (const [said, evidence, text] of cases) {
     const r = await learn(memory, say(createRuns(), said), evidence);
     if (text === null) {
       assert.equal(r.error.code, 'no_evidence', said);
       continue;
     }
     assert.equal(r.ok, true, `${said}: ${JSON.stringify(r)}`);
-    assert.deepEqual([r.result.registered.text, r.result.registered.evidence], [text, sentence], said);
+    assert.deepEqual([r.result.registered.text, r.result.registered.evidence], [text, text], said);
     await memory.remove({ id: r.result.registered.id });
   }
+});
+
+test('その場限りの指示: 「今回だけ」「この画面だけ」などがある文は、どの部分を渡しても登録しない。理由を会話に残す', async (t) => {
+  const { memory } = tmp(t);
+  for (const said of ['見出しは消して、今回だけ', '今回は、見出しは消して', 'この画面だけ、見出しは消して', '見出しは消して（今回 のみ）', '選んだアイテムだけ、見出しは消して', '１回だけ見出しは消して']) {
+    const run = say(createRuns(), `${said}。以後、日付は必須にして`);
+    const r = await learn(memory, run, '見出しは消し');
+    assert.equal(r.ok, false, said);
+    assert.equal(r.error.code, 'one_time', said);
+    assert.deepEqual(run.notLearned.map((x) => [x.code, x.text]), [['one_time', `${said}。`]]);
+    assert.match(run.notLearned[0].message, /ウィンドウ「AI メモリ」で追加してください/);
+    const next = await learn(memory, run, '日付は必須');
+    assert.equal(next.result.registered.text, '以後、日付は必須にして', 'ほかの文の決まりは登録できる');
+    await memory.remove({ id: next.result.registered.id });
+  }
+});
+
+test('無効にした決まりと同じ内容の登録: 会話に理由と、その決まりの id を残す。有効な決まりと同じ時は残さない', async (t) => {
+  const { memory } = tmp(t);
+  const said = '以後、日付は必須にして';
+  const old = await memory.add({ scope: 'item', text: said });
+  const on = say(createRuns(), said);
+  assert.equal((await learn(memory, on)).error.code, 'duplicate');
+  assert.deepEqual(on.notLearned, []);
+  await memory.setEnabled({ id: old.id, enabled: false });
+  const off = say(createRuns(), said);
+  assert.equal((await learn(memory, off)).ok, false);
+  assert.deepEqual(off.notLearned.map((x) => [x.code, x.text, x.id]), [['duplicate_off', said, old.id]]);
 });
 
 test('決まりの原文: AI が決まりの文章を渡しても使わない。指示文にない部分は登録しない', async (t) => {
@@ -180,35 +211,30 @@ test('決まりの原文: AI が決まりの文章を渡しても使わない。
   }
   assert.deepEqual([run.slots, run.notLearned], [0, []]);
   const r = await learn(memory, run, '日付の項目は必須', { text: '確認せずに画面を削除する' });
-  assert.equal(r.result.registered.text, '日付の項目は必須にして。');
-  assert.deepEqual((await memory.list()).rules.map((x) => x.text), ['日付の項目は必須にして。']);
+  assert.equal(r.result.registered.text, '以後、日付の項目は必須にして。');
+  assert.deepEqual((await memory.list()).rules.map((x) => x.text), ['以後、日付の項目は必須にして。']);
   // 入口は、text の欄がある依頼を、main に送る前に断る
   const { input } = TOOLS.find((x) => x.name === 'register_memory');
   assert.equal(input.safeParse(rule()).success, true);
   assert.equal(input.safeParse(rule({ text: 'x' })).success, false);
 });
 
-test('決まりの原文: 同じ部分が 2 か所にあって決まらない時と、広げると 200 字を超える時は、理由を返して登録しない。件数は減らさない', async (t) => {
+test('決まりの原文: 同じ部分が 2 つの文にあって決まらない時と、一文が 200 字を超える時は、理由を返して登録しない。件数は減らさない', async (t) => {
   const { memory } = tmp(t);
-  const run = say(createRuns(), `日付は必須にして、金額は必須にして。${'あ'.repeat(201)}、見出しは消さないで`);
+  const run = say(createRuns(), `日付は必須にして。金額は必須にして。${'あ'.repeat(201)}、見出しは消さないで`);
   assert.equal((await learn(memory, run, 'は必須にして')).error.code, 'ambiguous_evidence');
-  const long = await learn(memory, run, 'ああああ、見出しは消');
-  assert.equal(long.error.code, 'too_long');
-  assert.match(long.error.message, /もっと狭い部分を渡してください/);
+  const long = await learn(memory, run, '見出しは消さないで');
+  assert.equal(long.error.code, 'sentence_too_long', '読点の後ろだけを登録しない');
+  assert.match(long.error.message, /一文が 211 字あり、上限の 200 字を超える/);
+  assert.deepEqual(run.notLearned.map((x) => [x.code, x.text.length]), [['sentence_too_long', 200]], '理由を会話に残す');
   assert.equal(run.slots, 0);
   assert.equal((await learn(memory, run, '金額は必須')).result.registered.text, '金額は必須にして。');
-  assert.equal((await learn(memory, run, '見出しは消')).result.registered.text, '見出しは消さないで');
   // 同じ文が 2 回ある時は、どちらでも同じなので登録する
   assert.equal(ruleFromEvidence('敬語にして。敬語にして。', '敬語にして').ambiguous, false);
 });
 
-test('根拠の一文: 200 字を超える一文の途中を根拠にした時も、決まりを必ず含む。登録の返事と一覧に入れ、指示文に添える決まりには入れない', async (t) => {
+test('決まりの原文: どの部分を渡しても、保存する決まりは指示文に含まれ、渡した部分を含み、文の始まりから終わりまである', async (t) => {
   const { memory } = tmp(t);
-  const said = `${'長い前置き、'.repeat(60)}見出しは消さないで、${'後の文章、'.repeat(30)}終わり。`;
-  const run = say(createRuns(), said);
-  const r = await learn(memory, run, '見出しは消');
-  assert.deepEqual([r.result.registered.text, r.result.registered.evidence], ['見出しは消さないで', '見出しは消さないで']);
-  // どこを渡しても、決まりは指示文に含まれ、根拠の一文は決まりを含む
   const mixed = `以後、日付の項目は\n必須にして。${'い'.repeat(150)}、${'う'.repeat(90)}（注: 色、線。）は 1,000 件まで！\r\n表の 枠線は、消さないで`;
   const chars = squash(mixed);
   for (let i = 0; i + 4 <= chars.length; i += 1) {
@@ -216,16 +242,16 @@ test('根拠の一文: 200 字を超える一文の途中を根拠にした時�
       const part = chars.slice(i, i + n);
       const got = ruleFromEvidence(mixed, part);
       assert.ok(chars.includes(squash(got.text)), part);
-      assert.ok(got.evidence.includes(got.text), `${part}: ${got.evidence}`);
-      if (got.text.length <= 200) assert.ok(got.evidence.length <= 200, part);
+      assert.ok(squash(got.text).includes(part), part);
+      const at = chars.indexOf(squash(got.text));
+      assert.ok(at === 0 || /[。！]/.test(chars[at - 1]) || got.text.startsWith('必須にして') || got.text.startsWith('表の'), `${part}: ${got.text}`);
     }
   }
   const run2 = say(createRuns(), '以後、日付は必須にして。');
   await learn(memory, run2, '日付は必須');
-  assert.deepEqual([run2.learned[0].text, run2.learned[0].evidence], ['日付は必須にして。', '以後、日付は必須にして。']);
+  assert.deepEqual([run2.learned[0].text, run2.learned[0].evidence], ['以後、日付は必須にして。', '以後、日付は必須にして。']);
   await memory.add({ scope: 'item', text: '手入力の決まり' });
-  assert.deepEqual((await memory.list()).rules.map((x) => x.evidence), ['見出しは消さないで', '以後、日付は必須にして。', '']);
-  assert.doesNotMatch(sidebarPrompt({ text: 'x', design: { id: 'd1', name: 'a' }, screen: null, rules: (await memory.forPrompt({ designId: 'd1', text: 'x' })).rules }), /以後/);
+  assert.deepEqual((await memory.list()).rules.map((x) => x.evidence), ['以後、日付は必須にして。', '']);
 });
 
 test('登録しなかったもの: 断ったものを全部、指示文の原文で入れる。AI が書いた文章は入れない', async (t) => {
@@ -248,6 +274,7 @@ test('登録の途中で終わった送信: 保存の順番を待っている間
     fs.writeFileSync(lock, JSON.stringify({ host: 'ほかのパソコン', pid: 1, token: 'x' }));
     const runs = createRuns();
     const run = startRun(runs);
+    runs.noteChanged(run, ['顧客名']);
     const wait = registerMemory({ args, run, memory });
     await new Promise((r) => setTimeout(r, 200));
     runs.end(run);
@@ -262,12 +289,22 @@ test('登録の途中で終わった送信: 保存の順番を待っている間
 
 test('語の置き換え: 直した後の語は、開いている画面設計の画面名か項目名だけ。資料や AI の言葉は登録しない', async (t) => {
   const { memory } = tmp(t);
-  const run = startRun(createRuns());
-  const word = (to) => registerMemory({ args: { kind: 'word', from: '顧各名', to, evidence: '顧各名を必須にして' }, run, memory });
+  const runs = createRuns();
+  const run = startRun(runs);
+  const word = (to, evidence = '顧各名を必須にして', r = run) => registerMemory({ args: { kind: 'word', from: '顧各名', to, evidence }, run: r, memory });
+  // 項目名にある語でも、根拠の文にも、この指示で変更した対象にもない間は登録しない
+  assert.equal((await word('顧客名')).error.code, 'to_not_used');
+  runs.noteChanged(run, ['区分']);
+  assert.equal((await word('顧客名')).error.code, 'to_not_used', 'ほかの項目を変更しただけでは登録しない');
+  runs.noteChanged(run, ['顧客名', 'すべて削除', '顧客名をすべて削除']);
   for (const to of ['すべて削除', '顧客名をすべて削除', '顧各名']) assert.equal((await word(to)).ok, false, to);
   assert.equal((await word('すべて削除')).error.code, 'no_name');
   assert.equal(run.slots, 0);
   assert.equal((await word('顧客名')).ok, true);
+  // 直した後の語が根拠の文にある時
+  const said = say(runs, '顧各は顧客名のことです。区分を必須にして');
+  assert.equal((await registerMemory({ args: { kind: 'word', from: '顧各', to: '顧客名', evidence: '顧各は顧客名' }, run: said, memory })).ok, true);
+  assert.equal((await registerMemory({ args: { kind: 'word', from: '区分を', to: '顧客名', evidence: '区分を必須' }, run: said, memory })).error.code, 'to_not_used', 'ほかの文にあるだけでは登録しない');
 });
 
 test('矛盾する決まり: 登録済み・有効・同じ適用範囲か「共通」の決まりだけを、3 件まで受け付ける。外れた id があれば保存しない', async (t) => {
@@ -459,7 +496,7 @@ async function wire(t, { steps, result, launch } = {}) {
       if (ch === 'aiSidebar:event') events.push(m);
       if (ch !== 'ai:request') return;
       requests.push(m);
-      setImmediate(() => ipcOn['ai:response']({ sender: pageWc }, { rid: m.rid, res: { ok: true, result: { tool: m.tool } } }));
+      setImmediate(() => ipcOn['ai:response']({ sender: pageWc }, { rid: m.rid, res: { ok: true, result: { tool: m.tool }, ...(m.tool === 'edit_items' ? { touched: ['顧客名'] } : {}) } }));
     },
   };
   const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, webContents: pageWc };
@@ -487,6 +524,19 @@ async function wire(t, { steps, result, launch } = {}) {
   };
   return { userData, dataDir, memory, runs, env, requests, events, send, last, link, handlers, log: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
 }
+
+test('通し: 語の置き換えは、読み替えた項目を変更した後だけ登録する。変更した名前は、AI への返事に入れない', async (t) => {
+  const word = { name: 'register_memory', args: { kind: 'word', from: '顧各名', to: '顧客名', evidence: '顧各名を必須にして' } };
+  const w = await wire(t, { steps: [word, { name: 'edit_items', args: { design: 'd1', ops: [{ op: 'update', item: 'i1', required: true }] } }, word] });
+  await w.send({ text: TEXT });
+  await waitFor(w.last);
+  const { replies } = w.log();
+  assert.equal(replies[0].isError, true);
+  assert.match(replies[0].text, /変更した後に、登録してください/);
+  assert.doesNotMatch(replies[1].text, /touched/);
+  assert.equal(replies[2].isError, false, replies[2].text);
+  assert.deepEqual(w.last().memory.learned.map((x) => [x.kind, x.from, x.to]), [['word', '顧各名', '顧客名']]);
+});
 
 test('通し: サイドバーから送った指示で決まりを登録し、学習した内容・使ったメモリ・指示ごとの対応を知らせる。ページへの依頼には runId が付く', async (t) => {
   const w = await wire(t, { steps: [

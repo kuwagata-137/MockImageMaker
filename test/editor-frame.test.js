@@ -234,6 +234,112 @@ test('前の版を見ている間: ［アイテム］は押せず、アイテム
   assert.equal($('[data-rail="palette"]').disabled, false);
 });
 
+// jsdom は要素の位置を取れないので、アイテム一覧（左の 236）・画面設計・中央の欄の位置を身代わりの値で返す
+function fakeLayout(app) {
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
+  app.window.HTMLElement.prototype.getBoundingClientRect = function rect() {
+    if (this.matches('#pal-panel')) return this.hidden || this.classList.contains('away') ? box(0, 0, 0, 0) : box(68, 80, 236, 580);
+    if (this.matches('#stage .screen')) return box(90, 100, 1280, 800);
+    if (this.matches('#canvas-wrap')) return box(68, 80, 1000, 580);
+    if (this.matches('#stage .part')) return box(90 + parseFloat(this.style.left), 100 + parseFloat(this.style.top), parseFloat(this.style.width), parseFloat(this.style.height));
+    return box(0, 0, 0, 0);
+  };
+  const $ = (sel) => app.document.querySelector(sel);
+  app.document.elementFromPoint = (x) => (x < 304 && !$('#pal-panel').hidden && !$('#pal-panel').classList.contains('away') ? $('#side-box') : x >= 90 ? $('#stage .screen') : $('#ed-rail'));
+}
+
+test('アイテム一覧からのドラッグ: 一覧の外へ 1 回出るまでは置かない。画面設計の外で放した時も取りやめ、影を消して一覧を戻す。置いたアイテムと重なる時だけ一覧を閉じる', async (t) => {
+  const { app, T, $, click, fire } = await boot(t);
+  fakeLayout(app);
+  const parts = () => T.currentScreen().parts.length;
+  const drag = async (...points) => {
+    if ($('#pal-panel').hidden) click('[data-action="toggle-item-list"]');
+    fire($('.pal-btn[data-type="number"]'), 'mousedown', { clientX: 120, clientY: 300 });
+    points.forEach(([clientX, clientY]) => fire(app.document, 'mousemove', { clientX, clientY }));
+    fire(app.document, 'mouseup', { clientX: points.at(-1)[0], clientY: points.at(-1)[1] });
+    await tick();
+    assert.equal($('.place-ghost'), null, '影を残さない');
+    assert.equal($('#pal-panel').classList.contains('away'), false);
+    return { parts: parts(), list: !$('#pal-panel').hidden };
+  };
+  const n = parts();
+  assert.deepEqual(await drag([126, 300]), { parts: n, list: true }, '6 ドットずれて押した時');
+  assert.deepEqual(await drag([200, 400], [130, 300]), { parts: n, list: true }, '一覧の上だけで動かした時');
+  assert.deepEqual(await drag([500, 400], [80, 400]), { parts: n, list: true }, '画面設計の外で放した時');
+  assert.deepEqual(await drag([500, 400], [700, 500]), { parts: n + 1, list: true }, '重ならない所では、一覧を開いておく');
+  assert.deepEqual(await drag([500, 400], [130, 500]), { parts: n + 2, list: false }, '一覧と重なる所では、一覧を閉じる');
+});
+
+test('倍率: 人が変えた後は、一覧の固定・幅の変更・帯の表示で合わせ直さない。［全体］を押すか画面設計を開き直すと、自動で合わせる状態に戻る', async (t) => {
+  const { app, T, $, click } = await boot(t);
+  const size = { width: 1304, height: 1000 };
+  const define = (sel, prop, get) => Object.defineProperty($(sel), prop, { configurable: true, get });
+  const measure = () => { define('#canvas-wrap', 'clientWidth', () => size.width); define('#canvas-wrap', 'clientHeight', () => size.height); };
+  measure();
+  T.runCommand('zoomFit');
+  assert.equal(T.ui.zoom, 1);
+  size.width = 664;
+  T.setSideWidth(400);
+  assert.equal(T.ui.zoom, 0.5, '自動の間は合わせ直す（(664 - 24) ÷ 1280）');
+  T.runCommand('zoomIn');
+  const mine = T.ui.zoom;
+  assert.ok(mine > 0.5);
+  size.width = 1304;
+  T.setSideWidth(320);
+  click('[data-action="toggle-item-list"]');
+  click('#pal-pin');
+  T.runCommand('openFlow');
+  T.setSideWidth(360);
+  T.runCommand('openScreenPanel');
+  assert.equal(T.ui.zoom, mine, '人が変えた倍率を保つ');
+  click('#tb-zoom-fit');
+  assert.equal(T.ui.zoom, 1);
+  // 帯の高さが変わった時（自動の間だけ）
+  size.height = 424;
+  define('#rv-band', 'offsetHeight', () => 40);
+  T.updateEditor();
+  assert.equal(T.ui.zoom, 0.5, '帯で低くなった高さに合わせる（(424 - 24) ÷ 800）');
+  T.runCommand('zoomOut');
+  const small = T.ui.zoom;
+  define('#rv-band', 'offsetHeight', () => 80);
+  T.updateEditor();
+  assert.equal(T.ui.zoom, small);
+  T.openDesign('d1');
+  assert.equal(T.ui.zoomAuto, true, '開き直すと、自動に戻る');
+  assert.equal(app.document.querySelectorAll('#canvas-wrap').length, 1);
+});
+
+test('キーだけの操作: ［アイテム］で検索の欄へ移り、一覧とメニューを Esc で閉じると、開いたボタンへ戻る', async (t) => {
+  const { app, T, $, click, key } = await boot(t);
+  const active = () => app.document.activeElement;
+  $('[data-rail="palette"]').focus();
+  $('[data-rail="palette"]').click();
+  assert.equal(active().id, 'pal-search');
+  key('Escape', active());
+  assert.equal($('#pal-panel').hidden, true);
+  assert.equal(active(), $('[data-rail="palette"]'));
+  click('#tb-rev-arrow');
+  $('#rev-menu-root button').focus();
+  key('Escape', active());
+  assert.equal($('#rev-menu-root .pop-menu'), null);
+  assert.equal(active(), $('#tb-rev-arrow'));
+  T.runCommand('addItemMenu');
+  assert.equal(T.ui.addItemMenu, true);
+  $('#db-view .pop-menu button').focus();
+  key('Escape', active());
+  assert.equal(T.ui.addItemMenu, false);
+  assert.equal(active(), $('#db-view [data-action="add-item-menu"]'));
+});
+
+test('上の帯の名前: 名前と「（システム名）」を別の要素に分け、吹き出しに全文を書く', async (t) => {
+  const { T, $ } = await boot(t);
+  const name = '長い名前の画面設計'.repeat(8);
+  T.actions.renameDesign('d1', name);
+  assert.equal($('#ed-title b').textContent, name);
+  assert.match($('#ed-title small').textContent, /^（.+）$/);
+  assert.equal($('#ed-title').title, $('#ed-title').textContent);
+});
+
 test('縮小画像の「…」: 「前へ移動する」「後ろへ移動する」で並べ替える', async (t) => {
   const { T, $, $$, click } = await boot(t);
   const ids = () => plain(T.currentDesign().screens.map((s) => s.id));

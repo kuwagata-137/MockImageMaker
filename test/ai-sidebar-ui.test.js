@@ -91,9 +91,10 @@ test('デスクトップ版の編集の画面: 右のパネルの［AI に指示
   assert.equal(text($('#side-panel .side-tab.on')), 'AI に指示する完了');
   assert.equal($('#side-ai-new').hidden, true, '「完了」の印は、作業が終わるまで表示しない');
   assert.equal($('#side-settings').hidden, true, '設定とは切り替えて表示する');
-  assert.equal(text($('#ais-state .ais-chip')), 'Claude Code を使用できます');
+  assert.equal($('#ais-state').hidden, true, 'Claude Code を使用できる時は、状態の行を表示しない（会話の範囲を広げる）');
   assert.equal(text($('#ais-log .ais-desc')), T.AI_SIDE_DESC);
-  assert.equal(text($('#ais-target-row')), '対象新規登録変更');
+  assert.equal(text($('#ais-target-row')), '対象新規登録変更再確認');
+  assert.match($('#ais-target-row [data-action="ai-side-recheck"]').title, /^Claude Code 2\.1\.0 を使用できます。/);
   assert.equal($('#ais-send').disabled, false);
   assert.equal($('#ais-note').hidden, true);
   assert.equal($('#ais-toggle').getAttribute('aria-pressed'), 'true');
@@ -143,7 +144,8 @@ test('Claude Code が見つからない時: 入れ方の案内を表示し、指
   await tick();
   await tick();
   assert.deepEqual(sidebar.calls.status.at(-1), { refresh: true });
-  assert.equal(text($('#ais-state .ais-chip')), 'Claude Code を使用できます');
+  assert.equal($('#ais-state').hidden, true);
+  assert.equal(text($('#ais-target-row [data-action="ai-side-recheck"]')), '再確認');
   assert.equal($('#ais-form').hidden, false);
 });
 
@@ -441,7 +443,7 @@ test('AI の返答・指示への対応・学習した内容の文は、文字�
 // AI メモリの窓口の身代わり。呼ばれた順に calls に控える。fail に入れた名前は失敗を返す
 function fakeMemory() {
   const m = { calls: [], fail: new Set(), onChanged() {} };
-  ['undo', 'resolve', 'setEnabled'].forEach((k) => { m[k] = async (req) => { m.calls.push([k, plain(req)]); return m.fail.has(k) ? { ok: false, error: { code: 'edited', message: '登録した後に修正されているため、取り消せません。' } } : { ok: true }; }; });
+  ['undo', 'resolve', 'setEnabled'].forEach((k) => { m[k] = async (req) => { m.calls.push([k, plain(req)]); return m.fail.has(k) ? { ok: false, error: { code: 'edited', message: '登録した後に修正されているため、取り消せません。' } } : (k === 'undo' && m.undoResult) || { ok: true }; }; });
   return m;
 }
 test('学習した内容の［取消］・使ったメモリの［無効にする］・矛盾する決まりの選択。失敗した時は理由を表示する。終了の後に届いた登録も追加する', async (t) => {
@@ -485,6 +487,47 @@ test('学習した内容の［取消］・使ったメモリの［無効にす�
   assert.equal($('[data-action="ais-mem-undo"][data-id="w1"]'), null);
 });
 
+test('［取消］で有効に戻した今までの決まりを表示する。無効の決まりと同じ内容の時は、［有効に戻す］を表示する', async (t) => {
+  const mem = fakeMemory();
+  const env = await boot(t, { aiMemoryAPI: mem });
+  const { $ } = env;
+  const req = await send(env, 'これからは、金額は税込にして');
+  env.sidebar.emit(doneEv(req, { memory: {
+    used: [], learned: [{ kind: 'rule', id: 'm2', scope: 'item', scopeLabel: 'データベースの項目', text: 'これからは、金額は税込にして', evidence: 'これからは、金額は税込にして', conflicts: [] }],
+    notLearned: [
+      { kind: 'rule', text: '日付は<b>必須</b>にして', code: 'duplicate_off', id: 'm7', message: '同じ決まりが、無効の状態で登録されています。使う時は、有効に戻してください。' },
+      { kind: 'rule', text: '見出しは消して、今回だけ', code: 'one_time', message: 'その場限りを表す言葉がある文のため、登録しませんでした。' },
+    ],
+  } }));
+  mem.undoResult = { ok: true, restored: [{ id: 'm9', scope: 'item', scopeLabel: 'データベースの項目', text: '金額は<i>税抜</i>にする' }] };
+  env.click('[data-action="ais-mem-undo"]');
+  await tick();
+  assert.match(text($('.ais-mem')), /取り消しました/);
+  assert.equal(text($('.ais-mem .ais-restored')), '今までの決まりを有効に戻しました。金額は<i>税抜</i>にする');
+  // 無効の決まり
+  const off = env.$$('.ais-mem').filter((x) => /無効の状態で登録されています/.test(text(x)));
+  assert.equal(off.length, 1);
+  assert.equal(env.$$('[data-action="ais-mem-enable"]').length, 1, 'ほかの理由の行には付けない');
+  assert.equal(text(off[0].querySelector('button')), '有効に戻す');
+  env.click('[data-action="ais-mem-enable"]');
+  await tick();
+  assert.deepEqual(mem.calls.at(-1), ['setEnabled', { id: 'm7', enabled: true }]);
+  assert.equal($('[data-action="ais-mem-enable"]'), null);
+  assert.match(text(env.$$('.ais-mem')[1]), /日付は<b>必須<\/b>にして.*有効に戻しました/);
+  assert.equal($('.ais-mem b, .ais-mem i'), null, '文字として表示する');
+});
+
+test('［元に戻す］［修正を指示する］は「変更を保存 N 件」のすぐ下に置く。変更の一覧は 3 件を超えたら折りたたむ', async (t) => {
+  const env = await boot(t);
+  const { $, $$ } = env;
+  const req = await send(env, '項目を 4 つ追加して');
+  await env.ai('edit_items', { design: 'd1', ops: Array.from({ length: 4 }, (_, i) => ({ op: 'add', name: `予備${i + 1}`, type: 'text1' })) });
+  env.sidebar.emit(doneEv(req, { text: '長い返事。\n'.repeat(40) }));
+  assert.deepEqual([...$('.ais-card').children].slice(0, 4).map((el) => el.className), ['ais-badge', 'ais-btns', 'ais-changes', 'ais-msg ai']);
+  assert.equal($$('.ais-chg').length, 3);
+  assert.equal(text($('[data-action="ais-more"]')), 'ほか 1 件を表示する');
+});
+
 test('［修正を指示する］: 入力欄へ移り、同じ会話の続きとして送る。変更が多い時は、残りの件数を表示して開く', async (t) => {
   const env = await boot(t);
   const { $, $$, app } = env;
@@ -492,8 +535,8 @@ test('［修正を指示する］: 入力欄へ移り、同じ会話の続きと
   await env.ai('edit_items', { design: 'd1', ops: Array.from({ length: 8 }, (_, i) => ({ op: 'add', name: `予備${i + 1}`, type: 'text1' })) });
   env.sidebar.emit(doneEv(req));
   assert.equal(text($('.ais-badge')), '変更を保存 8 件');
-  assert.equal($$('.ais-chg').length, 6);
-  assert.equal(text($('[data-action="ais-more"]')), 'ほか 2 件を表示する');
+  assert.equal($$('.ais-chg').length, 3);
+  assert.equal(text($('[data-action="ais-more"]')), 'ほか 5 件を表示する');
   env.click('[data-action="ais-more"]');
   assert.equal($$('.ais-chg').length, 8);
   env.click('[data-action="ais-fix"]');

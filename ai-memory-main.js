@@ -8,7 +8,8 @@
 //  - aiMemory:setEnabled { id, rev?, enabled }       → { ok }
 //  - aiMemory:remove { id, rev? }                    → { ok }
 //  - aiMemory:removeBroken { id }                   → { ok }（読めない決まりのファイルを削除する。読める決まりは削除しない）
-//  - aiMemory:undo { id }                            → { ok, already? }（会話の［取消］。自動で登録した決まりと語の置き換え）
+//  - aiMemory:undo { id }                            → { ok, already?, restored? }（会話の［取消］。自動で登録した決まりと語の置き換え。
+//      restored は、矛盾の選択で無効にしていたのを有効に戻した決まり [{ id, scope, scopeLabel, text }]）
 //  - aiMemory:resolve { id, otherId, keep }          → { ok }（keep: 'new'・'old'・'both'）
 //  - aiMemory:words { designId }                     → { ok, words, limits }
 //  - aiMemory:addWord { designId, from, to }         → { ok, id }
@@ -116,7 +117,10 @@ function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}
     add: async (o) => changed('rules')(await rules.add({ ...o, origin: 'manual', author: M.userName() })).rule,
     update: async (o) => changed('rules')(await rules.update(o)),
     setEnabled: async (o) => changed('rules')(await rules.setEnabled(o)),
-    remove: async (o) => changed('rules')(await rules.remove(o)),
+    remove: async (o) => {
+      const { rule, restored } = changed('rules')(await rules.remove(o));
+      return { ...short(rule), restored: restored.map(short) };
+    },
     removeBroken: async (o) => changed('rules')(await rules.removeBroken(o)),
     resolve: async (o) => changed('rules')(await rules.resolve(o)),
     touch: async (ids) => (ids.length ? changed('rules')(await rules.touch(ids)) : undefined),
@@ -192,8 +196,12 @@ function initAiMemory({ ipcMain, memory }) {
     const isWord = M.isId('w', q.id);
     const id = isWord ? q.id : need.rule(q.id);
     try {
-      await (isWord ? memory.removeWord({ id, onlyAuto: true }) : memory.remove({ id, onlyAuto: true }));
-      return {};
+      if (isWord) {
+        await memory.removeWord({ id, onlyAuto: true });
+        return {};
+      }
+      const { restored } = await memory.remove({ id, onlyAuto: true });
+      return restored.length ? { restored } : {};
     } catch (err) {
       if (err.code === 'not_found') return { already: true }; // AI メモリのウィンドウで、先に削除した
       throw err;

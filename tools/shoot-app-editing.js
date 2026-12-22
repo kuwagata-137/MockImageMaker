@@ -119,10 +119,10 @@ async function checkFolds(page, shot, tag) {
   // 入力中に見出しを押しても、文字が保存され、1 回で開閉する
   await page.click('#side-settings [data-pf="label"]', { count: 3 });
   await page.keyboard.type('社員数');
-  await page.click('#side-settings [data-fold-key="type"] > summary');
-  const typed = await page.evaluate(() => ({ name: window.__test__.currentDesign().items.find((x) => x.id === 'i6').name, open: document.querySelector('[data-fold-key="type"]').open }));
+  await page.click('#side-settings [data-fold-key^="type"] > summary');
+  const typed = await page.evaluate(() => ({ name: window.__test__.currentDesign().items.find((x) => x.id === 'i6').name, open: document.querySelector('[data-fold-key^="type"]').open }));
   check(typed.name === '社員数' && !typed.open, `${tag} 設定の折りたたみ: 入力中に見出しを押しても、文字を保存して 1 回で閉じる`, typed);
-  await page.click('#side-settings [data-fold-key="type"] > summary');
+  await page.click('#side-settings [data-fold-key^="type"] > summary');
   await undoAll(page);
 }
 
@@ -279,7 +279,7 @@ async function checkGuides(page, shot, tag) {
   const b1 = await boxOf(page, partSel('b1'));
   await page.mouse.move(...centerOf(btn));
   await page.mouse.down();
-  await page.mouse.move(b1.x + 60, b1.y + 90, { steps: 6 });
+  await page.mouse.move(700, 400, { steps: 6 }); // アイテム一覧の外へ 1 回出ると、一覧の下にも置ける
   await page.mouse.move(b1.x + 8 + 3, b1.y + 60, { steps: 6 }); // 影の左上は、マウスから 8 ドット左上
   const ghost = await boxOf(page, '.place-ghost');
   if (shot) await shot('配置補助線_置いている途中');
@@ -365,3 +365,4 @@ module.exports = async function shootEditing(browser, { ROOT, HTML_NAME, shot })
     fs.unlinkSync(file);
   }
 };
+module.exports.parts = { check, openPage, editingSample, partSel, boxOf, centerOf, rectOf, linesOf, undoAll, setSel, grab }; // shoot-app-editing-audit.js が使う

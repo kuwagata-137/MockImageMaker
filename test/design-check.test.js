@@ -237,3 +237,108 @@ test('タブ・タイル・ツリーの行は、案内のとおり移動先に�
     assert.equal(row(name), undefined, `${name} の行が残っている`);
   }
 });
+
+// ── 監査の指摘（段階 4）──
+test('設定の区分を閉じていても、行を押すと、直す欄を表示してフォーカスを移す。区分の開閉の記録は変えない', async (t) => {
+  const { app, T, $, click, row } = await boot(t);
+  const at = () => { const e = app.document.activeElement; return e.dataset.pf || e.dataset.mt || e.id; };
+  T.openScreen('s2');
+  T.selectPart('b2');
+  const folds = () => app.document.querySelectorAll('#side-settings details[data-fold-key]');
+  [...folds()].map((f) => f.dataset.foldKey).forEach((k) => { if ($(`#side-settings [data-fold-key="${k}"]`).open) T.runCommand('toggleSettingFold', k); });
+  T.selectPart('p4');
+  [...folds()].map((f) => f.dataset.foldKey).forEach((k) => { if ($(`#side-settings [data-fold-key="${k}"]`).open) T.runCommand('toggleSettingFold', k); });
+  const prefs = JSON.stringify(T.panelPrefs.folds);
+  click('#tb-check');
+  click(row('承認 ＞ 差し戻す'));
+  assert.equal(at(), 'props.to');
+  assert.equal(app.document.activeElement.closest('details').open, true);
+  click('#ck-back');
+  click(row('承認 ＞ 6 日付'));
+  assert.equal(at(), 'label');
+  assert.equal(app.document.activeElement.closest('details').open, true);
+  assert.equal(JSON.stringify(T.panelPrefs.folds), prefs);
+});
+
+test('タブ・タイル・ツリーの行を押すと、漏れているその行の移動先の欄へ移る', async (t) => {
+  const state = checkState();
+  state.designs[0].screens = [screen('s1', '台帳', [
+    part('tb', 'tabs', '', { tabs: ['基本', '添付', '履歴'], current: '基本', tabTargets: [null, { designId: '', screenId: 's1' }, null] }),
+    part('tm', 'tileMenu', '', { tiles: '申請\n承認', tileTargets: [{ designId: '', screenId: 's1' }, null] }),
+    part('tr', 'tree', '', { lines: '本社\n工場\n倉庫', current: '本社', lineTargets: { 工場: { designId: '', screenId: 's1' } } }),
+  ])];
+  const { app, T, click, row } = await boot(t, { state });
+  click('#tb-check');
+  const before = JSON.stringify(T.store.state);
+  for (const [name, mt, key] of [['台帳 ＞ 履歴', 'tab', '2'], ['台帳 ＞ 承認', 'tile', '1'], ['台帳 ＞ 倉庫', 'line', '倉庫']]) {
+    click(row(name));
+    const el = app.document.activeElement;
+    assert.deepEqual([el.dataset.mt, el.dataset.i || el.dataset.key, el.dataset.f], [mt, key, 'screen'], name);
+    assert.equal(JSON.stringify(T.store.state), before, '行を開いただけでは、変更しない');
+    el.value = 's1';
+    el.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+    click('#ck-back');
+    assert.equal(row(name), undefined, `${name} の行が残っている`);
+    T.store.undo();
+  }
+});
+
+test('［次の結果を開く］で、一覧へ戻らずに次の行を開く。直して行が消えた時は、次の行を飛ばさない。最後の次は先頭に戻る', async (t) => {
+  const { T, $, click } = await boot(t);
+  click('#tb-check');
+  click('#side-check .ck-row');
+  assert.equal(T.ui.partId, 'b2');
+  click('#ck-next');
+  assert.equal(T.ui.partId, 'l1', '直さなかった時は、1 つ後の行');
+  T.actions.updatePart('d1', 's2', 'l1', { props: { notice: '開きました。' } });
+  click('#ck-next');
+  assert.deepEqual([T.ui.panel, T.ui.itemId], ['items', 'i2'], '直した行が消えた時は、同じ位置に来た行');
+  click('#ck-next');
+  assert.equal(T.ui.partId, 'p3');
+  click('#ck-next');
+  assert.equal(T.ui.partId, 'p4');
+  click('#ck-next');
+  assert.equal(T.ui.partId, 'b2');
+  assert.equal($('#ck-back').textContent, '点検結果へ戻る（残り 4 件）');
+  ['i3', 'i4'].forEach((id) => T.actions.updateItem('d1', id, { label: `名前 ${id}` }));
+  T.actions.addItemPart('d1', 's1', 'i2', { x: 32, y: 64 });
+  assert.equal($('#ck-next').disabled, true, '残りが、開いている行だけの時は押せない');
+});
+
+test('画面種別が原因の行は、画面種別の変更を先に書き、画面種別を判定できない画面の名前を表示する。check_design も同じ', async (t) => {
+  const st = checkState();
+  Object.assign(st.designs[0], { target: 'kintone', look: 'kintone', screens: [screen('s1', '予約の一覧', []), screen('s2', '申込フォーム', []), screen('s3', '会場の案内', [], { kind: 'other' })] });
+  const { T, click, $ } = await boot(t, { state: st });
+  click('#tb-check');
+  const rows = plain(T.designCheckRows(T.store.state, T.currentDesign())).filter((r) => r.kind === 'move');
+  const add = rows.find((r) => /レコードを追加する/.test(r.title));
+  assert.equal(add.todo, '追加か編集の役割の画面が既にある時は、その画面の画面種別を「追加」か「編集」に変えます。ない時は、追加の画面か編集の画面を追加します。画面種別を判定できない画面: 「申込フォーム」');
+  assert.match($('#side-check').textContent, /画面種別を判定できない画面: 「申込フォーム」/);
+  const r = plain(await T.aiDispatch('check_design', { design: 'd1' }, { session: 's', client: 'claude-code' }));
+  assert.ok(r.result.deadEnds.some((x) => x.todo === add.todo), JSON.stringify(r.result.deadEnds));
+  T.actions.updateScreen('d1', 's2', { kind: 'add' });
+  assert.equal(plain(T.designCheckRows(T.store.state, T.currentDesign())).some((x) => /レコードを追加する/.test(x.title)), false);
+});
+
+test('「URL を書く」で URL が空欄の時は、URL の空欄と書き、URL の欄へ移る', async (t) => {
+  const st = checkState();
+  st.designs[0].screens[1].parts.find((p) => p.id === 'b2').props.to = 'url';
+  const { app, click, row } = await boot(t, { state: st });
+  click('#tb-check');
+  assert.match(row('承認 ＞ 差し戻す').textContent, /URL が空欄です。URL を入力します。/);
+  assert.doesNotMatch(row('承認 ＞ 差し戻す').textContent, /移動先を選びます/);
+  click(row('承認 ＞ 差し戻す'));
+  assert.equal(app.document.activeElement.dataset.pf, 'props.url');
+});
+
+test('［点検］をキーで押した時は、一覧の先頭の行へフォーカスを移す。マウスで押した時は移さない。行の吹き出しに名前の全文を表示する', async (t) => {
+  const { app, $, click } = await boot(t);
+  const press = (detail) => $('#tb-check').dispatchEvent(new app.window.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  press(1);
+  assert.equal(app.document.activeElement.closest('.ck-row'), null);
+  press(1);
+  press(0);
+  assert.equal(app.document.activeElement, $('#side-check .ck-row'));
+  assert.equal($('#side-check .ck-row').title, '承認 ＞ 差し戻す\nこのボタンには移動先がありません');
+  click('[data-action="end-check"]');
+});

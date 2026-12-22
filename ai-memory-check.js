@@ -1,6 +1,8 @@
 // ai-memory-check.js — AI が登録しようとする決まりを、今回送った指示文の原文から取り出す処理（v2.2.0 段階 6。ai-memory-runs.js が使う）
 // - evidenceIn: 根拠にした部分 evidence が、今回送った指示文に含まれるか
-// - ruleFromEvidence: evidence を読点・句点・感嘆符・疑問符・改行の区切りまで広げた、指示文の原文（保存する決まり）と、それを含む一文
+// - ruleFromEvidence: evidence を含む一文の全体（保存する決まり。指示文の原文のまま）。文の終わりは、句点・感嘆符・疑問符・改行。読点では区切らない
+//   （読点で区切ると、「見出しを消して、というのは今回だけ」の打ち消しや条件が落ち、逆の意味の決まりになるため。2026-12-22 の 2 回目の監査）
+// - isOneTime: その場限りを表す言葉（「今回だけ」「この画面だけ」など）があるか
 // - sharesWord: 2 つの決まりに共通の言葉があるか。関係のない決まりを「矛盾する決まり」にして、適用を止めるのを防ぐ
 // AI には決まりの文章を書かせない。AI が書いた文章を指示文と照合する形では、資料の文章や逆の意味の文章が通る抜け道をなくせなかったため（2026-12-22）
 'use strict';
@@ -21,11 +23,10 @@ function evidenceIn(text, evidence) {
 const evidenceExcerpt = (evidence) => [...M.cleanText(evidence)].slice(0, EVIDENCE_KEEP).join('');
 
 const SENTENCE_END = /[。｡！？!?\n\r\u2028\u2029]/;
-const PAUSE = /[、，､,]/;
 const PAUSE_TAIL = /[、，､,\s]+$/;
-const NUMBER_CHAR = '[\\p{N}〇一二三四五六七八九十百千万]';
-const NUMBER_BEFORE = new RegExp(`${NUMBER_CHAR}\\s*$`, 'u');
-const NUMBER_AFTER = new RegExp(`^\\s*${NUMBER_CHAR}`, 'u');
+// その場限りを表す言葉。空白を除き、全角と半角をそろえてから調べる
+const ONE_TIME_RE = /今回(?:だけ|のみ|は|限り|に限)|(?:この|選んだ|選択した)(?:画面設計|画面|アイテム|項目|アプリ|ボタン|図|表)(?:だけ|のみ|に限)|今だけ|(?:一度|一回|1回|1度)(?:だけ|のみ|限り)/;
+const isOneTime = (text) => ONE_TIME_RE.test(squash(text).normalize('NFKC'));
 const BRACKETS = { '「': '」', '『': '』', '（': '）', '(': ')', '【': '】', '“': '”' };
 
 // 対になっているかっこの中の位置。閉じていないかっこは、かっことして扱わない
@@ -43,16 +44,14 @@ function insideBrackets(s) {
   return inside;
 }
 
-// 指示文を区切りで分ける。区切りの文字は、前の部分に付ける。pauses が false の時は、読点では分けない。
-// 次の所では分けない（分けると、残った部分の意味が変わるため）: かっこの中（「見出しを消す。」のような文は書かない）・数字の間の読点（1,000 円、2、3 行）
-function pieces(said, pauses) {
+// 指示文を、文の終わりで分ける。終わりの文字は、前の文に付ける。かっこの中では分けない
+// （「見出しを消す。」のような文は書かない、の打ち消しを落とさないため）
+function sentences(said) {
   const inside = insideBrackets(said);
   const out = [];
   let from = 0;
   for (let i = 0; i < said.length; i += 1) {
-    const ends = !inside[i] && (SENTENCE_END.test(said[i])
-      || (pauses && PAUSE.test(said[i]) && !(NUMBER_BEFORE.test(said.slice(Math.max(0, i - 10), i)) && NUMBER_AFTER.test(said.slice(i + 1, i + 11)))));
-    if (!ends) continue;
+    if (inside[i] || !SENTENCE_END.test(said[i])) continue;
     out.push(said.slice(from, i + 1));
     from = i + 1;
   }
@@ -69,21 +68,19 @@ function overlapping(parts, at, end) {
   }).join('');
 }
 
-// 根拠にした部分を区切りまで広げた原文 text と、text を含む一文 evidence（200 字を超える時は text と同じ）を返す。evidenceIn が true の時に呼ぶ。
+// 根拠にした部分を含む一文の原文 text を返す（2 つの文にまたがる時は、その全部）。evidenceIn が true の時に呼ぶ。
 // 改行と続く空白は空白 1 つにし、前後の空白と末尾の読点を除く。それ以外は変えない。
-// ambiguous: 同じ部分が指示文の 2 か所以上にあり、広げた原文が違う（AI がどちらを指したのか分からない）
+// ambiguous: 同じ部分が 2 つ以上の違う文にある（AI がどちらを指したのか分からない）
 function ruleFromEvidence(said, evidence) {
   const s = String(said);
   const whole = squash(s);
   const e = squash(evidence);
-  const clauses = pieces(s, true);
+  const list = sentences(s);
   const found = [];
   for (let at = whole.indexOf(e); at >= 0; at = whole.indexOf(e, at + 1)) {
-    found.push({ at, text: M.cleanText(overlapping(clauses, at, at + e.length)).replace(PAUSE_TAIL, '') });
+    found.push(M.cleanText(overlapping(list, at, at + e.length)).replace(PAUSE_TAIL, ''));
   }
-  const { at, text } = found[0];
-  const sentence = M.cleanText(overlapping(pieces(s, false), at, at + e.length));
-  return { text, evidence: M.charCount(sentence) > EVIDENCE_KEEP ? text : sentence, ambiguous: found.some((f) => f.text !== text) };
+  return { text: found[0], ambiguous: found.some((text) => text !== found[0]) };
 }
 
 // 決まりの言葉（ひらがな以外の文字の続き。適用範囲の名前と時期の言葉を除く）
@@ -96,4 +93,4 @@ const sharesWord = (a, b) => {
   return contentWords(a).some((w) => other.some((o) => o.includes(w) || w.includes(o)));
 };
 
-module.exports = { evidenceIn, evidenceExcerpt, ruleFromEvidence, sharesWord, squash, EVIDENCE_MIN, EVIDENCE_KEEP };
+module.exports = { evidenceIn, evidenceExcerpt, ruleFromEvidence, isOneTime, sharesWord, squash, EVIDENCE_MIN, EVIDENCE_KEEP };

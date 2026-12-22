@@ -5,7 +5,7 @@
 // 札・進み具合のボタン・メニューは、Puppeteer で実際にマウスを押して動かす（headless・窓を出さない）。画像は screenshots/ に置く。
 // どの場面も、撮るたびに、大事な所が出ているかを need() で確かめる（出ていなければ止まる）。
 //  150 ③ の札（最初に開く札）／ 151 ① の札（読み取ったこと）／ 152 進み具合のメニューを開いたところ／ 153 メニューで「確認済みにする」を押した後／
-//  154 確かめずに進めた札（点線）のある札の並び／ 155 まだ始めていないシステム／ 156 ブラウザで開いたとき（資料の窓口なし。入口は 5 つ）／
+//  154 確かめずに進めた札（点線）のある札の並び／ 155 まだ始めていないシステム／ 156 ブラウザで開いたとき（資料の窓口なし。入口は 7 つ）／
 //  157 AI が設計ノートだけを直したときの紫の帯（変更の数）
 'use strict';
 
@@ -119,9 +119,9 @@ const readNotes = (page) => page.evaluate((states) => {
     tabs: all('#sys-view .nt-tab').map((t) => ({ stage: t.dataset.stage, state: states.find((s) => t.classList.contains(s)), on: t.classList.contains('on'), h: Math.round(t.getBoundingClientRect().height),
       border: getComputedStyle(t).borderTopStyle, mark: txt(t.querySelector('i')) })),
     pill: txt(pill), pillBorder: pill ? getComputedStyle(pill).borderTopStyle : null, expanded: pill ? pill.getAttribute('aria-expanded') : null, pillRect: rect(pill),
-    entry: txt(document.querySelector('#sys-list [data-panel="notes"] small')),
-    entries: all('#sys-list .db-entry[data-panel]').map((e) => e.dataset.panel),
-    activeEntry: (all('#sys-list .db-entry.active')[0] || { dataset: {} }).dataset.panel,
+    entry: (/　(.*)\n/.exec((document.querySelector('#sys-rail button[data-panel="notes"]') || {}).title || '') || [])[1] || null, // 件数は吹き出しに書く（v2.2.0）
+    entries: all('#sys-rail button[data-panel]').map((e) => e.dataset.panel),
+    activeEntry: (all('#sys-rail button.active')[0] || { dataset: {} }).dataset.panel,
     findings: val('note-findings'), memo: val('note-memo'),
     openQ: all('#sys-view .nt-qs tbody tr:not(.resolved)').length, doneQ: all('#sys-view .nt-qs tbody tr.resolved').length, decisions: all('#sys-view .nt-ds tbody tr').length,
     tables: all('#sys-view .nt-tbl').length,
@@ -212,13 +212,13 @@ async function shootEmpty(ctx) {
   await page.close();
 }
 
-// 156: ブラウザで開いたとき（資料の窓口がない）。入口は 概要・役割・スイムレーン図・設計ノート・履歴 の 5 つで、設計ノートが開いている
+// 156: ブラウザで開いたとき（資料の窓口がない）。入口は 概要・役割・スイムレーン図・画面遷移図・関連図・設計ノート・履歴 の 7 つで、設計ノートが開いている
 async function shootWeb(ctx) {
   const { page } = await openPage(ctx, { api: false });
   const r = await readNotes(page);
-  need(r.entries.join() === 'overview,roles,swimlane,notes,history' && r.activeEntry === 'notes' && r.tabs.length === 5 && openTab(r) === 'items',
-    `資料の窓口がないときの入口の並び（5 つ）・開いている入口が違う: ${r.entries.join()} ／ ${r.activeEntry} ／ 札 ${r.tabs.length}`);
-  await ctx.shot(page, '156_設計ノート_ブラウザで開いたとき（資料の窓口がないので入口は 5 つ。設計ノートはある）');
+  need(r.entries.join() === 'overview,roles,swimlane,appflow,appmap,notes,history' && r.activeEntry === 'notes' && r.tabs.length === 5 && openTab(r) === 'items',
+    `資料の窓口がないときの入口の並び（7 つ）・開いている入口が違う: ${r.entries.join()} ／ ${r.activeEntry} ／ 札 ${r.tabs.length}`);
+  await ctx.shot(page, '156_設計ノート_ブラウザで開いたとき（資料の窓口がないので入口は 7 つ。設計ノートはある）');
   await page.close();
 }
 

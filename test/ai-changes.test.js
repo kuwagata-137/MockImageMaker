@@ -166,7 +166,13 @@ test('2 つの画面設計・アプリ・設計ノートを変更した時: 名�
   await env.ai('update_system', { system: 'y1', description: '営業の仕事をまとめる' }, run);
   await env.ai('update_notes', { system: 'y1', ops: [{ op: 'add_decision', stage: 'items', text: '確認したこと' }] }, run);
   env.end(run);
+  env.$('[data-action="ais-more"]').click();
   const titles = env.$$('.ais-chg h4').map(text);
+  // 何を変更したかを、アプリと設計ノートでも 1 件ずつ表示する
+  const lines = env.$$('.ais-chg').map(text);
+  assert.ok(lines.includes('アプリ「営業管理システム」説明 変更した'), lines.join('／'));
+  assert.ok(lines.includes('設計ノート（アプリ「営業管理システム」）決めたこと「確認したこと」 なし → 追加'), lines.join('／'));
+  assert.equal(badge(env, run), `変更を保存 ${lines.length} 件`);
   assert.ok(titles.includes('項目「取引先名」'), titles.join('・'));
   assert.ok(titles.includes('画面設計「受注管理」'), titles.join('・'));
   assert.ok(titles.includes('アプリ「営業管理システム」'), titles.join('・'));
@@ -369,6 +375,204 @@ test('別に接続した AI の変更は、一覧に混ぜない。同じ画面�
   assert.equal(env.undoBtn(run).disabled, true);
   env.T.aiUndoRun(run);
   assert.ok(env.design('d1').items.some((i) => i.name === 'ほかの AI の項目'));
+});
+
+// ── 2 回目の監査の直し（2026-12-22）──
+const bandText = (env) => text(env.$('#ai-band'));
+const bandBtn = (env) => env.$('#ai-band [data-action="ais-band-undo"]');
+const badge = (env, run) => text(env.card(run).querySelector('.ais-badge'));
+// ツールを 3 回使う指示
+async function threeEdits(env, runId) {
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, runId);
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('住所')] }, runId);
+  await env.ai('edit_items', { design: 'd1', ops: [{ op: 'update', item: '区分', required: true }] }, runId);
+}
+
+test('紫の帯の［元に戻す］: AI サイドバーの指示では、会話の［元に戻す］と同じく指示 1 回分を戻す。別に接続した AI では、今までどおり 1 回の変更を戻す', async (t) => {
+  const env = await boot(t);
+  const before = env.snap();
+  const run = await env.send();
+  await threeEdits(env, run);
+  assert.deepEqual(env.$$('#ai-band button').map(text), ['変更点を見る', '元に戻す', '✕'], '名前に（Ctrl+Z）を付けない');
+  assert.equal(bandBtn(env).disabled, true, '作業中は押せない');
+  assert.equal(bandBtn(env).title, 'AI の作業が終わってから押してください。');
+  env.end(run);
+  assert.equal(bandBtn(env).disabled, false);
+  bandBtn(env).click();
+  assert.equal(env.snap(), before, '3 回の変更を全部戻す');
+  assert.equal(badge(env, run), '元に戻しました（3 件）');
+  // 別に接続した AI
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('備考 1')] });
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('備考 2')] });
+  assert.deepEqual(env.$$('#ai-band button').map(text), ['変更点を見る', '元に戻す（Ctrl+Z）', '✕']);
+  env.$('#ai-band [data-action="undo"]').click();
+  assert.ok(env.design('d1').items.some((i) => i.name === '備考 1'));
+  assert.ok(!env.design('d1').items.some((i) => i.name === '備考 2'));
+});
+
+test('元に戻す（Ctrl+Z）で途中まで戻した時: 一部だけ戻していることを表示し、［元に戻す］で残りをまとめて戻せる。人が変更した後は戻さない', async (t) => {
+  for (const n of [1, 2]) {
+    const env = await boot(t);
+    const { T } = env;
+    const before = env.snap();
+    const run = await env.send();
+    await threeEdits(env, run);
+    env.end(run);
+    const after = env.snap();
+    for (let i = 0; i < n; i++) T.runCommand('undo');
+    const mid = env.snap();
+    // やり直すで AI の変更の後へ戻ると、表示も戻る
+    for (let i = 0; i < n; i++) T.runCommand('redo');
+    assert.equal(env.snap(), after);
+    assert.doesNotMatch(text(env.card(run)), /一部だけ/);
+    for (let i = 0; i < n; i++) T.runCommand('undo');
+    assert.equal(env.undoBtn(run).disabled, false, `${n} 回戻した後`);
+    assert.match(text(env.card(run)), /元に戻す（Ctrl\+Z）で、一部だけ戻しています。［元に戻す］を押すと、残りの変更もまとめて、指示の前の状態に戻します。/);
+    env.undoBtn(run).click();
+    assert.equal(env.snap(), before);
+    assert.equal(badge(env, run), '元に戻しました（3 件）');
+    // 元に戻す（Ctrl+Z）で途中の状態に戻り、もう一度［元に戻す］を押せる
+    T.runCommand('undo');
+    assert.equal(env.snap(), mid);
+    assert.match(text(env.card(run)), /一部だけ戻しています/);
+    env.undoBtn(run).click();
+    assert.equal(env.snap(), before);
+  }
+  // 途中まで戻した後に人が変更した時
+  const env2 = await boot(t);
+  const run2 = await env2.send();
+  await threeEdits(env2, run2);
+  env2.end(run2);
+  env2.T.runCommand('undo');
+  env2.T.actions.updateDesignInfo('d1', { description: '人が書いた説明' });
+  assert.equal(env2.undoBtn(run2).disabled, true);
+  assert.equal(env2.T.aiUndoRun(run2), false);
+  assert.equal(env2.design('d1').description, '人が書いた説明');
+});
+
+test('途中まで戻した後の次の指示: 新しい指示から順に戻せる', async (t) => {
+  const env = await boot(t);
+  const before = env.snap();
+  const run1 = await env.send();
+  await threeEdits(env, run1);
+  env.end(run1);
+  env.T.runCommand('undo');
+  const mid = env.snap();
+  const run2 = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('備考')] }, run2);
+  env.end(run2);
+  assert.equal(env.undoBtn(run1).disabled, true);
+  assert.match(text(env.card(run1).querySelector('.ais-why')), /新しい指示から順に［元に戻す］を押してください。/);
+  env.undoBtn(run2).click();
+  assert.equal(env.snap(), mid);
+  env.undoBtn(run1).click();
+  assert.equal(env.snap(), before);
+});
+
+test('［元に戻す］の後に人が編集しても「元に戻しました」を保つ。改訂履歴から戻す案内は表示しない。やり直しで AI の変更の後に戻った時だけ「変更を保存」に戻す', async (t) => {
+  const env = await boot(t);
+  const { T } = env;
+  const run = await env.send();
+  await threeEdits(env, run);
+  env.end(run);
+  env.undoBtn(run).click();
+  T.actions.updateDesignInfo('d1', { description: '戻した後に人が書いた説明' });
+  assert.equal(badge(env, run), '元に戻しました（3 件）');
+  assert.equal(env.undoBtn(run), null);
+  assert.equal(env.card(run).querySelector('.ais-why'), null);
+  assert.match(text(env.card(run)), /この指示の変更は、元に戻してあります。その後の変更は、残っています。/);
+  assert.equal(T.aiUndoRun(run), false);
+  assert.equal(env.design('d1').description, '戻した後に人が書いた説明');
+  // 人の編集と［元に戻す］を、元に戻す（Ctrl+Z）で取り消すと、AI の変更の後の状態になる
+  T.runCommand('undo');
+  T.runCommand('undo');
+  assert.equal(badge(env, run), '変更を保存 3 件');
+  assert.equal(env.undoBtn(run).disabled, false);
+  // Ctrl+Z だけで全部戻した後の編集でも、同じ
+  const env2 = await boot(t);
+  const run2 = await env2.send();
+  await threeEdits(env2, run2);
+  env2.end(run2);
+  env2.app.document.querySelector('#ais-toggle').click(); // サイドバーを閉じている間も、状態を覚える
+  for (let i = 0; i < 3; i++) env2.T.runCommand('undo');
+  env2.T.actions.updateDesignInfo('d1', { description: '人が書いた説明' });
+  env2.app.document.querySelector('#ais-toggle').click();
+  assert.equal(badge(env2, run2), '元に戻しました（3 件）');
+});
+
+test('作業の途中に人が変更した指示を、元に戻す（Ctrl+Z）で全部戻した後にやり直した時: AI の変更があるのに「元に戻しました」と表示しない', async (t) => {
+  const env = await boot(t);
+  const run = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, run);
+  env.T.actions.updateDesignInfo('d1', { description: '作業中に人が書いた説明' });
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('住所')] }, run);
+  env.end(run);
+  for (let i = 0; i < 3; i++) env.T.runCommand('undo');
+  assert.equal(badge(env, run), '元に戻しました（2 件）');
+  for (let i = 0; i < 3; i++) {
+    env.T.runCommand('redo');
+    assert.equal(badge(env, run), '変更を保存 2 件', `${i + 1} 回やり直した後`);
+    assert.equal(env.undoBtn(run).disabled, true);
+  }
+});
+
+test('2 回の指示を両方戻した後に人が編集しても、どちらも「元に戻しました」を保つ', async (t) => {
+  const env = await boot(t);
+  const before = env.snap();
+  const run1 = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号')] }, run1);
+  env.end(run1);
+  const run2 = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('住所')] }, run2);
+  env.end(run2);
+  env.undoBtn(run2).click();
+  env.undoBtn(run1).click();
+  assert.equal(env.snap(), before);
+  const both = () => [badge(env, run1), badge(env, run2)];
+  assert.deepEqual(both(), ['元に戻しました（1 件）', '元に戻しました（1 件）']);
+  env.T.actions.updateDesignInfo('d1', { description: '人が書いた説明' });
+  assert.deepEqual(both(), ['元に戻しました（1 件）', '元に戻しました（1 件）']);
+  assert.equal(env.$('.ais-why'), null);
+  for (let i = 0; i < 2; i++) env.T.runCommand('undo'); // 人の編集と、run1 の［元に戻す］
+  assert.deepEqual(both(), ['変更を保存 1 件', '元に戻しました（1 件）']);
+  env.T.runCommand('undo');
+  assert.equal(badge(env, run2), '変更を保存 1 件');
+});
+
+test('件数: 紫の帯と、会話の「変更を保存 N 件」は同じ数。別に接続した AI の変更も、同じ数え方にする', async (t) => {
+  const env = await boot(t);
+  const count = () => Number(bandText(env).match(/変更点 (\d+) 件/)[1]);
+  const edits = async (run) => {
+    await env.ai('edit_items', { design: 'd1', ops: [addItem('電話番号'), { op: 'update', item: '区分', required: true, memo: '区分のメモ' }] }, run);
+    await env.ai('layout_screen', { design: 'd1', screen: '新規登録', mode: 'append', layout: { columns: 2, rows: [[{ item: '電話番号' }]] } }, run);
+  };
+  const run = await env.send();
+  await edits(run);
+  env.end(run);
+  const n = env.$$('.ais-chg').length;
+  assert.equal(badge(env, run), `変更を保存 ${n} 件`);
+  assert.equal(count(), n);
+  env.undoBtn(run).click();
+  await edits(null);
+  assert.equal(count(), n);
+  // 続けて 2 回目の指示を送った時は、2 回目の指示の件数
+  const run2 = await env.send();
+  await env.ai('edit_items', { design: 'd1', ops: [addItem('住所')] }, run2);
+  env.end(run2);
+  assert.deepEqual([badge(env, run2), count()], ['変更を保存 1 件', 1]);
+});
+
+test('この指示で変更した画面と項目の名前を、返事の touched に付ける（語の置き換えの登録で確かめる）。別に接続した AI の返事には付けない', async (t) => {
+  const env = await boot(t);
+  const call = async (args, runId) => plain(await env.T.aiDispatch('edit_items', args, { session: 's', client: 'claude-code', runId }));
+  const run = await env.send();
+  const r = await call({ design: 'd1', ops: [{ op: 'update', item: '区分', required: true }] }, run);
+  assert.deepEqual(r.touched, ['区分']);
+  await call({ design: 'd1', ops: [addItem('電話番号')] }, run);
+  const p = plain(await env.T.aiDispatch('layout_screen', { design: 'd1', screen: '新規登録', mode: 'append', layout: { columns: 2, rows: [[{ item: '電話番号' }]] } }, { session: 's', client: 'claude-code', runId: run }));
+  assert.equal(p.ok, true, JSON.stringify(p.error));
+  assert.deepEqual([...p.touched].sort(), ['新規登録', '電話番号'].sort());
+  assert.equal('touched' in await call({ design: 'd1', ops: [addItem('住所')] }, null), false);
 });
 
 test('途中で人が元に戻す（Ctrl+Z）を使った時も、指示の前の状態を正しく覚えている', async (t) => {

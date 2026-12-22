@@ -127,6 +127,78 @@ test('最初の画面の［追加・取り込み ▾］: 押すとメニュー�
   assert.equal(T.ui.sysMenu, null);
 });
 
+// jsdom では幅が測れないので、need 段まで縮めると収まる幅を、右の部分の右端の位置で代わりに表す。実際の幅での重なりは、非表示の Electron で測る
+test('上の帯の幅が足りない時は、連携の札 → 検索の欄 → 表示の切り替え → 版 → 保存状態 → アプリの名称の順に、収まる段まで縮める。広くなると元に戻す', async (t) => {
+  let onStatus = null;
+  const { app, $ } = await boot(t, states().rel, { aiAPI: { onRequest() {}, ready() {}, onStatus: (cb) => { onStatus = cb; } } });
+  const top = $('.ui-top');
+  const steps = () => [...top.classList].filter((c) => c.startsWith('fit-'));
+  let need = 0;
+  top.getBoundingClientRect = () => ({ left: 0, right: 800 });
+  $('.ui-top-r').getBoundingClientRect = () => ({ left: 0, right: steps().length < need ? 900 : 700 });
+  const order = ['fit-chip', 'fit-search', 'fit-icon', 'fit-ver', 'fit-save', 'fit-brand'];
+  for (need of [3, 6, 1, 0]) {
+    app.window.dispatchEvent(new app.window.Event('resize'));
+    assert.deepEqual(steps(), order.slice(0, need));
+  }
+  need = 1;
+  onStatus({ clients: [{ client: 'claude-code', versionState: 'same' }, { client: 'cursor', versionState: 'older' }] });
+  assert.deepEqual(steps(), ['fit-chip'], '札が変わった時も合わせ直す');
+  const chip = $('#ai-chip');
+  assert.match(chip.title, /^連携している AI が 2 つあります（Claude Code・cursor）\n/, '丸だけの時も、吹き出しで全文を読める');
+  assert.match(chip.getAttribute('aria-label'), /AI の入口の版が違います/);
+  assert.deepEqual(['home-cards', 'home-map'].map((a) => $(`[data-action="${a}"]`).getAttribute('aria-label')), ['並べて表示', '関連図'], 'アイコンだけの時の読み上げ用の名前');
+});
+
+test('スペース挿入・スペース調整の間は、［選択］の青を消し、［スペース］のボタン名を、そのモードの名前にする。やめると元に戻す', async (t) => {
+  const { biz } = states();
+  const { T, $, click, key } = await boot(t, biz);
+  const view = () => [$('#toolbar .fold-btn[data-fold="sys-space"]').textContent.trim(), $('#toolbar .fold-btn[data-fold="sys-space"]').classList.contains('on'), $('#sys-mode-select').classList.contains('on')];
+  for (const id of [tripOf(biz), 'rel:kintone', biz.bizFlows[0].id]) {
+    T.openSystem(id, { panel: 'swimlane' });
+    assert.deepEqual(view(), ['スペース', false, true]);
+    click('#sys-gap-ins');
+    assert.deepEqual(view(), ['スペース挿入', true, false]);
+    click('#sys-gap-adj');
+    assert.deepEqual(view(), ['スペース調整', true, false]);
+    key('Escape');
+    assert.deepEqual(view(), ['スペース', false, true]);
+  }
+});
+
+test('左のアイコンの吹き出し: マウスを合わせると名前と件数を表示し、離れると消す。件数が変わると書き換える。編集の画面も同じ', async (t) => {
+  const { rel } = states();
+  const { app, T, $ } = await boot(t, rel, { materialsAPI: materialsAPI() });
+  const over = (el) => el.dispatchEvent(new app.window.MouseEvent('mouseover', { bubbles: true }));
+  const tip = () => ($('#rail-tip') && !$('#rail-tip').hidden ? $('#rail-tip').textContent : null);
+  T.openSystem(tripOf(rel), { panel: 'swimlane' });
+  assert.equal(tip(), null);
+  over($('#sys-rail [data-panel="notes"] .rail-hit'));
+  assert.equal(tip(), '設計ノート　③ 確認待ち');
+  over($('#sys-rail [data-panel="roles"] .rail-hit'));
+  assert.equal(tip(), '役割　3 つ');
+  T.actions.addRole(tripOf(rel), '総務');
+  T.renderSystem();
+  assert.equal(tip(), '役割　4 つ');
+  over($('#sys-view'));
+  assert.equal(tip(), null);
+  T.goHome();
+  T.openDesign(rel.designs[0].id);
+  over($('#ed-rail [data-rail="items"] .rail-hit'));
+  assert.equal(tip(), `データベースの項目　${rel.designs[0].items.length} 個`);
+  assert.equal($('#ed-rail [data-rail="items"] .rail-hit').getAttribute('title'), '', 'ブラウザの吹き出しを重ねて表示しない');
+});
+
+test('最初の画面の左の一覧: アプリを押しても［一覧の説明］を押しても、一覧のスクロールの位置を保つ', async (t) => {
+  const { $, $$, click } = await boot(t, states().rel);
+  $('#home-side .sys-list').scrollTop = 120;
+  $$('#home-side .sys-item')[1].click();
+  assert.equal($('#home-side .sys-list').scrollTop, 120);
+  click('.home-help');
+  assert.equal($('#home-note').hidden, false);
+  assert.equal($('#home-side .sys-list').scrollTop, 120);
+});
+
 test('最初の画面の「名前で検索」: 打つと、左の一覧と右の画面設計を絞り込む。欄は作り直さない', async (t) => {
   const { app, $, $$ } = await boot(t, states().rel);
   const box = $('#home-search');

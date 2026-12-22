@@ -63,7 +63,7 @@ test('通し: 送信すると、身代わりの Claude Code に開いている�
   const log = path.join(ROOT, '.devdata', 'test-tmp', `ais-flow-log-${process.pid}.json`);
   t.after(() => { if (fs.existsSync(log)) fs.unlinkSync(log); });
   const { $, send } = await boot(t, { env: { FAKE_CLAUDE_LOG: log } });
-  assert.equal(text($('#ais-state .ais-chip')), 'Claude Code を使用できます');
+  assert.match($('#ais-target-row [data-action="ai-side-recheck"]').title, /を使用できます。/);
   send('この画面に、項目「電話番号」を追加して');
   await waitFor(() => $('#ais-log .ais-msg.ai'), { label: '返事', timeout: 15000 });
   assert.equal(text($('#ais-log .ais-msg.user')), 'この画面に、項目「電話番号」を追加して');

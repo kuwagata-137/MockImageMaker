@@ -124,3 +124,11 @@ test('前の版を見ている間は、まとめて変更できない', async (t
   assert.ok($$('#side-settings [data-bulk]').length);
   assert.ok($$('#side-settings [data-bulk]').every((x) => x.disabled));
 });
+
+test('変更範囲の説明: 1 個を選んだ時と同じ言葉で、必須はどの画面でも同じこと、表示対象はチェックしない時は全員に表示することを書く', async (t) => {
+  const { select, bulk } = await boot(t);
+  select('p1', 'p2');
+  assert.match(bulk('required').closest('.field').textContent, /どの画面でも同じ/);
+  const texts = [...bulk('required').closest('.fold-body').querySelectorAll('.field')].map((e) => e.textContent);
+  assert.match(texts.at(-1), /どれもチェックしない時は、全員に表示します。/);
+});

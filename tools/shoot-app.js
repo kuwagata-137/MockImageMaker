@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const puppeteer = require('puppeteer');
+const { homeAddMenu } = require('./check-electron-through-ui');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -33,7 +34,7 @@ const VERSION = HTML_NAME.replace(/^mock_v|\.html$/g, '');
 // parts2 の場面 236 は、ポータル画面用のアイテム（buildParts2 の「ポータル」の画面）
 // sample の場面（257〜277。「＋ 新しいシステム」のウィンドウの作り方・CRM の見本の最初の画面と関連図とシステムの画面とスイムレーン図・見本の 11 画面・
 // kintone と標準の見た目・PDF のページ。第 17 段階・画像 q132〜q135）は tools/shoot-app-sample.js にある
-// frame の場面（278〜286。編集の画面の枠。v2.2.0）は tools/shoot-app-frame.js にある
+// frame の場面（278〜293。編集の画面の枠。v2.2.0）は tools/shoot-app-frame.js にある
 const ARGS = process.argv.slice(2);
 const OUT = path.resolve(ARGS.find((a) => !a.startsWith('--')) || path.join(ROOT, 'screenshots'));
 const ONLY = (ARGS.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
@@ -796,7 +797,7 @@ async function shootExport(browser) {
   });
   await sa.close();
   await page.evaluate((txt) => { window.__nextImport = txt; window.__test__.goHome(); }, vendor);
-  await page.click('[data-action="import-html"]');
+  await homeAddMenu(page, 'import-html');
   await page.waitForSelector('.modal .imp-cmp');
   await shot(page, '80_出力_取り込みの確かめの窓');
   await page.click('.modal [data-dlg="ok"]');
@@ -953,6 +954,7 @@ async function shootRevisions(browser) {
     if (wants('frame')) await require('./shoot-app-frame')(browser, { ROOT, HTML_NAME, shot, sample: PARTS_SAMPLE }); // 編集の画面の枠（v2.2.0）
     if (wants('search')) await require('./shoot-app-search')(browser, { ROOT, HTML_NAME, shot }); // 全体検索・画面設計点検・保存状態表示（v2.2.0 段階 4）
     if (wants('editing')) await require('./shoot-app-editing')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能（v2.2.0 段階 3）
+    if (wants('editing-audit')) await require('./shoot-app-editing-audit')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能の監査の指摘
     if (wants('dense')) await require('./shoot-app-dense')(browser, { ROOT, openDeskApp, OUT, VERSION });
   } finally {
     await browser.close();

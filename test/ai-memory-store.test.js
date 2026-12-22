@@ -334,6 +334,42 @@ test('矛盾する決まり: 利用者が選ぶまで新しい方を適用し、
   assert.deepEqual((await ipc('list')).rules.map((r) => [r.text, r.status]), [['金額は税抜にする', 'disabled'], ['金額は税込にする', 'active'], ['金額は千円単位にする', 'disabled']]);
 });
 
+test('［取消］: 矛盾の選択で新しい決まりを残した後に取り消すと、今までの決まりを有効に戻す。利用者が手で無効にした決まりは戻さない', async (t) => {
+  const { memory, ipc } = setup(t);
+  const status = async () => Object.fromEntries((await ipc('list')).rules.map((r) => [r.text, r.status]));
+  const pair = async (n) => {
+    const old = await ipc('add', { scope: 'item', text: `金額${n}は税抜にする` });
+    const auto = await memory.registerRule({ scope: 'item', text: `金額${n}は税込にする`, conflictsWith: [old.id] });
+    await ipc('resolve', { id: auto.id, otherId: old.id, keep: 'new' });
+    return { old, auto };
+  };
+  const a = await pair(1);
+  const got = await ipc('undo', { id: a.auto.id });
+  assert.deepEqual([got.ok, got.restored.map((r) => [r.id, r.text])], [true, [[a.old.id, '金額1は税抜にする']]]);
+  assert.deepEqual(await status(), { 金額1は税抜にする: 'active' });
+  // 選んだ後に、利用者が有効にしてから、もう一度無効にした決まり
+  const b = await pair(2);
+  await ipc('setEnabled', { id: b.old.id, enabled: true });
+  await ipc('setEnabled', { id: b.old.id, enabled: false });
+  assert.deepEqual(await ipc('undo', { id: b.auto.id }), { ok: true });
+  assert.equal((await status()).金額2は税抜にする, 'disabled');
+  // 選ぶ前から無効だった決まり
+  const c = await ipc('add', { scope: 'item', text: '金額3は税抜にする' });
+  const c2 = await memory.registerRule({ scope: 'item', text: '金額3は税込にする', conflictsWith: [c.id] });
+  await ipc('setEnabled', { id: c.id, enabled: false });
+  await ipc('resolve', { id: c2.id, otherId: c.id, keep: 'new' });
+  await ipc('undo', { id: c2.id });
+  assert.equal((await status()).金額3は税抜にする, 'disabled');
+  // 3 つ続けて選んだ時: 途中の決まりを取り消しても、いちばん新しい決まりだけが有効のまま。それも取り消すと、最初の決まりに戻る
+  const d = await pair(4);
+  const d3 = await memory.registerRule({ scope: 'item', text: '金額4は千円単位にする', conflictsWith: [d.auto.id] });
+  await ipc('resolve', { id: d3.id, otherId: d.auto.id, keep: 'new' });
+  assert.deepEqual(await ipc('undo', { id: d.auto.id }), { ok: true });
+  assert.deepEqual([(await status()).金額4は税抜にする, (await status()).金額4は千円単位にする], ['disabled', 'active']);
+  await ipc('undo', { id: d3.id });
+  assert.equal((await status()).金額4は税抜にする, 'active');
+});
+
 test('矛盾が続いた時: 適用しない決まりは、その前の決まりを止めない', () => {
   const r = (id, createdAt, conflictsWith = [], enabled = true) => ({ id, createdAt, conflictsWith, enabled });
   const { active, suspended } = activeRules([r('a', '1'), r('b', '2', ['a']), r('c', '3', ['b'])]);

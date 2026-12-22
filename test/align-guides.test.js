@@ -63,18 +63,18 @@ test('そろう位置が近くにない時は、今までどおり 8 刻みに�
   assert.deepEqual(at('b'), [200, 320, 80, 40], 'Alt の時は 203 ではなく、8 刻みの 200');
 });
 
-test('吸着する距離は、ウィンドウの上の 5 ドット。倍率が 50% の時は、画面設計の 10 ドット', async (t) => {
+test('吸着する距離は、ウィンドウの上の 5 ドット。倍率が 80% の時は、画面設計の 6.25 ドット', async (t) => {
   const one = await boot(t, [btn('a', 203, 101), btn('b', 400, 320)]);
   one.drag('b', -203, 0); // 197: 203 まで 6 ドット
   assert.equal(one.at('b')[0], 200);
   one.T.store.undo();
   one.drag('b', -202, 0); // 198: 5 ドット
   assert.equal(one.at('b')[0], 203);
-  const half = await boot(t, [btn('a', 203, 101), btn('b', 400, 320)], { zoom: 0.5 });
-  half.drag('b', -103, 0); // 194: 9 ドット（ウィンドウの上で 4.5）
+  const half = await boot(t, [btn('a', 203, 101), btn('b', 400, 320)], { zoom: 0.8 });
+  half.drag('b', -153, 0); // 208.75: 5.75 ドット（ウィンドウの上で 4.6）
   assert.equal(half.at('b')[0], 203);
   half.T.store.undo();
-  half.drag('b', -104, 0); // 192: 11 ドット
+  half.drag('b', -166, 0); // 192.5: 10.5 ドット
   assert.equal(half.at('b')[0], 192);
 });
 
@@ -174,4 +174,73 @@ test('保存データ・AI: 8 で割り切れない位置は、読み込み直�
   assert.deepEqual([at('a'), at('b')], [[203, 117, 80, 40], [203, 317, 120, 37]]);
   const read = await T.aiDispatch('get_screen', { design: '顧客管理', screen: '一覧' });
   assert.match(JSON.stringify(read.result), /203/);
+});
+
+test('倍率が低い時も、吸着する距離は画面設計の上で 8 未満にする（8 刻みの隣のマス目まで動かした時に、離れた線へ飛ばないように）', async (t) => {
+  const low = await boot(t, [btn('a', 203, 101), btn('b', 400, 320)], { zoom: 0.25 });
+  low.drag('b', -47, 0); // 212: 9 ドット（ウィンドウの上で 2.25）
+  assert.equal(low.at('b')[0], 216, '線まで 9 の時は、8 刻み（212 → 216）');
+  low.T.store.undo();
+  low.drag('b', -48, 0); // 208: 5 ドット
+  assert.equal(low.at('b')[0], 203);
+});
+
+test('ドラッグの途中の Esc: 移動・大きさの変更・複数の移動・複製を取り消し、その後に動かして放しても変わらず、履歴にも残らない', async (t) => {
+  const { app, T, fire, drag, el, at, lines } = await boot(t, [btn('a', 203, 101), btn('b', 403, 317), btn('c', 603, 317)]);
+  const shown = (id) => [el(id).style.left, el(id).style.top, el(id).style.width];
+  const now = shown('b');
+  const esc = () => app.document.body.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const cancel = (label, id, opts) => {
+    const before = JSON.stringify(plain(T.currentScreen().parts));
+    drag(id, 120, 80, { ...opts, drop: false });
+    esc();
+    assert.deepEqual([shown('b'), lines(), app.document.body.className.includes('moving')], [now, [], false], `${label}: 元の位置に戻る`);
+    fire(app.document, 'mousemove', 700, 500);
+    fire(app.document, 'mouseup', 700, 500);
+    assert.deepEqual([JSON.stringify(plain(T.currentScreen().parts)), shown('b'), T.store.canUndo()], [before, now, false], `${label}: 変わらない`);
+  };
+  cancel('移動', 'b');
+  assert.equal(T.ui.sel.length, 1, '選んだままにする');
+  cancel('大きさの変更', 'b', { grip: 'e' });
+  T.ui.sel = [{ k: 'p', id: 'b' }, { k: 'p', id: 'c' }];
+  T.updateEditor();
+  cancel('複数の移動', 'c');
+  assert.equal(T.ui.sel.length, 2);
+  cancel('複製', 'b', { down: { ctrlKey: true } });
+  assert.equal(app.document.querySelector('.ghost-copy'), null);
+  assert.deepEqual(at('b'), [403, 317, 80, 40]);
+});
+
+test('アイテム一覧から置く途中の Esc: 影を消して、置かない', async (t) => {
+  const { app, T, fire } = await boot(t, [btn('a', 203, 101)]);
+  app.document.querySelector('[data-action="toggle-item-list"]').click();
+  const b = app.document.querySelector('.pal-btn[data-type="number"]');
+  fire(b, 'mousedown', 100, 200);
+  fire(app.document, 'mousemove', 400, 300);
+  assert.ok(app.document.querySelector('.place-ghost'));
+  (app.document.activeElement || app.document.body).dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.deepEqual([app.document.querySelector('.place-ghost'), app.document.body.classList.contains('placing'), app.document.querySelector('#pal-panel').classList.contains('away')], [null, false, false]);
+  fire(app.document, 'mouseup', 400, 300);
+  b.click(); // 押したボタンの上で放した時にブラウザが起こす click
+  assert.equal(T.currentScreen().parts.length, 1);
+});
+
+test('Alt: ドラッグ中に案内を表示し、押した時と放した時に、マウスを動かさなくても線と位置を切り替える。ドラッグ中の Alt は、ブラウザとアプリのメニューに渡さない', async (t) => {
+  const { app, drag, el, lines, fire, at } = await boot(t, [btn('a', 203, 101), btn('b', 403, 317, 120)]);
+  const alt = (type, init = {}) => { const e = new app.window.KeyboardEvent(type, { key: 'Alt', bubbles: true, cancelable: true, altKey: type === 'keydown', ...init }); app.document.body.dispatchEvent(e); return e.defaultPrevented; };
+  const tip = () => { const e = app.document.querySelector('#align-tip'); return e && e.textContent; };
+  assert.equal(alt('keydown'), false, 'ドラッグしていない時は、今までどおりに渡す');
+  alt('keyup');
+  assert.equal(tip(), null);
+  drag('b', -198, 0, { drop: false });
+  assert.deepEqual([lines(), el('b').style.left], [['x203'], '203px']);
+  assert.match(tip(), /Alt/);
+  assert.equal(alt('keydown'), true);
+  assert.deepEqual([lines(), el('b').style.left], [[], '208px']);
+  assert.equal(alt('keyup'), true);
+  assert.deepEqual([lines(), el('b').style.left], [['x203'], '203px']);
+  alt('keydown');
+  fire(app.document, 'mouseup', 302, 300, { altKey: true });
+  assert.equal(alt('keyup'), true, '放した後に Alt を離しても、メニューに渡さない');
+  assert.deepEqual([at('b')[0], tip(), alt('keydown')], [208, null, false]);
 });

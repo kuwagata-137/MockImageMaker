@@ -182,6 +182,17 @@ test('マウスの左右のボタンの同時押し: 3 つの図と編集の画�
   assert.equal(api.ui.mode, 'select');
 });
 
+test('図の上の行: ツールバーにあるモードと倍率のボタンは置かない（v2.2.0）', async (t) => {
+  const { app, api } = await boot(t);
+  const head = () => [...app.document.querySelectorAll('#db-view .map-head button')].map((b) => b.dataset.action);
+  api.runCommand('openMap');
+  assert.deepEqual(head(), ['map-reset']);
+  api.runCommand('openProcess');
+  assert.deepEqual(head(), ['view-reset']);
+  api.runCommand('openFlow');
+  assert.deepEqual(head(), ['flow-horizontal', 'flow-vertical', 'view-reset'], '向きの切り替えは、ツールバーにないので残す');
+});
+
 test('全体を表示（q183 案A）: 3 つの図は、図の幅と高さが真ん中の欄に収まる倍率にし、図の左上を表示する。画面は画面が収まる倍率', async (t) => {
   const { app, api, a1 } = await boot(t);
   const size = (el, w, h) => { Object.defineProperty(el, 'clientWidth', { configurable: true, value: w }); Object.defineProperty(el, 'clientHeight', { configurable: true, value: h }); };
@@ -201,6 +212,10 @@ test('全体を表示（q183 案A）: 3 つの図は、図の幅と高さが真�
   inner.style.height = '2000px';
   api.runCommand('zoomFit');
   assert.equal(api.ui.mapZoom, 0.25);
+  // 5% 刻みに切り捨てる（画面設計の［全体］と同じ。v2.2.0）
+  inner.style.height = '1100px';
+  api.runCommand('zoomFit');
+  assert.equal(api.ui.mapZoom, 0.45, '高さ 500 ÷ 1100 = 0.4545');
   // 小さい図は 100% より大きくしない
   inner.style.width = '300px';
   inner.style.height = '200px';

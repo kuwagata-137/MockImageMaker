@@ -250,7 +250,7 @@ test('ツールバーのメニュー: 「画面」「編集」「配置」「項
   const group = (k) => $(app, `#toolbar .rgroup[data-fold="${k}"]`);
   const isOpen = (k) => group(k).classList.contains('open') && fold(k).getAttribute('aria-expanded') === 'true';
   assert.deepEqual($$(app, '#toolbar [role="group"][aria-label]:not(.fold-pop), #tb-pager').map((e) => e.getAttribute('aria-label')),
-    ['ファイル', '履歴', '画面', '編集', '配置', '項目', 'モード', '表示', '改訂履歴と出力', '画面の移動']);
+    ['ファイル', '履歴', '画面', '編集', '配置', '項目', 'モード', '表示', '点検・改訂履歴・出力', '画面の移動']);
   assert.deepEqual($$(app, '#toolbar .rgroup[data-fold="screen"] .fold-pop button').map((b) => [b.dataset.action, b.textContent.trim()]),
     [['add-screen', '画面を追加する'], ['duplicate-screen', '画面を複製する'], ['delete-screen', '画面を削除する']]);
   assert.match(fold('align').textContent, /配置/);

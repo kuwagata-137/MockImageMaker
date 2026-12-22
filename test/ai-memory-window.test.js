@@ -253,6 +253,39 @@ test('決まり・語・登録者の文は、文字として表示する（HTML 
   assert.equal(env.app.window.__hit, undefined);
 });
 
+test('フォーカス: 決まりと語を追加した後は［＋ 決まりを追加する］へ、ウィンドウを閉じた後は開いたボタンへ戻す', async (t) => {
+  const { api } = wire(t);
+  const aiSidebarAPI = { status: async () => ({ found: true, version: '2.1.0' }), send: async () => ({ ok: true }), stop: async () => ({ ok: true }), onEvent() {} };
+  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()), 'mockimagemaker.panels.v1': '{"aiOpen":true}' }, aiMemoryAPI: api, aiSidebarAPI });
+  t.after(() => app.close());
+  const T = await app.api();
+  const $ = (sel) => app.document.querySelector(sel);
+  const active = () => app.document.activeElement;
+  T.openDesign('d1');
+  await waitFor(() => $('#ais-target-row [data-action="ais-memory"]'), { label: '［AI メモリ］' });
+  $('#ais-target-row [data-action="ais-memory"]').focus();
+  active().click();
+  await waitFor(() => $('#aim') && T.aiMem.data, { label: '読み込み' });
+  const type = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new app.window.Event('input', { bubbles: true })); };
+  const add = async (fill) => {
+    $('#aim-head [data-mem="add"]').click();
+    fill();
+    $('#aim-form [data-mem="save"]').focus();
+    $('#aim-form [data-mem="save"]').click();
+    await waitFor(() => !$('.aim-form') && !T.aiMem.busy, { label: '追加' });
+    await tick();
+    assert.equal(active(), $('#aim-head [data-mem="add"]'));
+  };
+  await add(() => type('#aim-text', '数値の項目には、単位を付ける'));
+  assert.equal(text(active()), '＋ 決まりを追加する');
+  $('[data-mem="tab"][data-tab="words"]').click();
+  await add(() => { type('#aim-from', '顧各名'); type('#aim-to', '顧客名'); });
+  T.refreshAiSide(); // 開いている間に、サイドバーが描き直される
+  $('[data-mem="close"]').click();
+  await tick();
+  assert.equal(active(), $('#ais-target-row [data-action="ais-memory"]'));
+});
+
 test('「AI と連携」のウィンドウの［AI メモリを開く］から開く。ブラウザと、窓口がない時は開かない', async (t) => {
   const { api } = wire(t);
   const aiAPI = { onRequest() {}, ready() {}, onStatus() {}, connectInfo: async () => ({ claudeCommand: 'x', json: '{}', dev: false }), copyText: async () => true };

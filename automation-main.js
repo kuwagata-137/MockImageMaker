@@ -110,10 +110,12 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
     const wc = page.wc;
     if (!wc || wc.isDestroyed()) return fail('page_reloaded', 'モックイメージメーカーのウィンドウが閉じました。もう一度依頼してください。');
     const id = ++rid;
-    const res = await new Promise((resolve) => {
+    // touched は、AI サイドバーの指示で変更した画面と項目の名前（語の置き換えの登録で確かめる。AI には返さない）
+    const { touched, ...res } = await new Promise((resolve) => {
       pending.set(id, resolve);
       wc.send('ai:request', { rid: id, tool, args, session, client, runId: run ? run.runId : null });
     });
+    if (runs && res.ok) runs.noteChanged(run, touched);
     return render.finish(res); // 画面の画像・出力は、ここで PNG・PDF にする
   }
 

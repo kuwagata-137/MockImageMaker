@@ -2,6 +2,7 @@
 // 1 件の項目: 適用範囲 scope・決まり text・登録方法 origin（auto 自動・manual 手入力）・登録日 createdAt・最終使用日 lastUsedAt・
 //   有効と無効 enabled・登録者 author・根拠にした指示文 evidence（自動で登録した決まりだけ。200 字まで。手入力は空）・
 //   矛盾する決まり conflictsWith（id の並び）・修正回数 rev（一覧で読んだ後に変わっていないかを確かめる番号）・
+//   矛盾の選択で無効にした時の、残した方の id disabledFor（［取消］で残した方を削除した時に、有効に戻すため。利用者が有効と無効を切り替えると消える）・
 //   登録した後に決まりか適用範囲を修正したか edited（［取消］で削除してよいかの判定に使う。有効と無効の切り替えと矛盾の解決は、修正に数えない）
 // - 上限は 100 件・1 件 200 字
 // - 矛盾する決まりは、利用者が残す方を選ぶまで、新しい方を適用し、古い方の適用を止める（activeRules）。適用範囲の狭い決まりは、「共通」の決まりを止めない
@@ -46,6 +47,7 @@ function parseRule(raw, id) {
     author: M.cleanText(raw.author),
     evidence: evidenceExcerpt(raw.evidence),
     conflictsWith: (Array.isArray(raw.conflictsWith) ? raw.conflictsWith : []).filter((x) => M.isId('m', x) && x !== id),
+    disabledFor: raw.enabled === false && M.isId('m', raw.disabledFor) ? raw.disabledFor : null,
     rev: Number.isInteger(raw.rev) && raw.rev > 0 ? raw.rev : 1,
     edited: typeof raw.edited === 'boolean' ? raw.edited : raw.rev > 1, // 欄のない前の記録は、何を修正したかが分からないので、修正したものとして扱う
   };
@@ -97,7 +99,8 @@ function checkConflicts(rules, scope, text, ids) {
 function checkDuplicate(rules, scope, text, exceptId = null) {
   const same = rules.find((r) => r.id !== exceptId && r.scope === scope && r.text === text);
   if (!same) return;
-  throw new MemoryError('duplicate', same.enabled ? '同じ決まりが、すでに登録されています。' : '同じ決まりが、無効の状態で登録されています。');
+  if (same.enabled) throw new MemoryError('duplicate', '同じ決まりが、すでに登録されています。');
+  throw Object.assign(new MemoryError('duplicate_off', '同じ決まりが、無効の状態で登録されています。使う時は、有効に戻してください。'), { ruleId: same.id });
 }
 
 // 追加ルールのファイル（writing-rules.json）に書かれたルールの並び。ファイルがない・読めない・形が違う時は null
@@ -179,6 +182,18 @@ function createRules({ dataDir, run, now = () => new Date() }) {
     return next || got.record;
   }
   const bump = (r, patch) => ({ ...r, ...patch, rev: r.rev + 1 });
+  // 決まり gone を取り消す時に、gone を残すために無効にした決まりを、有効に戻す。gone 自身も、さらに新しい決まりを残すために無効になっている時は、
+  // 有効に戻さずに、その新しい決まりの取消で戻るようにつなぎ替える
+  async function restoreFor(gone) {
+    const { rules } = await readAll();
+    const restored = [];
+    for (const o of rules.filter((x) => x.disabledFor === gone.id)) {
+      const heir = gone.disabledFor;
+      await edit(o.id, undefined, (r) => bump(r, heir ? { disabledFor: heir } : { enabled: true, disabledFor: null }));
+      if (!heir) restored.push(o);
+    }
+    return restored;
+  }
 
   return {
     dir,
@@ -217,13 +232,16 @@ function createRules({ dataDir, run, now = () => new Date() }) {
       }
       return after;
     }),
-    setEnabled: ({ id, rev, enabled }) => change(() => edit(id, rev, (r) => (r.enabled === enabled ? null : bump(r, { enabled })))),
-    // onlyAuto: 会話の［取消］。自動で登録した決まりのうち、登録した後に修正していないものだけを削除する
+    setEnabled: ({ id, rev, enabled }) => change(() => edit(id, rev, (r) => (r.enabled === enabled && !r.disabledFor ? null : bump(r, { enabled, disabledFor: null })))),
+    // onlyAuto: 会話の［取消］。自動で登録した決まりのうち、登録した後に修正していないものだけを削除する。
+    // その決まりを残すために無効にした今までの決まりは、先に有効に戻す（削除だけが済んで、どちらも適用されない状態にしないため）。
+    // 戻り値 { rule, restored: 有効に戻した決まりの並び }
     remove: ({ id, rev, onlyAuto = false }) => change(async () => {
       const r = await edit(id, rev, () => null);
       if (onlyAuto && (r.origin !== 'auto' || r.edited)) throw new MemoryError('edited', 'この決まりは、登録した後に修正されているため、取り消しませんでした。AI メモリのウィンドウで削除してください。');
+      const restored = onlyAuto ? await restoreFor(r) : [];
       await M.retryBusy(() => fsp.unlink(M.recordFile(dir, id)));
-      return r;
+      return { rule: r, restored };
     }),
     // 読めない決まりのファイルを削除する。もう一度読んで、内容が壊れている時だけ削除する（読める決まりと、ほかのアプリが開いているファイルは削除しない）
     removeBroken: ({ id }) => change(async () => {
@@ -239,7 +257,7 @@ function createRules({ dataDir, run, now = () => new Date() }) {
       if (!M.isId('m', id) || !M.isId('m', otherId)) throw new MemoryError('not_found', '決まりが見つかりません。');
       const newer = await edit(id, undefined, () => null);
       if (!newer.conflictsWith.includes(otherId)) throw new MemoryError('not_found', 'この 2 つの決まりの矛盾は、すでに解決されています。');
-      if (keep === 'new') await edit(otherId, undefined, (r) => (r.enabled ? bump(r, { enabled: false }) : null));
+      if (keep === 'new') await edit(otherId, undefined, (r) => (r.enabled ? bump(r, { enabled: false, disabledFor: id }) : null));
       await edit(id, undefined, (r) => bump(r, { conflictsWith: r.conflictsWith.filter((x) => x !== otherId), enabled: keep === 'old' ? false : r.enabled }));
     }),
     // 最終使用日を書く。日付が同じ記録は書かない。修正回数は変えない（利用者の修正とぶつからないように）

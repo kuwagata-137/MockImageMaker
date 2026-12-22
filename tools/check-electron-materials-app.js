@@ -39,7 +39,7 @@ async function closeApp(h, { child, browser, page }, how = 'page') {
   if (how !== 'page') await h.evalInMain(`require('electron').${h.MAIN_CLOSE[how]}`);
   else await page.evaluate(() => window.close());
   browser.disconnect();
-  const code = await h.withTimeout(child.exited, 30000, `確かめのアプリが閉じない（${how}）`);
+  const code = await h.withTimeout(child.exited, 60000, `確かめのアプリが閉じない（${how}）`);
   live.delete(child);
   return code;
 }

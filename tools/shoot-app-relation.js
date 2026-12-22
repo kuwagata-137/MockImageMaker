@@ -82,7 +82,7 @@ async function openApp(browser) {
   const browser = await puppeteer.launch({
     headless: true,
     ...(process.env.MIM_CHROME_PATH ? { executablePath: process.env.MIM_CHROME_PATH } : { channel: 'chrome' }),
-    userDataDir: path.join(ROOT, '.devdata', 'chrome-profile'),
+    userDataDir: process.env.MIM_CHROME_PROFILE || path.join(ROOT, '.devdata', 'chrome-profile'), // 2 つ同時に動かす時は、別のフォルダを環境変数で渡す
     args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
   });
   try {
@@ -97,9 +97,10 @@ async function openApp(browser) {
     await page.setViewport({ width: 1600, height: 960 });
     await page.evaluate(() => window.__test__.renderSystem());
     await shot(page, '02_システムの画面_アプリ相関図_横向き');
-    await page.click('#sys-orient-v');
+    const orient = async (sel) => { await page.click('#toolbar .fold-btn[data-fold="sys-orient"]'); await page.click(sel); }; // ［向き］のメニューの中（v2.2.0）
+    await orient('#sys-orient-v');
     await shot(page, '03_システムの画面_アプリ相関図_縦向き');
-    await page.click('#sys-orient-h');
+    await orient('#sys-orient-h');
     // 04: 工程の右のパネル（リンク先）
     await page.evaluate(() => {
       const T = window.__test__;
@@ -115,12 +116,12 @@ async function openApp(browser) {
     await page.click('#tb-home');
     await page.waitForFunction(() => window.__test__.ui.view === 'system');
     // 06・07: 概要・履歴
-    await page.click('#sys-list .sys-entry[data-panel="overview"]');
+    await page.click('#sys-rail button[data-panel="overview"]');
     await shot(page, '06_システムの画面_概要');
-    await page.click('#sys-list .sys-entry[data-panel="history"]');
+    await page.click('#sys-rail button[data-panel="history"]');
     await shot(page, '07_システムの画面_履歴');
     // 08: ウィンドウの幅 1280（中の幅 1264）のアプリ相関図
-    await page.click('#sys-list .sys-entry[data-panel="swimlane"]');
+    await page.click('#sys-rail button[data-panel="swimlane"]');
     await page.setViewport({ width: 1264, height: 800 });
     await page.evaluate(() => window.__test__.renderSystem());
     await page.click('#sys-zoom-fit');

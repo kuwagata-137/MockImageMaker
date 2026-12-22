@@ -1,9 +1,10 @@
-// 編集の画面の枠（v2.2.0。左のアイコンの列・アイテム一覧・右のパネルのタブと幅・下の縮小画像）の場面（278〜286）。tools/shoot-app.js の --only=frame から動かす。
+// 編集の画面の枠（v2.2.0。左のアイコンの列・アイテム一覧・右のパネルのタブと幅・下の縮小画像）の場面（278〜293）。tools/shoot-app.js の --only=frame から動かす。
 // jsdom では確かめられない、位置に関わる動き（隠れていた所へ置く・固定した時の幅と倍率・境界のドラッグ・並べ替え）を、本物のマウス操作で確かめて OK / NG を出す
 'use strict';
 
 const path = require('path');
 const { pathToFileURL } = require('url');
+const operations = require('./shoot-app-frame-operations');
 
 const PREFS_KEY = 'mockimagemaker.panels.v1';
 const check = (ok, label, detail) => console.log(`${ok ? 'OK' : 'NG'} ${label}`, detail === undefined ? '' : JSON.stringify(detail));
@@ -48,13 +49,14 @@ async function checkItemList(page, shot) {
   const btn = await boxOf(page, '.pal-btn[data-type="number"]');
   await page.mouse.move(...centerOf(btn));
   await page.mouse.down();
-  await page.mouse.move(scr.x + 200, scr.y + 200, { steps: 5 });
-  check(!(await stateOf(page)).list, 'アイテムをドラッグしている間は、一覧を隠す');
+  await page.mouse.move(scr.x + 400, scr.y + 200, { steps: 5 });
+  check(!(await stateOf(page)).list, 'ドラッグでマウスが一覧の外へ出た後は、一覧を隠す');
   await page.mouse.move(scr.x + 30, scr.y + scr.height - 60, { steps: 5 });
   await page.mouse.up();
   const s1 = await stateOf(page);
   const x = await page.evaluate(() => window.__test__.currentPart().x);
-  check(s1.list && s1.parts === s0.parts + 1 && x < 80, '一覧の下になっていた左の列に置き、一覧を戻す', { x });
+  check(!s1.list && s1.parts === s0.parts + 1 && x < 80, '一覧の下になっていた左の列に置き、置いたアイテムと重なる一覧を閉じる', { x });
+  await page.click('[data-action="toggle-item-list"]');
   await page.mouse.click(scr.x + scr.width - 30, scr.y + scr.height - 20);
   check(!(await stateOf(page)).list, '画面設計を押すと、一覧を閉じる');
   await page.click('[data-action="toggle-item-list"]');
@@ -128,7 +130,17 @@ module.exports = async function shootFrame(browser, env) {
     if (w === 1264) {
       await checkItemList(page, shot);
       await checkSidePanel(page, shot);
+      await operations.checkPlaceCancel(page, shot, check);
+      await operations.checkPlacedVisible(page, shot, check);
+      await operations.checkZoomKept(page, check);
+      await operations.checkBands(page, shot, check);
+      await operations.checkKeyFocus(page, check);
+      await operations.checkDiagramTools(page, shot, check);
+    }
+    await operations.checkLongName(page, shot, check, w);
+    if (w === 1264) {
       await checkShots(page, shot);
+      await operations.checkHomeMapTools(page, shot, check);
     }
     await page.close();
   }

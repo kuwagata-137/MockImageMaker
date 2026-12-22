@@ -92,7 +92,7 @@ async function buildSample(page) {
 const launchOptions = () => ({
   headless: true,
   ...(process.env.MIM_CHROME_PATH ? { executablePath: process.env.MIM_CHROME_PATH } : { channel: 'chrome' }),
-  userDataDir: path.join(ROOT, '.devdata', 'chrome-profile'),
+  userDataDir: process.env.MIM_CHROME_PROFILE || path.join(ROOT, '.devdata', 'chrome-profile'), // 2 つ同時に動かす時は、別のフォルダを環境変数で渡す
   args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
 });
 

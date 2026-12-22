@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
 const { bootApp } = require('./harness');
 const { sampleState, STORAGE_KEY, plain, tick } = require('./ai-fixtures');
 
-const PART_ITEMS = ['選んだものをコピーする', '選んだものを複製する', '配置', '選んだものを削除する'];
+const PART_ITEMS = ['選んだものをコピーする', '選んだものを複製する', '配置（2 個以上で使用）', '選んだものを削除する'];
+const GROUP_ITEMS = PART_ITEMS.map((l) => l.replace('（2 個以上で使用）', '')); // 2 個以上を選んでいる時
 const EMPTY_ITEMS = ['コピーしたものを貼り付ける', 'アイテムと吹き出しをすべて選ぶ'];
 
 async function boot(t) {
@@ -51,8 +52,7 @@ test('アイテムの上: 選んでいないアイテムは、選んでからメ
   const e = right(partEl('p2'));
   assert.equal(e.defaultPrevented, true);
   assert.deepEqual([sel(), items()], [['p2'], PART_ITEMS]);
-  assert.equal(item('配置').disabled, true, '1 個では揃えられない');
-  assert.match(item('配置').title, /2 個以上/);
+  assert.equal(item('配置（2 個以上で使用）').disabled, true, '1 個では揃えられない');
   item('選んだものを複製する').click();
   assert.equal(menu(), null, '選ぶと閉じる');
   assert.equal(parts().length, 4);
@@ -69,7 +69,7 @@ test('選んだ複数の 1 つを右クリックすると、選択を保つ。�
   T.ui.sel = [{ k: 'p', id: 'p1' }, { k: 'p', id: 'p3' }];
   T.updateEditor();
   right(partEl('p3'));
-  assert.deepEqual([sel(), items()], [['p1', 'p3'], PART_ITEMS]);
+  assert.deepEqual([sel(), items()], [['p1', 'p3'], GROUP_ITEMS]);
   assert.equal(item('配置').getAttribute('aria-expanded'), 'false');
   item('配置').click();
   assert.equal(item('配置').getAttribute('aria-expanded'), 'true');
@@ -141,7 +141,7 @@ test('キー: メニューキーと Shift+F10 で開く。矢印・Home・End・
   T.updateEditor();
   const before = JSON.stringify(plain(T.currentScreen().parts));
   assert.equal(key('F10', { shiftKey: true }).defaultPrevented, true);
-  assert.deepEqual([items(), focused()], [PART_ITEMS, '選んだものをコピーする']);
+  assert.deepEqual([items(), focused()], [GROUP_ITEMS, '選んだものをコピーする']);
   key('ArrowUp');
   assert.equal(focused(), '選んだものを削除する');
   key('ArrowUp');
@@ -184,7 +184,7 @@ test('前の版を見ている間: コピーと「すべて選ぶ」だけを押
   T.ui.sel = [{ k: 'p', id: 'p1' }, { k: 'p', id: 'p2' }];
   T.updateEditor();
   right(partEl('p1'));
-  assert.deepEqual(PART_ITEMS.map((l) => item(l).disabled), [false, true, true, true]);
+  assert.deepEqual(GROUP_ITEMS.map((l) => item(l).disabled), [false, true, true, true]);
   item('選んだものをコピーする').click();
   right($('#stage .screen'));
   assert.deepEqual(EMPTY_ITEMS.map((l) => item(l).disabled), [true, false]);
@@ -198,4 +198,29 @@ test('右のパネルに入力中の文字は、右クリックした時に保�
   el.value = '取引先コード';
   right(partEl('p2'));
   assert.equal(T.currentDesign().items[0].name, '取引先コード');
+});
+
+test('何もない所の［コピーしたものを貼り付ける］: 右クリックした位置を左上にして貼り付ける。端でははみ出さない位置まで寄せ、いくつかの時は全体の枠の左上を合わせる', async (t) => {
+  const { T, $, right, item, parts } = await boot(t);
+  const zoom = T.ui.zoom;
+  const at = (p) => [p.x, p.y];
+  const paste = (x, y) => { // jsdom では、画面設計の左上がウィンドウの左上になる
+    right($('#stage .screen'), { clientX: x * zoom, clientY: y * zoom });
+    item('コピーしたものを貼り付ける').click();
+    return plain(T.ui.sel.map((s) => parts().find((p) => p.id === s.id)));
+  };
+  T.selectPart('p2');
+  T.runCommand('copyPart');
+  assert.deepEqual(paste(600, 400).map(at), [[600, 400]]);
+  assert.deepEqual(paste(1276, 796).map(at), [[1280 - 320, 800 - 64]], '右下の端');
+  assert.deepEqual(paste(600, 4).map(at), [[600, T.bandHeight(T.currentDesign(), T.currentScreen())]], 'ヘッダーの帯のすぐ下');
+  T.runCommand('pastePart');
+  assert.deepEqual(plain(at(parts().at(-1))), [48, 168], 'Ctrl+V は今までと同じ（元の右下へ 16）');
+  T.ui.sel = [{ k: 'p', id: 'p2' }, { k: 'p', id: 'p3' }];
+  T.runCommand('copyPart');
+  const n = parts().length;
+  assert.deepEqual(paste(240, 480).map(at), [[240, 568], [608, 480]], '間隔は変えない');
+  assert.equal(parts().length, n + 2);
+  T.store.undo();
+  assert.equal(parts().length, n, '1 回で元に戻る');
 });
