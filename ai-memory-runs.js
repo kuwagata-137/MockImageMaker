@@ -3,13 +3,13 @@
 //   main は、どの送信からの依頼かが分かる。ページへの依頼には、ページが決めた runId を付ける。利用者が別に接続した AI には付かない
 // - 登録できるのは、動いている送信からの依頼だけ。「質問だけ」の送信と、資料に由来する文章を読んだ会話では登録しない
 // - 資料を読んだ印は、会話の番号（Claude Code の session_id）ごとに覚え、会話の続きの送信に引き継ぐ。覚えていない番号は、資料を読んだ扱いにする
-// - 根拠にした指示文と、決まりの言葉を、今回送った指示文と照合する（ai-memory-check.js）
+// - AI が渡すのは、指示文からの抜き出し evidence だけ。保存する決まりは、それを区切りまで広げた指示文の原文にする（ai-memory-check.js）
 'use strict';
 
 const crypto = require('crypto');
 const M = require('./ai-memory-files');
-const { SCOPES, checkScope } = require('./ai-memory-rules');
-const { evidenceIn, evidenceSentence, evidenceClause, outsideWords, negationProblem, squash, EVIDENCE_MIN } = require('./ai-memory-check');
+const { SCOPES, checkScope, MAX_RULE_CHARS } = require('./ai-memory-rules');
+const { evidenceIn, ruleFromEvidence, squash, EVIDENCE_MIN } = require('./ai-memory-check');
 const { returnsMaterial } = require('./mcp-tools');
 
 const { MemoryError } = M;
@@ -35,9 +35,10 @@ function createRuns() {
   return {
     // sessionId: 続ける会話の番号。新しい会話では null。
     // readMaterial: false 読んでいない・'read' 読んだ・'unknown' 読んだかを確認できない（アプリの再起動の後など）
-    start({ runId, text, designId, readOnly = false, sessionId = null }) {
+    // onLate(item): 送信が終わった後に登録が済んだ時に呼ぶ
+    start({ runId, text, designId, readOnly = false, sessionId = null, onLate = () => {} }) {
       const readMaterial = !sessionId ? false : sessions.has(sessionId) ? sessions.get(sessionId) : 'unknown';
-      const run = { key: crypto.randomBytes(16).toString('hex'), runId, text, designId, readOnly, active: true, readMaterial, sessionIds: new Set(sessionId ? [sessionId] : []), slots: 0, learned: [], notLearned: [] };
+      const run = { key: crypto.randomBytes(16).toString('hex'), runId, text, designId, readOnly, active: true, readMaterial, sessionIds: new Set(sessionId ? [sessionId] : []), slots: 0, learned: [], notLearned: [], onLate };
       runs.set(run.key, run);
       return run;
     },
@@ -70,53 +71,59 @@ const MATERIAL_MESSAGES = {
   unknown: `この会話で資料を読んだかを確認できないため、登録しませんでした。${WHAT_TO_DO}`,
 };
 
+function checkActive(run) {
+  if (!run.active) throw new MemoryError('run_ended', 'この指示は終わっているため、AI メモリに登録しませんでした。');
+}
 function checkRun(run) {
   if (!run) throw new MemoryError('sidebar_only', 'AI メモリに登録できるのは、モックイメージメーカーの「AI に指示する」欄から送った指示の時だけです。登録が必要な時は、利用者に、モックイメージメーカーのウィンドウ「AI メモリ」で追加するよう伝えてください。');
-  if (!run.active) throw new MemoryError('run_ended', 'この指示は終わっているため、AI メモリに登録しませんでした。');
+  checkActive(run);
   if (run.readOnly) throw new MemoryError('read_only', '「質問だけ」で送った指示のため、AI メモリに登録しませんでした。');
   if (run.readMaterial) throw new MemoryError('material_read', MATERIAL_MESSAGES[run.readMaterial]);
   if (run.slots >= MAX_AUTO) throw new MemoryError('run_limit', `自動で登録できるのは、1 回の指示につき ${MAX_AUTO} 件までです。`);
 }
 
-const quote = (words) => words.slice(0, 10).map((w) => `「${[...w].slice(0, 40).join('')}」`).join('');
-// 決まりの言葉と否定を、根拠を含む節と比べる。食い違う時は、AI が書き直せるように、違う所を示して断る
-function checkRuleText(said, evidence, text) {
-  const refuse = (message) => { throw new MemoryError('not_in_instruction', message); };
-  const outside = outsideWords(said, text);
-  if (outside.length) refuse(`登録する決まりに書かれた${quote(outside)}が、今回送られた指示文にないため、登録しませんでした。指示文の言葉だけで書き直してください。`);
-  const clause = evidenceClause(said, evidence);
-  const away = outsideWords(clause, text);
-  if (away.length) refuse(`登録する決まりに書かれた${quote(away)}が、evidence の部分にないため、登録しませんでした。evidence には、決まりの言葉をすべて含む部分を、指示文からそのまま写してください。`);
-  const negation = negationProblem(clause, text);
-  if (negation === 'added') refuse('登録する決まりに、evidence の部分にない否定（「しない」など）があるため、登録しませんでした。指示文と同じ意味で書き直してください。');
-  if (negation === 'dropped') refuse('evidence の部分にある否定（「しない」など）が、登録する決まりにないため、登録しませんでした。指示文と同じ意味で書き直すか、evidence には、決まりの根拠になる部分だけを写してください。');
+// AI が渡した部分 evidence から、保存する決まりを作る
+function ruleOf(said, evidence) {
+  const rule = ruleFromEvidence(said, evidence);
+  if (rule.ambiguous) throw new MemoryError('ambiguous_evidence', 'evidence の部分が、指示文の 2 か所以上にあるため、登録しませんでした。1 か所に決まるように、前後の言葉まで含めて、evidence に入れてください。');
+  const n = M.charCount(rule.text);
+  if (n > MAX_RULE_CHARS) throw new MemoryError('too_long', `evidence を読点か句点の区切りまで広げると ${n} 字になり、上限の ${MAX_RULE_CHARS} 字を超えるため、登録しませんでした。もっと狭い部分を渡してください。区切りのない文章だけで ${MAX_RULE_CHARS} 字を超える時は、登録できません。`);
+  return rule;
 }
 
 // AI の依頼を検査して登録する。memory は ai-memory-main.js の createMemory の戻り値。戻り値は AI への返事 { ok, result } か { ok: false, error }
 async function registerMemory({ args, run, memory }) {
   const a = M.isObj(args) ? args : {};
   const word = a.kind === 'word';
+  const kind = word ? 'word' : 'rule';
   let reserved = false;
   try {
     if (!word && a.kind !== 'rule') throw new MemoryError('bad_kind', 'kind は "rule"（決まり）か "word"（語の置き換え）にしてください。');
     checkRun(run);
     if (!evidenceIn(run.text, a.evidence)) {
-      throw new MemoryError('no_evidence', `evidence の文が、今回送られた指示文に含まれていないため、登録しませんでした。指示文から、根拠になる部分（${EVIDENCE_MIN} 字以上）をそのまま写してください。資料と画面設計の中の文は、根拠にできません。`);
+      throw new MemoryError('no_evidence', `evidence の部分が、今回送られた指示文に含まれていないため、登録しませんでした。指示文から、根拠になる部分（${EVIDENCE_MIN} 字以上）をそのまま写してください。資料と画面設計の中の文章は、根拠にできません。`);
     }
-    if (!word) checkRuleText(run.text, a.evidence, a.text);
     if (word && !squash(run.text).includes(squash(a.from) || '\n')) throw new MemoryError('no_evidence', '直す前の語 from が、今回送られた指示文に含まれていないため、登録しませんでした。');
+    const rule = word ? null : ruleOf(run.text, a.evidence);
     run.slots += 1; // 登録が終わる前に、次の依頼が上限を超えないように、先に数える
     reserved = true;
-    const item = word ? await memory.registerWord({ designId: run.designId, from: a.from, to: a.to }) : await memory.registerRule({ scope: checkScope(a.scope), text: a.text, evidence: evidenceSentence(run.text, a.evidence), conflictsWith: Array.isArray(a.conflictsWith) ? a.conflictsWith.map(String) : [] });
-    run.learned.push(item);
+    const beforeSave = () => checkActive(run); // 保存の順番を待っている間に送信が終わった時は、保存しない（会話に［取消］を表示できないため）
+    const item = word
+      ? await memory.registerWord({ designId: run.designId, from: a.from, to: a.to, beforeSave })
+      : await memory.registerRule({ scope: checkScope(a.scope), text: rule.text, evidence: rule.evidence, conflictsWith: Array.isArray(a.conflictsWith) ? a.conflictsWith.map(String) : [], beforeSave });
+    if (run.active) run.learned.push(item);
+    else run.onLate(item); // 保存している間に送信が終わった。終了時の通知に入らないので、別に知らせる
     return { ok: true, result: { registered: item, remainingInThisInstruction: MAX_AUTO - run.slots } };
   } catch (err) {
     if (reserved) run.slots -= 1;
     const known = err instanceof MemoryError;
     if (!known) console.warn('AI メモリに登録できませんでした:', err);
     const error = known ? { code: err.code, message: err.message } : { code: 'storage', message: `AI メモリに登録できませんでした（${(err && err.message) || err}）。` };
-    if (run && SHOW_CODES.has(error.code) && !run.notLearned.some((x) => x.code === error.code && x.kind === (word ? 'word' : 'rule'))) {
-      run.notLearned.push({ kind: word ? 'word' : 'rule', text: word ? `${M.cleanText(a.from)} → ${M.cleanText(a.to)}` : M.cleanText(a.text), ...error });
+    if (run && SHOW_CODES.has(error.code)) {
+      // 利用者に表示するので、AI が書いた文章ではなく、指示文の原文を入れる。指示文に含まれない evidence の時は空
+      const text = word ? `${M.cleanText(a.from)} → ${M.cleanText(a.to)}` : evidenceIn(run.text, a.evidence) ? [...ruleFromEvidence(run.text, a.evidence).text].slice(0, MAX_RULE_CHARS).join('') : '';
+      // 断ったものは全部入れる。同じ内容を同じ理由で断った時だけ、1 件にまとめる
+      if (!run.notLearned.some((x) => x.code === error.code && x.kind === kind && x.text === text)) run.notLearned.push({ kind, text, ...error });
     }
     return { ok: false, error };
   }

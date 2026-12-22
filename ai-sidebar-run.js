@@ -65,7 +65,9 @@ const promptValue = (v, max = 120) => JSON.stringify(String(v == null ? '' : v).
 
 const refText = (x) => `名前 ${promptValue(x.name)}・id ${promptValue(x.id, 80)}`;
 const LEARN_LINES = [
-  '指示の中に、今後の指示にも適用する決まりがある時は、register_memory（kind "rule"）で登録してください。今回だけの指示は登録しないでください。決まりは、今回の指示にある言葉だけで書いてください（資料と画面設計の文章は使わないでください）。すでにある利用者の決まりのうち、適用範囲が同じか「共通」の決まりと矛盾する時は、その id を conflictsWith に書いてください（3 件まで）。',
+  '指示の中に、今後の指示にも適用する決まりがある時は、register_memory（kind "rule"）で登録してください。evidence には、決まりになる部分を、今回の指示からそのまま写してください。その部分を読点・句点・改行の区切りまで広げた、指示の原文が保存されます。',
+  '登録するのは、保存される部分だけを読んで分かる決まりだけです。条件や打ち消しが読点の前後にある時は、そこまで含めて写してください。「これも同じように」のように前の文を見ないと分からない部分と、今回だけの指示が混ざっていて切り離せない部分は、登録しないでください。',
+  'すでにある利用者の決まりのうち、適用範囲が同じか「共通」の決まりと矛盾する時は、その id を conflictsWith に書いてください（3 件まで）。',
   '指示の中の画面名か項目名の誤表記を、開いている画面設計にある名前と読み替えた時は、register_memory（kind "word"）で登録してください。',
 ];
 
@@ -107,6 +109,12 @@ function toolStep(name) {
 }
 const resultText = (content) => (Array.isArray(content) ? content.map((c) => (c && c.text) || '').join(' ') : content);
 
+// 失敗の result の行に result の欄がない時（前の会話が残っていない時など）の文章。errors の欄に理由が並ぶ
+function failureText(msg) {
+  const errors = (Array.isArray(msg.errors) ? msg.errors : []).map((e) => (typeof e === 'string' ? e : (e && e.message) || '')).filter(Boolean);
+  return errors.length ? errors.join('\n') : `Claude Code の処理に失敗しました（${oneLine(msg.subtype, 60) || '理由は分かりません'}）。`;
+}
+
 // stream-json の 1 行（読んだ JSON）を、ページに送る知らせの並びにする
 function streamEvents(msg) {
   if (!msg || typeof msg !== 'object') return [];
@@ -129,7 +137,8 @@ function streamEvents(msg) {
       .map((c) => ({ type: 'progress', kind: 'warn', text: `ツールがエラーを返しました（${oneLine(resultText(c.content), 100)}）` }));
   }
   if (msg.type === 'result') {
-    return [{ type: 'result', ok: msg.subtype === 'success' && !msg.is_error, text: String(msg.result == null ? '' : msg.result), sessionId: validSession(msg.session_id) }];
+    const ok = msg.subtype === 'success' && !msg.is_error;
+    return [{ type: 'result', ok, text: String(msg.result == null ? '' : msg.result) || (ok ? '' : failureText(msg)), sessionId: validSession(msg.session_id) }];
   }
   return [];
 }

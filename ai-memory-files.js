@@ -20,6 +20,7 @@ const BUSY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const BUSY_WAITS = [50, 100, 200, 400, 800, 1600]; // ほかのアプリ（ウイルス対策など）が一瞬ファイルを開いている時のやり直し（合わせて約 3 秒）
 const LOCK_FILE = '.lock';
 const LOCK = { retryMs: 50, staleMs: 15000, waitMs: 30000, busyMs: 3000 }; // 15 秒変わらない印は、書いている途中で止まったものとみなす
+const READ_WAITS = [50, 100, 200, 400]; // 読む時のやり直し（合わせて約 0.8 秒。送信の前に読むので、書く時より短くする）
 const READ_AT_ONCE = 32;
 
 class MemoryError extends Error {
@@ -29,13 +30,13 @@ class MemoryError extends Error {
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function retryBusy(fn) {
+async function retryBusy(fn, waits = BUSY_WAITS) {
   for (let i = 0; ; i += 1) {
     try {
       return await fn();
     } catch (err) {
-      if (!BUSY_CODES.has(err && err.code) || i >= BUSY_WAITS.length) throw err;
-      await sleep(BUSY_WAITS[i]);
+      if (!BUSY_CODES.has(err && err.code) || i >= waits.length) throw err;
+      await sleep(waits[i]);
     }
   }
 }
@@ -75,28 +76,34 @@ async function listIds(dir, prefix) {
 }
 
 // 1 件を読む。parse(中身, id) は、形が正しければ記録、違えば null を返す。
-// 戻り値 { record, mtimeMs }。record が null の時は読めないファイル。ファイルがなければ null
+// 戻り値 { record, mtimeMs, opened }。record が null の時は読めないファイルで、opened は、ファイルを開けたか（開けたのに読めないのは、内容が壊れている時）。ファイルがなければ null
 async function readRecord(dir, id, parse) {
   const file = recordFile(dir, id);
   try {
-    const { mtimeMs } = await fsp.stat(file);
-    return { record: parse(JSON.parse(await fsp.readFile(file, 'utf8')), id), mtimeMs };
+    const { mtimeMs } = await retryBusy(() => fsp.stat(file), READ_WAITS);
+    const body = await retryBusy(() => fsp.readFile(file, 'utf8'), READ_WAITS);
+    try {
+      return { record: parse(JSON.parse(body), id), mtimeMs, opened: true };
+    } catch (_) {
+      return { record: null, mtimeMs, opened: true };
+    }
   } catch (err) {
     if (err.code === 'ENOENT') return null;
-    return { record: null, mtimeMs: null };
+    return { record: null, mtimeMs: null, opened: false };
   }
 }
 
-// ids を読む。戻り値 { records, broken: 読めないファイルの数 }
+// ids を読む。戻り値 { records, broken: 読めないファイルの並び [{ id, opened }] }
 async function readRecords(dir, ids, parse) {
   const records = [];
-  let broken = 0;
+  const broken = [];
   for (let i = 0; i < ids.length; i += READ_AT_ONCE) {
-    const got = await Promise.all(ids.slice(i, i + READ_AT_ONCE).map((id) => readRecord(dir, id, parse)));
-    for (const r of got) {
+    const some = ids.slice(i, i + READ_AT_ONCE);
+    const got = await Promise.all(some.map((id) => readRecord(dir, id, parse)));
+    got.forEach((r, k) => {
       if (r && r.record) records.push(r.record);
-      else if (r) broken += 1;
-    }
+      else if (r) broken.push({ id: some[k], opened: r.opened });
+    });
   }
   return { records, broken };
 }
@@ -171,9 +178,12 @@ async function withLock(dir, task, opts = {}) {
       since = Date.now();
     }
     if (now !== null && (ownerGone(now) || Date.now() - since > o.staleMs)) {
-      await fsp.unlink(file).catch(() => {});
-      seen = null;
-      continue;
+      const gone = await fsp.unlink(file).then(() => true, (err) => err.code === 'ENOENT');
+      if (gone) {
+        seen = null;
+        continue;
+      }
+      // 印を削除できない時は、待つ上限を確かめ、少し待ってからやり直す
     }
     if (Date.now() - t0 > o.waitMs) throw new MemoryError('busy', 'ほかのパソコンが AI メモリを保存しています。少し待ってから、もう一度操作してください。');
     await sleep(o.retryMs);

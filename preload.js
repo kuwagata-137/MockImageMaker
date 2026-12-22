@@ -80,7 +80,8 @@ contextBridge.exposeInMainWorld('aiAPI', {
 // 今までの説明文ルールの追加ルール（writing-rules.json）は、適用範囲「説明文」の決まりとして取り込む
 contextBridge.exposeInMainWorld('aiMemoryAPI', {
   // 決まりの一覧。戻り値は { ok, rules: [{ id, scope, scopeLabel, text, origin, createdAt, lastUsedAt, enabled, author, evidence, rev, status, suspendedBy }],
-  // evidence は、自動で登録した時に根拠にした指示文の抜粋（200 字まで。手入力と、前の版で登録した決まりは空の文字）。
+  // text は、自動で登録した決まりでは指示文の原文。evidence は、text を含む一文（200 字まで。手入力の決まりは空の文字）。
+  // brokenFiles: [{ id, file, removable }]（読めない決まりのファイル。removable が true の時は removeBroken で削除できる）, brokenWritingFile: 読めない追加ルールのファイルの名前か null,
   // conflicts: [{ newer: { id, scope, scopeLabel, text }, older }], broken: 読めないファイルの数, notice, limits: { rules, ruleChars }, scopes: [{ id, label }] }
   list: () => ipcRenderer.invoke('aiMemory:list', {}),
   // 決まりを手入力で追加する { scope, text }。修正する { id, rev, scope?, text? }。有効か無効にする { id, rev?, enabled }。削除する { id, rev? }
@@ -88,6 +89,7 @@ contextBridge.exposeInMainWorld('aiMemoryAPI', {
   update: (req) => ipcRenderer.invoke('aiMemory:update', req),
   setEnabled: (req) => ipcRenderer.invoke('aiMemory:setEnabled', req),
   remove: (req) => ipcRenderer.invoke('aiMemory:remove', req),
+  removeBroken: (id) => ipcRenderer.invoke('aiMemory:removeBroken', { id }), // 読めない決まりのファイルを削除する。読める決まりは削除しない
   // 会話の「学習した内容」の［取消］。自動で登録した決まりか語の置き換えの id を渡す
   undo: (id) => ipcRenderer.invoke('aiMemory:undo', { id }),
   // 矛盾する決まりの、残す方を選ぶ { id: 新しい方, otherId: 古い方, keep: 'new' | 'old' | 'both' }。残さない方は無効にする

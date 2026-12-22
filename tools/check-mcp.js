@@ -260,7 +260,7 @@ async function phaseA() {
   check(`A. 道具は ${TOOL_COUNT} 個（第 8 段階の edit_process・get_flow・get_view_image と、第 9 段階のシステムの 7 個・資料の 3 個、第 10 段階の設計ノートの 3 個・説明書の 1 個、第 11 段階の MPD への出力の 1 個、第 13 段階の kintone のアプリの形の 1 個、v2.1.0 段階 D の操作確認用 HTML の 1 個、v2.2.0 の AI メモリの 1 個を含む）`,
     tl.tools.length === TOOL_COUNT && NEW_TOOLS.every((n) => tl.tools.some((x) => x.name === n)), `${tl.tools.length} 個`);
   // AI メモリ（v2.2.0 段階 6）: サイドバー以外からの接続では登録できない（main が断る）。利用者の決まりは read_guide の "memory" で読める
-  const rm = await client.callTool({ name: 'register_memory', arguments: { kind: 'rule', scope: 'common', text: '架空の決まり', evidence: '架空の決まり' } });
+  const rm = await client.callTool({ name: 'register_memory', arguments: { kind: 'rule', scope: 'common', evidence: '架空の決まり' } });
   const mg = await client.callTool({ name: 'read_guide', arguments: { topic: 'memory' } });
   check('A. サイドバー以外からの接続では register_memory を断り、read_guide の "memory" は読める（v2.2.0 段階 6）',
     rm.isError === true && /"code":"sidebar_only"/.test(rm.content[0].text) && /^# 利用者の決まり（AI メモリ）/.test(mg.content[0].text), rm.content[0].text.split('\n')[0]);

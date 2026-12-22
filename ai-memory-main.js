@@ -1,11 +1,13 @@
 // ai-memory-main.js — AI メモリ（v2.2.0 段階 6）の main の側。保存（ai-memory-rules.js・ai-memory-words.js）と、ページへの受け口をつなぐ
 // 書き込みは 1 つずつ行う（このプロセスの中は列に並べ、ほかのパソコンとは .lock で順番を待つ）。
 // IPC（preload.js の aiMemoryAPI）。どれも例外を投げず、{ ok: true, … } か { ok: false, error: { code, message } } を返す。引数はここで検査する:
-//  - aiMemory:list {}                                → { ok, rules, conflicts, broken, limits, scopes, notice }
+//  - aiMemory:list {}                                → { ok, rules, conflicts, broken, brokenFiles, brokenWritingFile, limits, scopes, notice }
+//      brokenFiles は読めない決まりのファイル [{ id, file, removable }]、brokenWritingFile は読めない追加ルールのファイルの名前か null
 //  - aiMemory:add { scope, text }                    → { ok, id }
 //  - aiMemory:update { id, rev, scope?, text? }      → { ok }
 //  - aiMemory:setEnabled { id, rev?, enabled }       → { ok }
 //  - aiMemory:remove { id, rev? }                    → { ok }
+//  - aiMemory:removeBroken { id }                   → { ok }（読めない決まりのファイルを削除する。読める決まりは削除しない）
 //  - aiMemory:undo { id }                            → { ok, already? }（会話の［取消］。自動で登録した決まりと語の置き換え）
 //  - aiMemory:resolve { id, otherId, keep }          → { ok }（keep: 'new'・'old'・'both'）
 //  - aiMemory:words { designId }                     → { ok, words, limits }
@@ -18,7 +20,8 @@ const path = require('path');
 const fsp = require('fs').promises;
 const M = require('./ai-memory-files');
 const { createRules, activeRules, SCOPES, MAX_RULES, MAX_RULE_CHARS } = require('./ai-memory-rules');
-const { createWords, isDesignId, MAX_WORDS, MAX_WORD_CHARS } = require('./ai-memory-words');
+const { createWords, wordsInText, isDesignId, MAX_WORDS, MAX_WORD_CHARS } = require('./ai-memory-words');
+const { WRITING_RULES_FILE } = require('./mcp-writing-rules');
 
 const { MemoryError } = M;
 const STATE_FILE_NAME = 'designs.json'; // storage.js と同じ
@@ -63,8 +66,13 @@ function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}
   }
   const rules = createRules({ dataDir, run, now });
   const words = createWords({ dataDir, run, now });
+  // 保存した後の通知に失敗しても、保存は済んでいるので、失敗として扱わない
   const changed = (kind) => (value) => {
-    onChange(kind);
+    try {
+      onChange(kind);
+    } catch (err) {
+      console.warn('AI メモリの変更を画面に通知できませんでした:', err);
+    }
     return value;
   };
   const designNames = async (designId) => {
@@ -97,17 +105,19 @@ function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}
     }));
     // 両方が有効な間だけ、矛盾として並べる
     const conflicts = got.rules.filter((r) => r.enabled).flatMap((r) => r.conflictsWith.map((id) => byId.get(id)).filter((o) => o && o.enabled).map((o) => ({ newer: short(r), older: short(o) })));
-    return { rules: view, conflicts, broken: got.broken, notice };
+    const brokenFiles = got.broken.map(({ id, opened }) => ({ id, file: `${id}.json`, removable: opened }));
+    return { rules: view, conflicts, broken: brokenFiles.length, brokenFiles, brokenWritingFile: rules.writingBroken() ? WRITING_RULES_FILE : null, notice };
   }
 
   return {
     list,
     ensureImported,
     designNames,
-    add: async (o) => changed('rules')(await rules.add({ ...o, origin: 'manual', author: M.userName() })),
+    add: async (o) => changed('rules')(await rules.add({ ...o, origin: 'manual', author: M.userName() })).rule,
     update: async (o) => changed('rules')(await rules.update(o)),
     setEnabled: async (o) => changed('rules')(await rules.setEnabled(o)),
     remove: async (o) => changed('rules')(await rules.remove(o)),
+    removeBroken: async (o) => changed('rules')(await rules.removeBroken(o)),
     resolve: async (o) => changed('rules')(await rules.resolve(o)),
     touch: async (ids) => (ids.length ? changed('rules')(await rules.touch(ids)) : undefined),
     words: (designId) => words.list(designId),
@@ -115,25 +125,30 @@ function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}
     removeWord: async (o) => changed('words')(await words.remove(o)),
 
     // AI からの登録（ai-memory-runs.js の registerMemory が検査した後に呼ぶ）。戻り値は、会話の「学習した内容」に並べる 1 件
-    registerRule: async ({ scope, text, evidence, conflictsWith }) => {
-      const rule = changed('rules')(await rules.add({ scope, text, evidence, conflictsWith, origin: 'auto', author: M.userName() }));
-      const all = (await rules.read()).rules;
-      return { kind: 'rule', ...short(rule), evidence: rule.evidence, conflicts: all.filter((r) => rule.conflictsWith.includes(r.id) && r.enabled).map(short) };
+    registerRule: async ({ scope, text, evidence, conflictsWith, beforeSave }) => {
+      const { rule, conflicts } = changed('rules')(await rules.add({ scope, text, evidence, conflictsWith, beforeSave, origin: 'auto', author: M.userName() }));
+      return { kind: 'rule', ...short(rule), evidence: rule.evidence, conflicts: conflicts.map(short) };
     },
-    registerWord: async ({ designId, from, to }) => {
-      const word = changed('words')(await words.add({ designId, from, to, origin: 'auto', author: M.userName(), names: await designNames(designId) }));
+    registerWord: async ({ designId, from, to, beforeSave }) => {
+      const word = changed('words')(await words.add({ designId, from, to, beforeSave, origin: 'auto', author: M.userName(), names: await designNames(designId) }));
       return { kind: 'word', id: word.id, from: word.from, to: word.to };
     },
 
-    // 指示文に添えるもの: 適用する決まりの全部と、指示文に出てくる語の置き換え（画面設計に同じ名前がある語は除く）
+    // 指示文に添えるもの: 適用する決まりの全部と、指示文に出てくる語の置き換え。添えられなかったものがある時は、理由を warning に入れる
     async forPrompt({ designId, text }) {
       await checkFolder();
-      await ensureImported();
-      const { active } = activeRules((await rules.read()).rules);
-      const body = M.cleanText(text);
-      const hit = (await words.list(designId)).filter((w) => body.includes(w.from));
+      const notice = await ensureImported();
+      const got = await rules.read();
+      const { active } = activeRules(got.rules);
+      const hit = (await words.list(designId)).filter((w) => M.cleanText(text).includes(w.from));
       const names = hit.length ? await designNames(designId) : null;
-      return { rules: active, words: names ? hit.filter((w) => !names.has(w.from)) : hit };
+      const warning = [
+        notice,
+        got.broken.length ? `AI メモリの決まりのうち ${got.broken.length} 件を読めないため、添えずに送信しました。ウィンドウ「AI メモリ」で確認してください。` : '',
+        rules.writingBroken() ? `説明文ルールの追加ルールのファイル（${WRITING_RULES_FILE}）を読めないため、添えずに送信しました。` : '',
+        hit.length && !names ? '画面設計の画面名と項目名を確認できないため、語の置き換えを添えずに送信しました。' : '',
+      ].filter(Boolean).join('');
+      return { rules: active, words: names ? wordsInText(hit, text, names) : [], ...(warning ? { warning } : {}) };
     },
 
     // データの保存先を変えている間は、書き込みを断る（main.js が storage の freeze と一緒に呼ぶ）
@@ -172,6 +187,7 @@ function initAiMemory({ ipcMain, memory }) {
   handle('update', (q) => memory.update({ id: need.rule(q.id), rev: need.rev(q.rev), scope: maybe(need.text, q.scope), text: maybe(need.text, q.text) }).then(done));
   handle('setEnabled', (q) => memory.setEnabled({ id: need.rule(q.id), rev: maybe(need.rev, q.rev), enabled: need.bool(q.enabled) }).then(done));
   handle('remove', (q) => memory.remove({ id: need.rule(q.id), rev: maybe(need.rev, q.rev) }).then(done));
+  handle('removeBroken', (q) => memory.removeBroken({ id: need.rule(q.id) }).then(done));
   handle('undo', async (q) => {
     const isWord = M.isId('w', q.id);
     const id = isWord ? q.id : need.rule(q.id);

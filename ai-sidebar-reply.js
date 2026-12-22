@@ -1,6 +1,6 @@
 // ai-sidebar-reply.js — AI サイドバー（v2.2.0 段階 6）: AI の返事の最後にある決まった形の JSON（使った決まりの id と、指示ごとの対応）を取り出す
 // 形: ```json {"mockimagemaker_report":{"usedMemory":["m…"],"results":[{"instruction":"…","status":"done","note":"…"}]}} ```
-// 読めない時は、返事の文章をそのまま返す（report は null）。読めた時は、JSON の部分を返事の文章から取り除く。
+// 読めない時は、report を null にする。どちらの時も、JSON の部分を返事の文章から取り除く。
 'use strict';
 
 const { cleanText, isObj } = require('./ai-memory-files');
@@ -41,23 +41,42 @@ function objectEnd(text, start) {
 const clip = (v) => [...cleanText(v)].slice(0, RESULT_CHARS).join('');
 const statusOf = (v) => (Object.hasOwn(STATUSES, String(v)) ? v : Object.keys(STATUSES).find((k) => STATUSES[k] === v) || null);
 
+const PARTIAL_RE = /\{\s*"mockimagemaker_[^"]*$/; // 名前の途中で切れた JSON
+
+// text の start から始まる JSON を取り除く。閉じていない時は、```json の欄の終わりか、返事の終わりまでを取り除く
+function cutReport(text, start) {
+  const end = objectEnd(text, start);
+  const fence = end < 0 ? text.indexOf('\n```', start) : -1;
+  const next = end >= 0 ? end : fence >= 0 ? fence + 1 : text.length;
+  const before = text.slice(0, start).replace(FENCE_BEFORE, '').trimEnd();
+  const after = text.slice(next).replace(/^\s*`{3,}/, '').trim();
+  return [before, after].filter(Boolean).join('\n\n');
+}
+function parseReport(text, start) {
+  try {
+    const body = JSON.parse(text.slice(start, objectEnd(text, start)))[REPORT_KEY];
+    return isObj(body) ? body : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 // 戻り値 { text: 表示する返事の文章, report: { usedMemory: [id], results: [{ instruction, status, statusLabel, note }] } か null }
 function splitReport(reply) {
-  const raw = String(reply == null ? '' : reply);
-  const starts = [...raw.matchAll(START_RE)];
-  if (!starts.length) return { text: raw, report: null };
-  const start = starts.at(-1).index;
-  const end = objectEnd(raw, start);
+  let text = String(reply == null ? '' : reply);
   let body = null;
-  try {
-    body = JSON.parse(raw.slice(start, end))[REPORT_KEY];
-  } catch (_) { /* 下で、読めない時として扱う */ }
-  if (end < 0 || !isObj(body)) return { text: raw, report: null };
-  const before = raw.slice(0, start).replace(FENCE_BEFORE, '').trimEnd();
-  const after = raw.slice(end).replace(/^\s*`{3,}/, '').trim();
+  const starts = [...text.matchAll(START_RE)].map((m) => m.index);
+  const partial = text.search(PARTIAL_RE);
+  if (partial >= 0) starts.push(partial);
+  // 後ろから順に取り除き、読めたもののうち最後の 1 つを使う
+  for (const start of starts.reverse()) {
+    body = body || parseReport(text, start);
+    text = cutReport(text, start);
+  }
+  if (!body) return { text, report: null };
   const list = (v) => (Array.isArray(v) ? v : []);
   return {
-    text: [before, after].filter(Boolean).join('\n\n'),
+    text,
     report: {
       usedMemory: [...new Set(list(body.usedMemory).filter((x) => typeof x === 'string'))],
       results: list(body.results).filter((r) => isObj(r) && statusOf(r.status) && clip(r.instruction)).slice(0, MAX_RESULTS)

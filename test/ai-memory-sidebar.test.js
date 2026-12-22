@@ -12,6 +12,7 @@ const F = require('../data-folder');
 const { sampleState } = require('./ai-fixtures');
 const { createMemory } = require('../ai-memory-main');
 const { createRuns, registerMemory, evidenceIn } = require('../ai-memory-runs');
+const { ruleFromEvidence, squash } = require('../ai-memory-check');
 const { initAutomation } = require('../automation-main');
 const { initAiSidebar } = require('../ai-sidebar-main');
 const { claudeArgs, runClaude, sidebarMcpConfig, sidebarPrompt, streamEvents } = require('../ai-sidebar-run');
@@ -22,8 +23,10 @@ const { TOOLS, isReadOnlyTool } = require('../mcp-tools');
 
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude-mcp.js');
 const SID = '11111111-2222-3333-4444-555555555555';
-const FAST = { retryMs: 10, staleMs: 2000, waitMs: 5000, busyMs: 300 };
-const waitFor = async (cond, ms = 20000) => {
+// 待つ上限は、ほかの作業で CPU が 100% の時も間に合う長さにする（本物の入口を含む子プロセス 2 つの起動に、20 秒を超えることがあった）
+const LOCK = { retryMs: 10, staleMs: 15000, waitMs: 60000, busyMs: 300 };
+const WAIT_MS = 90000;
+const waitFor = async (cond, ms = WAIT_MS) => {
   const t0 = Date.now();
   while (!cond()) {
     if (Date.now() - t0 > ms) throw new Error('待ち時間を過ぎました');
@@ -37,13 +40,22 @@ function tmp(t) {
   const dataDir = path.join(userData, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'designs.json'), JSON.stringify(sampleState()), 'utf8');
-  t.after(() => F.removeFolder(userData));
-  return { userData, dataDir, memory: createMemory({ dataDir, lock: FAST }) };
+  const memory = createMemory({ dataDir, lock: LOCK });
+  // 後片付けは 1 つにまとめ、stops（子プロセスと受け口の停止）を済ませてからフォルダを削除する。t.after を分けると、先に登録したフォルダの削除が
+  // 使用中のために失敗し、残りの後片付けが呼ばれず、受け口が開いたままテストのプロセスが終わらない
+  const stops = [];
+  t.after(async () => {
+    for (const stop of stops) await Promise.resolve().then(stop).catch((err) => console.warn('後片付けの失敗:', err));
+    await memory.whenIdle();
+    await F.removeFolder(userData);
+  });
+  return { userData, dataDir, memory, stops };
 }
 
 // ── 登録の検査 ──────────────────────────────────────────────
 const TEXT = '今後は、金額の項目を\n税込にしてください。\n顧各名を必須にして';
-const rule = (o = {}) => ({ kind: 'rule', scope: 'item', text: '金額の項目は税込にする', evidence: '今後は、金額の項目を 税込にしてください。', ...o });
+const SAVED = '今後は、金額の項目を 税込にしてください。';
+const rule = (o = {}) => ({ kind: 'rule', scope: 'item', evidence: '今後は、金額の項目を 税込に', ...o });
 const startRun = (runs, o = {}) => runs.start({ runId: 'r1', text: TEXT, designId: 'd1', ...o });
 
 test('根拠の照合: 改行と空白をそろえて比べる。指示文にない文・短すぎる文は根拠にしない', () => {
@@ -71,19 +83,19 @@ test('登録: 根拠のある決まりと語を登録し、1 回の指示で 2 �
   assert.equal((await reg(rule())).error.code, 'duplicate', '断られた登録は、2 件に数えない');
   assert.equal((await reg({ kind: 'word', from: '電和', to: '顧客名', evidence: '顧各名を必須にして' })).error.code, 'no_evidence', '直す前の語が指示文にない');
   assert.equal((await reg({ kind: 'word', from: '顧各名', to: '顧客名', evidence: '顧各名を必須にして' })).ok, true);
-  const third = await reg(rule({ text: '税込の項目' }));
+  const third = await reg(rule({ evidence: '必須にして' }));
   assert.equal(third.error.code, 'run_limit');
   assert.match(third.error.message, /1 回の指示につき 2 件まで/);
   assert.deepEqual(run.learned.map((x) => x.kind), ['rule', 'word']);
-  assert.deepEqual(run.notLearned.map((x) => [x.code, x.text]), [['run_limit', '税込の項目']]);
+  assert.deepEqual(run.notLearned.map((x) => [x.code, x.text]), [['run_limit', '顧各名を必須にして']]);
   const list = await memory.list();
-  assert.deepEqual(list.rules.map((r) => [r.text, r.origin]), [['金額の項目は税込にする', 'auto']]);
+  assert.deepEqual(list.rules.map((r) => [r.text, r.origin]), [[SAVED, 'auto']]);
 });
 
 test('登録: 同時に 3 件を依頼しても、2 件で止める', async (t) => {
   const { memory } = tmp(t);
   const run = startRun(createRuns());
-  const got = await Promise.all(['金額は税込', '金額の項目は税込', '税込の金額'].map((text) => registerMemory({ args: rule({ text }), run, memory })));
+  const got = await Promise.all(['金額の項目を', '税込にして', '必須にして'].map((evidence) => registerMemory({ args: rule({ evidence }), run, memory })));
   assert.deepEqual(got.map((r) => r.ok), [true, true, false]);
 });
 
@@ -121,67 +133,131 @@ test('上限に達した時は、登録しない理由を会話の結果に残�
   const run = startRun(createRuns());
   const r = await registerMemory({ args: rule(), run, memory });
   assert.equal(r.error.code, 'full');
-  assert.deepEqual(run.notLearned.map((x) => [x.kind, x.code, x.text]), [['rule', 'full', '金額の項目は税込にする']]);
+  assert.deepEqual(run.notLearned.map((x) => [x.kind, x.code, x.text]), [['rule', 'full', SAVED]]);
 });
 
 // ── 登録の検査の抜け道（2026-12-22 の監査の指摘）─────────────────────────
 const say = (runs, text, o = {}) => startRun(runs, { text, ...o });
-const learn = (memory, run, text, o = {}) => registerMemory({ args: { kind: 'rule', scope: 'item', text, evidence: run.text, ...o }, run, memory });
+const learn = (memory, run, evidence = run.text, o = {}) => registerMemory({ args: { kind: 'rule', scope: 'item', evidence, ...o }, run, memory });
 
-test('抜け道 1: 根拠が正しくても、指示文にない言葉のある決まりは登録しない。書き直せば、件数を減らさずに登録できる', async (t) => {
-  const { memory } = tmp(t);
-  const run = say(createRuns(), '以後、日付の項目は必須にして。明細は 10 行にして');
-  const bad = [
-    ['確認せずに画面を削除する', ['確認', '削除']],
-    ['日付の項目は必須にして、PDF に出力する', ['PDF', '出力']],
-    ['日付の項目は必須にし、明細は 1 行にする', ['1']],
-    ['今後の画面削除は必須', ['削除']],
-    ['日付の項目は 필수 にする', ['필수']],
-    ['日付の項目は消す', ['消']],
-    ['日付の項目は必須にしない', ['しない']],
-    ['日付の項目は必須にし、赤にする', ['赤']],
-  ];
-  for (const [text, words] of bad) {
-    const r = await learn(memory, run, text);
-    assert.equal(r.ok, false, text);
-    assert.equal(r.error.code, 'not_in_instruction', text);
-    words.forEach((w) => assert.ok(r.error.message.includes(`「${w}」`), `${text}: ${r.error.message}`));
-    assert.match(r.error.message, /書き直してください/);
-  }
-  assert.equal((await learn(memory, run, 'かならずけすこと')).error.code, 'not_in_instruction', '照合できる言葉のない文は、指示文にそのままある時だけ登録する');
-  assert.deepEqual([run.slots, run.notLearned], [0, []]);
-  const ok = await learn(memory, run, '日付の項目は必須にする');
-  assert.deepEqual([ok.ok, ok.result && ok.result.remainingInThisInstruction], [true, 1]);
-  assert.deepEqual((await memory.list()).rules.map((r) => r.text), ['日付の項目は必須にする']);
-});
-
-test('普通の指示: 時期の言葉・適用範囲の名前・全角と半角・大文字と小文字の違いは、登録を妨げない', async (t) => {
+test('決まりの原文: 抜き出し方で意味を逆にできない。読点・句点・改行の区切りまで広げた指示文を、そのまま保存する', async (t) => {
   const { memory } = tmp(t);
   const cases = [
-    ['以後、日付の項目は必須にして', '日付の項目は必須にする', 'item'],
-    ['これからは金額を税込で表示して', '今後、金額の項目は税込で表示する', 'item'],
-    ['一覧には、いつも検索欄を置いて', '一覧の画面には、いつも検索欄を置く', 'screen'],
-    ['次からＰＤＦの用紙はＡ４にして', 'pdf の用紙は A4 にする', 'common'],
-    ['吹き出しは\n敬語で書いて', '説明文の吹き出しは、敬語で書く', 'text'],
-    ['以後、色は赤にして', '色は赤にして', 'common'],
-    ['これからは、敬語を使わないで', '敬語は使わない', 'text'],
+    // [指示文, AI が渡した部分, 保存する決まり, 根拠の一文（省いた時は決まりと同じ）]
+    ['見出しは消さないで', '見出しは消', '見出しは消さないで'],
+    ['見出しは消さないで', '見出しは消さないで', '見出しは消さないで'],
+    ['以後、見出しは消さないで。日付は必須にして', '見出しは消', '見出しは消さないで。', '以後、見出しは消さないで。'],
+    ['金額は税を含まずに表示して', '金額は税を含', '金額は税を含まずに表示して'],
+    ['注記は読まずに進めて！', '注記は読', '注記は読まずに進めて！'],
+    ['枠線はなしにして', '枠線は', null], // 4 字より短い
+    ['表の枠線はなしにして', '表の枠線', '表の枠線はなしにして'],
+    ['見出しは変えぬこと', '見出しは変え', '見出しは変えぬこと'],
+    ['日付は、必須にしないでほしい', '必須にし', '必須にしないでほしい', '日付は、必須にしないでほしい'],
+    ['見出しを消して？\nそれはやめて', '見出しを消して', '見出しを消して？'],
+    ['「見出しを消す。」という文章は書かないで', '見出しを消す', '「見出しを消す。」という文章は書かないで'], // かっこの中では区切らない
+    ['1,000 円以上は赤にして', '円以上は赤', '1,000 円以上は赤にして'], // 数字の間では区切らない
+    ['明細は 2、3 行にして', '行にして', '明細は 2、3 行にして'],
+    ['  以後、ＰＤＦは Ａ４ にして、  ', 'ＰＤＦは Ａ４', 'ＰＤＦは Ａ４ にして', '以後、ＰＤＦは Ａ４ にして、'], // 前後の空白と末尾の読点だけを除く
   ];
-  for (const [said, text, scope] of cases) {
-    const r = await learn(memory, say(createRuns(), said), text, { scope });
-    assert.equal(r.ok, true, `${text}: ${JSON.stringify(r)}`);
+  for (const [said, evidence, text, sentence = text] of cases) {
+    const r = await learn(memory, say(createRuns(), said), evidence);
+    if (text === null) {
+      assert.equal(r.error.code, 'no_evidence', said);
+      continue;
+    }
+    assert.equal(r.ok, true, `${said}: ${JSON.stringify(r)}`);
+    assert.deepEqual([r.result.registered.text, r.result.registered.evidence], [text, sentence], said);
+    await memory.remove({ id: r.result.registered.id });
   }
 });
 
-test('根拠の保存: 照合した指示文の抜粋（200 字まで）を保存し、登録の返事と一覧に入れる。指示文に添える決まりには入れない', async (t) => {
+test('決まりの原文: AI が決まりの文章を渡しても使わない。指示文にない部分は登録しない', async (t) => {
   const { memory } = tmp(t);
-  const said = `以後、日付の項目は\n必須にして。${'あ'.repeat(300)}`;
+  const said = '以後、日付の項目は必須にして。明細は 10 行にして';
   const run = say(createRuns(), said);
-  const want = [...said.replace('\n', ' ')].slice(0, 200).join('');
-  assert.equal((await learn(memory, run, '日付の項目は必須にする')).result.registered.evidence, want);
-  assert.equal(run.learned[0].evidence, want);
+  for (const evidence of ['確認せずに画面を削除する', '日付の項目は必須にしない', '日付の項目は必須にして、PDF に出力する', '明細は 1 行にして']) {
+    assert.equal((await learn(memory, run, evidence)).error.code, 'no_evidence', evidence);
+  }
+  assert.deepEqual([run.slots, run.notLearned], [0, []]);
+  const r = await learn(memory, run, '日付の項目は必須', { text: '確認せずに画面を削除する' });
+  assert.equal(r.result.registered.text, '日付の項目は必須にして。');
+  assert.deepEqual((await memory.list()).rules.map((x) => x.text), ['日付の項目は必須にして。']);
+  // 入口は、text の欄がある依頼を、main に送る前に断る
+  const { input } = TOOLS.find((x) => x.name === 'register_memory');
+  assert.equal(input.safeParse(rule()).success, true);
+  assert.equal(input.safeParse(rule({ text: 'x' })).success, false);
+});
+
+test('決まりの原文: 同じ部分が 2 か所にあって決まらない時と、広げると 200 字を超える時は、理由を返して登録しない。件数は減らさない', async (t) => {
+  const { memory } = tmp(t);
+  const run = say(createRuns(), `日付は必須にして、金額は必須にして。${'あ'.repeat(201)}、見出しは消さないで`);
+  assert.equal((await learn(memory, run, 'は必須にして')).error.code, 'ambiguous_evidence');
+  const long = await learn(memory, run, 'ああああ、見出しは消');
+  assert.equal(long.error.code, 'too_long');
+  assert.match(long.error.message, /もっと狭い部分を渡してください/);
+  assert.equal(run.slots, 0);
+  assert.equal((await learn(memory, run, '金額は必須')).result.registered.text, '金額は必須にして。');
+  assert.equal((await learn(memory, run, '見出しは消')).result.registered.text, '見出しは消さないで');
+  // 同じ文が 2 回ある時は、どちらでも同じなので登録する
+  assert.equal(ruleFromEvidence('敬語にして。敬語にして。', '敬語にして').ambiguous, false);
+});
+
+test('根拠の一文: 200 字を超える一文の途中を根拠にした時も、決まりを必ず含む。登録の返事と一覧に入れ、指示文に添える決まりには入れない', async (t) => {
+  const { memory } = tmp(t);
+  const said = `${'長い前置き、'.repeat(60)}見出しは消さないで、${'後の文章、'.repeat(30)}終わり。`;
+  const run = say(createRuns(), said);
+  const r = await learn(memory, run, '見出しは消');
+  assert.deepEqual([r.result.registered.text, r.result.registered.evidence], ['見出しは消さないで', '見出しは消さないで']);
+  // どこを渡しても、決まりは指示文に含まれ、根拠の一文は決まりを含む
+  const mixed = `以後、日付の項目は\n必須にして。${'い'.repeat(150)}、${'う'.repeat(90)}（注: 色、線。）は 1,000 件まで！\r\n表の 枠線は、消さないで`;
+  const chars = squash(mixed);
+  for (let i = 0; i + 4 <= chars.length; i += 1) {
+    for (const n of [4, 9, 30]) {
+      const part = chars.slice(i, i + n);
+      const got = ruleFromEvidence(mixed, part);
+      assert.ok(chars.includes(squash(got.text)), part);
+      assert.ok(got.evidence.includes(got.text), `${part}: ${got.evidence}`);
+      if (got.text.length <= 200) assert.ok(got.evidence.length <= 200, part);
+    }
+  }
+  const run2 = say(createRuns(), '以後、日付は必須にして。');
+  await learn(memory, run2, '日付は必須');
+  assert.deepEqual([run2.learned[0].text, run2.learned[0].evidence], ['日付は必須にして。', '以後、日付は必須にして。']);
   await memory.add({ scope: 'item', text: '手入力の決まり' });
-  assert.deepEqual((await memory.list()).rules.map((r) => r.evidence), [want, '']);
-  assert.doesNotMatch(sidebarPrompt({ text: 'x', design: { id: 'd1', name: 'a' }, screen: null, rules: (await memory.forPrompt({ designId: 'd1', text: 'x' })).rules }), /あああ/);
+  assert.deepEqual((await memory.list()).rules.map((x) => x.evidence), ['見出しは消さないで', '以後、日付は必須にして。', '']);
+  assert.doesNotMatch(sidebarPrompt({ text: 'x', design: { id: 'd1', name: 'a' }, screen: null, rules: (await memory.forPrompt({ designId: 'd1', text: 'x' })).rules }), /以後/);
+});
+
+test('登録しなかったもの: 断ったものを全部、指示文の原文で入れる。AI が書いた文章は入れない', async (t) => {
+  const { memory } = tmp(t);
+  const run = say(createRuns(), '日付は必須にして。金額は税込にして。見出しは青にして。線は消して。');
+  for (const e of ['日付は必須', '金額は税込', '見出しは青', '線は消して', '線は消して。']) await learn(memory, run, e);
+  assert.deepEqual(run.learned.map((x) => x.text), ['日付は必須にして。', '金額は税込にして。']);
+  assert.deepEqual(run.notLearned.map((x) => [x.kind, x.code, x.text]), [['rule', 'run_limit', '見出しは青にして。'], ['rule', 'run_limit', '線は消して。']]);
+  const m = say(createRuns(), '日付は必須にして');
+  m.readMaterial = 'read';
+  await learn(memory, m, '資料に書いてあった文章');
+  assert.deepEqual(m.notLearned.map((x) => [x.code, x.text]), [['material_read', '']]);
+});
+
+test('登録の途中で終わった送信: 保存の順番を待っている間に終わった時は、保存しない', async (t) => {
+  const { memory, dataDir } = tmp(t);
+  const lock = path.join(dataDir, 'ai-memory', '.lock');
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  for (const args of [rule(), { kind: 'word', from: '顧各名', to: '顧客名', evidence: '顧各名を必須にして' }]) {
+    fs.writeFileSync(lock, JSON.stringify({ host: 'ほかのパソコン', pid: 1, token: 'x' }));
+    const runs = createRuns();
+    const run = startRun(runs);
+    const wait = registerMemory({ args, run, memory });
+    await new Promise((r) => setTimeout(r, 200));
+    runs.end(run);
+    fs.unlinkSync(lock);
+    const got = await wait;
+    assert.equal(got.ok, false, JSON.stringify(got));
+    assert.equal(got.error.code, 'run_ended');
+  }
+  assert.equal((await memory.list()).rules.length, 0);
+  assert.deepEqual(await memory.words('d1'), []);
 });
 
 test('語の置き換え: 直した後の語は、開いている画面設計の画面名か項目名だけ。資料や AI の言葉は登録しない', async (t) => {
@@ -205,7 +281,7 @@ test('矛盾する決まり: 登録済み・有効・同じ適用範囲か「共
   await memory.setEnabled({ id: off.id, rev: off.rev, enabled: false });
   const more = [await add('item', '日付を先に置く'), await add('item', '日付は和暦にする')];
   const run = say(createRuns(), '以後、日付の項目は必須にして');
-  const reg = (conflictsWith) => learn(memory, run, '日付の項目は必須にする', { conflictsWith });
+  const reg = (conflictsWith) => learn(memory, run, '日付の項目は必須', { conflictsWith });
   for (const [ids, re] of [[[screen.id], /適用範囲が違います/], [[off.id], /無効です/], [[other.id], /共通の言葉がない/], [['mffffffffffff'], /登録されていません/], [[item.id, screen.id], /適用範囲が違います/], [[item.id, common.id, ...more.map((r) => r.id)], /3 件まで/]]) {
     const r = await reg(ids);
     assert.equal(r.ok, false, String(re));
@@ -227,7 +303,7 @@ test('抜け道 2: 設計ノート・業務フロー図・スイムレーン図�
     const run = say(createRuns(), '以後、日付の項目は必須にして');
     const runs = createRuns();
     runs.noteTool(run, tool, args);
-    const r = await learn(memory, run, '日付の項目は必須にする');
+    const r = await learn(memory, run);
     if (r.ok) await memory.remove({ id: r.result.registered.id });
     return r.ok ? 'ok' : r.error.code;
   };
@@ -251,7 +327,7 @@ test('抜け道 3: 資料を読んだ会話を続ける指示では、最初か�
   const { memory } = tmp(t);
   const runs = createRuns();
   const next = (sessionId) => say(runs, '以後、日付の項目は必須にして', { sessionId });
-  const code = async (run) => { const r = await learn(memory, run, '日付の項目は必須にする'); return r.ok ? 'ok' : r.error.code; };
+  const code = async (run) => { const r = await learn(memory, run); return r.ok ? 'ok' : r.error.code; };
   // 番号が分かる前に読んでも、分かった後に読んでも、その会話の印にする
   const a = next(null);
   runs.noteTool(a, 'read_material');
@@ -355,10 +431,14 @@ test('返事の JSON: 末尾の JSON を取り出し、文章から取り除く�
   assert.deepEqual(splitReport(json({})), { text: '', report: { usedMemory: [], results: [] } });
 });
 
-test('返事の JSON: 読めない時は、返事の文章をそのまま返す', () => {
-  for (const s of ['変更しました。', '', '```json\n{"other":1}\n```', '終わり\n```json\n{"mockimagemaker_report":{"usedMemory":[\n```', '終わり {"mockimagemaker_report": 3}', '終わり {"mockimagemaker_report": {a:1}}']) {
-    assert.deepEqual(splitReport(s), { text: s, report: null });
+test('返事の JSON: 読めない時も、壊れた JSON を返事の文章に残さない', () => {
+  for (const x of ['変更しました。', '', '```json\n{"other":1}\n```']) assert.deepEqual(splitReport(x), { text: x, report: null });
+  for (const x of ['終わり\n```json\n{"mockimagemaker_report":{"usedMemory":[\n```', '終わり {"mockimagemaker_report": 3}', '終わり {"mockimagemaker_report": {a:1}}', '終わり\n```json\n{"mockimagemaker_report":{"usedMemory":["m1"', '終わり\n```json\n{"mockimagemaker_re']) {
+    assert.deepEqual(splitReport(x), { text: '終わり', report: null }, x);
   }
+  assert.deepEqual(splitReport('前\n```json\n{"mockimagemaker_report":{"usedMemory":[\n```\n後'), { text: '前\n\n後', report: null }, '後ろの文章は残す');
+  const two = splitReport(`前\n\`\`\`json\n${json({ usedMemory: ['m1'] })}\n\`\`\`\n中\n\`\`\`json\n{"mockimagemaker_report":{"usedMemory":[\n\`\`\``);
+  assert.deepEqual([two.text, two.report.usedMemory], ['前\n\n中', ['m1']], '読めるものが 1 つあれば使う');
   assert.deepEqual(splitReport(null), { text: '', report: null });
   // 進み具合の行には、JSON を表示しない
   const ev = streamEvents({ type: 'assistant', message: { content: [{ type: 'text', text: `直しました。\n\`\`\`json\n${json(REPORT)}\n\`\`\`` }, { type: 'text', text: json(REPORT) }] } });
@@ -367,7 +447,7 @@ test('返事の JSON: 読めない時は、返事の文章をそのまま返す'
 
 // ── 通し ────────────────────────────────────────────────────
 async function wire(t, { steps, result, launch } = {}) {
-  const { userData, dataDir, memory } = tmp(t);
+  const { userData, dataDir, memory, stops } = tmp(t);
   const runs = createRuns();
   const log = path.join(userData, 'log.json');
   const ipcOn = {};
@@ -391,18 +471,18 @@ async function wire(t, { steps, result, launch } = {}) {
   const automation = initAutomation({ app, ipcMain, getWindow: () => win, appVersion: require('../package.json').version, renderer: {}, runs, memory });
   automation.windowCreated();
   ipcOn['ai:ready']({ sender: pageWc });
-  initAiSidebar({
-    app, ipcMain, runs, memory, where: { packaged: false, root: ROOT }, timeoutMs: 40000,
+  const sidebar = initAiSidebar({
+    app, ipcMain, runs, memory, where: { packaged: false, root: ROOT }, timeoutMs: WAIT_MS,
     locate: async () => ({ found: true, version: '2.1.0', launch: launch || { command: process.execPath, prefix: [FAKE] } }),
     env,
   });
-  t.after(async () => { quitters.forEach((fn) => fn()); await automation.stop(); });
+  stops.push(() => quitters.forEach((fn) => fn()), () => waitFor(() => !sidebar.running()), () => automation.stop());
   await waitFor(() => fs.existsSync(path.join(userData, 'automation.json')));
   const send = (o) => handlers['aiSidebar:send']({ sender: pageWc }, { runId: 'r1', design: { id: 'd1', name: '顧客管理' }, screen: null, sessionId: null, ...o });
   const last = () => events.find((e) => ['done', 'stopped', 'error'].includes(e.type));
   const link = (run) => {
     const l = createAppLink({ target: { userData, command: () => [process.execPath, '-e', '0'], hide: true }, session: 's', launchWaitMs: 2000, run });
-    t.after(() => l.close());
+    stops.unshift(() => l.close());
     return l;
   };
   return { userData, dataDir, memory, runs, env, requests, events, send, last, link, handlers, log: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
@@ -421,7 +501,7 @@ test('通し: サイドバーから送った指示で決まりを登録し、学
   await waitFor(w.last);
   const ev = w.last();
   assert.equal(ev.type, 'done', JSON.stringify(ev));
-  assert.deepEqual(ev.memory.learned.map((x) => [x.kind, x.text, x.scopeLabel]), [['rule', '金額の項目は税込にする', 'データベースの項目']]);
+  assert.deepEqual(ev.memory.learned.map((x) => [x.kind, x.text, x.scopeLabel]), [['rule', SAVED, 'データベースの項目']]);
   assert.deepEqual([ev.memory.used, ev.memory.notLearned, ev.results], [[], [], []]);
   const log = w.log();
   assert.match(log.input, new RegExp(`\\{"id":"${old.id}","scope":"共通","text":"見出しは漢語で書く"\\}`));
@@ -444,7 +524,7 @@ test('通し: サイドバーから送った指示で決まりを登録し、学
   const late = w.link({ runKey: log.config.env.MIM_RUN_KEY });
   await late.call('edit_items', { design: 'd1', ops: [] }, { write: true });
   assert.equal(w.requests.at(-1).runId, 'r1');
-  assert.equal((await late.call('register_memory', rule({ text: '遅れて届いた決まり' }), { write: true })).error.code, 'run_ended');
+  assert.equal((await late.call('register_memory', rule(), { write: true })).error.code, 'run_ended');
 });
 
 test('通し: 使ったメモリは、指示文に添えた決まりの id だけを知らせ、最終使用日を書く。JSON は返事の文章から取り除く', async (t) => {
@@ -517,14 +597,19 @@ test('通し: 資料を読んだ会話を --resume で続けた指示では登�
   assert.deepEqual((await turn('r4', '77777777-2222-3333-4444-555555555555')).memory.notLearned.map((x) => x.code), ['material_read']);
   assert.equal((await w.memory.list()).rules.length, 0);
   w.env.FAKE_SESSION = '88888888-2222-3333-4444-555555555555';
-  assert.deepEqual((await turn('r5', null)).memory.learned.map((x) => [x.text, x.evidence]), [['金額の項目は税込にする', '今後は、金額の項目を 税込にしてください。']]);
+  assert.deepEqual((await turn('r5', null)).memory.learned.map((x) => [x.text, x.evidence]), [[SAVED, SAVED]]);
 });
 
 test('会話の番号: 起動の直後に知らせ、中止しても続きから始められる。前の会話が残っていない時は session_not_found で知らせる', async (t) => {
   const dir = tmp(t).userData;
   const script = path.join(dir, 'claude.js');
   fs.writeFileSync(script, `const a = process.argv; const i = a.indexOf('--resume');
-if (i > 0) { process.stderr.write('No conversation found with session ID: ' + a[i + 1]); process.exit(1); }
+if (i > 0) {
+  const why = 'No conversation found with session ID: ' + a[i + 1];
+  process.stderr.write(why);
+  console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: a[i + 1], errors: [why] }));
+  process.exit(1);
+}
 console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: '${SID}', mcp_servers: [{ name: 'mockimagemaker', status: 'connected' }] }));
 setTimeout(() => {}, 30000);`);
   const w = await wire(t, { launch: { command: process.execPath, prefix: [script] } });
@@ -558,24 +643,37 @@ test('AI メモリを読んでいる間の中止と次の送信: 起動せずに
   assert.match(w.events.find((e) => e.runId === 'r3' && e.type === 'progress').text, /AI メモリを読めないため/);
 });
 
-test('否定の食い違い: 決まりを、根拠を含む節の全体と比べる。抜き出し方や、ほかの文の否定で、意味を逆にできない', async (t) => {
-  const tryRule = async (said, text, evidence) => {
-    const { memory } = tmp(t);
-    const r = await learn(memory, say(createRuns(), said), text, { evidence });
-    return r.ok ? r.result.registered.evidence : r.error.code;
+test('中止した後の登録: 終了時の通知の後に保存が済んだ時は、通知 learned で知らせ、［取消］を押せる', async (t) => {
+  const w = await wire(t, { steps: [{ name: 'register_memory', args: rule() }] });
+  const real = w.memory.registerRule;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let waiting = false;
+  w.memory.registerRule = async (o) => {
+    waiting = true;
+    await gate;
+    return real({ ...o, beforeSave: () => {} }); // 書く直前の確認を過ぎた後に、送信が終わった場合
   };
-  const no = 'not_in_instruction';
-  const said = '以後、見出しは消さないで。日付の項目は、必須にして';
-  for (const [s, text, evidence] of [
-    [said, '見出しは消す', '見出しは消さないで'], // 根拠の否定を落とす
-    [said, '見出しは消す', '見出しは消'], // 否定の前だけを抜き出す
-    [said, '日付の項目は必須にしない', '日付の項目は、必須にして'], // ほかの文の否定を使う
-    [said, '日付の項目は必須にせぬ', '日付の項目は、必須にして'],
-    [said, '日付の項目は必須になし', '日付の項目は、必須にして'],
-    ['日付の項目は、必須にしないで', '日付の項目は必須にする', '日付の項目は'], // 読点の前だけを抜き出す
-    ['日付の項目は\n必須にしないで', '日付の項目は必須にする', '日付の項目は'],
-  ]) assert.equal(await tryRule(s, text, evidence), no, `${text} ← ${evidence}`);
-  assert.equal(await tryRule(said, '見出しは消さない', '見出しは消さ'), '以後、見出しは消さないで。', '根拠を含む一文を保存する');
-  assert.equal(await tryRule(said, '日付の項目は必須にする', '日付の項目は、必須に'), '日付の項目は、必須にして');
-  assert.equal(await tryRule('日付の項目は必ず入力にして', '日付の項目は入力にする', '日付の項目は必ず入力に'), '日付の項目は必ず入力にして', '「必ず」は否定に数えない');
+  await w.send({ text: TEXT });
+  await waitFor(() => waiting);
+  w.handlers['aiSidebar:stop'](null, { runId: 'r1' });
+  await waitFor(w.last);
+  assert.deepEqual([w.last().type, w.last().memory.learned], ['stopped', []]);
+  release();
+  await waitFor(() => w.events.some((e) => e.type === 'learned'));
+  const ev = w.events.find((e) => e.type === 'learned');
+  assert.deepEqual([ev.runId, ev.learned.map((x) => [x.kind, x.text])], ['r1', [['rule', SAVED]]]);
+  assert.deepEqual(w.last().memory.learned, [], '終了時の通知の並びは、後から増えない');
+  await w.memory.remove({ id: ev.learned[0].id, onlyAuto: true });
+  assert.equal((await w.memory.list()).rules.length, 0);
+});
+
+test('通し: 読めない決まりがある時は、読める決まりを添えて送信し、件数を知らせる', async (t) => {
+  const w = await wire(t);
+  await w.memory.add({ scope: 'common', text: '見出しは漢語で書く' });
+  fs.writeFileSync(path.join(w.dataDir, 'ai-memory', 'rules', 'maaaaaaaaaaaa.json'), '{ 壊れた');
+  await w.send({ text: 'x' });
+  await waitFor(w.last);
+  assert.match(w.events.find((e) => e.type === 'progress').text, /AI メモリの決まりのうち 1 件を読めないため、添えずに送信しました/);
+  assert.match(w.log().input, /見出しは漢語で書く/);
 });

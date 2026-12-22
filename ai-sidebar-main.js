@@ -7,8 +7,9 @@
 //    { runId, type: 'progress', kind, text }
 //    { runId, type: 'done', ok, text, sessionId, results, memory } ・{ type: 'stopped', sessionId, results: [], memory } ・{ type: 'error', code, message, sessionId, results: [], memory }
 //      results: 指示ごとの対応 [{ instruction, status: 'done'|'partial'|'impossible'|'confirm', statusLabel, note }]（AI の申告。読めない時は空）
-//      memory: { used: [{ id, scope, scopeLabel, text }]（使ったメモリ。AI の申告）, learned: [{ kind: 'rule', id, scope, scopeLabel, text, evidence（根拠にした指示文。200 字まで）, conflicts } か { kind: 'word', id, from, to }],
-//        notLearned: [{ kind, text, code, message }]（上限などで登録しなかったもの） }
+//      memory: { used: [{ id, scope, scopeLabel, text }]（使ったメモリ。AI の申告）, learned: [{ kind: 'rule', id, scope, scopeLabel, text（指示文の原文）, evidence（text を含む一文。200 字まで）, conflicts } か { kind: 'word', id, from, to }],
+//        notLearned: [{ kind, text, code, message }]（上限などで登録しなかったものの全部。kind 'rule' の text は指示文の原文。指示文にない部分を AI が渡した時は空） }
+//    { runId, type: 'learned', learned: [item] } … 終了時の通知の後に、登録が済んだ時（中止した時など）。item は memory.learned の 1 件と同じ形。会話に追加して［取消］を表示する
 //      code 'session_not_found' は、前の会話が Claude Code に残っていない時。ページは覚えている sessionId を消し、新しい会話で送信し直す
 //  - aiSidebar:stop { runId } → { ok }。子プロセスを、子の子まで止める
 // 同時に動かす Claude Code は 1 つだけ。ページを読み込み直した時・ウィンドウを閉じた時・アプリを終了する時は止める。
@@ -94,7 +95,7 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
   // 終了時の通知に、指示ごとの対応・使ったメモリ・学習した内容を加える
   function finalEvent(event, run, { rules, resumed }) {
     const ev = { ...event, sessionId: event.sessionId || resumed }; // 起動直後の通知の前に終わった時は、前の会話の番号のままにする
-    const memoryPart = { used: [], learned: run.learned, notLearned: run.notLearned };
+    const memoryPart = { used: [], learned: [...run.learned], notLearned: [...run.notLearned] };
     const failed = ev.type === 'error' || (ev.type === 'done' && !ev.ok);
     if (resumed && failed && SESSION_LOST_RE.test(ev.message || ev.text || '')) {
       return { type: 'error', code: 'session_not_found', message: '前の会話が Claude Code に残っていないため、会話の続きから始められませんでした。もう一度送信すると、新しい会話で始めます。', sessionId: null, results: [], memory: memoryPart };
@@ -131,7 +132,7 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
     const unwatch = watchPage(wc, stopRun);
     const slot = { runId, stop: stopRun, wc, unwatch };
     current = slot;
-    const run = runs.start({ runId, text, designId: design.id, readOnly, sessionId }); // 資料を読んだ会話の続きでは、最初から登録を断る
+    const run = runs.start({ runId, text, designId: design.id, readOnly, sessionId, onLate: (item) => tell(wc, { runId, type: 'learned', learned: [item] }) }); // 資料を読んだ会話の続きでは、最初から登録を断る
     const finish = (ev, rules = []) => {
       unwatch();
       runs.noteSession(run, ev.sessionId);

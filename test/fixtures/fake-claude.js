@@ -4,6 +4,7 @@
 //   ok（既定）: 受け取った引数と標準入力を FAKE_CLAUDE_LOG（JSON）に書き、stream-json の行（init・考えた文・ツールの使用・ツールのエラー・result）を出して終わる
 //   hang: init の行を出した後、止められるまで終わらない（中止と時間切れのテスト。60 秒で自分で終わる）
 //   fail: 標準エラーに文を書いて、終了コード 3 で終わる（result の行を出さない）
+//   lost: --resume の会話が残っていない時の、本物（2.1.263）と同じ出力（標準エラーの文と、result の欄がなく errors の欄がある result の行）
 //   error: is_error の result を出して終わる（ログインしていない時など。result の文言は FAKE_CLAUDE_RESULT で変えられる）
 // --version を付けて起動した時は、版の番号だけを出して終わる（FAKE_CLAUDE_VERSION が "none" なら、終了コード 1）。
 const fs = require('fs');
@@ -24,6 +25,12 @@ process.stdin.on('data', (s) => { input += s; });
 process.stdin.on('end', () => {
   if (process.env.FAKE_CLAUDE_LOG) {
     fs.writeFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, input, pid: process.pid, cwd: process.cwd(), env: { ELECTRON_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE || null, CLAUDECODE: process.env.CLAUDECODE || null, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || null } }));
+  }
+  if (mode === 'lost') {
+    const id = args[args.indexOf('--resume') + 1];
+    process.stderr.write(`No conversation found with session ID: ${id}\n`);
+    line({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: id, errors: [`No conversation found with session ID: ${id}`] });
+    process.exit(1);
   }
   line({ type: 'system', subtype: 'init', session_id: session, mcp_servers: [{ name: 'mockimagemaker', status: process.env.FAKE_CLAUDE_MCP || 'connected' }] });
   if (mode === 'hang') {

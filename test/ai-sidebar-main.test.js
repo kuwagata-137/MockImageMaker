@@ -252,6 +252,17 @@ test('起動: is_error の result は失敗の返事、result がないまま終
   assert.equal(missing.code, 'spawn');
 });
 
+test('起動: result の欄がない失敗は、errors の欄の理由を文章にする。理由がない時も、空の文章にしない', async (t) => {
+  const dir = tmpDir(t);
+  const id = '22222222-2222-3333-4444-555555555555';
+  const lost = await runClaude({ launch: fakeLaunch(), args: ['--resume', id], prompt: 'x', cwd: dir, env: { ...process.env, FAKE_CLAUDE_MODE: 'lost' } }).done;
+  assert.deepEqual(lost, { type: 'done', ok: false, text: `No conversation found with session ID: ${id}`, sessionId: id });
+  const text = (o) => streamEvents({ type: 'result', is_error: true, ...o })[0].text;
+  assert.equal(text({ subtype: 'error_during_execution', errors: ['理由 1', { message: '理由 2' }, null] }), '理由 1\n理由 2');
+  assert.match(text({ subtype: 'error_max_turns' }), /^Claude Code の処理に失敗しました（error_max_turns）。$/);
+  assert.equal(streamEvents({ type: 'result', subtype: 'success', is_error: false, result: '' })[0].text, '');
+});
+
 test('中止: 子プロセスを、子の子まで止め、stopped で終わる。止めた後の進み具合は知らせない', async (t) => {
   const dir = tmpDir(t);
   const events = [];

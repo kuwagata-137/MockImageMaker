@@ -51,7 +51,7 @@ function readActiveRules(userData) {
 }
 
 // 手引き "writing" の最後に追加する節（適用範囲「説明文」の決まり）
-const writingSection = (userData) => writingRulesSection(readActiveRules(userData).filter((r) => r.scope === 'text').map((r) => r.text));
+const writingSection = (userData) => writingRulesSection(readActiveRules(userData).filter((r) => r.scope === 'text').map((r) => r.text), DATA_NOTICE);
 
 // 手引き "memory" の最後に追加する節（適用範囲「説明文」のほかの決まり。同じ決まりを 2 つの手引きに書かない）
 function memorySection(userData) {
@@ -77,7 +77,7 @@ function promptMemoryLines({ rules = [], words = [] }) {
   }
   if (words.length) {
     lines.push(
-      '語の置き換え（1 行に 1 件の JSON。指示の中の from は誤表記なので、to と読み替えてください。開いている画面設計に from と同じ名前の画面か項目がある時は、読み替えないでください）:',
+      '語の置き換え（1 行に 1 件の JSON。指示の中の from は誤表記なので、to と読み替えてください。開いている画面設計に from と同じ名前の画面か項目がある時と、from が画面名か項目名の一部になっている所は、読み替えないでください）:',
       ...words.map((w) => JSON.stringify({ from: w.from, to: w.to })),
     );
   }

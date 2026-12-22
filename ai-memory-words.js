@@ -10,6 +10,7 @@ const M = require('./ai-memory-files');
 const { MemoryError } = M;
 const MAX_WORDS = 300; // 画面設計ごと
 const MAX_WORD_CHARS = 60;
+const MIN_AUTO_CHARS = 2; // 自動で登録する、直す前の語の最小の字数。1 字の語は、指示文のほかの言葉に当たるため
 const DESIGN_ID_MAX = 200;
 
 const isDesignId = (v) => typeof v === 'string' && v !== '' && v.length <= DESIGN_ID_MAX && !/[\u0000-\u001f\u007f]/.test(v);
@@ -50,11 +51,12 @@ function createWords({ dataDir, run, now = () => new Date() }) {
     dir,
     list: listOf,
     // names: 画面設計にある画面名・項目名（Set）。読めなかった時は null。origin が auto の時は、直した後の語が names にある時だけ登録する
-    add: ({ designId, from, to, origin = 'manual', author = '', names = null }) => run(async () => {
+    add: ({ designId, from, to, origin = 'manual', author = '', names = null, beforeSave = () => {} }) => run(async () => {
       if (!isDesignId(designId)) throw new MemoryError('bad_design', '画面設計を指定してください。');
       const f = checkWord(from, '直す前の語');
       const t = checkWord(to, '直した後の語');
       if (f === t) throw new MemoryError('same', '直す前の語と直した後の語が同じです。');
+      if (origin === 'auto' && M.charCount(f) < MIN_AUTO_CHARS) throw new MemoryError('too_short', `直す前の語は ${MIN_AUTO_CHARS} 字以上にしてください。`);
       if (origin === 'auto' && !names) throw new MemoryError('storage', '画面設計の画面名と項目名を確認できないため、語の置き換えを登録しませんでした。');
       if (names && names.has(f)) throw new MemoryError('name_exists', `「${f}」は、この画面設計の画面名か項目名にあるため、語の置き換えに登録できません。`);
       if (origin === 'auto' && !names.has(t)) throw new MemoryError('no_name', `「${t}」は、この画面設計の画面名と項目名にないため、語の置き換えに登録できません。`);
@@ -63,6 +65,7 @@ function createWords({ dataDir, run, now = () => new Date() }) {
       if (same) throw new MemoryError('duplicate', `「${f}」は、「${same.to}」に直す語として、すでに登録されています。`);
       if (words.length >= MAX_WORDS) throw new MemoryError('words_full', `この画面設計の語の置き換えが上限の ${MAX_WORDS} 件に達しているため、登録しませんでした。使わない語を削除してください。`);
       const word = { id: M.newId('w'), designId, from: f, to: t, origin, createdAt: now().toISOString(), author };
+      beforeSave();
       await M.writeRecord(M.recordFile(dir, word.id), { version: 1, ...word }, null);
       return word;
     }),
@@ -78,4 +81,15 @@ function createWords({ dataDir, run, now = () => new Date() }) {
   };
 }
 
-module.exports = { createWords, parseWord, isDesignId, MAX_WORDS, MAX_WORD_CHARS };
+// 指示文 text に出てくる語の置き換えのうち、AI に渡すもの。names は画面設計にある名前（Set）。次の語は除く:
+// 直す前の語と同じ名前がある・直した後の語が今の名前にない・正しい名前の一部としてだけ出てくる（「顧客番号」の中の「顧客」）
+function wordsInText(words, text, names) {
+  const body = M.cleanText(text);
+  return words.filter((w) => {
+    if (!body.includes(w.from) || names.has(w.from) || !names.has(w.to)) return false;
+    const longer = [...names].filter((n) => n.includes(w.from)).sort((a, b) => b.length - a.length);
+    return longer.reduce((s, n) => s.split(n).join('\n'), body).includes(w.from);
+  });
+}
+
+module.exports = { createWords, wordsInText, parseWord, isDesignId, MAX_WORDS, MAX_WORD_CHARS };

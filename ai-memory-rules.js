@@ -1,7 +1,8 @@
 // ai-memory-rules.js — AI メモリ（v2.2.0 段階 6）の「利用者の決まり」（利用者が AI に守らせる決まり）の保存
 // 1 件の項目: 適用範囲 scope・決まり text・登録方法 origin（auto 自動・manual 手入力）・登録日 createdAt・最終使用日 lastUsedAt・
 //   有効と無効 enabled・登録者 author・根拠にした指示文 evidence（自動で登録した決まりだけ。200 字まで。手入力は空）・
-//   矛盾する決まり conflictsWith（id の並び）・修正回数 rev（一覧で読んだ後に変わっていないかを確かめる番号）
+//   矛盾する決まり conflictsWith（id の並び）・修正回数 rev（一覧で読んだ後に変わっていないかを確かめる番号）・
+//   登録した後に決まりか適用範囲を修正したか edited（［取消］で削除してよいかの判定に使う。有効と無効の切り替えと矛盾の解決は、修正に数えない）
 // - 上限は 100 件・1 件 200 字
 // - 矛盾する決まりは、利用者が残す方を選ぶまで、新しい方を適用し、古い方の適用を止める（activeRules）。適用範囲の狭い決まりは、「共通」の決まりを止めない
 //   （ほかの範囲でも適用されなくなるため。両方を AI に渡し、狭い範囲の決まりを優先させる。ai-memory-text.js）
@@ -46,6 +47,7 @@ function parseRule(raw, id) {
     evidence: evidenceExcerpt(raw.evidence),
     conflictsWith: (Array.isArray(raw.conflictsWith) ? raw.conflictsWith : []).filter((x) => M.isId('m', x) && x !== id),
     rev: Number.isInteger(raw.rev) && raw.rev > 0 ? raw.rev : 1,
+    edited: typeof raw.edited === 'boolean' ? raw.edited : raw.rev > 1, // 欄のない前の記録は、何を修正したかが分からないので、修正したものとして扱う
   };
 }
 
@@ -73,6 +75,9 @@ function checkScope(scope) {
   if (!isScope(scope)) throw new MemoryError('bad_scope', `適用範囲は、${SCOPE_LIST}（${Object.keys(SCOPES).join('・')}）のどれかにしてください。`);
   return scope;
 }
+// 決まり o が、適用範囲 scope の決まりの「矛盾する決まり」になれるか（同じ適用範囲か「共通」）
+const scopesMeet = (scope, o) => o.scope === scope || o.scope === 'common';
+const canConflict = (rule, o) => scopesMeet(rule.scope, o) && sharesWord(o.text, rule.text);
 // 矛盾する決まりの id を検査する。1 つでも外れていれば、理由を付けて断る（関係のない決まりの適用を止めないため）
 function checkConflicts(rules, scope, text, ids) {
   const list = [...new Set(ids)];
@@ -80,7 +85,7 @@ function checkConflicts(rules, scope, text, ids) {
     const r = rules.find((x) => x.id === id);
     if (!r) return '登録されていません';
     if (!r.enabled) return '無効です';
-    if (r.scope !== scope && r.scope !== 'common') return '適用範囲が違います';
+    if (!scopesMeet(scope, r)) return '適用範囲が違います';
     return sharesWord(r.text, text) ? '' : '共通の言葉がないため、矛盾する決まりとして扱えません';
   };
   const wrong = list.map((id) => [id, why(id)]).filter(([, reason]) => reason);
@@ -112,6 +117,7 @@ function createRules({ dataDir, run, now = () => new Date() }) {
   const importedFile = path.join(base, IMPORTED_FILE);
   const writingFile = path.join(dataDir, WRITING_RULES_FILE);
   let imported = false; // このプロセスで、取り込みが済んだことを確かめたか
+  let writingBroken = false; // 追加ルールのファイルがあるが、読めない
 
   const readAll = async () => {
     const { records, broken } = await M.readRecords(dir, await M.listIds(dir, 'm'), parseRule);
@@ -122,10 +128,11 @@ function createRules({ dataDir, run, now = () => new Date() }) {
     throw err;
   });
   const save = (rule, mtimeMs) => M.writeRecord(M.recordFile(dir, rule.id), { version: 1, ...rule }, mtimeMs);
-  const build = (o, at = now()) => ({ id: M.newId('m'), scope: 'common', origin: 'manual', createdAt: at.toISOString(), lastUsedAt: null, enabled: true, author: '', evidence: '', conflictsWith: [], rev: 1, ...o });
+  const build = (o, at = now()) => ({ id: M.newId('m'), scope: 'common', origin: 'manual', createdAt: at.toISOString(), lastUsedAt: null, enabled: true, author: '', evidence: '', conflictsWith: [], rev: 1, edited: false, ...o });
 
   // 追加ルールの取り込みが必要か
   async function needsImport() {
+    writingBroken = false;
     if (imported) return false;
     if (await exists(importedFile)) {
       imported = true;
@@ -138,7 +145,10 @@ function createRules({ dataDir, run, now = () => new Date() }) {
   async function importOnce() {
     if (!(await needsImport())) return;
     const texts = parseWritingFile(await fsp.readFile(writingFile, 'utf8'));
-    if (!texts) return;
+    if (!texts) {
+      writingBroken = true;
+      return;
+    }
     const { rules } = await readAll();
     const t0 = now().getTime();
     let n = 0;
@@ -175,7 +185,9 @@ function createRules({ dataDir, run, now = () => new Date() }) {
     needsImport,
     importNow: () => change(async () => {}),
     read: readAll,
-    add: ({ scope, text, origin = 'manual', author = '', evidence = '', conflictsWith = [] }) => change(async () => {
+    writingBroken: () => writingBroken,
+    // beforeSave は、書く直前に呼ぶ（例外を投げれば保存しない）。戻り値 { rule, conflicts: 矛盾する決まりの並び }
+    add: ({ scope, text, origin = 'manual', author = '', evidence = '', conflictsWith = [], beforeSave = () => {} }) => change(async () => {
       checkScope(scope);
       const t = checkText(text);
       const { rules } = await readAll();
@@ -183,22 +195,44 @@ function createRules({ dataDir, run, now = () => new Date() }) {
       const others = checkConflicts(rules, scope, t, conflictsWith);
       if (rules.length >= MAX_RULES) throw new MemoryError('full', `AI メモリの決まりが上限の ${MAX_RULES} 件に達しているため、登録しませんでした。使わない決まりを削除してください。`);
       const rule = build({ scope, text: t, origin, author, evidence, conflictsWith: others });
+      beforeSave();
       await save(rule, null);
-      return rule;
+      return { rule, conflicts: rules.filter((r) => others.includes(r.id)) };
     }),
-    update: ({ id, rev, scope, text }) => change(() => edit(id, rev, async (r) => {
-      const next = { scope: scope === undefined ? r.scope : checkScope(scope), text: text === undefined ? r.text : checkText(text) };
-      if (next.scope === r.scope && next.text === r.text) return null;
-      checkDuplicate((await readAll()).rules, next.scope, next.text, id);
-      return bump(r, next);
-    })),
+    update: ({ id, rev, scope, text }) => change(async () => {
+      const before = await edit(id, undefined, () => null);
+      const { rules } = await readAll();
+      const after = await edit(id, rev, (r) => {
+        const next = { scope: scope === undefined ? r.scope : checkScope(scope), text: text === undefined ? r.text : checkText(text) };
+        if (next.scope === r.scope && next.text === r.text) return null;
+        checkDuplicate(rules, next.scope, next.text, id);
+        // 修正して矛盾しなくなった決まりを、矛盾する決まりから外す
+        const still = r.conflictsWith.filter((x) => !rules.some((o) => o.id === x && !canConflict(next, o)));
+        return bump(r, { ...next, conflictsWith: still, edited: true });
+      });
+      if (after.rev === before.rev) return after;
+      // この決まりを「矛盾する決まり」にしている新しい決まりからも外す
+      for (const o of rules.filter((x) => x.conflictsWith.includes(id) && !canConflict(x, after))) {
+        await edit(o.id, undefined, (r) => ({ ...r, conflictsWith: r.conflictsWith.filter((x) => x !== id) }));
+      }
+      return after;
+    }),
     setEnabled: ({ id, rev, enabled }) => change(() => edit(id, rev, (r) => (r.enabled === enabled ? null : bump(r, { enabled })))),
     // onlyAuto: 会話の［取消］。自動で登録した決まりのうち、登録した後に修正していないものだけを削除する
     remove: ({ id, rev, onlyAuto = false }) => change(async () => {
       const r = await edit(id, rev, () => null);
-      if (onlyAuto && (r.origin !== 'auto' || r.rev !== 1)) throw new MemoryError('edited', 'この決まりは、登録した後に修正されているため、取り消しませんでした。AI メモリのウィンドウで削除してください。');
+      if (onlyAuto && (r.origin !== 'auto' || r.edited)) throw new MemoryError('edited', 'この決まりは、登録した後に修正されているため、取り消しませんでした。AI メモリのウィンドウで削除してください。');
       await M.retryBusy(() => fsp.unlink(M.recordFile(dir, id)));
       return r;
+    }),
+    // 読めない決まりのファイルを削除する。もう一度読んで、内容が壊れている時だけ削除する（読める決まりと、ほかのアプリが開いているファイルは削除しない）
+    removeBroken: ({ id }) => change(async () => {
+      if (!M.isId('m', id)) throw new MemoryError('not_found', '決まりが見つかりません。');
+      const got = await M.readRecord(dir, id, parseRule);
+      if (!got) throw new MemoryError('not_found', 'このファイルは、すでに削除されています。');
+      if (got.record) throw new MemoryError('not_broken', 'このファイルは読めるようになったため、削除しませんでした。一覧を読み直してください。');
+      if (!got.opened) throw new MemoryError('busy', 'ファイルを開けないため、削除しませんでした。少し待ってから、もう一度操作してください。');
+      await M.retryBusy(() => fsp.unlink(M.recordFile(dir, id)));
     }),
     // 矛盾の解決。id は新しい方、otherId は古い方。keep: new（古い方を無効にする）・old（新しい方を無効にする）・both（矛盾ではないので両方を適用する）
     resolve: ({ id, otherId, keep }) => change(async () => {

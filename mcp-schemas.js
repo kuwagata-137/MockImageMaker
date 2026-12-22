@@ -404,9 +404,8 @@ const noteInputs = {
 // AI メモリに登録する（register_memory。v2.2.0）。字数・適用範囲・根拠・上限は main（ai-memory-runs.js）が確かめ、断る理由を日本語で返す
 const memoryInputs = {
   kind: z.string().describe('"rule"（決まり）か "word"（語の置き換え）'),
-  evidence: z.string().describe('根拠にした指示文。今回送られた指示文から、根拠になる部分をそのまま写す（言い換えない。4 字以上）。決まりを登録する時は、決まりの言葉をすべて含む部分にする。モックイメージメーカーが、指示文に含まれるかを照合する'),
+  evidence: z.string().describe('根拠にした指示文。今回送られた指示文から、根拠になる部分をそのまま写す（言い換えない。4 字以上）。kind が "rule" の時は、この部分を読点・句点・感嘆符・疑問符・改行の区切りまで広げた原文（200 字まで）を、決まりとして保存する。条件や打ち消しが読点の前後にある時は、そこまで含める。例「今後は、金額を税込にして」'),
   scope: opt(z.string().describe('kind が "rule" の時の適用範囲: "common"（共通）・"screen"（画面）・"item"（データベースの項目）・"diagram"（図）・"text"（説明文）')),
-  text: opt(z.string().describe('kind が "rule" の時の決まり（200 字まで）。その文だけを読んで分かるように、今回送られた指示文にある言葉だけで書く（指示文にない漢字・カタカナ・英数字の言葉があると断る。「今後」のような時期の言葉と、適用範囲の名前は使ってよい）。例「金額の項目は税込にする。」')),
   conflictsWith: opt(z.array(z.string()).describe('kind が "rule" の時に、内容が矛盾する今の決まりの id（指示文に添えた「利用者の決まり」の id）の並び。適用範囲が同じか「共通」の有効な決まりだけを、3 件まで。利用者が残す方を選ぶまで、新しい決まりを適用する')),
   from: opt(z.string().describe('kind が "word" の時の、直す前の語（指示文にある誤表記。60 字まで）')),
   to: opt(z.string().describe('kind が "word" の時の、直した後の語（開いている画面設計にある画面名か項目名。60 字まで）')),

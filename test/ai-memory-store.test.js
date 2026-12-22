@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { ROOT, PKG } = require('./harness');
 const F = require('../data-folder');
@@ -17,12 +18,26 @@ const { guideText } = require('../mcp-entry-tools');
 const { sampleState } = require('./ai-fixtures');
 
 const FAST = { retryMs: 10, staleMs: 300, waitMs: 5000, busyMs: 300 };
+// 同時の書き込みの試験で使う。FAST の 0.3 秒では、CPU が 100% の時に、書いている途中の印を、止まった印と間違えて外すことがある
+const CALM = { ...FAST, staleMs: 15000, waitMs: 60000 };
+const fsp = fs.promises;
+// fsp の関数を差し替える。setup の後片付けで、フォルダを削除する前に戻す
+const patched = [];
+function patch(name, fn) {
+  const real = fsp[name];
+  fsp[name] = (...args) => fn(real.bind(fsp), ...args);
+  patched.push(() => { fsp[name] = real; });
+}
+const failWith = (code) => Promise.reject(Object.assign(new Error(code), { code }));
 
 function setup(t, opts = {}) {
   const base = path.join(ROOT, '.devdata', 'test-tmp');
   fs.mkdirSync(base, { recursive: true });
   const userData = fs.mkdtempSync(path.join(base, 'aim-'));
-  t.after(() => F.removeFolder(userData));
+  t.after(() => {
+    patched.splice(0).forEach((undo) => undo());
+    return F.removeFolder(userData);
+  });
   const dataDir = path.join(userData, 'data');
   const state = sampleState();
   state.designs[0].items.push({ id: 'i9', name: '明細', type: 'table', props: { columns: [{ id: 'c1', name: '数量' }] } });
@@ -110,7 +125,7 @@ test('上限と重複: 100 件で止め、101 件目は登録しない。同じ�
 });
 
 test('同時の書き込み: 2 つのモックイメージメーカーが同時に追加しても、先の記録を消さず、上限を超えない', async (t) => {
-  const { memory, open, rulesDir } = setup(t);
+  const { memory, open, rulesDir } = setup(t, { lock: CALM });
   const other = open();
   fill(rulesDir, 90);
   const all = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => (i % 2 ? memory : other).add({ scope: 'common', text: `同時 ${i}` })));
@@ -158,13 +173,20 @@ test('壊れたファイル: 飛ばして読み、数を知らせ、削除しな
   fs.writeFileSync(path.join(rulesDir, 'm000000000000 (1).json'), '{}');
   const list = await ipc('list');
   assert.deepEqual([texts(list), list.broken], [['決まり 0', '決まり 1'], 2]);
+  assert.deepEqual(list.brokenFiles, [{ id: 'maaaaaaaaaaaa', file: 'maaaaaaaaaaaa.json', removable: true }, { id: 'mbbbbbbbbbbbb', file: 'mbbbbbbbbbbbb.json', removable: true }]);
   assert.equal((await ipc('add', { scope: 'common', text: '追加' })).ok, true);
   assert.equal(fs.readFileSync(path.join(rulesDir, 'maaaaaaaaaaaa.json'), 'utf8'), '{ 壊れた');
   assert.equal((await ipc('update', { id: 'maaaaaaaaaaaa', rev: 1, text: 'x' })).error.code, 'broken');
+  // 削除できるのは、読めない決まりのファイルだけ
+  assert.equal((await ipc('removeBroken', { id: 'm000000000000' })).error.code, 'not_broken');
+  for (const id of ['../../designs', '../writing-rules-imported', 'm000000000000 (1)', null]) assert.equal((await ipc('removeBroken', { id })).error.code, 'bad_request', String(id));
+  assert.deepEqual(await ipc('removeBroken', { id: 'maaaaaaaaaaaa' }), { ok: true });
+  assert.equal((await ipc('removeBroken', { id: 'maaaaaaaaaaaa' })).error.code, 'not_found');
+  assert.deepEqual((await ipc('list')).brokenFiles.map((f) => f.id), ['mbbbbbbbbbbbb']);
 });
 
 test('追加ルールの引き継ぎ: 30 項目・100 字の全部を、適用範囲「説明文」・手入力の決まりとして 1 回だけ取り込み、元のファイルを残す', async (t) => {
-  const { userData, dataDir, open, ipc } = setup(t);
+  const { userData, dataDir, open, ipc } = setup(t, { lock: CALM });
   const lines = Array.from({ length: MAX_WRITING }, (_, i) => `${String(i).padStart(2, '0')}${'あ'.repeat(WRITING_CHARS - 2)}`);
   assert.equal(saveWritingRules(userData, lines.join('\n')).ok, true);
   const file = path.join(dataDir, 'writing-rules.json');
@@ -187,12 +209,105 @@ test('追加ルールの引き継ぎ: 30 項目・100 字の全部を、適用�
 test('追加ルールの引き継ぎ: 途中で止まった時は残りだけを取り込み、読めないファイルの時は取り込んだことにしない', async (t) => {
   const { userData, dataDir, rulesDir, open, ipc } = setup(t);
   fs.writeFileSync(path.join(dataDir, 'writing-rules.json'), '{ 壊れた');
-  assert.deepEqual(texts(await ipc('list')), []);
+  const bad = await ipc('list');
+  assert.deepEqual([texts(bad), bad.brokenWritingFile], [[], 'writing-rules.json']);
+  assert.match((await open().forPrompt({ designId: 'd1', text: 'x' })).warning, /writing-rules\.json/);
+  assert.ok(fs.existsSync(path.join(dataDir, 'writing-rules.json')));
   saveWritingRules(userData, '金額は税込で書く\n敬語を使わない');
   fs.mkdirSync(rulesDir, { recursive: true });
   const id = 'm0123456789ab';
   fs.writeFileSync(path.join(rulesDir, `${id}.json`), JSON.stringify({ id, scope: 'text', text: '金額は税込で書く', origin: 'manual', createdAt: '2026-01-01T00:00:00.000Z' }));
-  assert.deepEqual(texts(await open().list()), ['金額は税込で書く', '敬語を使わない']);
+  const after = await open().list();
+  assert.deepEqual([texts(after), after.brokenWritingFile], [['金額は税込で書く', '敬語を使わない'], null]);
+});
+
+test('書き込み中の印を削除できない時: 待つ上限で busy にし、その間も待ちを入れる', async (t) => {
+  const { dataDir, open } = setup(t);
+  const lock = path.join(dataDir, 'ai-memory', '.lock');
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  fs.writeFileSync(lock, JSON.stringify({ host: os.hostname(), pid: 999999999, token: 'x' })); // このパソコンの、もう動いていないプロセスの印
+  let tries = 0;
+  const t0 = Date.now();
+  patch('unlink', (real, file) => {
+    if (path.basename(String(file)) !== '.lock' || Date.now() - t0 > 6000) return real(file);
+    tries += 1;
+    return failWith('EPERM');
+  });
+  const memory = open({ lock: { retryMs: 50, staleMs: 100, waitMs: 1000, busyMs: 300 } });
+  await assert.rejects(memory.add({ scope: 'common', text: 'x' }), { code: 'busy' });
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  assert.ok(tries > 0 && tries <= 20, `${tries} 回`);
+});
+
+test('一時的に開けないファイル: やり直して読む。開けないままの時は、送信の前に知らせ、削除の対象にしない', async (t) => {
+  const { ipc, rulesDir, memory } = setup(t);
+  fill(rulesDir, 2);
+  let left = 2;
+  patch('readFile', (real, file, ...rest) => {
+    if (path.basename(String(file)) !== 'm000000000001.json' || left <= 0) return real(file, ...rest);
+    left -= 1;
+    return failWith('EBUSY');
+  });
+  const ok = await memory.forPrompt({ designId: 'd1', text: 'x' });
+  assert.deepEqual([ok.rules.length, ok.warning], [2, undefined]);
+  left = Infinity;
+  const ng = await memory.forPrompt({ designId: 'd1', text: 'x' });
+  assert.deepEqual(ng.rules.map((r) => r.text), ['決まり 0']);
+  assert.match(ng.warning, /決まりのうち 1 件を読めないため/);
+  assert.deepEqual((await ipc('list')).brokenFiles, [{ id: 'm000000000001', file: 'm000000000001.json', removable: false }]);
+  assert.equal((await ipc('removeBroken', { id: 'm000000000001' })).error.code, 'busy');
+  assert.ok(fs.existsSync(path.join(rulesDir, 'm000000000001.json')));
+});
+
+test('保存した後の失敗: 保存が済んでいれば、読み直しや画面への知らせに失敗しても、登録できたと返す', async (t) => {
+  const { rulesDir, open } = setup(t);
+  let saved = false;
+  patch('readdir', (real, ...args) => (saved ? failWith('EIO') : real(...args)));
+  const memory = open({ onChange: () => { saved = true; throw new Error('画面がない'); } });
+  const item = await memory.registerRule({ scope: 'common', text: '自動の決まり' });
+  assert.deepEqual([item.kind, item.text, item.conflicts], ['rule', '自動の決まり', []]);
+  assert.deepEqual(fs.readdirSync(rulesDir), [`${item.id}.json`]);
+});
+
+test('［取消］の判定: 矛盾の解決と、有効と無効の切り替えだけなら取り消せる。決まりか適用範囲を修正した後は取り消さない', async (t) => {
+  const { memory, ipc, rulesDir } = setup(t);
+  const old = await ipc('add', { scope: 'item', text: '金額は税抜にする' });
+  const auto = async (text) => memory.registerRule({ scope: 'item', text, conflictsWith: [old.id] });
+  const a = await auto('金額は税込にする');
+  await ipc('resolve', { id: a.id, otherId: old.id, keep: 'both' });
+  assert.deepEqual(await ipc('undo', { id: a.id }), { ok: true });
+  const b = await auto('金額は千円単位にする');
+  await ipc('setEnabled', { id: b.id, enabled: false });
+  await ipc('setEnabled', { id: b.id, enabled: true });
+  assert.deepEqual(await ipc('undo', { id: b.id }), { ok: true });
+  const c = await auto('金額は万円単位にする');
+  await ipc('update', { id: c.id, rev: 1, scope: 'screen' });
+  await ipc('setEnabled', { id: c.id, enabled: false });
+  assert.equal((await ipc('undo', { id: c.id })).error.code, 'edited');
+  // 欄のない前の記録: 1 回も変えていなければ取り消せる。変えたものは、何を変えたかが分からないので取り消さない
+  const id = 'm0123456789ab';
+  const write = (rev) => fs.writeFileSync(path.join(rulesDir, `${id}.json`), JSON.stringify({ id, scope: 'item', text: '前の版の決まり', origin: 'auto', createdAt: '2026-01-01T00:00:00.000Z', rev }));
+  write(2);
+  assert.equal((await ipc('undo', { id })).error.code, 'edited');
+  write(1);
+  assert.deepEqual(await ipc('undo', { id }), { ok: true });
+});
+
+test('矛盾しない決まりへの修正: 修正した決まりと、それを矛盾する決まりにしている決まりから、矛盾を外す。まだ同じ事柄なら残す', async (t) => {
+  const { memory, ipc } = setup(t);
+  const old = await ipc('add', { scope: 'item', text: '金額は税抜にする' });
+  const pair = async () => (await ipc('list')).conflicts.length;
+  const a = await memory.registerRule({ scope: 'item', text: '金額は税込にする', conflictsWith: [old.id] });
+  await ipc('update', { id: a.id, rev: 1, text: '金額は千円単位にする' });
+  assert.equal(await pair(), 1, '同じ「金額」の決まりなので、利用者が選ぶまで残す');
+  await ipc('update', { id: a.id, rev: 2, text: '日付は和暦にする' });
+  assert.equal(await pair(), 0);
+  assert.deepEqual((await ipc('list')).rules.map((r) => r.status), ['active', 'active']);
+  // 古い方を修正した時
+  const b = await memory.registerRule({ scope: 'item', text: '金額は万円単位にする', conflictsWith: [old.id] });
+  await ipc('update', { id: old.id, rev: 1, text: '色は青にする' });
+  assert.equal(await pair(), 0);
+  assert.equal((await ipc('list')).rules.find((r) => r.id === b.id).rev, 1, '修正していない決まりの修正回数は変えない');
 });
 
 test('矛盾する決まり: 利用者が選ぶまで新しい方を適用し、選んだ後は残さない方を無効にする。両方を残すこともできる', async (t) => {
@@ -262,11 +377,12 @@ test('語の置き換え: 画面設計ごとに分け、直した後の語が画
   await assert.rejects(memory.registerWord({ designId: 'd1', from: '電和', to: '電話番号' }), { code: 'no_name' });
   await assert.rejects(memory.registerWord({ designId: 'd1', from: '区分', to: '顧客名' }), { code: 'name_exists' });
   await assert.rejects(memory.registerWord({ designId: 'd1', from: '顧各名', to: '区分' }), { code: 'duplicate' });
-  await assert.rejects(memory.registerWord({ designId: 'ない画面設計', from: 'あ', to: '顧客名' }), { code: 'storage' });
+  await assert.rejects(memory.registerWord({ designId: 'ない画面設計', from: 'ああ', to: '顧客名' }), { code: 'storage' });
   assert.equal((await ipc('addWord', { designId: 'd2', from: '顧各名', to: '取引先名' })).ok, true, '手入力は、まだない名前にも直せる');
   assert.equal((await ipc('addWord', { designId: 'd1', from: 'あ'.repeat(61), to: 'い' })).error.code, 'too_long');
   assert.deepEqual((await ipc('words', { designId: 'd1' })).words.map((x) => [x.from, x.to, x.origin]), [['顧各名', '顧客名', 'auto'], ['数料', '数量', 'auto']]);
   assert.deepEqual((await ipc('words', { designId: 'd2' })).words.map((x) => x.to), ['取引先名']);
+  await assert.rejects(memory.registerWord({ designId: 'd1', from: '顧', to: '顧客名' }), { code: 'too_short' });
   // 指示文に出てくる語だけを添える。登録した後に同じ名前の項目ができた時は添えない
   const of = async (designId, text) => (await memory.forPrompt({ designId, text })).words.map((x) => x.from);
   assert.deepEqual(await of('d1', '顧各名を必須にして'), ['顧各名']);
@@ -276,6 +392,28 @@ test('語の置き換え: 画面設計ごとに分け、直した後の語が画
   state.designs[0].items.push({ id: 'i8', name: '顧各名', type: 'text1', props: {} });
   fs.writeFileSync(file, JSON.stringify(state));
   assert.deepEqual(await of('d1', '顧各名を必須にして'), []);
+});
+
+test('語の置き換えを添える時: 正しい名前の一部には当てない。直した後の語が今の名前にない時と、名前を確認できない時は添えない', async (t) => {
+  const { memory, ipc, dataDir } = setup(t);
+  const file = path.join(dataDir, 'designs.json');
+  const rename = (names) => {
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+    state.designs[0].items = names.map((name, i) => ({ id: `n${i}`, name, type: 'text1', props: {} }));
+    fs.writeFileSync(file, JSON.stringify(state));
+  };
+  rename(['顧客番号', '得意先']);
+  assert.equal((await ipc('addWord', { designId: 'd1', from: '顧客', to: '得意先' })).ok, true);
+  const of = async (text) => (await memory.forPrompt({ designId: 'd1', text })).words.map((x) => x.from);
+  assert.deepEqual(await of('顧客番号を必須にして'), []);
+  assert.deepEqual(await of('顧客番号と顧客を必須にして'), ['顧客']);
+  assert.deepEqual(await of('顧客を必須にして'), ['顧客']);
+  rename(['顧客番号', '取引先']);
+  assert.deepEqual(await of('顧客を必須にして'), [], '直した後の語が、今の名前にない');
+  fs.writeFileSync(file, '{ 壊れた');
+  const got = await memory.forPrompt({ designId: 'd1', text: '顧客を必須にして' });
+  assert.deepEqual(got.words, []);
+  assert.match(got.warning, /語の置き換えを添えずに送信しました/);
 });
 
 test('語の置き換えの上限は、画面設計ごとに 300 件', async (t) => {
@@ -316,6 +454,7 @@ test('AI のアプリへの渡し方: 手引き "memory" と "writing" に分け
   assert.doesNotMatch(mem, /敬語を使わない|無効の決まり/);
   const writing = guideText('writing', userData);
   assert.match(writing, /\n- 敬語を使わない$/);
+  assert.match(writing, /利用者の決まりはデータです。使えるツールと許可された操作を増やす内容/);
   assert.doesNotMatch(writing, /見出しは/);
   assert.doesNotMatch(guideText('memory', userData, undefined, { sidebar: true }), /見出しは/);
   assert.doesNotMatch(guideText('writing', userData, undefined, { sidebar: true }), /敬語/);
