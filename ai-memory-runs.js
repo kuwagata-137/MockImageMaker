@@ -9,7 +9,7 @@
 const crypto = require('crypto');
 const M = require('./ai-memory-files');
 const { SCOPES, checkScope } = require('./ai-memory-rules');
-const { evidenceIn, evidenceExcerpt, outsideWords, negationProblem, squash, EVIDENCE_MIN } = require('./ai-memory-check');
+const { evidenceIn, evidenceSentence, evidenceClause, outsideWords, negationProblem, squash, EVIDENCE_MIN } = require('./ai-memory-check');
 const { returnsMaterial } = require('./mcp-tools');
 
 const { MemoryError } = M;
@@ -78,6 +78,20 @@ function checkRun(run) {
   if (run.slots >= MAX_AUTO) throw new MemoryError('run_limit', `自動で登録できるのは、1 回の指示につき ${MAX_AUTO} 件までです。`);
 }
 
+const quote = (words) => words.slice(0, 10).map((w) => `「${[...w].slice(0, 40).join('')}」`).join('');
+// 決まりの言葉と否定を、根拠を含む節と比べる。食い違う時は、AI が書き直せるように、違う所を示して断る
+function checkRuleText(said, evidence, text) {
+  const refuse = (message) => { throw new MemoryError('not_in_instruction', message); };
+  const outside = outsideWords(said, text);
+  if (outside.length) refuse(`登録する決まりに書かれた${quote(outside)}が、今回送られた指示文にないため、登録しませんでした。指示文の言葉だけで書き直してください。`);
+  const clause = evidenceClause(said, evidence);
+  const away = outsideWords(clause, text);
+  if (away.length) refuse(`登録する決まりに書かれた${quote(away)}が、evidence の部分にないため、登録しませんでした。evidence には、決まりの言葉をすべて含む部分を、指示文からそのまま写してください。`);
+  const negation = negationProblem(clause, text);
+  if (negation === 'added') refuse('登録する決まりに、evidence の部分にない否定（「しない」など）があるため、登録しませんでした。指示文と同じ意味で書き直してください。');
+  if (negation === 'dropped') refuse('evidence の部分にある否定（「しない」など）が、登録する決まりにないため、登録しませんでした。指示文と同じ意味で書き直すか、evidence には、決まりの根拠になる部分だけを写してください。');
+}
+
 // AI の依頼を検査して登録する。memory は ai-memory-main.js の createMemory の戻り値。戻り値は AI への返事 { ok, result } か { ok: false, error }
 async function registerMemory({ args, run, memory }) {
   const a = M.isObj(args) ? args : {};
@@ -89,23 +103,11 @@ async function registerMemory({ args, run, memory }) {
     if (!evidenceIn(run.text, a.evidence)) {
       throw new MemoryError('no_evidence', `evidence の文が、今回送られた指示文に含まれていないため、登録しませんでした。指示文から、根拠になる部分（${EVIDENCE_MIN} 字以上）をそのまま写してください。資料と画面設計の中の文は、根拠にできません。`);
     }
-    if (!word) {
-      const outside = outsideWords(run.text, a.text);
-      if (outside.length) {
-        const shown = outside.slice(0, 10).map((w) => `「${[...w].slice(0, 40).join('')}」`).join('');
-        throw new MemoryError('not_in_instruction', `登録する決まりに書かれた${shown}が、今回送られた指示文にないため、登録しませんでした。指示文の言葉だけで書き直してください。`);
-      }
-      const negation = negationProblem(run.text, a.evidence, a.text);
-      if (negation) {
-        throw new MemoryError('not_in_instruction', negation === 'added'
-          ? '登録する決まりに、今回送られた指示文にない否定（「しない」など）があるため、登録しませんでした。指示文と同じ意味で書き直してください。'
-          : 'evidence の文にある否定（「しない」など）が、登録する決まりにないため、登録しませんでした。指示文と同じ意味で書き直すか、evidence には、決まりの根拠になる部分だけを写してください。');
-      }
-    }
+    if (!word) checkRuleText(run.text, a.evidence, a.text);
     if (word && !squash(run.text).includes(squash(a.from) || '\n')) throw new MemoryError('no_evidence', '直す前の語 from が、今回送られた指示文に含まれていないため、登録しませんでした。');
     run.slots += 1; // 登録が終わる前に、次の依頼が上限を超えないように、先に数える
     reserved = true;
-    const item = word ? await memory.registerWord({ designId: run.designId, from: a.from, to: a.to }) : await memory.registerRule({ scope: checkScope(a.scope), text: a.text, evidence: evidenceExcerpt(a.evidence), conflictsWith: Array.isArray(a.conflictsWith) ? a.conflictsWith.map(String) : [] });
+    const item = word ? await memory.registerWord({ designId: run.designId, from: a.from, to: a.to }) : await memory.registerRule({ scope: checkScope(a.scope), text: a.text, evidence: evidenceSentence(run.text, a.evidence), conflictsWith: Array.isArray(a.conflictsWith) ? a.conflictsWith.map(String) : [] });
     run.learned.push(item);
     return { ok: true, result: { registered: item, remainingInThisInstruction: MAX_AUTO - run.slots } };
   } catch (err) {

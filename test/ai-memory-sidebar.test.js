@@ -558,12 +558,24 @@ test('AI メモリを読んでいる間の中止と次の送信: 起動せずに
   assert.match(w.events.find((e) => e.runId === 'r3' && e.type === 'progress').text, /AI メモリを読めないため/);
 });
 
-test('否定の食い違い: 指示文の否定を落とした決まりは登録しない。根拠に、否定のある別の部分を含めなければ登録できる', async (t) => {
-  const { memory } = tmp(t);
-  const run = say(createRuns(), '以後、見出しは消さないで。日付の項目は必須にして');
-  const dropped = await learn(memory, run, '見出しは消す', { evidence: '見出しは消さないで' });
-  assert.deepEqual([dropped.ok, dropped.error && dropped.error.code], [false, 'not_in_instruction']);
-  assert.match(dropped.error.message, /否定/);
-  assert.equal((await learn(memory, run, '見出しは消さない', { evidence: '見出しは消さないで' })).ok, true);
-  assert.equal((await learn(memory, run, '日付の項目は必須にする', { evidence: '日付の項目は必須にして' })).ok, true);
+test('否定の食い違い: 決まりを、根拠を含む節の全体と比べる。抜き出し方や、ほかの文の否定で、意味を逆にできない', async (t) => {
+  const tryRule = async (said, text, evidence) => {
+    const { memory } = tmp(t);
+    const r = await learn(memory, say(createRuns(), said), text, { evidence });
+    return r.ok ? r.result.registered.evidence : r.error.code;
+  };
+  const no = 'not_in_instruction';
+  const said = '以後、見出しは消さないで。日付の項目は、必須にして';
+  for (const [s, text, evidence] of [
+    [said, '見出しは消す', '見出しは消さないで'], // 根拠の否定を落とす
+    [said, '見出しは消す', '見出しは消'], // 否定の前だけを抜き出す
+    [said, '日付の項目は必須にしない', '日付の項目は、必須にして'], // ほかの文の否定を使う
+    [said, '日付の項目は必須にせぬ', '日付の項目は、必須にして'],
+    [said, '日付の項目は必須になし', '日付の項目は、必須にして'],
+    ['日付の項目は、必須にしないで', '日付の項目は必須にする', '日付の項目は'], // 読点の前だけを抜き出す
+    ['日付の項目は\n必須にしないで', '日付の項目は必須にする', '日付の項目は'],
+  ]) assert.equal(await tryRule(s, text, evidence), no, `${text} ← ${evidence}`);
+  assert.equal(await tryRule(said, '見出しは消さない', '見出しは消さ'), '以後、見出しは消さないで。', '根拠を含む一文を保存する');
+  assert.equal(await tryRule(said, '日付の項目は必須にする', '日付の項目は、必須に'), '日付の項目は、必須にして');
+  assert.equal(await tryRule('日付の項目は必ず入力にして', '日付の項目は入力にする', '日付の項目は必ず入力に'), '日付の項目は必ず入力にして', '「必ず」は否定に数えない');
 });
