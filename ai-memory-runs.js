@@ -4,7 +4,7 @@
 // - 登録できるのは、動いている送信からの依頼だけ。「質問だけ」の送信と、資料に由来する文章を読んだ会話では登録しない
 // - 資料を読んだ印は、会話の番号（Claude Code の session_id）ごとに覚え、会話の続きの送信に引き継ぐ。覚えていない番号は、資料を読んだ扱いにする
 // - AI が渡すのは、指示文からの抜き出し evidence だけ。保存する決まりは、それを含む一文の原文にする（ai-memory-check.js）
-// - 語の置き換えは、直した後の語が、根拠の文か、この送信で変更した画面・項目（ページが返す touched）にある時だけ登録する
+// - 語の置き換えは、直した後の語が、根拠にした文か、この送信で変更した画面・項目（ページが返す touched）にある時だけ登録する
 'use strict';
 
 const crypto = require('crypto');
@@ -100,7 +100,7 @@ function ruleOf(said, evidence) {
 function checkWordTarget(run, a) {
   const to = M.cleanText(a.to);
   if (to && (squash(ruleFromEvidence(run.text, a.evidence).text).includes(squash(to)) || run.changed.has(to))) return;
-  throw new MemoryError('to_not_used', '直した後の語 to が、根拠の文にも、この指示で変更した画面と項目にもないため、登録しませんでした。読み替えた画面か項目を変更した後に、登録してください。');
+  throw new MemoryError('to_not_used', '直した後の語 to が、根拠にした文にも、この指示で変更した画面と項目にもないため、登録しませんでした。読み替えた画面か項目を変更した後に、登録してください。');
 }
 
 // AI の依頼を検査して登録する。memory は ai-memory-main.js の createMemory の戻り値。戻り値は AI への返事 { ok, result } か { ok: false, error }

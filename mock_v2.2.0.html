@@ -1097,7 +1097,7 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 /* 横に送っても、追加のボタンは右端に残す（影は、ボタンの周りのすき間で、下を通る縮小画像を隠す） */
 .ui-shots .sl-add{position:sticky;right:0;z-index:3}
 .ui-shots .sl-add:not(:hover){background:var(--ui-dark-2)}
-.ui-shots .sl-add{box-shadow:-8px 0 var(--ui-dark-2),12px 0 var(--ui-dark-2),-8px 9px var(--ui-dark-2),12px 9px var(--ui-dark-2),-8px -9px var(--ui-dark-2),12px -9px var(--ui-dark-2)}
+.ui-shots .sl-add{box-shadow:-8px 0 var(--ui-dark-2),12px 0 var(--ui-dark-2),-8px 16px var(--ui-dark-2),12px 16px var(--ui-dark-2),-8px -16px var(--ui-dark-2),12px -16px var(--ui-dark-2)}
 .pager{display:flex;align-items:center;gap:4px;flex:none;padding:0 10px;font-size:var(--ui-fs-s)}
 .pager button{display:flex;align-items:center;justify-content:center;width:26px;height:28px;border:none;border-radius:var(--ui-r-s);background:none;color:var(--ui-on-dark);cursor:pointer}
 .pager button:hover:not(:disabled){background:#334155}
@@ -34491,7 +34491,7 @@ function listChanges(before, after, keyOf, what, nameOf) {
 // 開いている画面設計を AI が直したとき: 紫の帯（件数は最初に直す前と今の違い）と、この 1 回で変わった部品を光らせる
 function aiNoteOpenEdited(open, seen, label, undoable, runId) {
   const diff = designDiff(seen.base, open, store.state);
-  aiView.band = { kind: 'edited', designId: open.id, name: open.name, label, base: seen.base, diff, count: aiDesignChanges(seen.base, open, true).length, undoable, runId };
+  aiView.band = { kind: 'edited', designId: open.id, name: open.name, label, base: seen.base, diff, count: aiDesignChanges(seen.base, open, true, diff).length, undoable, runId };
   const now = seen.base === seen.snap ? diff : designDiff(seen.snap, open, store.state); // 最初の頼みでは、2 つの違いは同じ
   open.screens.forEach((s) => {
     const m = aiScreenMarks(now, s); // この 1 回の頼みで変わった部品と吹き出し
@@ -35891,7 +35891,8 @@ function aiSystemChanges(a, b) {
   return [{ title, lines: [{ text: systemContent(a) !== systemContent(b) ? CHANGED : '履歴を変更した' }] }];
 }
 // 画面設計 1 つ分。designDiff の行を、項目・画面・画面設計ごとにまとめる。isOwn は、指示を送った画面設計か（違う時は、画面設計の名前を付ける）
-function aiDesignChanges(a, b, isOwn) {
+// diff は、計算済みの designDiff の結果（省くと計算する）
+function aiDesignChanges(a, b, isOwn, diff = null) {
   const name = `画面設計「${b.name}」`;
   if (!a) return [{ title: name, lines: [{ from: 'なし', to: `作成（画面 ${b.screens.length} 個・項目 ${b.items.length} 個）` }] }];
   const S = aiState();
@@ -35905,7 +35906,7 @@ function aiDesignChanges(a, b, isOwn) {
   const added = new Set(b.items.filter((it) => !findItem(a, it.id)).map((it) => it.name));
   const isItem = (n) => b.items.some((it) => it.name === n) || a.items.some((it) => it.name === n);
   const moved = new Map();
-  designDiff(a, b, S).rows.forEach((r) => aiPutDiffRow(r, { put, added, isItem, moved, name }));
+  (diff || designDiff(a, b, S)).rows.forEach((r) => aiPutDiffRow(r, { put, added, isItem, moved, name }));
   moved.forEach((names, screen) => put(`画面「${screen}」`, { label: '位置・大きさ・番号', text: `${names.size} 個を変更した（${aiNameList([...names])}）` }));
   aiPutScreenCounts(a, b, put);
   if (!groups.size) put(name, { text: (a.revisions || []).filter((r) => r.kind !== 'ai').length !== (b.revisions || []).filter((r) => r.kind !== 'ai').length ? '改訂履歴に行を追加した' : 'そのほかの設定を変更した' });
