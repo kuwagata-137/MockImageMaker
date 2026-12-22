@@ -210,3 +210,48 @@ test('PDF の画面遷移図のページと AI の画像（get_view_image の sc
   const img = parse(app, r.render.html);
   assert.equal(img.querySelectorAll('.mnode:not(.ext) .fthumb > .thumb').length, 4);
 });
+
+test('何ページかに分けた画面遷移図: ページの範囲に入る縮小画像と線だけを入れる。ボックスは全部のページに入れる', async (t) => {
+  const { app, T, d } = await bootSample(t);
+  const html = T.viewHtml('flow', T.store.state, d(), {}, { idPrefix: 'xp-flow', bare: true });
+  const tiles = T.diagramTiles(html, T.diagramCrop(html), 420, 300);
+  assert.ok(tiles && tiles.n > 1, '何ページかに分かれる');
+  const seen = new Set();
+  const wires = new Set();
+  for (let i = 0; i < tiles.n; i += 1) {
+    const [R, Q] = [tiles.rows[Math.floor(i / tiles.cols.length)], tiles.cols[i % tiles.cols.length]];
+    const page = parse(app, T.tileFigureHtml(html, tiles, i, 1, 'xp-flow'));
+    const lines = [...page.querySelectorAll('path.mw-line')];
+    lines.forEach((p) => wires.add(p.dataset.wire));
+    const near = (p) => {
+      const pts = p.dataset.wps.split(' ').map((s) => s.split(',').map(Number));
+      const [xs, ys] = [pts.map((q) => q[0]), pts.map((q) => q[1])];
+      return Math.min(...xs) < Q.d1 + 24 && Math.max(...xs) > Q.d0 - 24 && Math.min(...ys) < R.d1 + 24 && Math.max(...ys) > R.d0 - 24;
+    };
+    assert.ok(lines.every(near), `${i + 1} ページ目に、範囲の外だけを通る線がない`);
+    const boxes = [...page.querySelectorAll('.mnode')];
+    assert.equal(boxes.length, 5, 'ボックスは省かない');
+    boxes.filter((b) => !b.classList.contains('ext')).forEach((b) => {
+      const [x, y, w, h] = ['left', 'top', 'width', 'height'].map((k) => parseFloat(b.style[k]));
+      const inside = x < Q.d1 && x + w > Q.d0 && y < R.d1 && y + h > R.d0;
+      assert.equal(!!b.querySelector('.fthumb > .thumb'), inside, `${i + 1} ページ目の ${b.textContent.slice(0, 12)}`);
+      if (inside) seen.add(b.dataset.node);
+    });
+  }
+  assert.equal(seen.size, 4, 'どの縮小画像も、どれかのページに入る');
+  assert.equal(wires.size, parse(app, html).querySelectorAll('path.mw-line').length, 'どの線も、どれかのページに入る');
+});
+
+test('飛び越えの半円は、始点が範囲の外でも、ふくらみか終点が範囲に近ければ残す', async (t) => {
+  const { T } = await bootSample(t);
+  const arc = (d) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="5"/>`;
+  const cases = [
+    ['M-60,50 A40,40 0 0 1 20,50', true, '終点が範囲の中'],
+    ['M100,-40 A60,60 0 0 1 220,-40', true, '始点と終点は上の外、ふくらみが範囲の近く'],
+    ['M400,50 A5,5 0 0 1 410,50', false, '離れた半円'],
+  ];
+  cases.forEach(([d, keep, name]) => {
+    const html = T.wiresWithin(`<svg><g class="mw-arcs">${arc(d)}</g></svg>`, { x: 0, y: 0, w: 300, h: 100 });
+    assert.equal(html.includes(d), keep, name);
+  });
+});

@@ -27857,7 +27857,8 @@ const VIEW_LEGENDS = {
 // 図の HTML から、画面遷移図のボックスの縮小画像（flowThumbHtml の div。中は画面の HTML）を除いた文字（v2.0.0）。
 // 図の切り出し（diagramCrop）と分割（diagramShapes）は図の HTML を文字で読むので、縮小画像の中の画面の SVG（グラフ・画像のアイテムの rect など。
 // 位置は画面の中の位置）を、線の文字の下地として数えないために使う。縮小画像の div の始まりは FLOW_THUMB_TAG。終わりは、div の入れ子を数えて探す
-function withoutFlowThumbs(html) {
+// keep（ボックスの範囲 { x, y, w, h } を受け取る関数）を渡すと、keep が true を返したボックスの縮小画像は残す（何ページかに分けた図の 1 ページ分）
+function withoutFlowThumbs(html, keep = null) {
   let out = '';
   let at = 0;
   for (let i = html.indexOf(FLOW_THUMB_TAG); i >= 0; i = html.indexOf(FLOW_THUMB_TAG, at)) {
@@ -27869,10 +27870,34 @@ function withoutFlowThumbs(html) {
       depth += m[1] ? -1 : 1;
       if (!depth) { end = tags.lastIndex; break; }
     }
-    out += html.slice(at, i);
+    out += html.slice(at, keep && keep(boxRectBefore(html, i)) ? end : i);
     at = end;
   }
   return out + html.slice(at);
+}
+// 縮小画像（位置 at）が入っているボックスの範囲。ボックスの大きさは style で決まるので、縮小画像を省いても変わらない
+function boxRectBefore(html, at) {
+  const tag = html.slice(html.lastIndexOf('<div class="mnode', at), at);
+  const [x, y, w, h] = tag.match(/style="left:(-?[\d.]+)px;top:(-?[\d.]+)px;width:([\d.]+)px;height:([\d.]+)px"/).slice(1).map(Number);
+  return { x, y, w, h };
+}
+// 関連図と画面遷移図（mapWireSvg の線）の HTML から、範囲 { x, y, w, h } に入らない線・飛び越えの半円・線の文字を除く。矢印の印と半円の大きさの分、範囲を広げて判定する
+const WIRE_LABEL_RE = /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="3" fill="#fff" opacity="\.92"\/>(?:<text[^>]*>[^<]*<\/text>)*/g;
+function wiresWithin(html, win) {
+  const M = 24;
+  const near = (xs, ys) => Math.min(...xs) < win.x + win.w + M && Math.max(...xs) > win.x - M && Math.min(...ys) < win.y + win.h + M && Math.max(...ys) > win.y - M;
+  const nums = (s) => s.match(/-?[\d.]+/g).map(Number);
+  return html
+    .replace(/<path class="mw-line"[^>]*data-wps="([^"]+)"[^>]*\/>/g, (tag, wps) => {
+      const n = nums(wps);
+      return near(n.filter((_, i) => i % 2 === 0), n.filter((_, i) => i % 2 === 1)) ? tag : '';
+    })
+    .replace(/<g class="mw-arcs">([\s\S]*?)<\/g>/, (g) => g.replace(/<path d="([^"]+)"[^>]*\/>/g, (tag, d) => {
+      const n = nums(d);
+      const [x0, y0, r, , , , , x1, y1] = n; // M 始点 A 半径 … 終点。始点と終点を結ぶ所から、半径の分だけふくらむ
+      return near([x0 - r, x0 + r, x1 - r, x1 + r], [y0 - r, y0 + r, y1 - r, y1 + r]) ? tag : '';
+    }))
+    .replace(WIRE_LABEL_RE, (tag, x, y, w, h) => (near([+x, +x + +w], [+y, +y + +h]) ? tag : ''));
 }
 // 図の HTML（mapHtml・viewHtml・swimlaneHtml）の、箱と線と矢印の文字と帯（スイムレーン図）のある所（まわりに 16 の余白）。
 // 戻り値 { x0, y0, cw, ch }。箱も帯もなければ null。線は曲げる点まで数える（線の形より少し広くなるが、切れない）
@@ -28066,12 +28091,13 @@ function tileWindows(html, T, idx, idp) {
   const Q = T.cols[q];
   const hy = r ? T.headY : 0;
   const hx = q ? T.headX : 0;
-  const tagged = (s) => html.split(idp + '-arrow').join(`${idp}-${s}-arrow`);
+  // 縮小画像と線は、窓の範囲に入る分だけにする。全部のページに全部を入れると、画面が 100 を超える画面設計で、PDF の文書が文字列の長さの上限を超える（v2.2.0）
+  const tagged = (s, v) => wiresWithin(withoutFlowThumbs(html, (b) => b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y), v).split(idp + '-arrow').join(`${idp}-${s}-arrow`);
   // 窓には contain:strict を付ける。付けないと、窓の外へ伸びる中身（2 段目から、レーンの見出しを見せる窓に入れた図全体など）のせいで、
   // Chromium の印刷（Electron の printToPDF・ブラウザの印刷）が、最終ページの後に白紙ページを追加する
   // （2026-11-17。縦向きのスイムレーン図〔工程 56 個〕の A4 横で、印刷用文書の 7 ページが PDF では 9 ページになった。tileFigureHtml の窓も同じ）
   const win = (s, sx, sy, sw, sh, dx, dy) => `<div style="position:absolute;left:${dx}px;top:${dy}px;width:${sw}px;height:${sh}px;overflow:hidden;contain:strict">`
-    + `<div style="position:absolute;left:${-sx}px;top:${-sy}px">${tagged(s)}</div></div>`;
+    + `<div style="position:absolute;left:${-sx}px;top:${-sy}px">${tagged(s, { x: sx, y: sy, w: sw, h: sh })}</div></div>`;
   let inner = win(`t${idx + 1}`, Q.d0, R.d0, Q.d1 - Q.d0, R.d1 - R.d0, hx, hy);
   if (hy) inner += win(`t${idx + 1}h`, Q.d0, T.laneTop, Q.d1 - Q.d0, hy, hx, 0);
   if (hx) inner += win(`t${idx + 1}h`, T.laneLeft, R.d0, hx, R.d1 - R.d0, 0, hy);
@@ -36854,7 +36880,7 @@ function exposeForTest() {
     arrangeSwimView, swimDrawn: () => swimDrawn,
     relationId, isRelationId, relationOwner, relationRecord, findSwim, swimShownOwner, RELATION_CONTENT_KEYS, REL_PANELS, newSystemWithDialog,
     mapWires, mapWireEnds, mapWireLayout, mapWireRoute, mapEdgesSvg, WIRE_PITCH,
-    FLOW_THUMB_W, FLOW_THUMB_H, flowBoxH, withoutFlowThumbs,
+    FLOW_THUMB_W, FLOW_THUMB_H, flowBoxH, withoutFlowThumbs, wiresWithin,
     appFlowModel, appFlowHtml, appFlowLayout, appFlowFrames, appMapModel, appMapHtml, appViewImageDoc, isAppDiagramPanel, AFLOW_COLORS, AFLOW_PAD, AFLOW_HEAD, DOC_SYSTEM_PAGES,
     SYSTEM_CONTENT_KEYS, systemContentOf, systemContent, systemContentFrom, normalizeSystemRevision, systemRevisionRow, systemFromSnapshot, systemChangeCount, notesChangeCount, aiOnlyNotesChanged,
     aiDispatch, AI_TOOLS, AI_TEXT_LIMITS, AI_WRITING_RULES, aiPage, aiState: () => aiState(), imeComposing: () => imeComposing, setDragForTest: (v) => { drag = v; },
