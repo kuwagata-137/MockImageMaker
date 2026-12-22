@@ -1401,6 +1401,8 @@ body.map-dragging .swim-over{display:none}
 /* 編集の画面の補足の文字: 背景（灰色・選んだ行やボックスの水色）との明度差を 4.5 以上にする。PDF と出力した画像の色は変えない */
 #stage .co-zone-cap,#stage .screen-size,#side-panel .side-settings :is(.hint,.seg small,.check small.sub),
 #db-view .itable :is(.none,.c-grip,.del-x:not(:hover,:disabled)),#db-view .mnode .mt,#db-view .map-note{color:var(--ui-text-sub)}
+/* 変更できない欄（前の版の表示中・取り込んだ項目）は灰色にし、入力できる欄と見分けられるようにする */
+#side-settings :is(input:not([type=checkbox],[type=radio],[type=color]),select,textarea):disabled{background:#f1f5f9;color:#475569;cursor:default}
 #sys-side-panel{width:320px}
 #sys-view{padding:12px}
 /* 工程を並べる図: 中央の欄の残りの高さいっぱいに表示する。ウィンドウが低い時は、図を 260 より低くせず、中央の欄をスクロールする */
@@ -28383,7 +28385,7 @@ function standaloneBarHtml() {
     <button class="btn small" data-action="diff-toggle" id="sa-diff-toggle">変更マークを隠す</button>` : '';
   return `<div class="sa-bar" id="sa-bar"><span class="sa-msg">この HTML は「<b id="sa-name"></b>」の画面設計です。変更したら「HTML を保存する」で保存して、送り返してください。</span>
     ${diff}<span class="sa-state" id="sa-state" role="status"></span><span class="spacer"></span>
-    <button class="btn primary small" data-action="save-html" title="変更した中身を HTML ファイルに保存します（Ctrl+S）">💾 HTML を保存する</button></div>`;
+    <button class="btn primary small" data-action="save-html" title="変更した中身を HTML ファイルに保存します（Ctrl+S）">${uiIcon('save', 14)}HTML を保存する</button></div>`;
 }
 function refreshStandaloneBar() {
   const state = $('#sa-state');

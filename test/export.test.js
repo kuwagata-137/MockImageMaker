@@ -456,6 +456,8 @@ test('単体で開いたとき: その画面設計の編集の画面がすぐ開
   assert.ok(api.standaloneInfo(), '単体で開いたときの印');
   assert.ok($(app, '#sa-bar'), '上の帯');
   assert.match($(app, '#sa-bar').textContent, /「顧客管理」の画面設計です/);
+  assert.equal($(app, '#sa-bar [data-action="save-html"]').textContent.trim(), 'HTML を保存する', '絵文字ではなく、ツールバーと同じ線画アイコンにする（v2.2.0 段階 7）');
+  assert.ok($(app, '#sa-bar [data-action="save-html"] svg.ui-ic'));
   assert.ok($(app, '#toolbar [data-action="save-html"]'));
   for (const sel of ['[data-action="home"]', '[data-action="import-items"]']) assert.equal($(app, sel), null, `${sel} を出さない`);
   assert.deepEqual($$(app, '[data-action="export"]').map((b) => b.id), ['tb-pdf'], '出力のボタンは［PDF を出力する］だけ（2026-11-16 の q187 案A）');
