@@ -102,6 +102,16 @@ const TOOL_STEPS = {
   edit_items: '項目を変更しています', edit_parts: 'アイテムを変更しています', layout_screen: 'アイテムを並べています',
   add_screen: '画面を追加しています', edit_screen: '画面を変更しています', edit_callouts: '吹き出しを変更しています',
   edit_process: 'ステータスの流れを変更しています', update_design: '画面設計の情報を変更しています', register_memory: 'AI メモリに登録しています', check_design: '画面設計を点検しています', check_walkthrough: '操作確認で移動できない所を調べています',
+  get_flow: '図の内容を読んでいます', get_catalog: 'アイテムの種類を調べています', get_kintone_app: 'kintone のアプリの内容を読んでいます',
+  list_systems: 'アプリの一覧を読んでいます', get_system: 'アプリの内容を読んでいます', get_app_relation: 'アプリ相関図を読んでいます',
+  list_business_flows: '業務フロー図の一覧を読んでいます', get_business_flow: '業務フロー図を読んでいます', list_materials: '資料の一覧を読んでいます',
+  read_material: '資料を読んでいます', get_notes: '設計ノートを読んでいます', create_design: '画面設計を作成しています',
+  create_system: 'アプリを作成しています', update_system: 'アプリの情報を変更しています', add_to_system: 'アプリに画面設計を追加しています',
+  remove_from_system: 'アプリから画面設計を外しています', set_swimlane: 'スイムレーン図を変更しています', set_app_relation: 'アプリ相関図を変更しています',
+  set_business_flow: '業務フロー図を変更しています', swimlane_from_bdm: 'MPD からスイムレーン図の案を作成しています', update_notes: '設計ノートを変更しています',
+  set_stage: '設計ノートの段階を変更しています', add_revision: '改訂履歴を追加しています', restore_revision: '前の版に戻しています',
+  export_design: '画面設計を出力しています', export_system_doc: 'アプリ設計書を出力しています', export_bdm: 'MPD に出力しています',
+  export_walkthrough: '操作確認用 HTML を出力しています',
 };
 function toolStep(name) {
   const short = String(name || '').replace(`mcp__${SERVER_NAME}__`, '');

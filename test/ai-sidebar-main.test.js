@@ -449,3 +449,9 @@ test('インストーラの対象に ai-sidebar-*.js が入り、main.js が受�
   assert.match(main, /require\('\.\/ai-sidebar-main'\)/);
   assert.match(main, /initAiSidebar\(\{ app, ipcMain, headless: HEADLESS, where: \{ packaged: app\.isPackaged/);
 });
+
+test('作業中の表示: すべてのツールに、日本語の説明がある（ツールを追加した時に忘れないため）', () => {
+  const { TOOL_NAMES } = require('../mcp-tools');
+  const { toolStep } = require('../ai-sidebar-run');
+  assert.deepEqual(TOOL_NAMES.filter((n) => toolStep(n).startsWith('ツール「')), []);
+});
