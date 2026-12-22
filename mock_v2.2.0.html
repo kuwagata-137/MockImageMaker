@@ -28484,7 +28484,7 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   const diffPick = (k) => {
     if (!vers.length) return `<div class="xp-sub">変更マーク</div><label class="check"><input type="checkbox" data-xdiff disabled><span>前の版との違いを変更マークで示す<small class="sub">まだ版がありません（ツールバーの［改訂履歴］の「改訂する」で版を作ると選べます）</small></span></label>`;
     const options = vers.map((r) => `<option value="${esc(r.id)}">${esc(revisionTitle(r))}（${esc(revisionDay(r))}）</option>`).join('');
-    const more = { pdf: '表紙の次に、その版からの変更点の一覧のページを入れます。', html: '開いたときから変更マークが出ます（上のバーの「変更マークを隠す」で隠せます）。', png: '' }[k];
+    const more = { pdf: '表紙の次に、その版からの変更点の一覧のページを入れます。', html: '選んだ版の中身も HTML に入ります。開いたときから変更マークが出ます（上のバーの「変更マークを隠す」で隠せます）。', png: '' }[k];
     return `<div class="xp-sub">変更マーク</div><label class="check xp-diff"><input type="checkbox" data-xdiff${o.diff ? ' checked' : ''}><span>`
       + `<select data-xdiffrev aria-label="比べる版">${options}</select> との違いを変更マークで示す`
       + `<small class="sub">追加したアイテムに「新」、設定・位置・大きさを変えたアイテムに「変」を付け、削除したアイテムを設定一覧の下に「削除したアイテム」として並べます。${more}</small></span></label>`;
