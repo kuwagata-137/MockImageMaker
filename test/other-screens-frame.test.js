@@ -264,6 +264,113 @@ test('左のアイコンの吹き出し: マウスを合わせると名前と件
   assert.equal($('#ed-rail [data-rail="items"] .rail-hit').getAttribute('title'), '', 'ブラウザの吹き出しを重ねて表示しない');
 });
 
+test('左のアイコンの吹き出し: 押すと消え、マウスを離して合わせ直すまで表示しない。ほかのアイコンと、キーでのフォーカスの移動では表示する。編集の画面も同じ', async (t) => {
+  const { rel } = states();
+  const { app, T, $ } = await boot(t, rel, { materialsAPI: materialsAPI() });
+  const over = (el) => el.dispatchEvent(new app.window.MouseEvent('mouseover', { bubbles: true }));
+  const tip = () => ($('#rail-tip') && !$('#rail-tip').hidden ? $('#rail-tip').textContent : null);
+  const check = (one, other, away) => {
+    over($(`${one} .rail-hit`));
+    assert.ok(tip());
+    $(one).click();
+    assert.equal(tip(), null, '押すと消える');
+    over($(`${one} .rail-hit`));
+    assert.equal(tip(), null, '離れるまでは表示しない');
+    over($(`${other} .rail-hit`));
+    assert.ok(tip(), 'ほかのアイコンに移ると表示する');
+    over($(`${one} .rail-hit`));
+    assert.ok(tip(), '戻ると表示する');
+    $(one).click();
+    over($(away));
+    over($(`${one} .rail-hit`));
+    assert.ok(tip(), '列の外へ離れて合わせ直すと表示する');
+    $(one).click();
+    const matches = $(other).matches;
+    $(other).matches = function focusVisible(sel) { return sel === ':focus-visible' || matches.call(this, sel); }; // jsdom は :focus-visible を判定できない
+    $(other).focus();
+    assert.ok(tip(), 'キーでフォーカスを移した時は表示する');
+    $(other).blur();
+  };
+  T.openSystem(tripOf(rel), { panel: 'swimlane' });
+  check('#sys-rail [data-panel="roles"]', '#sys-rail [data-panel="notes"]', '#sys-view');
+  T.goHome();
+  T.openDesign(rel.designs[0].id);
+  check('#ed-rail [data-rail="items"]', '#ed-rail [data-rail="map"]', '#toolbar');
+});
+
+test('横並びの並べ替え: 件数の見出しと左端の余白では先頭、追加のボタンと右の余白ではいちばん後ろへ移し、挿入位置の線を表示する。編集の画面も同じ', async (t) => {
+  const { rel } = states();
+  const { app, T, $, $$ } = await boot(t, rel);
+  const send = (el, type, clientX) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mouseup' ? 0 : 1, clientX, clientY: 40 }));
+  // 並びの i 番目を、target の上（x の位置）で放す。放す前の線の数も調べる
+  const drop = (list, wrap, item, i, target, x) => {
+    send($$(`${list} ${item}`)[i], 'mousedown', 300);
+    place(list, wrap); // 編集の画面は、押した時点で横並びを描き直すので、位置は押した後に差し替える
+    send($(target), 'mousemove', x);
+    assert.equal($$(`${list} .drop-before, ${list} .drop-after`).length, 1, `${target} の上で、線を 1 本だけ表示する`);
+    send(app.document, 'mouseup', x);
+  };
+  const place = (list, cards) => $$(`${list} ${cards}`).forEach((el, i) => { el.getBoundingClientRect = () => ({ left: 100 + i * 100, right: 190 + i * 100, width: 90, top: 0, bottom: 60, height: 60 }); });
+  const check = (list, wrap, item, targets) => {
+    const ids = () => $$(`${list} ${wrap}`).map((el) => el.dataset.id);
+    for (const [target, x, toFirst] of targets) {
+      const before = ids();
+      assert.ok(before.length > 1);
+      const from = toFirst ? before.length - 1 : 0;
+      drop(list, wrap, item, from, target, x);
+      const rest = before.filter((_, i) => i !== from);
+      assert.deepEqual(ids(), toFirst ? [before[from], ...rest] : [...rest, before[from]], `${target} の ${x} で放した時`);
+    }
+  };
+  T.openSystem(tripOf(rel), { panel: 'swimlane' });
+  check('#sys-list', '.sys-dwrap', '.sys-dcard', [['#sys-list .sys-dhead', 20, true], ['#sys-list', 5, true], ['#sys-list .sys-add', 700, false], ['#sys-list', 900, false]]);
+  // カードの間のすき間（右隣の左半分より手前）は、右隣の前
+  const [first, second, third] = $$('#sys-list .sys-dwrap').map((el) => el.dataset.id);
+  drop('#sys-list', '.sys-dwrap', '.sys-dcard', 0, '#sys-list', 295);
+  assert.deepEqual($$('#sys-list .sys-dwrap').map((el) => el.dataset.id), [second, first, third]);
+  T.goHome();
+  const design = rel.designs.find((d) => d.screens.length > 1);
+  T.openDesign(design.id);
+  check('#screen-list', '.sl-wrap', '.sl-item', [['#screen-list', 5, true], ['#screen-list .sl-add', 700, false], ['#screen-list', 900, false]]);
+  // 横並びの外で放した時は、並べ替えない
+  const before = $$('#screen-list .sl-wrap').map((el) => el.dataset.id);
+  send($$('#screen-list .sl-item')[0], 'mousedown', 300);
+  send($('#toolbar'), 'mousemove', 900);
+  assert.equal($$('#screen-list .drop-before, #screen-list .drop-after').length, 0);
+  send(app.document, 'mouseup', 900);
+  assert.deepEqual($$('#screen-list .sl-wrap').map((el) => el.dataset.id), before);
+});
+
+test('並べ替えた後の描き直しに時間がかかっても、直後のクリックで画面設計を開かない', async (t) => {
+  const { rel } = states();
+  const { app, T, $, $$ } = await boot(t, rel);
+  T.openSystem(tripOf(rel), { panel: 'swimlane' });
+  const send = (el, type, clientX) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mouseup' ? 0 : 1, clientX, clientY: 40 }));
+  const move = T.actions.moveDesignInSystem;
+  let late = 0;
+  const now = app.window.Date.now;
+  app.window.Date.now = () => now() + late;
+  T.actions.moveDesignInSystem = (...args) => { const r = move(...args); late = 1000; return r; }; // 描き直しに 1 秒かかった時
+  send($$('#sys-list .sys-dcard')[1], 'mousedown', 300);
+  send($$('#sys-list .sys-dcard')[0], 'mousemove', -10);
+  send(app.document, 'mouseup', -10);
+  assert.equal(late, 1000, '並べ替えた');
+  $$('#sys-list .sys-dcard')[0].click();
+  assert.equal(T.ui.view, 'system');
+  late = 2000;
+  $$('#sys-list .sys-dcard')[0].click();
+  assert.equal(T.ui.view, 'editor', '時間がたった後のクリックでは開く');
+  assert.ok($('#screen-list'));
+});
+
+test('保存状態表示の欄は、文字が変わっても「保存済み 00:00」の幅を確保する', async (t) => {
+  // 幅は jsdom で測れないので、Electron で測る。ここでは、見えない文字で幅を確保する行があることだけを確かめる
+  const { $ } = await boot(t, states().rel);
+  const css = fs.readFileSync(path.join(ROOT, HTML_NAME), 'utf8').split('</style>')[0];
+  assert.match(css, /\n\.save-state span::after\{content:'保存済み 00:00';[^}]*visibility:hidden/);
+  assert.equal($('#save-state').textContent, '自動保存', '読み上げと検索の文字は変えない');
+});
+
 test('最初の画面の左の一覧: アプリを押しても［一覧の説明］を押しても、一覧のスクロールの位置を保つ', async (t) => {
   const { $, $$, click } = await boot(t, states().rel);
   $('#home-side .sys-list').scrollTop = 120;

@@ -21,7 +21,7 @@ async function dragFromList(page, type, points) {
   for (const at of points([x, y])) await page.mouse.move(at[0], at[1], { steps: 5 });
 }
 
-// 押した位置から 24 ドット以内で放した時は置かない。離れてから近くへ戻した時・固定した一覧へ戻して放した時・画面設計の外で放した時も置かない
+// 押した位置から 24 ドットを超えずに放した時は置かない。固定した一覧へ戻して放した時・画面設計の外で放した時も置かない。離れてから近くへ戻した時は、影が見えている所に置く
 async function checkPlaceCancel(page, shot, check) {
   await openList(page);
   let before = (await listState(page)).parts;
@@ -37,7 +37,9 @@ async function checkPlaceCancel(page, shot, check) {
   await shot(page, '287_枠_押した位置の近くへ戻している途中');
   await page.mouse.up();
   const s2 = await listState(page);
-  check(same(s2), '押した位置の近くへ戻して放しても、アイテムを追加しない', s2);
+  check(s2.parts === before + 1 && !s2.ghost && !s2.guides, '離れてから、押した位置の近くへ戻して放すと、影が見えている所に置く', s2);
+  await page.evaluate(() => window.__test__.store.undo());
+  await openList(page);
   const rail = await boxOf(page, '#ed-rail');
   await dragFromList(page, 'number', ([x, y]) => [[x + 300, y], [rail.x + 20, y + 200]]);
   await page.mouse.up();

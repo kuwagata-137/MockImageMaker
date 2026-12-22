@@ -11,7 +11,7 @@ const active = (page) => page.evaluate(() => { const e = document.activeElement;
 const press = async (page, keys) => { for (const k of keys) await page.keyboard.press(k); };
 
 // 監査の証拠と同じ操作
-async function checkRowThenKeys(page, check, shot) {
+async function checkRowThenKeys(page, check, { shot }) {
   await page.evaluate((d) => { const T = window.__test__; T.store.commit((s) => { s.designs.push(d); }); T.openDesign(d.id); }, lendDesign());
   await page.click('#tb-check');
   await page.click('.ck-row');
@@ -77,7 +77,7 @@ async function openDialog(page, name) {
     return list.length;
   }, FIELDS);
 }
-async function checkDialogs(page, check, operate) {
+async function checkDialogs(page, check, { operate }) {
   const lost = [];
   const skipped = [];
   let count = 0;
@@ -100,10 +100,10 @@ async function checkDialogs(page, check, operate) {
   }
   await openDialog(page, '名前の変更');
   await page.keyboard.press('Escape');
-  check(!lost.length && !skipped.length, `ウィンドウの中の欄を操作しても、フォーカスがウィンドウの中に残る（ウィンドウ ${Object.keys(DIALOGS).length} 種類・欄 ${count} 個）`, { lost: lost.slice(0, 20), skipped });
+  check(!lost.length && !skipped.length, `ウィンドウの中の欄を操作しても、フォーカスがウィンドウの中に残る（ウィンドウ ${Object.keys(DIALOGS).length} 種類・欄 ${count} 個）`, { 外れ: lost.length, lost: lost.slice(0, 20), skipped });
 }
 
-async function checkRefusedName(page, check, shot) {
+async function checkRefusedName(page, check, { shot }) {
   await page.evaluate(() => window.__test__.openDesign(window.__test__.store.state.systems[0].designIds[0]));
   for (const width of [1584, 1264, 1000]) {
     await page.setViewport({ width, height: 895 });

@@ -27,7 +27,25 @@ async function openPage(browser, { ROOT, HTML_NAME }) {
   await page.evaluateOnNewDocument((data) => {
     window.__test__ = {};
     window.aiSidebarAPI = { status: async () => ({ found: true, version: '2.1.0' }), send: async () => ({ ok: true }), stop: async () => ({ ok: true }), onEvent() {} };
-    window.aiAPI = { onRequest() {}, onStatus() {}, ready() {} };
+    window.aiAPI = { onRequest() {}, onStatus() {}, ready() {}, connectInfo: async () => ({ claudeCommand: 'claude mcp add mockimagemaker', json: '{}', dev: false }), copyText: async () => true };
+    // ウィンドウ（AI メモリ・データの保存先・出力）を開くための、main の窓口の身代わり
+    const done = async () => ({ ok: true });
+    const rules = ['数値の項目には、単位を付ける', '入力欄は、2 列に並べる'].map((text, i) => ({
+      id: `m${i}`, scope: 'item', scopeLabel: 'データベースの項目', text, origin: 'auto', createdAt: '2026-12-22T01:10:00.000Z', lastUsedAt: null,
+      enabled: true, author: '設計 太郎', evidence: '', rev: 1, status: 'active', suspendedBy: null,
+    }));
+    const scopes = [{ id: 'common', label: '共通' }, { id: 'item', label: 'データベースの項目' }];
+    window.aiMemoryAPI = {
+      list: async () => ({ ok: true, rules, conflicts: [], broken: 0, brokenFiles: [], brokenWritingFile: null, notice: '', limits: { rules: 100, ruleChars: 200 }, scopes }),
+      words: async () => ({ ok: true, words: [], limits: { words: 300, wordChars: 60 }, notice: '', broken: 0, brokenFiles: [] }), onChanged() {},
+      add: done, update: done, setEnabled: done, remove: done, removeBroken: done, resolve: done, undo: done, addWord: done, removeWord: done,
+    };
+    const dir = '架空の保存先';
+    window.dataLocationAPI = {
+      info: async () => ({ ok: true, dir, isDefault: true, defaultDir: dir, network: false, designsBytes: 1000, materials: { files: 1, bytes: 1000 }, total: { files: 2, bytes: 2000 } }),
+      choose: async () => null, onProgress() {}, apply: done,
+    };
+    window.exportAPI = { savePdf: done };
     window.materialsAPI = { available: true, sweep: async () => ({ ok: true }) };
     localStorage.clear();
     localStorage.setItem('mockimagemaker.v1', data);
@@ -117,9 +135,9 @@ module.exports = async function shootFocusScenes(browser, env) {
 async function shootScenes(browser, env) {
   const page = await openPage(browser, env);
   await page.evaluate(() => { window.__F = { base: structuredClone(window.__test__.store.state) }; });
-  await scenes.checkRowThenKeys(page, check, env.shot);
-  await scenes.checkDialogs(page, check, operate);
-  await scenes.checkRefusedName(page, check, env.shot);
+  for (const [name, scene] of Object.entries(scenes)) { // 直す前の版では途中で止まる場面があるので、場面ごとに続ける
+    try { await scene(page, check, { shot: env.shot, operate }); } catch (e) { check(false, `${name} が途中で止まった`, e.message); }
+  }
   await page.browserContext().close();
 }
 async function shootAudit(browser, env) {

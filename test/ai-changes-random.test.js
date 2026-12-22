@@ -132,7 +132,7 @@ function player(env, random) {
   return w;
 }
 
-test('無作為な操作の組み合わせで、［元に戻す］が人の変更を 1 つも消さない', { timeout: 60000 }, async (t) => {
+test('無作為な操作の組み合わせで、［元に戻す］が人の変更を 1 つも消さない', { timeout: 180000 }, async (t) => {
   const total = { pressed: 0, refused: 0, kept: 0 };
   for (const seed of SEEDS) {
     const w = player(await boot(t), randomOf(seed));

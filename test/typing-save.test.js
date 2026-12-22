@@ -261,6 +261,10 @@ test('AI が同じアプリを変更しても、アプリの画面の説明・�
   input($('.swim-edit'), '図の上で入力');
   await ai('AI の説明 2');
   assert.equal($('.swim-edit') && $('.swim-edit').value, '図の上で入力');
+  // AI が画面の画像を取得する時（読み取り）も、文字を確定してから欄を開き直す
+  assert.equal(plain(await T.aiDispatch('get_screen_image', { design: 'd1', screen: 's1' }, { session: 's', client: 'claude-code' })).ok, true);
+  assert.equal($('.swim-edit') && $('.swim-edit').value, '図の上で入力');
+  assert.equal(app.document.activeElement, $('.swim-edit'));
   // 続けて入力でき、離れると確定する。文字を変えていない欄では、AI が書いた文字を上書きしない
   input($('.swim-edit'), '図の上で入力した続き');
   await wait();

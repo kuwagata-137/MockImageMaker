@@ -1106,6 +1106,10 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .ui-shots .sl-wrap.drop-before::before,.ui-shots .sl-wrap.drop-after::after{right:auto;top:0;bottom:0;width:3px;height:auto;background:#60a5fa}
 .ui-shots .sl-wrap.drop-before::before{left:-6px}
 .ui-shots .sl-wrap.drop-after::after{left:auto;right:-6px;bottom:0}
+/* 左端の見出しと右端の追加のボタンの上で放す時の線（横に送って端のカードが隠れていても見える位置） */
+.ui-shots .sys-dhead.drop-after::after,.ui-shots .sl-add.drop-before::before{content:'';position:absolute;top:0;bottom:0;width:3px;background:#60a5fa;border-radius:2px}
+.ui-shots .sys-dhead.drop-after::after{top:8px;bottom:8px;right:-5px}
+.ui-shots .sl-add.drop-before::before{left:-7px}
 .ui-shots .sl-add{flex:none;width:92px;height:50px;margin:4px 4px 0;padding:0 6px;border-color:#7f8da5;background:none;color:var(--ui-on-dark);font-size:var(--ui-fs-s);font-weight:400;line-height:1.35}
 .ui-shots .sl-add:hover{background:#334155}
 /* 横に送っても、追加のボタンは右端に残す（影は、ボタンの周りのすき間で、下を通る縮小画像を隠す） */
@@ -1135,6 +1139,9 @@ button.side-tab:hover{background:#f8fafc}
 .side-tab.lone{flex:none;padding:0 16px;border-bottom-color:transparent;color:#0f172a;font-weight:700}
 /* 保存状態表示・全体検索の欄・画面設計点検（v2.2.0 段階 4）。上の帯は、左（名前と保存状態）・真ん中（検索の欄）・右の 3 列にし、名前だけを省略表示にする */
 .save-state{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:var(--ui-fs-xs);white-space:nowrap;color:#cbd5e1}
+/* 文字が変わるたびに、検索の欄と札が動かないように、見えない「保存済み 00:00」で幅を確保する（長い「入力中（この名前は保存できません）」「保存できていません」の時だけ広がる） */
+.save-state span{display:inline-grid;font-variant-numeric:tabular-nums}
+.save-state span::after{content:'保存済み 00:00';height:0;overflow:hidden;visibility:hidden}
 .save-state .ui-ic{color:#94a3b8}
 .save-state.saved .ui-ic{color:#4ade80}
 .save-state.refused .ui-ic{color:#fbbf24}
@@ -1393,7 +1400,7 @@ body.map-dragging .swim-over{display:none}
 #sys-title small,#ed-title small{flex:none;color:var(--ui-on-dark)}
 /* 編集の画面の補足の文字: 背景（灰色・選んだ行やボックスの水色）との明度差を 4.5 以上にする。PDF と出力した画像の色は変えない */
 #stage .co-zone-cap,#stage .screen-size,#side-panel .side-settings :is(.hint,.seg small,.check small.sub),
-#db-view .itable :is(.none,.c-grip,.del-x:not(:hover)),#db-view .mnode .mt,#db-view .map-note{color:var(--ui-text-sub)}
+#db-view .itable :is(.none,.c-grip,.del-x:not(:hover,:disabled)),#db-view .mnode .mt,#db-view .map-note{color:var(--ui-text-sub)}
 #sys-side-panel{width:320px}
 #sys-view{padding:12px}
 /* 工程を並べる図: 中央の欄の残りの高さいっぱいに表示する。ウィンドウが低い時は、図を 260 より低くせず、中央の欄をスクロールする */
@@ -2204,17 +2211,17 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wkk-search svg{width:17px;height:17px}
 .look-kt.wkh{background:#d4d7d7}
 .wkk-cover{flex:none;height:56px;position:relative;display:flex;align-items:flex-end;padding:0 0 10px 16px;color:#fff;background-image:radial-gradient(circle at 14% 30%,rgba(255,255,255,.3) 0 30px,transparent 31px),radial-gradient(circle at 46% 95%,rgba(255,255,255,.2) 0 44px,transparent 45px),radial-gradient(circle at 74% 8%,rgba(0,0,0,.14) 0 40px,transparent 41px)}
-.wkk-cover>b{font-size:var(--ui-fs-xl);font-weight:400;text-shadow:0 1px 3px rgba(0,0,0,.55);white-space:nowrap}
+.wkk-cover>b{font-size:18px;font-weight:400;text-shadow:0 1px 3px rgba(0,0,0,.55);white-space:nowrap}
 .wkk-cover-r{position:absolute;right:0;top:0;bottom:0;display:flex}
-.wkk-more{width:52px;display:flex;align-items:center;justify-content:center;background:rgba(55,55,55,.6);color:#fff;font-size:var(--ui-fs-l);letter-spacing:1px}
-.wkk-pub,.wkk-fav{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 10px;background:rgba(0,0,0,.22);color:#fff;font-size:var(--ui-fs-xs);line-height:1.25;text-align:center;white-space:nowrap}
+.wkk-more{width:52px;display:flex;align-items:center;justify-content:center;background:rgba(55,55,55,.6);color:#fff;font-size:15px;letter-spacing:1px}
+.wkk-pub,.wkk-fav{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 10px;background:rgba(0,0,0,.22);color:#fff;font-size:10px;line-height:1.25;text-align:center;white-space:nowrap}
 .wkk-fav svg{width:14px;height:14px}
 .wkk-body{display:flex;gap:12px;padding:12px;align-items:flex-start}
 .wkk-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 .wkk-main{flex:3 1 0}
 .wkk-side{flex:2 1 0}
 .wkk-card{background:#fff;overflow:hidden}
-.wkk-card-h{height:40px;display:flex;align-items:center;border-bottom:1px solid #ecefef;font-size:var(--ui-fs-l);font-weight:400;color:#333;white-space:nowrap}
+.wkk-card-h{height:40px;display:flex;align-items:center;border-bottom:1px solid #ecefef;font-size:15px;font-weight:400;color:#333;white-space:nowrap}
 .wkk-card-ic{width:40px;height:39px;flex:none;display:flex;align-items:center;justify-content:center}
 .wkk-card-ic svg{width:24px;height:24px}
 .wkk-card-t{flex:1;min-width:0;padding-left:14px;overflow:hidden;text-overflow:ellipsis}
@@ -2230,7 +2237,7 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wkk-drop{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#f7f9fa;border-bottom:1px solid #ecefef;color:#3498db;font-size:var(--ui-fs-s)}
 .wkk-drop svg,.wkk-note-all svg{width:14px;height:14px}
 .wkk-ic-wrap{position:relative;display:flex}
-.wkk-badge{position:absolute;left:-6px;top:-5px;min-width:15px;height:15px;padding:0 3px;border-radius:var(--ui-r-m);background:#e74c3c;color:#fff;font-size:var(--ui-fs-xs);font-weight:700;line-height:15px;text-align:center}
+.wkk-badge{position:absolute;left:-6px;top:-5px;min-width:15px;height:15px;padding:0 3px;border-radius:var(--ui-r-m);background:#e74c3c;color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center}
 .wkk-info{height:76px;padding:16px 20px;font-size:var(--ui-fs-l);line-height:22px;color:#333;overflow:hidden}
 .wkk-info-f{height:32px;display:flex;align-items:center;gap:14px;padding:0 20px;border-top:1px solid #ecefef;color:#999;font-size:var(--ui-fs-s)}
 .wkk-note-bar{height:34px;display:flex;align-items:stretch;background:#f7f9fa;border-bottom:1px solid #ecefef}
@@ -2265,7 +2272,7 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wkk-app-n{flex:1;min-width:0;padding-left:8px;overflow:hidden;color:#333;font-size:var(--ui-fs-xl);font-weight:700;white-space:nowrap;text-overflow:ellipsis}
 .wkk-crumb{height:46px;display:flex;align-items:center;padding-right:12px;border-bottom:1px solid #e3e7e8;background:#fff;color:#888;font-size:var(--ui-fs-m);white-space:nowrap;overflow:hidden}
 .wkk-tools{margin-left:auto;flex:none;display:flex;align-items:center;gap:8px;padding-left:12px}
-.wkk-tool{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--ui-r-s);color:#a8a8a8}
+.wkk-tool{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:3px;color:#a8a8a8}
 .wkk-tool svg{width:20px;height:20px}
 .wkk-add{border-radius:50%;background:#f0f0f0}
 .wkk-add svg{width:16px;height:16px}
@@ -2385,7 +2392,7 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wkk-vsel{padding:0 12px;flex:none}.wkk-view{color:#333;font-weight:700}.wkk-view small{margin-left:6px;color:#888}
 .wsf-std-t .wkk-view small{display:inline;font-size:12px}
 .wkk-views>span.on{font-weight:700}
-.wk-relall{margin-left:auto;color:#3498db;font-size:var(--ui-fs-s)}
+.wk-relall{margin-left:auto;color:#3498db;font-size:12.5px}
 #walk-root td.wk-act{color:#3498db;text-decoration:underline}
 #walk-root .part[data-wprod] .pval{color:#3498db;text-decoration:underline}
 #walk-root .part[data-wvalue] .pval,#walk-root .part[data-wvalue] .popt:has(.pmark.on){color:#3498db;text-decoration:underline;cursor:pointer}
@@ -15429,7 +15436,7 @@ function onSysDesignMenu(y, action, designId) {
       if (actions.removeDesignFromSystem(y.id, d.id)) toast(`「${d.name}」を${y.name}から外しました。画面設計は残っています。`);
   }
 }
-// カードのドラッグで並べ替える（編集の画面の縮小画像と同じ作り。放したカードの左半分なら前、右半分なら後ろ。「＋ 画面設計を追加する」の上ならいちばん後ろ）。
+// カードのドラッグで並べ替える（放す位置の決め方は、編集の画面の縮小画像と同じ markDropSpot）。
 // 少し動かすまでは並べ替えを始めない（押して開くだけのとき）。並べ替えた直後の click では開かない（sysSortEndedAt）
 let sysSortEndedAt = 0;
 function startSysDesignSort(ev, designId) {
@@ -15445,21 +15452,8 @@ function dragSysDesignSort(ev) {
   }
   const list = $('#sys-list');
   if (!list) return;
-  list.querySelectorAll('.drop-before, .drop-after').forEach((w) => w.classList.remove('drop-before', 'drop-after'));
   list.querySelectorAll('.sys-dcard').forEach((b) => b.classList.toggle('dragging', b.dataset.id === drag.id));
-  const hit = ev.target && ev.target.closest ? ev.target : null;
-  const wraps = [...list.querySelectorAll('.sys-dwrap[data-id]')];
-  if (hit && hit.closest('#sys-list .sys-add') && wraps.length) {
-    drag.to = wraps.length;
-    wraps[wraps.length - 1].classList.add('drop-after');
-    return;
-  }
-  const wrap = hit ? hit.closest('#sys-list .sys-dwrap[data-id]') : null;
-  if (!wrap) { drag.to = null; return; }
-  const r = wrap.getBoundingClientRect();
-  const after = ev.clientX > r.left + r.width / 2;
-  drag.to = wraps.indexOf(wrap) + (after ? 1 : 0);
-  wrap.classList.add(after ? 'drop-after' : 'drop-before');
+  drag.to = markDropSpot(list, ev);
 }
 // done.to は「この位置のカードの前に入れる」位置。moveDesignInSystem には、動かした後の位置を渡す
 function endSysDesignSort(done) {
@@ -15467,10 +15461,10 @@ function endSysDesignSort(done) {
   // 真ん中・右の欄の打ちかけの文字を先に保存する（並べ替えた後の描き直しで消えないように。押しただけのときは、開く click の処理の初めに保存する。
   // ドラッグの始めに保存すると、左の欄が描き直されて、動かしている間のカードの印が外れる。デバッグとリリースの見直し⑤-2）
   flushSideField();
-  sysSortEndedAt = Date.now();
   const from = designsOfSystem(store.state, ui.systemId).findIndex((d) => d.id === done.id);
   const to = done.to == null || from < 0 ? null : done.to > from ? done.to - 1 : done.to;
   if (to == null || !actions.moveDesignInSystem(ui.systemId, done.id, to)) refreshSysList();
+  sysSortEndedAt = Date.now(); // 描き直しの後に控える（前に控えると、描き直しに時間がかかった時に、直後の click で開く）
 }
 
 // ── システムの画面の真ん中（押した入口の中身）──
@@ -19172,12 +19166,23 @@ function showRailTip(btn) {
 }
 // 件数が変わった時・画面を作り直した時に、表示中の吹き出しを今の状態に合わせる
 const syncRailTip = () => { if (railTipBtn) showRailTip(railTipBtn); };
+// 押したアイコン（data-panel か data-rail の値）。開いた中身の題名を隠さないように、マウスが離れるまで吹き出しを表示しない。列を作り直しても同じと分かるように、値で控える
+let railPressed = null;
+const railKey = (btn) => btn.dataset.panel || btn.dataset.rail;
 function initRailTip() {
   document.addEventListener('mouseover', (e) => {
     const btn = drag ? null : railButtonAt(e.target);
+    if (btn && railKey(btn) === railPressed) return;
+    railPressed = null;
     if (btn || railTipBtn) showRailTip(btn);
   });
-  document.addEventListener('mouseout', (e) => { if (railTipBtn && !e.relatedTarget) showRailTip(null); }); // ウィンドウの外へ出た時
+  document.addEventListener('click', (e) => {
+    const btn = railButtonAt(e.target);
+    if (!btn) return;
+    railPressed = railKey(btn);
+    showRailTip(null);
+  }, true);
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { railPressed = null; if (railTipBtn) showRailTip(null); } }); // ウィンドウの外へ出た時
   document.addEventListener('focusin', (e) => { const btn = railButtonAt(e.target); if (btn && btn.matches(':focus-visible')) showRailTip(btn); });
   document.addEventListener('focusout', (e) => { if (railButtonAt(e.target)) showRailTip(null); });
 }
@@ -19404,6 +19409,26 @@ function initEditorFrame() {
   $('#side-settings').addEventListener('mousedown', (e) => { if (e.target.closest('summary[data-action="settings-fold"]')) e.preventDefault(); });
   initShotStrip($('#screen-list'));
 }
+// 横並びの並べ替え（縮小画像と画面設計のカード）で、放す位置に線を表示し、「この番号の物の前に入れる」番号を返す（横並びの外は null）。
+// カードの上は左右の半分で決める。左端の見出しは先頭、右端の追加のボタンはいちばん後ろ、すき間と余白は、マウスに近い位置にする。
+// 見出しと追加のボタンは、横に送ると端のカードを隠すので、線はその見出しとボタンの内側の端に表示する
+function markDropSpot(list, ev) {
+  list.querySelectorAll('.drop-before, .drop-after').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+  const hit = ev.target && ev.target.closest ? ev.target : null;
+  const wraps = [...list.querySelectorAll('.sl-wrap[data-id]')];
+  if (!hit || !list.contains(hit) || !wraps.length) return null;
+  const mark = (el, after, to) => { el.classList.add(after ? 'drop-after' : 'drop-before'); return to; };
+  const [head, add, wrap] = ['.sys-dhead', '.sl-add', '.sl-wrap[data-id]'].map((sel) => hit.closest(sel));
+  if (head) return mark(head, true, 0);
+  if (add) return mark(add, false, wraps.length);
+  const center = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+  if (wrap) {
+    const after = ev.clientX > center(wrap);
+    return mark(wrap, after, wraps.indexOf(wrap) + (after ? 1 : 0));
+  }
+  const next = wraps.findIndex((el) => center(el) > ev.clientX);
+  return next < 0 ? mark(wraps[wraps.length - 1], true, wraps.length) : mark(wraps[next], false, next);
+}
 // 下の横並び（編集の画面の縮小画像と、アプリ・システム・業務フロー図の画面のカード）。縦のホイールでも横に送る。キーで移った物が、
 // 左端に固定した見出しと、右端に固定した追加のボタンの裏にある時は、見える所まで送る（マウスで押した時は、押した物を動かさない）
 function initShotStrip(list) {
@@ -19562,6 +19587,7 @@ function updateToolbarState() {
   const onScreen = ui.panel === 'screen';
   // 前の版を見ている間に押せなくしたボタンを、いったん戻す（下で、今の状態に合わせて押せる・押せないを決め直す）
   document.querySelectorAll('#toolbar [data-view-locked]').forEach((b) => { b.disabled = false; delete b.dataset.viewLocked; });
+  document.querySelectorAll('#toolbar [data-view-title]').forEach((b) => { b.title = b.dataset.viewTitle; delete b.dataset.viewTitle; });
   $('#tb-undo').disabled = !store.canUndo();
   $('#tb-redo').disabled = !store.canRedo();
   ['#tb-copy', '#tb-dup', '#tb-del'].forEach((sel) => { $(sel).disabled = !onScreen || !ui.sel.length; });
@@ -19588,7 +19614,10 @@ function updateToolbarState() {
   // 前の版を見ている間は、一覧へ・拡大縮小・選択・ハンドのほかは押せない（上の黄色い帯から戻す・やめる）
   if (store.isViewing) {
     document.querySelectorAll('#toolbar button').forEach((b) => {
-      if (VIEW_OK_ACTIONS.includes(b.dataset.action) || b.disabled) return;
+      if (VIEW_OK_ACTIONS.includes(b.dataset.action)) return;
+      b.dataset.viewTitle = b.title;
+      b.title = VIEW_LOCK_REASON;
+      if (b.disabled) return;
       b.disabled = true;
       b.dataset.viewLocked = '1';
     });
@@ -19613,6 +19642,8 @@ function updateHomeButton() {
   $('#tb-home').dataset.action = back ? 'back-system' : 'home';
   $('#tb-home').title = back ? `${back.name}の画面へ戻ります` : '画面設計の一覧へ戻ります';
 }
+// 前の版を見ている間に、変更できない理由（断る時の通知と、押せないボタン・欄の吹き出しに書く）
+const VIEW_LOCK_REASON = '前の版を見ている間は、変更できません。上の黄色いバーの「前の版を見るのをやめる」で、今の中身に戻ってください。';
 const VIEW_OK_ACTIONS = ['design-check', 'home','back-system', 'zoom-in', 'zoom-out', 'zoom-reset', 'zoom-fit', 'mode-select', 'mode-hand', 'prev-screen', 'next-screen', 'move-targets', 'walkthrough'];
 // 画面の移動の欄（v1.04 の q165）。番号と全部の数を書き、最初の画面では ‹、最後の画面では › を押せなくする。画面でないものを開いている間は欄ごと押せない。
 // 番号を打っている間（data-typing）は、打ちかけの番号を消さない
@@ -19847,8 +19878,7 @@ function onScreenMenu(action, screenId) {
   }
 }
 
-// 画面の縮小画像のドラッグで並べ替える（画像 q31）。放した画面の左半分なら前、右半分なら後ろに入れる。
-// 「＋ 画面を足す」の上で放したときは、いちばん後ろに入れる。少し動かすまでは並べ替えを始めない（押して画面を切り替えるだけのとき）
+// 画面の縮小画像のドラッグで並べ替える（画像 q31）。放す位置の決め方は markDropSpot。少し動かすまでは並べ替えを始めない（押して画面を切り替えるだけのとき）
 function startScreenSort(ev, screenId) {
   drag = { kind: 'screen-sort', id: screenId, sx: ev.clientX, sy: ev.clientY, moved: false, to: null };
 }
@@ -19860,21 +19890,8 @@ function dragScreenSort(ev) {
     document.body.classList.add('screen-sorting');
   }
   const list = $('#screen-list');
-  list.querySelectorAll('.drop-before, .drop-after').forEach((w) => w.classList.remove('drop-before', 'drop-after'));
   list.querySelectorAll('.sl-item').forEach((b) => b.classList.toggle('dragging', b.dataset.id === drag.id));
-  const hit = document.elementFromPoint ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
-  const wraps = [...list.querySelectorAll('.sl-wrap[data-id]')];
-  if (hit && hit.closest && hit.closest('#screen-list .sl-add') && wraps.length) {
-    drag.to = wraps.length;
-    wraps[wraps.length - 1].classList.add('drop-after');
-    return;
-  }
-  const wrap = hit && hit.closest ? hit.closest('#screen-list .sl-wrap[data-id]') : null;
-  if (!wrap) { drag.to = null; return; }
-  const r = wrap.getBoundingClientRect();
-  const after = ev.clientX > r.left + r.width / 2;
-  drag.to = wraps.indexOf(wrap) + (after ? 1 : 0);
-  wrap.classList.add(after ? 'drop-after' : 'drop-before');
+  drag.to = markDropSpot(list, ev);
 }
 
 // 真ん中の画面と、部品の設定の一覧表を描く。ドラッグ中は ui.previewHeight の高さで描く（保存はドラッグを放したとき）
@@ -19891,7 +19908,7 @@ function renderStage() {
       <div class="co-zone" id="co-zone" style="padding:${Z}px" title="">
         <span class="co-zone-cap">吹き出しを置ける範囲（画面のまわり ${Z} ドット）</span>
         <div class="screen-frame" style="width:${s.width}px">
-          ${screenHtml(d, s, { grid: true, height: h, selected: selPartIds, gripId: ui.partId, marks: true, diff: info, moves: ui.moveHidden ? null : store.state })}
+          ${screenHtml(d, s, { grid: true, height: h, selected: selPartIds, gripId: store.isViewing ? null : ui.partId, marks: true, diff: info, moves: ui.moveHidden ? null : store.state })}
           <div class="screen-resize" data-drag="resize" title="ドラッグで画面の高さを変えます（8 ドットずつ。機器の 1 画面分と、いちばん下のアイテムより低くはなりません）"><span></span></div>
           <div class="screen-size">${DEVICES[s.device].label}・${s.width} × ${h}</div>
         </div>
@@ -20235,8 +20252,14 @@ const VIEW_OK_SIDE_ACTIONS = ['tb-col', 'open-lookup-key'];
 // 見ている間は、右の欄・項目の一覧表・画面の一覧の、直すための欄とボタンを押せなくする（選ぶ・見るはできる）
 function lockForViewing() {
   document.querySelectorAll('#side-settings input, #side-settings select, #side-settings textarea, #side-settings button, #db-view button, #db-view input')
-    .forEach((x) => { if (!VIEW_OK_SIDE_ACTIONS.includes(x.dataset.action)) x.disabled = true; });
+    .forEach((x) => {
+      if (VIEW_OK_SIDE_ACTIONS.includes(x.dataset.action)) return;
+      x.disabled = true;
+      (x.closest('label') || x).title = VIEW_LOCK_REASON;
+    });
   document.querySelectorAll('#screen-list .sl-more, #screen-list .sl-add').forEach((x) => { x.hidden = true; });
+  // 画面の高さを変えるつまみも、置き場所を残して見えなくする（大きさを変えるつまみは、描く時に付けない）
+  document.querySelectorAll('#stage [data-drag="resize"]').forEach((x) => { x.style.visibility = 'hidden'; });
   // 項目の一覧表のつまみは、列がずれないように、セルを残して見えなくする
   document.querySelectorAll('#db-view [data-drag]').forEach((x) => { x.style.visibility = 'hidden'; });
 }
@@ -20279,7 +20302,7 @@ function itemTableHtml(d) {
     <div class="itable">
       <div class="itable-head">
         <h3>データベースの項目（${esc(d.name)}）</h3>${viewCount(`${d.items.length} 個`)}
-        <span class="hint">行の左のつまみ（⋮⋮）をドラッグすると並べ替えられます。行を押すと、右のパネルに設定が出ます。</span>
+        <span class="hint">${store.isViewing ? '' : '行の左のつまみ（⋮⋮）をドラッグすると並べ替えられます。'}行を押すと、右のパネルに設定が出ます。</span>
         <span class="spacer"></span>
         <button class="btn primary small" data-action="add-item-menu" aria-expanded="${ui.addItemMenu}">＋ 項目を追加する ▾</button>
         ${standalone ? '' : '<button class="btn small" data-action="import-items">⇩ ほかの画面設計から項目を取り込む</button>'}
@@ -20347,7 +20370,7 @@ function calloutsHtml(s, diff = null) {
   const Z = CALLOUT_ZONE;
   const boxes = s.callouts.map((c) => {
     const sel = isSelected('c', c.id);
-    const grips = sel && ui.sel.length === 1 ? GRIPS.map((g) => `<span class="grip g-${g}" data-grip="${g}"></span>`).join('') : '';
+    const grips = sel && ui.sel.length === 1 && !store.isViewing ? GRIPS.map((g) => `<span class="grip g-${g}" data-grip="${g}"></span>`).join('') : '';
     return `<div class="callout cc-${c.color}${sel ? ' sel' : ''}" data-callout-id="${esc(c.id)}" style="left:${Z + c.x}px;top:${Z + c.y}px;width:${c.w}px;height:${c.h}px">${esc(c.text)}${grips}${diff ? diffBadge(diff.callouts[c.id]) : ''}</div>`;
   }).join('');
   return `${calloutLinesSvg(s)}${boxes}${calloutHandleHtml(s)}`;
@@ -21014,7 +21037,7 @@ function itemsHintHtml(d) {
   return `
     <div class="panel-title">データベースの項目</div>
     <p class="hint">「${esc(d.name)}」が持つ項目を、画面に関係なく 1 か所にまとめた表です。どの画面の入力欄のアイテムも、この表の項目を指します。</p>
-    <p class="hint" style="margin-top:8px">表の行を押すと、ここにその項目の設定が出ます。画面に置くときは、下の縮小画像で画面を選び、左の［アイテム］を押して、いちばん上の「データベースの項目」から画面へドラッグします。</p>`;
+    <p class="hint" style="margin-top:8px">表の行を押すと、ここにその項目の設定が出ます。${store.isViewing ? '' : '画面に置くときは、下の縮小画像で画面を選び、左の［アイテム］を押して、いちばん上の「データベースの項目」から画面へドラッグします。'}</p>`;
 }
 
 // グラフの欄。グラフの種類のボタンは 3 つずつの段（右のパネルの幅に 4 つは入らないため）。大きな数字とメーターは 1 つの値なので「分類する項目」「分け方」を出さず、
@@ -29720,7 +29743,7 @@ function runCommand(cmd, arg) {
   // AI サイドバー（v2.0.0 #v2-6）。前の版を見ている間も、開く・閉じる・中止はできる（送信は、サイドバーに理由を表示して送らない）
   if (own(AI_SIDE_COMMANDS, cmd)) return AI_SIDE_COMMANDS[cmd]();
   if (store.isViewing && !VIEW_OK_COMMANDS.includes(cmd)) {
-    toast('前の版を見ている間は、変更できません。上の黄色いバーの「前の版を見るのをやめる」で、今の中身に戻ってください。');
+    toast(VIEW_LOCK_REASON);
     return true;
   }
   switch (cmd) {
@@ -34718,9 +34741,11 @@ function listChanges(before, after, keyOf, what, nameOf) {
 }
 // 開いている画面設計を AI が直したとき: 紫の帯（件数は最初に直す前と今の違い）と、この 1 回で変わった部品を光らせる
 function aiNoteOpenEdited(open, seen, label, undoable, runId) {
-  const diff = designDiff(seen.base, open, store.state);
-  aiView.band = { kind: 'edited', designId: open.id, name: open.name, label, base: seen.base, diff, count: aiDesignChanges(seen.base, open, true, diff).length, undoable, runId };
-  const now = seen.base === seen.snap ? diff : designDiff(seen.snap, open, store.state); // 最初の頼みでは、2 つの違いは同じ
+  // 並べ直しで置き直した同じアイテムは、会話の一覧と同じく、追加ではなく変更として比べる（aiReplacedParts）
+  const base = aiReplacedParts(seen.base, open).a;
+  const diff = designDiff(base, open, store.state);
+  aiView.band = { kind: 'edited', designId: open.id, name: open.name, label, base: seen.base, diff, count: aiDesignChanges(base, open, true, diff).length, undoable, runId };
+  const now = seen.base === seen.snap ? diff : designDiff(aiReplacedParts(seen.snap, open).a, open, store.state); // 最初の頼みでは、2 つの違いは同じ
   open.screens.forEach((s) => {
     const m = aiScreenMarks(now, s); // この 1 回の頼みで変わった部品と吹き出し
     if (!aiHasMarks(m)) return;
