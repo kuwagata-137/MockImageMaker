@@ -453,6 +453,8 @@ test('ログインの不足: 起動し直しても失敗した時・モデルを
 test('指示の文: 「質問だけ」で変更を頼まれた時は、画面の選択肢の名前で送信し直す案内をさせ、対応不可にさせる', () => {
   const base = { text: 'x', design: { id: 'd1', name: '顧客管理' }, screen: null };
   const ask = sidebarPrompt({ ...base, readOnly: true });
+  assert.match(sidebarPrompt(base), /今ある赤い番号は、振り直しを頼まれた時だけ振り直してください/);
+  assert.doesNotMatch(ask, /赤い番号/);
   [ask, sidebarPrompt(base)].forEach((s) => assert.ok(s.includes('作業の途中の文も、返事も、すべて日本語で書いてください。')));
   const html = fs.readFileSync(path.join(ROOT, fs.readdirSync(ROOT).find((f) => /^mock_v.*\.html$/.test(f))), 'utf8');
   const [, auto, only] = /AI_SIDE_MODES = \{ auto: '([^']+)', ask: '([^']+)' \}/.exec(html);
@@ -487,6 +489,13 @@ test('返事の Markdown: 見出し・太字・箇条書き・表の記号を外
   ]) assert.equal(plainReply(same), same, same);
   assert.equal(plainReply('**「顧客名*」を変更**しました'), '「顧客名*」を変更しました');
   assert.equal(plainReply('**<img src=x onerror=alert(1)>**'), '<img src=x onerror=alert(1)>', 'HTML の文字は、そのまま渡し、画面で文字として表示する');
+});
+
+test('途中経過: 日本語の文字がない行は表示しない。返事（result）は表示する', () => {
+  const texts = (text) => streamEvents({ type: 'assistant', message: { content: [{ type: 'text', text }] } }).map((e) => e.text);
+  assert.deepEqual(texts("I'll start by reading the guides and the current screen."), []);
+  assert.deepEqual(texts('get_screen で画面を読みます。'), ['get_screen で画面を読みます。']);
+  assert.equal(streamEvents({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' })[0].text, 'Done.');
 });
 
 test('途中経過: ツールの呼び出しの記述と、エラーの末尾の JSON と、Markdown の記号を表示しない', () => {

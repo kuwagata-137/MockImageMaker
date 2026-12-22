@@ -207,7 +207,7 @@ const partOps = z.discriminatedUnion('op', [
   op('move', { part: S.part, ...rect }, 'アイテムの位置と大きさを数で変更する（8 ドットのマス目にそろう）'),
   op('move_by', { parts: z.array(S.part).min(1), dx: opt(z.number()), dy: opt(z.number()) }, 'アイテムをまとめてずらす'),
   op('delete', { part: S.part }, 'アイテムを消す（項目は項目一覧に残る）'),
-  op('renumber', {}, '赤い番号を上から下・左から右の順に振り直す'),
+  op('renumber', {}, '赤い番号を上から下・左から右の順に振り直す（人に頼まれた時だけ。項目を追加しただけの時は使わない）'),
   op('align', { parts: z.array(S.part).min(2), how: z.enum(ALIGN_HOW).describe('配置のしかた（最初に書いたアイテムに合わせる）') }, 'アイテムを配置する（左揃え・上揃えなど）・幅や高さを揃える'),
   op('table_kind', { part: S.part, kind: z.enum(TABLE_KINDS) }, '表の中身を変える'),
   op('number', { parts: z.array(S.part).min(1), on: z.boolean() }, '赤い番号をまとめて付ける・外す'),
