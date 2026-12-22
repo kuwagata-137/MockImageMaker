@@ -52,7 +52,7 @@ const typeAsk = (page) => page.evaluate((v) => {
 }, ASK);
 const emit = (page, ev) => page.evaluate((e) => window.__aisEmit({ runId: window.__aisReq.runId, ...e }), ev);
 const ai = async (page, tool, args) => {
-  const r = await page.evaluate((t, a) => window.__test__.aiDispatch(t, a, { session: 'side-1', client: 'claude-code' }), tool, args);
+  const r = await page.evaluate((t, a) => window.__test__.aiDispatch(t, a, { session: 'side-1', client: 'claude-code', runId: window.__aisReq && window.__aisReq.runId }), tool, args);
   if (!r.ok) throw new Error(`${tool}: ${JSON.stringify(r.error)}`);
 };
 // 指示を送り、Claude Code が MCP でつながって、項目を追加して画面に並べ、返事を返すまで
@@ -133,4 +133,7 @@ module.exports = async function shootAiSidebar(browser, env) {
   await sleep(80);
   await shot(page, 'AIサイドバー_08_ログインの期限が切れた時');
   await page.close();
+
+  // 会話の結果・［元に戻す］・ウィンドウ「AI メモリ」（v2.2.0 段階 6）
+  await require('./shoot-app-ai-memory')(browser, env);
 };

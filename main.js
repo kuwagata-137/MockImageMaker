@@ -117,6 +117,8 @@ function buildAppMenu() {
         commandItem('アイテムと吹き出しをすべて選ぶ', 'selectAll'),
         { type: 'separator' },
         commandItem('番号を振り直す', 'renumber'),
+        { type: 'separator' },
+        commandItem('全体検索…', 'globalSearch', 'CmdOrCtrl+K'), // v2.2.0 段階 4
       ],
     },
     {
@@ -174,6 +176,7 @@ function buildAppMenu() {
         // 「操作確認」は、システムの画面で選ぶと、そのシステムのホーム画面から始める（v2.1.0）
         commandItem('移動先を表示する', 'toggleMoveTargets'),
         commandItem('操作確認', 'startWalkthrough'),
+        commandItem('画面設計点検', 'designCheck'), // 点検結果を、右のパネルに表示する・閉じる（v2.2.0 段階 4）
         { type: 'separator' },
         { role: 'togglefullscreen', label: '全画面表示' },
         // 再読み込みと開発者ツールは、開発中（npm start）だけ出す

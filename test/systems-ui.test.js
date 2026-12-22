@@ -195,7 +195,7 @@ test('名前で検索: 左は当たる行だけ（数は当たった数）、右
   assert.deepEqual(rows(), [['（アプリ未登録）', '1 つ', true]]);
   assert.deepEqual(cards(), ['日報']);
   setValue($('#home-search'), '在庫');
-  assert.equal($('#home-cards').textContent.trim(), '「在庫」に当たるシステム・アプリ・画面設計はありません。');
+  assert.equal($('#home-cards .empty').textContent.trim(), '「在庫」に当たるシステム・アプリ・画面設計はありません。');
   setValue($('#home-search'), '');
   assert.deepEqual(rows()[0], ['出張申請システム', '2 つ', true]);
 });

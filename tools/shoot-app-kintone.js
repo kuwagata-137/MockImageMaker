@@ -124,6 +124,8 @@ module.exports = async function shootKintone(browser, env) {
     T.openDesign('dk');
     T.openScreen('s_input');
     T.selectPart('n10');
+    const fold = document.querySelector('#side-settings [data-fold-key="kintone"]:not([open]) > summary'); // 初めは閉じている（v2.2.0 の設定の折りたたみ）
+    if (fold) fold.click();
     // 右の欄の「kintone のフィールド」の組を、欄の上の方へ送って見えるようにする
     // （scrollIntoView はページ全体も動かすので、送れる親の欄だけを送る）
     const sep = [...document.querySelectorAll('.pf-sep')].find((x) => x.textContent.includes('kintone のフィールド'));

@@ -2,7 +2,7 @@
 // 第 10 段階の前半で設計ノートの 3 つ、後半で説明書の 1 つ〔export_system_doc〕、第 11 段階で MPD への出力の 1 つ〔export_bdm〕、
 // 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕、v2.0.0 #v2-4 でアプリ相関図の 2 つ〔get_app_relation・set_app_relation〕、
 // #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕・段階 5 で check_walkthrough の 1 つを追加して 43 個。
-// v2.2.0 段階 6 で AI メモリに登録する register_memory の 1 つを追加して 44 個。設計書の 9-2）
+// v2.2.0 段階 6 で AI メモリに登録する register_memory の 1 つを追加して 44 個、段階 4 で画面設計点検の 1 つ〔check_design〕を追加して 45 個。設計書の 9-2）
 // 名前・日本語の説明・入力の形（mcp-schemas.js）・読むだけか・時間がかかるか、を決める。道具の中身はページの「AI の窓口」にある。
 // read_guide だけは入口の中で返す（local。アプリが動いていなくても読めるように）。
 // register_memory だけは main が行う（inMain。ページの「AI の窓口」にはない。ai-memory-runs.js）。
@@ -335,6 +335,15 @@ const TOOLS = [
       system: S.system.describe('このアプリの画面設計だけに絞る（アプリの id か名前。design と一緒には書かない）').optional(),
       cursor: S.cursor,
     }),
+  // 画面設計点検（v2.2.0 段階 4）。ツールバーの［点検］と同じ判定
+  read('check_design', '画面設計を点検する',
+    '画面設計 1 つを点検し、モックイメージメーカーのツールバーの［点検］と同じ結果を返す。check_walkthrough はシステム全体の画面の移動を調べ、このツールは 1 つの画面設計の未完成の所を調べる。' +
+    '見つける所は 3 種類。deadEnds は移動先のない所（check_walkthrough の deadEnds と同じ判定。1 行は画面 screen・アイテム item〔ヘッダーの所は null にして place に名前を書く〕。' +
+    'ヘッダーの同じ問題が 2 つ以上の画面にある時は 1 行にまとめ、残りの画面の数を moreScreens に書く）、unplacedItems は画面に置いていない項目、' +
+    'unnamedItems は名前のない項目（最初の値の「項目名」のままの項目と、名前のないテーブルの列を含む。screen は、項目を置いた画面。ない時は null）。' +
+    'どの行にも、理由 reason と対応の方法 todo が付く。画面を移らないボタン・リンクは通知文（props.notice）を書くと deadEnds から外れる。画面に置かずに使う項目は、そのままで構わない。' +
+    '返事の summary に件数（total と種類ごと）を先に返し、多い時は nextCursor を付ける（cursor に渡すと続きを読める）。updatedAt は、直す時の expect に使う。',
+    { design: S.design, cursor: S.cursor }),
   write('register_memory', 'AI メモリに登録する',
     '利用者が AI に守らせる決まり（kind "rule"）か、語の置き換え（kind "word"。指示の中の誤表記を、登録済みの画面名・項目名に直す）を、AI メモリに登録する。' +
     'モックイメージメーカーの「AI に指示する」欄から送られた指示の時だけ使える（ほかの AI のアプリからの接続・「質問だけ」の指示・資料〔設計ノート・業務フロー図・スイムレーン図を含む〕を読んだ会話では断る）。' +
@@ -374,7 +383,7 @@ const MATERIAL_ORIGIN = {
   create_design: false, update_design: false, edit_items: false, add_screen: false, edit_screen: false, layout_screen: false, edit_parts: false, edit_callouts: false,
   edit_process: false, add_revision: false, restore_revision: false,
   // アプリの名前・説明・件数、アプリ相関図（MPD からは作れない）、操作確認の結果
-  list_systems: false, create_system: false, add_to_system: false, remove_from_system: false, get_app_relation: false, set_app_relation: false, check_walkthrough: false,
+  list_systems: false, create_system: false, add_to_system: false, remove_from_system: false, get_app_relation: false, set_app_relation: false, check_walkthrough: false, check_design: false,
   // 変更を断る時の文に、スイムレーン図の役割名・設計ノートの文が入ることがあるもの
   set_swimlane: true, update_notes: true,
   // 返事が、id・件数・進捗・出力したファイルの場所だけのもの

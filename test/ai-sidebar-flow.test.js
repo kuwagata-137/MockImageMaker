@@ -68,7 +68,8 @@ test('通し: 送信すると、身代わりの Claude Code に開いている�
   await waitFor(() => $('#ais-log .ais-msg.ai'), { label: '返事', timeout: 15000 });
   assert.equal(text($('#ais-log .ais-msg.user')), 'この画面に、項目「電話番号」を追加して');
   assert.equal(text($('#ais-log .ais-msg.ai')), '項目「電話番号」を追加しました。');
-  assert.equal(text($('#ais-log .ais-done')), '✓ 完了しました（画面設計は変わっていません）', '身代わりは画面設計を変えない');
+  assert.equal(text($('#ais-log .ais-badge')), '回答', '身代わりは画面設計を変えない');
+  assert.equal(text($('#ais-log .ais-card .ais-sub')), '画面設計は変更していません。');
   assert.equal($('#ais-log .ais-run'), null);
   const got = JSON.parse(fs.readFileSync(log, 'utf8'));
   assert.match(got.input, /開いている画面設計: 名前 "顧客管理"・id "d1"\n開いている画面: 名前 "新規登録"・id "s1"/);
@@ -83,14 +84,15 @@ test('通し: 送信すると、身代わりの Claude Code に開いている�
 });
 
 test('通し: 作業中に［作業を中止する］を押すと、Claude Code を止め、中止したことを表示する', async (t) => {
-  const { $, send } = await boot(t, { env: { FAKE_CLAUDE_MODE: 'hang', FAKE_CLAUDE_MCP: 'failed' } });
+  const { T, $, send } = await boot(t, { env: { FAKE_CLAUDE_MODE: 'hang', FAKE_CLAUDE_MCP: 'failed' } });
   send('画面を 3 つ追加して');
   await waitFor(() => $('#ais-log .ais-steps li'), { label: '進み具合', timeout: 15000 });
   assert.equal(text($('#ais-log .ais-steps li')), 'モックイメージメーカーのツールに接続できませんでした（状態: failed）。');
-  $('#ais-log .ais-stop').click();
-  await waitFor(() => $('#ais-log .ais-sys'), { label: '中止', timeout: 15000 });
-  assert.equal(text($('#ais-log .ais-sys')), '中止しました。画面設計は変わっていません。');
+  $('#ais-stop').click();
+  await waitFor(() => $('#ais-log .ais-card.stop'), { label: '中止', timeout: 15000 });
+  assert.equal(text($('#ais-log .ais-card.stop')), '中止しました画面設計は変わっていません。');
   assert.equal($('#ais-text').disabled, false);
+  assert.match(String(T.aiSide.convs.get('d1').sessionId), /^[0-9a-f-]{36}$/, '中止した後も、起動の直後に受け取った番号で会話を続けられる');
 });
 
 test('通し: ログインの期限が切れた時は、Claude Code の英文の前に、ログインし直す手順を表示する', async (t) => {
@@ -101,7 +103,7 @@ test('通し: ログインの期限が切れた時は、Claude Code の英文の
   const msg = $('#ais-log .ais-msg.ai.err');
   assert.equal(text(msg.querySelector('.ais-login')), 'Claude Code のログインが期限切れになっているか、ログインしていません。PowerShell などの端末で claude を起動し、/login でログインし直してから、もう一度送信してください。');
   assert.ok(text(msg).endsWith(expired), '英文は、案内の下にそのまま残す');
-  assert.equal($('#ais-log .ais-done'), null);
+  assert.equal(text($('#ais-log .ais-badge')), '失敗しました');
 });
 
 test('通し: Claude Code が見つからない時は、入れ方の案内を表示する', async (t) => {

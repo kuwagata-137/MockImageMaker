@@ -3,7 +3,7 @@
 // - 追加ルールの保存と読み込み（mcp-writing-rules.js）
 // - 手引き "writing" と、追加ルールを最後に追加して返す入口（mcp-server.js の guideText）
 // - AI が書き込んだ説明文の点検（ページの aiTextWarnings。返事の warnings）
-// - 「AI と連携」のウィンドウの「説明文ルール」の欄と［追加ルールを保存する］
+// 追加ルールの入力は、v2.2.0 でウィンドウ「AI メモリ」へ移した（test/ai-memory-window.test.js）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -170,67 +170,17 @@ test('点検: 1 回の返事に入れるのは 8 個まで。前の版に戻す�
   app.close();
 });
 
-// preload の aiAPI の代わり。saved に、保存を依頼された入力欄の値を残す
-function fakeAiAPI(rules, save) {
-  const f = {
-    saved: [],
-    onRequest() {},
-    ready() {},
-    onStatus() {},
-    connectInfo: async () => ({ claudeCommand: 'claude mcp add mockimagemaker', json: '{}', dev: false }),
-    copyText: async () => true,
-    writingRules: async () => rules,
-    saveWritingRules: async (value) => { f.saved.push(value); return save(value); },
+// 追加ルールの欄は、v2.2.0 でウィンドウ「AI メモリ」へ移した（test/ai-memory-window.test.js）
+test('「AI と連携」のウィンドウ: AI メモリの窓口がない時（ブラウザで開いた時など）は、「AI メモリ」の欄を表示しない', async () => {
+  const ai = {
+    onRequest() {}, ready() {}, onStatus() {},
+    connectInfo: async () => ({ claudeCommand: 'claude mcp add mockimagemaker', json: '{}', dev: false }), copyText: async () => true,
   };
-  return f;
-}
-
-test('「AI と連携」のウィンドウ: 「説明文ルール」に 5 項目と追加ルールの入力欄。［追加ルールを保存する］を左、［このウィンドウを閉じる］を右に並べ、保存してもウィンドウは閉じない', async () => {
-  const ai = fakeAiAPI(['金額は税込で書く', '敬語を使わない'], (value) => ({ ok: true, rules: value.split('\n').map((x) => x.trim()).filter(Boolean) }));
   const { app, T, $, $$ } = await boot({ ai });
   T.runCommand('aiConnect');
   await tick();
   await tick();
-  assert.equal(text($('.aic-rules h3')), '説明文ルール');
-  assert.deepEqual($$('.aic-rule-list li').map(text), ['読み手を意識して書く', '結論だけを簡潔に書く', '検討の経緯を書かない', '理由と未決事項は設計ノートに書く', '技術用語を控える']);
-  assert.equal(text($('.aic-rules-label')), '追加ルール（1 行に 1 項目。AI が次に手引きを読んだ時から適用されます）');
-  assert.equal($('#aic-rules').value, '金額は税込で書く\n敬語を使わない');
-  assert.match(text($('.aic-rules')), /追加ルールは、このパソコンのモックイメージメーカーに保存されます。出力した HTML には含まれません。/);
-  assert.deepEqual($$('.modal-actions button:not([hidden])').map((b) => b.textContent), ['追加ルールを保存する', 'このウィンドウを閉じる']);
-  assert.equal($('#aic-rules-saved').hidden, true);
-  $('#aic-rules').value = '金額は税込で書く\n\n  ボタン名は ［ ］ で囲む  ';
-  $('[data-dlg="ok"]').click();
-  await tick();
-  await tick();
-  assert.deepEqual(ai.saved, ['金額は税込で書く\n\n  ボタン名は ［ ］ で囲む  ']);
-  assert.ok($('#dialog-root .modal'), '保存してもウィンドウは閉じない');
-  assert.equal($('#aic-rules').value, '金額は税込で書く\nボタン名は ［ ］ で囲む', '保存した形（空の行を除いた形）に直す');
-  assert.equal($('#aic-rules-saved').hidden, false);
-  assert.equal(text($('#aic-rules-saved')), '✓ 追加ルールを保存しました');
-  $('[data-dlg="cancel"]').click();
-  assert.equal($('#dialog-root .modal'), null);
-  app.close();
-});
-
-test('「AI と連携」のウィンドウ: 保存できなかった時は、理由を表示してウィンドウを閉じない。追加ルールの窓口がない時（前の版の preload）は、欄もボタンも表示しない', async () => {
-  const ai = fakeAiAPI([], () => ({ ok: false, error: '追加ルールは 30 項目までです（今は 31 項目）。' }));
-  const { app, T, $, $$ } = await boot({ ai });
-  T.runCommand('aiConnect');
-  await tick();
-  await tick();
-  assert.equal($('#aic-rules').value, '');
-  $('[data-dlg="ok"]').click();
-  await tick();
-  await tick();
-  assert.equal(text($('.modal-error')), '追加ルールは 30 項目までです（今は 31 項目）。');
-  assert.equal($('.modal-error').hidden, false);
-  assert.equal($('#aic-rules-saved').hidden, true);
   assert.ok($('#dialog-root .modal'));
-  $('[data-dlg="cancel"]').click();
-  delete ai.writingRules;
-  T.runCommand('aiConnect');
-  await tick();
-  await tick();
   assert.equal($('.aic-rules'), null);
   assert.deepEqual($$('.modal-actions button:not([hidden])').map((b) => b.textContent), ['このウィンドウを閉じる']);
   app.close();

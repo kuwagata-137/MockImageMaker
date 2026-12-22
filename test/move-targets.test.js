@@ -278,10 +278,10 @@ test('AI: edit_process の after（実行後移動先）と、テーブルの項
   flow = null;
 });
 
-test('スキーマ: to に { back: true }、add_action・update_action に after、props に移動先の欄を書ける。ツールの数は 44 のまま', () => {
+test('スキーマ: to に { back: true }、add_action・update_action に after、props に移動先の欄を書ける。ツールの数は 45（v2.2.0 段階 4 で check_design を追加した）', () => {
   const { TOOLS } = require('../mcp-tools');
   const SC = require('../mcp-schemas');
-  assert.equal(TOOLS.length, 44);
+  assert.equal(TOOLS.length, 45);
   const tool = (n) => TOOLS.find((x) => x.name === n);
   const parse = (n, v) => tool(n).input.safeParse(v).success;
   assert.equal(SC.S.to.safeParse({ back: true }).success, true);

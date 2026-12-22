@@ -549,9 +549,10 @@ async function scrollCanvasTo(sel, gap = 16) {
 // 要素を、それを含む欄（中で送れる箱）の中だけで送り、上から gap の所に出す（ページ全体は送らない）
 async function scrollInBox(sel, text, gap = 4) {
   await T(([q, tx, g]) => {
-    let els = [...document.querySelectorAll(q)];
-    if (tx) els = els.filter((x) => x.textContent.includes(tx));
-    const el = els[0];
+    const find = () => [...document.querySelectorAll(q)].filter((x) => !tx || x.textContent.includes(tx))[0];
+    const fold = find().closest('details[data-fold-key]:not([open])'); // 閉じている設定の区分（v2.2.0）は、開いてから撮る
+    if (fold) fold.querySelector('summary').click();
+    const el = find();
     let c = el.parentElement;
     while (c && !(c.scrollHeight > c.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(c).overflowY))) c = c.parentElement;
     if (c) c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - g;
