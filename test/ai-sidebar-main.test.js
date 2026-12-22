@@ -453,6 +453,7 @@ test('ログインの不足: 起動し直しても失敗した時・モデルを
 test('指示の文: 「質問だけ」で変更を頼まれた時は、画面の選択肢の名前で送信し直す案内をさせ、対応不可にさせる', () => {
   const base = { text: 'x', design: { id: 'd1', name: '顧客管理' }, screen: null };
   const ask = sidebarPrompt({ ...base, readOnly: true });
+  [ask, sidebarPrompt(base)].forEach((s) => assert.ok(s.includes('作業の途中の文も、返事も、すべて日本語で書いてください。')));
   const html = fs.readFileSync(path.join(ROOT, fs.readdirSync(ROOT).find((f) => /^mock_v.*\.html$/.test(f))), 'utf8');
   const [, auto, only] = /AI_SIDE_MODES = \{ auto: '([^']+)', ask: '([^']+)' \}/.exec(html);
   assert.ok(ask.includes(`入力欄の下の「${only}」を「${auto}」に変えて、もう一度送信してください`), ask);
