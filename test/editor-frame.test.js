@@ -402,6 +402,11 @@ test('倍率: 帯が消えた時は、帯が表示される前の倍率に戻す
   assert.ok(band(40) < 0.85);
   assert.ok(band(80) < 0.8);
   assert.equal(band(0), 1, '帯が 2 段になった後も、最初の倍率に戻す');
+  const wrap = $('#canvas-wrap');
+  wrap.scrollTop = 7;
+  band(40);
+  band(0);
+  assert.equal(wrap.scrollTop, 7, '見ていた位置に戻す');
   assert.equal(T.ui.zoomAuto, true);
   band(40);
   T.runCommand('zoomOut');
@@ -412,6 +417,19 @@ test('倍率: 帯が消えた時は、帯が表示される前の倍率に戻す
   now.h = 1000;
   app.window.innerHeight += 300;
   assert.equal(band(0), 1, 'ウィンドウの大きさが変わった時は、今の大きさに合わせる');
+  // 監査の指摘: 中央の欄の幅が変わった時と［全体］を押した時は、今の欄に合わせる
+  let wide = 1304;
+  define('#canvas-wrap', 'offsetWidth', () => wide);
+  now.h = 700;
+  band(40);
+  wide = 1000;
+  assert.ok(band(0) < 0.9, '中央の欄の幅が変わった時');
+  now.h = 1000;
+  T.runCommand('zoomFit');
+  now.h = 700;
+  band(40);
+  T.runCommand('zoomFit');
+  assert.ok(band(0) < 0.9, '［全体］を押した時');
 });
 
 test('キーだけの操作: ［アイテム］で検索の欄へ移り、一覧とメニューを Esc で閉じると、開いたボタンへ戻る', async (t) => {

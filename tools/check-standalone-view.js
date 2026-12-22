@@ -1,4 +1,4 @@
-// 使い方: node tools/check-standalone-view.js --only=html,save,import,view,crawl,bands [--size=1264x735] [--old=v2.1.0 のアプリの HTML]
+// 使い方: node tools/check-standalone-view.js --only=html,save,import,view,crawl,bands,band-zoom [--size=1264x735] [--old=v2.1.0 のアプリの HTML]
 // 出力した HTML（編集できる HTML）と、前の版の表示・AI の変更の帯の確認（v2.2.0 段階 7）。headless の Chrome で開き、ウィンドウは表示しない。
 //   html   … 出力した HTML に、AI の入口・AI メモリ・このパソコンの設定が入らないこと。点検・全体検索・図・メニュー・PDF の出力を、本物のマウスとキーで動かす
 //   save   … ［HTML を保存する］で保存し直した HTML を、もう一度開いて変更し、アプリに取り込む

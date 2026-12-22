@@ -226,7 +226,7 @@ function contrast(a, b) {
 
 test('フォーカスの枠と背景の明度差は 3:1 以上、設計ノートのタブの印は、全部の状態で 4.5:1 以上', () => {
   // 画面ごとの実際の枠は、Electron で Tab キーを押して測る。ここでは、枠と印に使う色の値を確かめる
-  const css = fs.readFileSync(path.join(ROOT, HTML_NAME), 'utf8').split('</style>')[0];
+  const css = fs.readFileSync(path.join(ROOT, HTML_NAME), 'utf8').split('</style>')[0].replace(/\r\n/g, '\n'); // Git の設定によって、改行が CRLF になることがある
   const colorOf = (pattern) => { const m = css.match(pattern); assert.ok(m, `${pattern} がない`); return m[1]; };
   const light = colorOf(/--ui-focus:(#[0-9a-f]{6});\n\}/);
   const dark = colorOf(/\n\.ui-top,\.ui-rail,[^{]*\{--ui-focus:(#[0-9a-f]{6})\}/);

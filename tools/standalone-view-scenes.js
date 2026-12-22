@@ -346,4 +346,39 @@ async function bands(env) {
   await page.close();
 }
 
-module.exports = { html, save, import: importOld, view, crawl, bands };
+// ── 帯が消えた後の倍率と表示位置 ──
+// 高さ 800 で合わせた倍率のまま高さ 1000 の画面を見ている形から、紫の帯を出して閉じる
+async function bandZoom(env) {
+  const { check } = env;
+  for (const [width, height] of SIZES) {
+    const page = await openAt(env, env.appUrl, [width, height], { data: secretSample(), desktop: true });
+    const now = () => page.evaluate(() => { const w = document.querySelector('#canvas-wrap'); return { zoom: window.__test__.ui.zoom, left: Math.round(w.scrollLeft), top: Math.round(w.scrollTop) }; });
+    let n = 0;
+    const around = async (during, ready) => {
+      await page.evaluate(() => { const T = window.__test__; T.panelPrefs.palPinned = false; T.actions.updateScreen('d1', 's1', { height: 800 }); T.openDesign('d1'); T.runCommand('openScreenPanel'); T.actions.updateScreen('d1', 's1', { height: 1000 }); });
+      if (ready) await page.evaluate(ready);
+      const before = await now();
+      n += 1;
+      const r = await page.evaluate((i) => window.__test__.aiDispatch('edit_parts', { design: 'd1', screen: 's1', ops: [{ op: 'update', part: 'b2', label: `戻る${i}` }] }, { session: 's-1', client: 'claude-code' }), n);
+      if (!r.ok) throw new Error(JSON.stringify(r.error));
+      const shown = await now();
+      if (during) await page.evaluate(during);
+      await page.click('[data-action="ai-band-close"]');
+      const wide = await page.evaluate(() => document.querySelector('#stage .screen').getBoundingClientRect().width <= document.querySelector('#canvas-wrap').clientWidth);
+      return { before, shown, after: await now(), wide };
+    };
+    const TOP = () => { document.querySelector('#canvas-wrap').scrollTop = 0; };
+    const BOTTOM = () => { const w = document.querySelector('#canvas-wrap'); w.scrollTop = w.scrollHeight; };
+    for (const [name, ready] of [['上端', TOP], ['下端', BOTTOM]]) {
+      const r = await around(null, ready);
+      check(r.shown.zoom < r.before.zoom && JSON.stringify(r.after) === JSON.stringify(r.before), `[${width}] 帯が消えると、${name}を見ていた倍率と位置に戻る`, r);
+    }
+    const pin = await around(() => window.__test__.togglePalPin());
+    check(pin.wide, `[${width}] 帯の表示中に一覧を固定した後は、画面設計の左右が切れない`, pin);
+    const fit = await around(() => window.__test__.runCommand('zoomFit'));
+    check(fit.wide && fit.after.zoom < fit.before.zoom, `[${width}] 帯の表示中に［全体］を押した後は、全体が収まる倍率にする`, fit);
+    await page.close();
+  }
+}
+
+module.exports = { html, save, import: importOld, view, crawl, bands, 'band-zoom': bandZoom };

@@ -10241,7 +10241,7 @@ const ui = {
   refit: false, // 図や項目一覧を開いている間に中央の欄の大きさが変わったか（画面を開いた時に、倍率を合わせ直す。v2.2.0）
   zoomAuto: true, // 画面設計の倍率を、中央の欄に合わせて自動で決めているか（人が倍率を変えると false。refitScreen。v2.2.0）
   bandsH: 0, // 倍率を最後に合わせた時の、上の帯の高さの合計（refitForBands。v2.2.0）
-  bandsBack: null, // 帯が消えた時に戻す倍率 { h（その時の帯の高さ）, zoom, win（ウィンドウの大きさ）, fit（帯に合わせた倍率） }（refitForBands）
+  bandsBack: null, // 帯が消えた時に戻す倍率と位置 { h（その時の帯の高さ）, zoom, left, top, win（ウィンドウの大きさと中央の欄の幅）, fit（帯に合わせた倍率）, at（帯に合わせた時の画面と位置） }（refitForBands）
   foldMenu: null, // メニューバーのたたんだ組（編集の画面の 'screen'・'edit'・'align'・'items'、システムの画面の 'sys-edit'・'sys-group'）のうち、押して下に出している組（q73・q74）
   viewRev: null, // 見ている前の版の行の id（見ていないときは null。q41）
   viewReturn: null, // 前の版を見る前に開いていた所 { screenId, panel }（見るのをやめたときに戻る）
@@ -19392,24 +19392,28 @@ function refitScreen() {
 // 上の帯（前の版の黄色い帯・AI の紫とオレンジの帯）の高さが変わった時も、画面設計の下端が隠れないように合わせ直す。帯を描いた後に呼ぶ。
 // ドラッグの間は倍率を変えず、次に帯を描いた時に合わせる。
 // 画面を切り替えた後は、収まる倍率より大きい倍率で見ていることがあるので、帯が消えた時は、帯が表示される前の倍率に戻す（ui.bandsBack。監査の指摘）。
-// 帯の表示中に、倍率かウィンドウの大きさが変わった時は戻さない
+// 帯の表示中に、倍率・ウィンドウの大きさ・中央の欄の幅が変わった時と、［全体］を押した時は戻さない。表示位置は、画面とスクロールが変わっていない時だけ元に戻す
 function refitForBands() {
   if (ui.view !== 'editor' || drag) return;
   const h = $('#rv-band').offsetHeight + $('#ai-bands').offsetHeight;
   if (h === ui.bandsH) return;
-  const win = `${window.innerWidth}x${window.innerHeight}`;
-  const back = ui.bandsBack && ui.bandsBack.fit === ui.zoom && ui.bandsBack.win === win ? ui.bandsBack : { h: ui.bandsH, zoom: ui.zoom, win };
+  const wrap = $('#canvas-wrap');
+  const win = `${window.innerWidth}x${window.innerHeight} ${wrap.offsetWidth}`;
+  const at = () => `${ui.screenId} ${Math.round(wrap.scrollLeft)} ${Math.round(wrap.scrollTop)}`;
+  const kept = ui.bandsBack && ui.bandsBack.fit === ui.zoom && ui.bandsBack.win === win;
+  const back = kept ? ui.bandsBack : { h: ui.bandsH, zoom: ui.zoom, win, left: wrap.scrollLeft, top: wrap.scrollTop };
+  const stay = kept && back.at === at();
   ui.bandsH = h;
   ui.bandsBack = null;
   if (!ui.zoomAuto || ui.panel !== 'screen') { refitScreen(); return; }
   if (h === back.h) {
-    const wrap = $('#canvas-wrap');
     zoomAt(wrap.clientWidth / 2, wrap.clientHeight / 2, back.zoom);
+    if (stay) Object.assign(wrap, { scrollLeft: back.left, scrollTop: back.top });
     ui.zoomAuto = true;
     return;
   }
   refitScreen();
-  ui.bandsBack = { ...back, fit: ui.zoom };
+  ui.bandsBack = { ...back, fit: ui.zoom, at: at() };
 }
 // 編集の画面を組み立てた時に 1 回だけ行う、枠の準備
 function initEditorFrame() {
@@ -29924,7 +29928,7 @@ function runCommand(cmd, arg) {
   if (ui.panel !== 'screen') return false;
   switch (cmd) {
     case 'zoomIn': case 'zoomOut': case 'zoomReset': zoomByCommand(cmd); return true;
-    case 'zoomFit': fitScreenView(); return true;
+    case 'zoomFit': ui.bandsBack = null; fitScreenView(); return true;
     case 'modeSelect': setMode('select'); return true;
     case 'modeHand': setMode('hand'); return true;
     case 'toggleMoveTargets': toggleMoveTargets(); return true;
