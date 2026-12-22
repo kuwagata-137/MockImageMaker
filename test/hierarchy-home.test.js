@@ -143,7 +143,9 @@ test('名前で探す: システムの名前が当たれば、そのシステム
   setValue($('#home-search'), '勤怠');
   assert.deepEqual(list(), [['見出し', 'kintone', 'アプリ 2 件', true], ['（アプリ未登録）', '1 つ', true]]);
   setValue($('#home-search'), '在庫');
-  assert.equal($('#home-cards').textContent.trim(), '「在庫」に当たるシステム・アプリ・画面設計はありません。');
+  // 当たらない時は、文の後に、全体検索を開くボタンを置く（v2.2.0）
+  assert.equal($('#home-cards').textContent.trim(), '「在庫」に当たるシステム・アプリ・画面設計はありません。画面名・項目名・ボタンの文字も検索する');
+  assert.equal($('#home-cards [data-action="global-search"]').dataset.query, '在庫');
 });
 
 test('［＋ 新しいシステム］: 名前を入れるウィンドウ（肯定のボタンが左）。組み込みと同じ名前・もうある名前は断る。追加すると見出しが並び、新しいアプリのウィンドウの「システム」の最初の値になる', async (t) => {
