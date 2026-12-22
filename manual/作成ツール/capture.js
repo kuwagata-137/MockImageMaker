@@ -3,7 +3,7 @@
 // 使い方（リポジトリのルートで）:
 //   node manual/作成ツール/capture.js            … 全部の章を撮る（manual/images/ へ出す）
 //   node manual/作成ツール/capture.js home edit  … 章を絞って撮る（_manifest.json は今あるものに足す）
-//   Chrome のプロファイルは、起動のたびに別の一時フォルダを使う。場所を決める時は、環境変数 MIM_CHROME_PROFILE にフォルダを書く（同時に動かす時は、別々のフォルダにする）
+//   Chrome のプロファイルは、起動のたびに別の一時フォルダを使う。場所を決める時は、環境変数 MIM_CHROME_PROFILE にフォルダを書く（章を分けて同時に動かす時は、別々のフォルダにする）
 //   画像を確かめるだけの時は、環境変数 MIM_MANUAL_OUT に別のフォルダを書くと、画像と _manifest.json をそこへ出す（manual/images は変えない）
 //   その後 node manual/作成ツール/build.js で、アプリの中の使い方（manual/manual.html）と Word の別冊を作る
 //
@@ -225,7 +225,7 @@ function pageHelpers() {
 //  撮影の共通の処理
 // ============================================================
 let B, page;
-const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
+const manifest = {}; // この起動で撮った画像の記録（終わりに _manifest.json へ足す）
 const ev = (fn, arg) => B.eval(fn, arg);
 const pt = (p) => ev((q) => window.__mnl.pt(q), p);
 
@@ -612,10 +612,17 @@ async function dropAiRows() {
   });
   await sleep(150);
 }
+// 撮影のために一時フォルダへ書く HTML。同時に動かしても重ならないように、名前にプロセスの番号を入れ、終わりに削除する
+const tempHtmls = new Set();
+function tempHtml(name) {
+  const file = path.join(os.tmpdir(), `mim-manual-${name}-${process.pid}.html`);
+  tempHtmls.add(file);
+  return file;
+}
 // 単体で開いて編集できる HTML を、デスクトップ版の窓口を置かない新しいページで開く（ベンダーがブラウザで開いた形）
 async function openStandalone(design) {
   const html = await T((n) => { const t = window.__test__; const d = t.store.state.designs.find((x) => x.name === n); return t.buildStandaloneHtml(d, t.store.state); }, design);
-  const file = path.join(os.tmpdir(), 'mim-manual-standalone.html');
+  const file = tempHtml('standalone');
   fs.writeFileSync(file, html);
   await page.close();
   page = await B.newPage();
@@ -628,7 +635,7 @@ async function openStandalone(design) {
 
 // 印刷用の文書（PDF の中身）のページを、別のページで開いて撮る。pages は撮るページの番号（0 から。負の数は後ろから）と名前の組
 async function shootDocPages(html, list) {
-  const file = path.join(os.tmpdir(), 'mim-manual-doc.html');
+  const file = tempHtml('doc');
   fs.writeFileSync(file, html);
   const ctx = page.context ? page.context() : null;
   const p2 = ctx ? await ctx.newPage() : await B.browser.newPage();
@@ -1922,6 +1929,15 @@ async function start() {
   return B;
 }
 
+// 記録を書く直前に今の _manifest.json を読み直して足す（章を分けて同時に動かした時に、もう 1 本の記録を消さないため）。
+// 画像のファイルがない記録は外す（使わなくなった画像を削除した後に、記録だけが残らないように）
+function saveManifest() {
+  const saved = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
+  const all = { ...saved, ...manifest };
+  const names = Object.keys(all).sort().filter((k) => fs.existsSync(path.join(OUT, all[k].file)));
+  fs.writeFileSync(MANIFEST, JSON.stringify(Object.fromEntries(names.map((k) => [k, all[k]])), null, 1) + '\n');
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -1935,9 +1951,9 @@ async function main() {
       await CHAPTERS[n]();
     }
   } finally {
-    const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, manifest[k]]));
-    fs.writeFileSync(MANIFEST, JSON.stringify(sorted, null, 1) + '\n');
+    saveManifest();
     await B.browser.close();
+    tempHtmls.forEach((f) => fs.rmSync(f, { force: true }));
   }
 }
 
