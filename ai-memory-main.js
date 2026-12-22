@@ -92,7 +92,7 @@ function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}
     const activeIds = new Set(active.map((r) => r.id));
     const byId = new Map(got.rules.map((r) => [r.id, r]));
     const view = got.rules.map((r) => ({
-      ...short(r), origin: r.origin, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt, enabled: r.enabled, author: r.author, rev: r.rev,
+      ...short(r), origin: r.origin, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt, enabled: r.enabled, author: r.author, evidence: r.evidence, rev: r.rev,
       status: !r.enabled ? 'disabled' : activeIds.has(r.id) ? 'active' : 'suspended', suspendedBy: suspended[r.id] || [],
     }));
     // 両方が有効な間だけ、矛盾として並べる
@@ -115,10 +115,10 @@ function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}
     removeWord: async (o) => changed('words')(await words.remove(o)),
 
     // AI からの登録（ai-memory-runs.js の registerMemory が検査した後に呼ぶ）。戻り値は、会話の「学習した内容」に並べる 1 件
-    registerRule: async ({ scope, text, conflictsWith }) => {
-      const rule = changed('rules')(await rules.add({ scope, text, conflictsWith, origin: 'auto', author: M.userName() }));
+    registerRule: async ({ scope, text, evidence, conflictsWith }) => {
+      const rule = changed('rules')(await rules.add({ scope, text, evidence, conflictsWith, origin: 'auto', author: M.userName() }));
       const all = (await rules.read()).rules;
-      return { kind: 'rule', ...short(rule), conflicts: all.filter((r) => rule.conflictsWith.includes(r.id) && r.enabled).map(short) };
+      return { kind: 'rule', ...short(rule), evidence: rule.evidence, conflicts: all.filter((r) => rule.conflictsWith.includes(r.id) && r.enabled).map(short) };
     },
     registerWord: async ({ designId, from, to }) => {
       const word = changed('words')(await words.add({ designId, from, to, origin: 'auto', author: M.userName(), names: await designNames(designId) }));

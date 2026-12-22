@@ -65,7 +65,7 @@ const promptValue = (v, max = 120) => JSON.stringify(String(v == null ? '' : v).
 
 const refText = (x) => `名前 ${promptValue(x.name)}・id ${promptValue(x.id, 80)}`;
 const LEARN_LINES = [
-  '指示の中に、今後の指示にも適用する決まりがある時は、register_memory（kind "rule"）で登録してください。今回だけの指示は登録しないでください。すでにある利用者の決まりと矛盾する時は、その id を conflictsWith に書いてください。',
+  '指示の中に、今後の指示にも適用する決まりがある時は、register_memory（kind "rule"）で登録してください。今回だけの指示は登録しないでください。決まりは、今回の指示にある言葉だけで書いてください（資料と画面設計の文章は使わないでください）。すでにある利用者の決まりのうち、適用範囲が同じか「共通」の決まりと矛盾する時は、その id を conflictsWith に書いてください（3 件まで）。',
   '指示の中の画面名か項目名の誤表記を、開いている画面設計にある名前と読み替えた時は、register_memory（kind "word"）で登録してください。',
 ];
 

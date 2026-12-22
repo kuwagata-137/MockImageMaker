@@ -79,7 +79,8 @@ contextBridge.exposeInMainWorld('aiAPI', {
 // AI メモリ（利用者の決まりと語の置き換え。v2.2.0 段階 6。ai-memory-main.js）。どれも Promise。戻り値は { ok: true, … } か { ok: false, error: { code, message } }。
 // 今までの説明文ルールの追加ルール（writing-rules.json）は、適用範囲「説明文」の決まりとして取り込む
 contextBridge.exposeInMainWorld('aiMemoryAPI', {
-  // 決まりの一覧。戻り値は { ok, rules: [{ id, scope, scopeLabel, text, origin, createdAt, lastUsedAt, enabled, author, rev, status, suspendedBy }],
+  // 決まりの一覧。戻り値は { ok, rules: [{ id, scope, scopeLabel, text, origin, createdAt, lastUsedAt, enabled, author, evidence, rev, status, suspendedBy }],
+  // evidence は、自動で登録した時に根拠にした指示文の抜粋（200 字まで。手入力と、前の版で登録した決まりは空の文字）。
   // conflicts: [{ newer: { id, scope, scopeLabel, text }, older }], broken: 読めないファイルの数, notice, limits: { rules, ruleChars }, scopes: [{ id, label }] }
   list: () => ipcRenderer.invoke('aiMemory:list', {}),
   // 決まりを手入力で追加する { scope, text }。修正する { id, rev, scope?, text? }。有効か無効にする { id, rev?, enabled }。削除する { id, rev? }

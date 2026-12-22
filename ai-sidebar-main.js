@@ -7,7 +7,7 @@
 //    { runId, type: 'progress', kind, text }
 //    { runId, type: 'done', ok, text, sessionId, results, memory } ・{ type: 'stopped', sessionId, results: [], memory } ・{ type: 'error', code, message, sessionId, results: [], memory }
 //      results: 指示ごとの対応 [{ instruction, status: 'done'|'partial'|'impossible'|'confirm', statusLabel, note }]（AI の申告。読めない時は空）
-//      memory: { used: [{ id, scope, scopeLabel, text }]（使ったメモリ。AI の申告）, learned: [{ kind: 'rule', id, scope, scopeLabel, text, conflicts } か { kind: 'word', id, from, to }],
+//      memory: { used: [{ id, scope, scopeLabel, text }]（使ったメモリ。AI の申告）, learned: [{ kind: 'rule', id, scope, scopeLabel, text, evidence（根拠にした指示文。200 字まで）, conflicts } か { kind: 'word', id, from, to }],
 //        notLearned: [{ kind, text, code, message }]（上限などで登録しなかったもの） }
 //      code 'session_not_found' は、前の会話が Claude Code に残っていない時。ページは覚えている sessionId を消し、新しい会話で送信し直す
 //  - aiSidebar:stop { runId } → { ok }。子プロセスを、子の子まで止める
@@ -131,9 +131,10 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
     const unwatch = watchPage(wc, stopRun);
     const slot = { runId, stop: stopRun, wc, unwatch };
     current = slot;
-    const run = runs.start({ runId, text, designId: design.id, readOnly });
+    const run = runs.start({ runId, text, designId: design.id, readOnly, sessionId }); // 資料を読んだ会話の続きでは、最初から登録を断る
     const finish = (ev, rules = []) => {
       unwatch();
+      runs.noteSession(run, ev.sessionId);
       runs.end(run); // この後に届いた登録の依頼は断る。変更の依頼には、続けて runId を付ける
       if (current === slot) current = null;
       tell(wc, { runId, ...finalEvent(ev, run, { rules, resumed: sessionId }) });
@@ -153,7 +154,10 @@ function initAiSidebar({ app, ipcMain, headless = false, where, runs = createRun
         env: childEnv(env),
         timeoutMs,
         onEvent: (ev) => tell(wc, { runId, ...ev }),
-        onSession: (id) => tell(wc, { runId, type: 'session', sessionId: id }),
+        onSession: (id) => {
+          runs.noteSession(run, id);
+          tell(wc, { runId, type: 'session', sessionId: id });
+        },
       });
     } catch (e) {
       unwatch();

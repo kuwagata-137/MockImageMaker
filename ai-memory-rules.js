@@ -1,6 +1,7 @@
 // ai-memory-rules.js — AI メモリ（v2.2.0 段階 6）の「利用者の決まり」（利用者が AI に守らせる決まり）の保存
 // 1 件の項目: 適用範囲 scope・決まり text・登録方法 origin（auto 自動・manual 手入力）・登録日 createdAt・最終使用日 lastUsedAt・
-//   有効と無効 enabled・登録者 author・矛盾する決まり conflictsWith（id の並び）・修正回数 rev（一覧で読んだ後に変わっていないかを確かめる番号）
+//   有効と無効 enabled・登録者 author・根拠にした指示文 evidence（自動で登録した決まりだけ。200 字まで。手入力は空）・
+//   矛盾する決まり conflictsWith（id の並び）・修正回数 rev（一覧で読んだ後に変わっていないかを確かめる番号）
 // - 上限は 100 件・1 件 200 字
 // - 矛盾する決まりは、利用者が残す方を選ぶまで、新しい方を適用し、古い方の適用を止める（activeRules）
 // - 最初に使った時に、説明文ルールの追加ルール（writing-rules.json）を、適用範囲「説明文」・手入力の決まりとして 1 回だけ取り込む。元のファイルは残す
@@ -10,10 +11,12 @@ const path = require('path');
 const fsp = require('fs').promises;
 const M = require('./ai-memory-files');
 const { WRITING_RULES_FILE } = require('./mcp-writing-rules');
+const { evidenceExcerpt } = require('./ai-memory-check');
 
 const { MemoryError } = M;
 const MAX_RULES = 100;
 const MAX_RULE_CHARS = 200;
+const MAX_CONFLICTS = 3; // 1 件の決まりに付ける、矛盾する決まりの数の上限
 const READ_CHARS_MAX = 2000; // これより長い文のファイルは、読めないファイルとして扱う
 const SCOPES = { common: '共通', screen: '画面', item: 'データベースの項目', diagram: '図', text: '説明文' };
 const SCOPE_LIST = Object.values(SCOPES).join('・');
@@ -39,6 +42,7 @@ function parseRule(raw, id) {
     lastUsedAt: isoOrNull(raw.lastUsedAt),
     enabled: raw.enabled !== false,
     author: M.cleanText(raw.author),
+    evidence: evidenceExcerpt(raw.evidence),
     conflictsWith: (Array.isArray(raw.conflictsWith) ? raw.conflictsWith : []).filter((x) => M.isId('m', x) && x !== id),
     rev: Number.isInteger(raw.rev) && raw.rev > 0 ? raw.rev : 1,
   };
@@ -67,6 +71,21 @@ function checkText(text) {
 function checkScope(scope) {
   if (!isScope(scope)) throw new MemoryError('bad_scope', `適用範囲は、${SCOPE_LIST}（${Object.keys(SCOPES).join('・')}）のどれかにしてください。`);
   return scope;
+}
+// 矛盾する決まりの id を検査する。1 つでも外れていれば、理由を付けて断る（関係のない決まりの適用を止めないため）
+function checkConflicts(rules, scope, ids) {
+  const list = [...new Set(ids)];
+  const why = (id) => {
+    const r = rules.find((x) => x.id === id);
+    if (!r) return '登録されていません';
+    if (!r.enabled) return '無効です';
+    return r.scope === scope || r.scope === 'common' ? '' : '適用範囲が違います';
+  };
+  const wrong = list.map((id) => [id, why(id)]).filter(([, reason]) => reason);
+  const rule = `矛盾する決まりに書けるのは、登録されていて有効な、同じ適用範囲か「共通」の決まりだけです（${MAX_CONFLICTS} 件まで）。`;
+  if (wrong.length) throw new MemoryError('bad_conflict', `${wrong.slice(0, 5).map(([id, reason]) => `${M.cleanText(id).slice(0, 20)} は${reason}。`).join('')}${rule}登録しませんでした。conflictsWith を直してください。`);
+  if (list.length > MAX_CONFLICTS) throw new MemoryError('bad_conflict', `矛盾する決まりが ${list.length} 件あります。${rule}登録しませんでした。`);
+  return list;
 }
 function checkDuplicate(rules, scope, text, exceptId = null) {
   const same = rules.find((r) => r.id !== exceptId && r.scope === scope && r.text === text);
@@ -101,7 +120,7 @@ function createRules({ dataDir, run, now = () => new Date() }) {
     throw err;
   });
   const save = (rule, mtimeMs) => M.writeRecord(M.recordFile(dir, rule.id), { version: 1, ...rule }, mtimeMs);
-  const build = (o, at = now()) => ({ id: M.newId('m'), scope: 'common', origin: 'manual', createdAt: at.toISOString(), lastUsedAt: null, enabled: true, author: '', conflictsWith: [], rev: 1, ...o });
+  const build = (o, at = now()) => ({ id: M.newId('m'), scope: 'common', origin: 'manual', createdAt: at.toISOString(), lastUsedAt: null, enabled: true, author: '', evidence: '', conflictsWith: [], rev: 1, ...o });
 
   // 追加ルールの取り込みが必要か
   async function needsImport() {
@@ -154,16 +173,14 @@ function createRules({ dataDir, run, now = () => new Date() }) {
     needsImport,
     importNow: () => change(async () => {}),
     read: readAll,
-    add: ({ scope, text, origin = 'manual', author = '', conflictsWith = [] }) => change(async () => {
+    add: ({ scope, text, origin = 'manual', author = '', evidence = '', conflictsWith = [] }) => change(async () => {
       checkScope(scope);
       const t = checkText(text);
       const { rules } = await readAll();
       checkDuplicate(rules, scope, t);
-      const others = [...new Set(conflictsWith)];
-      const unknown = others.find((id) => !rules.some((r) => r.id === id));
-      if (unknown !== undefined) throw new MemoryError('bad_conflict', '矛盾する決まりの id が、登録されている決まりにありません。利用者の決まりにある id を指定してください。');
+      const others = checkConflicts(rules, scope, conflictsWith);
       if (rules.length >= MAX_RULES) throw new MemoryError('full', `AI メモリの決まりが上限の ${MAX_RULES} 件に達しているため、登録しませんでした。使わない決まりを削除してください。`);
-      const rule = build({ scope, text: t, origin, author, conflictsWith: others });
+      const rule = build({ scope, text: t, origin, author, evidence, conflictsWith: others });
       await save(rule, null);
       return rule;
     }),

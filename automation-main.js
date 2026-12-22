@@ -105,7 +105,7 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
     // 「質問だけ」の時は、Claude Code の設定に許可があっても、書き込むツールを断る
     if ((readOnly || (run && run.readOnly)) && !isReadOnlyTool(tool)) return fail('read_only', `「質問だけ」で送った指示のため、ツール ${tool} は使えません。変更せずに、質問に答えてください。`);
     if (tool === MEMORY_TOOL) return memory ? registerMemory({ args, run, memory }) : fail('no_memory', 'AI メモリを使えません。');
-    if (runs) runs.noteTool(run, tool);
+    if (runs) runs.noteTool(run, tool, args);
     if (!(await waitReady())) return fail('not_ready', 'モックイメージメーカーの画面の準備ができませんでした。もう一度依頼してください。');
     const wc = page.wc;
     if (!wc || wc.isDestroyed()) return fail('page_reloaded', 'モックイメージメーカーのウィンドウが閉じました。もう一度依頼してください。');

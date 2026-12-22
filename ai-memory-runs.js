@@ -1,60 +1,80 @@
 // ai-memory-runs.js — AI サイドバー（v2.2.0 段階 6）の送信の記録と、AI が register_memory で登録する時の検査
 // - 送信ごとに番号 key（推測できない乱数）を作り、サイドバーから起動した AI の入口だけに渡す（環境変数 MIM_RUN_KEY）。入口が main につないだ時に名乗るので、
 //   main は、どの送信からの依頼かが分かる。ページへの依頼には、ページが決めた runId を付ける。利用者が別に接続した AI には付かない
-// - 登録できるのは、動いている送信からの依頼だけ。「質問だけ」の送信・資料を読んだ送信では登録しない
-// - 根拠にした指示文が今回送った指示文に含まれるかを照合し、資料や画面設計に書かれた文章が決まりとして登録されるのを防ぐ
+// - 登録できるのは、動いている送信からの依頼だけ。「質問だけ」の送信と、資料に由来する文章を読んだ会話では登録しない
+// - 資料を読んだ印は、会話の番号（Claude Code の session_id）ごとに覚え、会話の続きの送信に引き継ぐ。覚えていない番号は、資料を読んだ扱いにする
+// - 根拠にした指示文と、決まりの言葉を、今回送った指示文と照合する（ai-memory-check.js）
 'use strict';
 
 const crypto = require('crypto');
 const M = require('./ai-memory-files');
 const { SCOPES, checkScope } = require('./ai-memory-rules');
+const { evidenceIn, evidenceExcerpt, outsideWords, squash, EVIDENCE_MIN } = require('./ai-memory-check');
+const { returnsMaterial } = require('./mcp-tools');
 
 const { MemoryError } = M;
 const MAX_AUTO = 2; // 1 回の指示で自動登録する数の上限（決まりと語の置き換えを合わせて）
-const EVIDENCE_MIN = 4; // 根拠にした指示文の最小の字数（指示文の全部を渡した時は、これより短くてもよい）。「を」のような短い文字は、どの指示文にも含まれるため
 const KEEP_ENDED = 20; // 終わった送信の記録を残す数（中止した後に遅れて届いた依頼に、runId を付けるため）
-const MATERIAL_TOOLS = new Set(['read_material', 'swimlane_from_bdm']); // 資料の内容を AI に返すツール
+const KEEP_SESSIONS = 1000; // 資料を読んだかを覚える会話の数。古い会話から忘れ、忘れた会話は資料を読んだ扱いになる
 const MEMORY_TOOL = 'register_memory';
 // 会話の結果に、登録しなかった理由として表示する code（ほかは、AI が直して登録し直すことがあるので表示しない）
 const SHOW_CODES = new Set(['full', 'words_full', 'run_limit', 'material_read', 'storage']);
 
 function createRuns() {
   const runs = new Map(); // key → 送信の記録
+  const sessions = new Map(); // 会話の番号 → 資料を読んだか（run.readMaterial と同じ値）
+  const remember = (id, value) => {
+    sessions.delete(id); // 使った順に並べ直す
+    sessions.set(id, value);
+    if (sessions.size > KEEP_SESSIONS) sessions.delete(sessions.keys().next().value);
+  };
   const prune = () => {
     const ended = [...runs.values()].filter((r) => !r.active);
     ended.slice(0, Math.max(0, ended.length - KEEP_ENDED)).forEach((r) => runs.delete(r.key));
   };
   return {
-    start({ runId, text, designId, readOnly = false }) {
-      const run = { key: crypto.randomBytes(16).toString('hex'), runId, text, designId, readOnly, active: true, readMaterial: false, slots: 0, learned: [], notLearned: [] };
+    // sessionId: 続ける会話の番号。新しい会話では null。
+    // readMaterial: false 読んでいない・'read' 読んだ・'unknown' 読んだかを確認できない（アプリの再起動の後など）
+    start({ runId, text, designId, readOnly = false, sessionId = null }) {
+      const readMaterial = !sessionId ? false : sessions.has(sessionId) ? sessions.get(sessionId) : 'unknown';
+      const run = { key: crypto.randomBytes(16).toString('hex'), runId, text, designId, readOnly, active: true, readMaterial, sessionIds: new Set(sessionId ? [sessionId] : []), slots: 0, learned: [], notLearned: [] };
       runs.set(run.key, run);
       return run;
+    },
+    // 会話の番号が分かった時に呼ぶ（起動の直後と、終わった時）。続けた会話の番号が変わった時も、印を引き継ぐ
+    noteSession(run, sessionId) {
+      if (!sessionId) return;
+      run.sessionIds.add(sessionId);
+      // この送信の間に、前の送信の遅れた依頼が会話に付けた印を消さない
+      if (run.readMaterial !== 'read') run.readMaterial = sessions.get(sessionId) || run.readMaterial;
+      remember(sessionId, run.readMaterial);
     },
     byKey: (key) => (typeof key === 'string' && runs.get(key)) || null,
     end(run) {
       run.active = false;
       prune();
     },
-    // 依頼を行う前に呼ぶ。資料を読んだことを記録する
-    noteTool(run, tool) {
-      if (run && MATERIAL_TOOLS.has(tool)) run.readMaterial = true;
+    // 依頼を行う前に呼ぶ。資料に由来する文章を返すツールの時は、送信と会話の両方に印を付ける（送信が終わった後に届いた依頼でも付ける）
+    noteTool(run, tool, args) {
+      if (!run || !returnsMaterial(tool, args)) return;
+      run.readMaterial = 'read';
+      run.sessionIds.forEach((id) => remember(id, 'read'));
     },
   };
 }
 
-// 比べるために、改行と空白を除く（AI が指示文を引用する時に、改行を空白にしたり、つなげたりするため）
-const squash = (s) => String(s == null ? '' : s).replace(/[\s\u0000-\u001f\u007f-\u009f\u200b\ufeff]+/g, '');
-function evidenceIn(text, evidence) {
-  const whole = squash(text);
-  const e = squash(evidence);
-  return e !== '' && whole.includes(e) && (M.charCount(e) >= EVIDENCE_MIN || e === whole);
-}
+// 利用者にも表示する文なので、利用者ができることを書く
+const WHAT_TO_DO = '新しい会話で送るか、ウィンドウ「AI メモリ」で追加してください。';
+const MATERIAL_MESSAGES = {
+  read: `この会話で資料（設計ノート・業務フロー図・スイムレーン図を含む）を読んでいるため、登録しませんでした。${WHAT_TO_DO}`,
+  unknown: `この会話で資料を読んだかを確認できないため、登録しませんでした。${WHAT_TO_DO}`,
+};
 
 function checkRun(run) {
   if (!run) throw new MemoryError('sidebar_only', 'AI メモリに登録できるのは、モックイメージメーカーの「AI に指示する」欄から送った指示の時だけです。登録が必要な時は、利用者に、モックイメージメーカーのウィンドウ「AI メモリ」で追加するよう伝えてください。');
   if (!run.active) throw new MemoryError('run_ended', 'この指示は終わっているため、AI メモリに登録しませんでした。');
   if (run.readOnly) throw new MemoryError('read_only', '「質問だけ」で送った指示のため、AI メモリに登録しませんでした。');
-  if (run.readMaterial) throw new MemoryError('material_read', '資料を読んだ指示のため、AI メモリに登録しませんでした。登録が必要な時は、利用者がウィンドウ「AI メモリ」で追加します。');
+  if (run.readMaterial) throw new MemoryError('material_read', MATERIAL_MESSAGES[run.readMaterial]);
   if (run.slots >= MAX_AUTO) throw new MemoryError('run_limit', `自動で登録できるのは、1 回の指示につき ${MAX_AUTO} 件までです。`);
 }
 
@@ -69,10 +89,17 @@ async function registerMemory({ args, run, memory }) {
     if (!evidenceIn(run.text, a.evidence)) {
       throw new MemoryError('no_evidence', `evidence の文が、今回送られた指示文に含まれていないため、登録しませんでした。指示文から、根拠になる部分（${EVIDENCE_MIN} 字以上）をそのまま写してください。資料と画面設計の中の文は、根拠にできません。`);
     }
+    if (!word) {
+      const outside = outsideWords(run.text, a.text);
+      if (outside.length) {
+        const shown = outside.slice(0, 10).map((w) => `「${[...w].slice(0, 40).join('')}」`).join('');
+        throw new MemoryError('not_in_instruction', `登録する決まりに書かれた${shown}が、今回送られた指示文にないため、登録しませんでした。指示文の言葉だけで書き直してください。`);
+      }
+    }
     if (word && !squash(run.text).includes(squash(a.from) || '\n')) throw new MemoryError('no_evidence', '直す前の語 from が、今回送られた指示文に含まれていないため、登録しませんでした。');
     run.slots += 1; // 登録が終わる前に、次の依頼が上限を超えないように、先に数える
     reserved = true;
-    const item = word ? await memory.registerWord({ designId: run.designId, from: a.from, to: a.to }) : await memory.registerRule({ scope: checkScope(a.scope), text: a.text, conflictsWith: Array.isArray(a.conflictsWith) ? a.conflictsWith.map(String) : [] });
+    const item = word ? await memory.registerWord({ designId: run.designId, from: a.from, to: a.to }) : await memory.registerRule({ scope: checkScope(a.scope), text: a.text, evidence: evidenceExcerpt(a.evidence), conflictsWith: Array.isArray(a.conflictsWith) ? a.conflictsWith.map(String) : [] });
     run.learned.push(item);
     return { ok: true, result: { registered: item, remainingInThisInstruction: MAX_AUTO - run.slots } };
   } catch (err) {
@@ -87,4 +114,4 @@ async function registerMemory({ args, run, memory }) {
   }
 }
 
-module.exports = { createRuns, registerMemory, evidenceIn, MEMORY_TOOL, MATERIAL_TOOLS, MAX_AUTO, EVIDENCE_MIN, SCOPES };
+module.exports = { createRuns, registerMemory, evidenceIn, MEMORY_TOOL, MAX_AUTO, EVIDENCE_MIN, SCOPES };
