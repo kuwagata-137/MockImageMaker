@@ -101,7 +101,7 @@ const TOOL_STEPS = {
   get_screen_image: '画面の画像を確認しています', get_view_image: '図の画像を確認しています', read_guide: '手引きを読んでいます',
   edit_items: '項目を変更しています', edit_parts: 'アイテムを変更しています', layout_screen: 'アイテムを並べています',
   add_screen: '画面を追加しています', edit_screen: '画面を変更しています', edit_callouts: '吹き出しを変更しています',
-  edit_process: 'ステータスの流れを変更しています', update_design: '画面設計の情報を変更しています', register_memory: 'AI メモリに登録しています',
+  edit_process: 'ステータスの流れを変更しています', update_design: '画面設計の情報を変更しています', register_memory: 'AI メモリに登録しています', check_design: '画面設計を点検しています', check_walkthrough: '操作確認で移動できない所を調べています',
 };
 function toolStep(name) {
   const short = String(name || '').replace(`mcp__${SERVER_NAME}__`, '');
