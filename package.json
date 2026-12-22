@@ -70,6 +70,7 @@
       "mcp-toolset.js",
       "mcp-entry-tools.js",
       "ai-sidebar-*.js",
+      "ai-memory-*.js",
       "material-*.js",
       "materials-main.js",
       "bdm-*.js",

@@ -17,7 +17,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { PROMPTS } = require('./mcp-guide');
 const { promptArgs } = require('./mcp-schemas');
-const { appTarget, createAppLink } = require('./automation-client');
+const { appTarget, createAppLink, sidebarRun } = require('./automation-client');
 const { readAutomationFile } = require('./automation-protocol');
 const { versionNotice, entryVersionState } = require('./automation-version');
 const { SERVER_NAME } = require('./automation-connect');
@@ -62,12 +62,14 @@ async function sendTool(link, state, t, args) {
   }
 }
 
-// serverName: AI のアプリに登録した名前（注意文に入れる。開発版は mockimagemaker-dev）。state: ツールセットの状態（mcp-entry-tools.js）
-function createServer({ link, userData, serverName = SERVER_NAME, state = createToolsetState(ownToolset(version)) }) {
+// serverName: AI のアプリに登録した名前（注意文に入れる。開発版は mockimagemaker-dev）。state: ツールセットの状態（mcp-entry-tools.js）。
+// sidebar: AI サイドバーから起動した入口か（利用者の決まりは指示文に添えてあるので、手引きには並べない）
+function createServer({ link, userData, sidebar = false, serverName = SERVER_NAME, state = createToolsetState(ownToolset(version)) }) {
   const server = new McpServer({ name: 'mockimagemaker', version }, { instructions: state.current.instructions, capabilities: { tools: { listChanged: true } } });
   server.toolsetChanged = registerEntryTools(server, {
     state,
     userData,
+    sidebar,
     run: (t, args) => sendTool(link, state, t, args),
     notice: () => noticeFor(link, state, serverName),
   });
@@ -92,8 +94,10 @@ async function main() {
   let server = null;
   const target = appTarget();
   const state = createToolsetState(ownToolset(version));
+  const run = sidebarRun();
   const link = createAppLink({
     target,
+    run,
     session,
     clientName: () => (server && server.server.getClientVersion() || {}).name || '',
     launchWaitMs: Number(process.env.MIM_TIMEOUT_MS) > 0 ? Number(process.env.MIM_TIMEOUT_MS) : undefined,
@@ -103,7 +107,7 @@ async function main() {
     },
   });
   await prefetchToolset(link, target.userData);
-  server = createServer({ link, userData: target.userData, serverName: target.mode === 'installed' ? SERVER_NAME : `${SERVER_NAME}-dev`, state });
+  server = createServer({ link, userData: target.userData, sidebar: !!run.runKey, serverName: target.mode === 'installed' ? SERVER_NAME : `${SERVER_NAME}-dev`, state });
   let closing = false;
   const shutdown = () => {
     if (closing) return;

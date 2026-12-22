@@ -13,8 +13,9 @@
 const { createAutomationServer } = require('./automation');
 const { createRenderFinisher } = require('./automation-render');
 const { connectInfo, SERVER_NAME } = require('./automation-connect');
-const { readWritingRules, saveWritingRules } = require('./mcp-writing-rules');
 const { ownToolset, validateToolArgs } = require('./mcp-toolset');
+const { isReadOnlyTool } = require('./mcp-tools');
+const { registerMemory, MEMORY_TOOL } = require('./ai-memory-runs');
 
 const READY_WAIT_MS = 30000; // ページの準備を待つ時間
 const IDLE_QUIT_MS = 30000; // AI のつながりが 0 で窓が見えていないとき、終わるまでの時間
@@ -25,8 +26,9 @@ const fail = (code, message) => ({ ok: false, error: { code, message } });
 
 // background: --background で起動したか。headless: 確かめのための起動（MIM_HEADLESS=1）か。
 // renderer: export.js の createPageRenderer（画面の画像と出力を PNG・PDF にする）。
-// materials: materials-main.js の initMaterials の戻り値（AI の read_material で資料を読む。第 9 段階の後半）
-function initAutomation({ app, ipcMain, getWindow, background = false, headless = false, appVersion, renderer, materials = null }) {
+// materials: materials-main.js の initMaterials の戻り値（AI の read_material で資料を読む。第 9 段階の後半）。
+// runs: AI サイドバーの送信の記録（ai-memory-runs.js の createRuns）。memory: AI メモリ（ai-memory-main.js の createMemory）
+function initAutomation({ app, ipcMain, getWindow, background = false, headless = false, appVersion, renderer, materials = null, runs = null, memory = null }) {
   const render = createRenderFinisher({ app, renderer, headless, materials });
   // 確かめのときだけ、終わるまでの時間を環境変数で縮められる（インストールした版では読まない）
   const idleMs = (headless || !app.isPackaged) && Number(process.env.MIM_IDLE_QUIT_MS) > 0 ? Number(process.env.MIM_IDLE_QUIT_MS) : IDLE_QUIT_MS;
@@ -91,20 +93,26 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
   });
 
   // validate: 入口がこのアプリのツールセットで動いていて、入力を確かめていない依頼（ここで、このアプリの形で確かめる。mcp-toolset.js）
-  async function onRequest({ tool, args, session, client, validate }) {
+  // runKey・readOnly: AI サイドバーから起動した入口が名乗った、送信ごとの番号と「質問だけ」の印（v2.2.0）。番号が送信の記録にない時は、別に接続した AI として扱う
+  async function onRequest({ tool, args, session, client, validate, runKey = null, readOnly = false }) {
     if (quitting) return fail('quitting', 'モックイメージメーカーを終了しているところです。少し待ってから、もう一度依頼してください。');
     if (validate) {
       const checked = await validateToolArgs(tool, args);
       if (!checked.ok) return fail('invalid_args', checked.message);
       args = checked.args;
     }
+    const run = runs ? runs.byKey(runKey) : null;
+    // 「質問だけ」の時は、Claude Code の設定に許可があっても、書き込むツールを断る
+    if ((readOnly || (run && run.readOnly)) && !isReadOnlyTool(tool)) return fail('read_only', `「質問だけ」で送った指示のため、ツール ${tool} は使えません。変更せずに、質問に答えてください。`);
+    if (tool === MEMORY_TOOL) return memory ? registerMemory({ args, run, memory }) : fail('no_memory', 'AI メモリを使えません。');
+    if (runs) runs.noteTool(run, tool);
     if (!(await waitReady())) return fail('not_ready', 'モックイメージメーカーの画面の準備ができませんでした。もう一度依頼してください。');
     const wc = page.wc;
     if (!wc || wc.isDestroyed()) return fail('page_reloaded', 'モックイメージメーカーのウィンドウが閉じました。もう一度依頼してください。');
     const id = ++rid;
     const res = await new Promise((resolve) => {
       pending.set(id, resolve);
-      wc.send('ai:request', { rid: id, tool, args, session, client });
+      wc.send('ai:request', { rid: id, tool, args, session, client, runId: run ? run.runId : null });
     });
     return render.finish(res); // 画面の画像・出力は、ここで PNG・PDF にする
   }
@@ -168,9 +176,6 @@ function initAutomation({ app, ipcMain, getWindow, background = false, headless 
     require('electron').clipboard.writeText(String(text == null ? '' : text));
     return true;
   });
-  // 説明文ルールの追加ルール（「AI と連携」のウィンドウの入力欄。v1.05 段階 E・質問 q179）。<userData>/data/writing-rules.json に保存する
-  ipcMain.handle('ai:writing-rules', () => readWritingRules(app.getPath('userData')));
-  ipcMain.handle('ai:save-writing-rules', (_e, text) => saveWritingRules(app.getPath('userData'), text));
 
   return {
     clientCount: () => server.clientCount(),

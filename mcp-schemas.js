@@ -401,6 +401,17 @@ const noteInputs = {
   },
 };
 
+// AI メモリに登録する（register_memory。v2.2.0）。字数・適用範囲・根拠・上限は main（ai-memory-runs.js）が確かめ、断る理由を日本語で返す
+const memoryInputs = {
+  kind: z.string().describe('"rule"（決まり）か "word"（語の置き換え）'),
+  evidence: z.string().describe('根拠にした指示文。今回送られた指示文から、根拠になる部分をそのまま写す（言い換えない。4 字以上）。モックイメージメーカーが、指示文に含まれるかを照合する'),
+  scope: opt(z.string().describe('kind が "rule" の時の適用範囲: "common"（共通）・"screen"（画面）・"item"（データベースの項目）・"diagram"（図）・"text"（説明文）')),
+  text: opt(z.string().describe('kind が "rule" の時の決まり（200 字まで）。その文だけを読んで分かるように書く。例「金額の項目は税込にする。」')),
+  conflictsWith: opt(z.array(z.string()).describe('kind が "rule" の時に、内容が矛盾する今の決まりの id（指示文に添えた「利用者の決まり」の id）の並び。利用者が残す方を選ぶまで、新しい決まりを適用する')),
+  from: opt(z.string().describe('kind が "word" の時の、直す前の語（指示文にある誤表記。60 字まで）')),
+  to: opt(z.string().describe('kind が "word" の時の、直した後の語（開いている画面設計にある画面名か項目名。60 字まで）')),
+};
+
 // prompts（mcp-server.js の registerPrompt）の引数の形。args は mcp-guide.js の PROMPTS の { 名前: { required, description } }。引数は文字だけ
 const promptArgs = (args) => Object.fromEntries(Object.entries(args).map(([k, a]) => [k, (a.required ? z.string() : z.string().optional()).describe(a.description)]));
 
@@ -410,6 +421,6 @@ module.exports = {
   swimEdges: z.array(swimEdge).describe('矢印の並び（今の矢印を全部置き換える。省くと、今の矢印のうち両端の工程が残っているものを残す。[] で全部消す）'),
   swimOrient,
   flowOrient,
-  materialInputs, noteInputs, bizInputs, promptArgs, DEVICES, LOOKS, ITEM_VIEWS, TABLE_KINDS, FRAME_COLORS, CALLOUT_COLORS, CALLOUT_TIPS, ALIGN_HOW, MAX_SCREEN_HEIGHT, SWIM_KINDS, SWIM_ORIENTS, NOTE_STAGES, NOTE_STATES,
+  materialInputs, noteInputs, bizInputs, memoryInputs, promptArgs, DEVICES, LOOKS, ITEM_VIEWS, TABLE_KINDS, FRAME_COLORS, CALLOUT_COLORS, CALLOUT_TIPS, ALIGN_HOW, MAX_SCREEN_HEIGHT, SWIM_KINDS, SWIM_ORIENTS, NOTE_STAGES, NOTE_STATES,
   WINDOW_POS, HEADER_KINDS,
 };

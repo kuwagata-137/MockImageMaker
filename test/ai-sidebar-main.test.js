@@ -197,12 +197,14 @@ test('Windows: claude.cmd で起動した時も、中止すると cmd.exe の子
   assert.notEqual(inner, run.pid, 'cmd.exe の子');
   assert.equal(alive(inner), true);
   run.stop();
-  assert.deepEqual(await run.done, { type: 'stopped' });
+  assert.deepEqual(await run.done, { type: 'stopped', sessionId: '11111111-2222-3333-4444-555555555555' });
   await waitFor(() => !alive(inner));
 });
 
 // ── stream-json の読み取り ────────────────────────────────────
 test('stream-json の読み取り: ツールの使用・考えた文・ツールのエラー・接続の失敗を進み具合の行にし、result から返事と session_id を取る', () => {
+  assert.deepEqual(streamEvents({ type: 'system', subtype: 'init', session_id: '0b6e3c2a-1111-2222-3333-444455556666', mcp_servers: [{ name: 'mockimagemaker', status: 'connected' }] }),
+    [{ type: 'session', sessionId: '0b6e3c2a-1111-2222-3333-444455556666' }]);
   assert.deepEqual(streamEvents({ type: 'system', subtype: 'init', session_id: 's', mcp_servers: [{ name: 'mockimagemaker', status: 'connected' }] }), []);
   assert.deepEqual(streamEvents({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'mockimagemaker', status: 'failed' }] }),
     [{ type: 'progress', kind: 'warn', text: 'モックイメージメーカーのツールに接続できませんでした（状態: failed）。' }]);
@@ -259,7 +261,7 @@ test('中止: 子プロセスを、子の子まで止め、stopped で終わる�
   run.stop();
   run.stop(); // 2 回押しても 1 回だけ
   const done = await run.done;
-  assert.deepEqual(done, { type: 'stopped' });
+  assert.deepEqual(done, { type: 'stopped', sessionId: '11111111-2222-3333-4444-555555555555' }, '中止しても、会話の番号が分かる（v2.2.0）');
   await waitFor(() => !alive(run.pid));
   assert.equal(events.length, 1);
 });
@@ -325,7 +327,8 @@ test('IPC: 送信すると、空の作業フォルダで Claude Code を起動�
   assert.equal(env.main.running(), false);
   const evs = env.events();
   assert.ok(evs.every((e) => e.runId === 'r1'));
-  assert.deepEqual(evs.at(-1), { runId: 'r1', type: 'done', ok: true, text: '項目「電話番号」を追加しました。', sessionId: '11111111-2222-3333-4444-555555555555' });
+  assert.deepEqual(evs[0], { runId: 'r1', type: 'session', sessionId: '11111111-2222-3333-4444-555555555555' }, '会話の番号は、起動の直後に知らせる');
+  assert.deepEqual(evs.at(-1), { runId: 'r1', type: 'done', ok: true, text: '項目「電話番号」を追加しました。', sessionId: '11111111-2222-3333-4444-555555555555', results: [], memory: { used: [], learned: [], notLearned: [] } });
   assert.equal(evs.filter((e) => e.type === 'progress').length, 4);
   const got = readLog(log);
   const work = path.join(env.userData, 'ai-sidebar', 'work');
@@ -333,7 +336,10 @@ test('IPC: 送信すると、空の作業フォルダで Claude Code を起動�
   assert.equal(fs.realpathSync(got.cwd), fs.realpathSync(work));
   assert.deepEqual(fs.readdirSync(work), [], '作業フォルダは空のまま');
   assert.deepEqual(got.args, claudeArgs({ mcpConfigPath: config }));
-  assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), sidebarMcpConfig({ packaged: false, root: ROOT }, { userData: env.userData }));
+  const written = JSON.parse(fs.readFileSync(config, 'utf8'));
+  const runKey = written.mcpServers.mockimagemaker.env.MIM_RUN_KEY;
+  assert.match(runKey, /^[0-9a-f]{32}$/, '送信ごとの番号を、入口の環境変数で渡す（v2.2.0）');
+  assert.deepEqual(written, sidebarMcpConfig({ packaged: false, root: ROOT }, { userData: env.userData, runKey }));
   assert.match(got.input, /開いている画面設計: 名前 "顧客管理"・id "d1"\n開いている画面: 名前 "新規登録"・id "s1"/);
   assert.deepEqual(got.env, { ELECTRON_RUN_AS_NODE: null, CLAUDECODE: null, ANTHROPIC_API_KEY: 'sk-test' });
   // 続けて指示した時は、session_id を --resume に渡す
@@ -357,7 +363,7 @@ test('IPC: 中止・ページの読み込み直し・アプリの終了で、動
   assert.deepEqual(env.ipc('aiSidebar:stop', { runId: 'other' }), { ok: false }, 'ほかの runId では止めない');
   assert.deepEqual(env.ipc('aiSidebar:stop', { runId: 'r1' }), { ok: true });
   await waitFor(() => env.events().some((e) => e.type === 'stopped'));
-  assert.deepEqual(env.events().at(-1), { runId: 'r1', type: 'stopped' });
+  assert.deepEqual(env.events().at(-1), { runId: 'r1', type: 'stopped', sessionId: env.events().some((e) => e.type === 'session') ? '11111111-2222-3333-4444-555555555555' : null, results: [], memory: { used: [], learned: [], notLearned: [] } });
   assert.equal(env.listeners['did-start-loading'], undefined, '終わったら、ページの見張りを外す');
 
   await env.ipc('aiSidebar:send', { ...REQ, runId: 'r2' });
