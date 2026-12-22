@@ -48,6 +48,29 @@ function installPageTools(DESIGN_ID) {
     chosen: T.ui.view === 'editor' ? T.ui.sel.length > 0 || !!T.ui.itemId : T.ui.stepSels.length > 0 || !!T.ui.edgeSel,
   });
 
+  // マウスで押す位置（見えない選択ボタンはラベル）。文字の欄・メニューを開くボタン・AI のタブの切り替え・ほかの物に重なって押せない欄・
+  // 選択肢が 1 つの選択欄（値が変わらない）・押した後に処理がフォーカスを当てる設計ノートの段階のタブ（v2.1.0 と同じ）は null
+  F.mouseAt = (id) => {
+    const e = F.list().find((x) => identity(x) === id);
+    if (!e || e.matches('input:not([type=checkbox]):not([type=radio]), textarea, [aria-haspopup], #side-tab-ai, [data-action="sys-note-tab"]') || (e.options && e.options.length < 2)) return null;
+    e.scrollIntoView({ block: 'center' });
+    const box = (e.type === 'radio' && e.closest('label')) || e;
+    const r = box.getBoundingClientRect();
+    const [x, y] = [r.left + Math.min(r.width / 2, 40), r.top + r.height / 2];
+    const hit = document.elementFromPoint(x, y);
+    return hit && (box.contains(hit) || hit.contains(box)) ? { x, y, select: e.tagName === 'SELECT' } : null;
+  };
+  F.pickOther = (id) => {
+    const e = F.list().find((x) => identity(x) === id);
+    if (!e || e.options.length < 2) return;
+    e.selectedIndex = e.selectedIndex ? 0 : 1;
+    ['input', 'change'].forEach((type) => e.dispatchEvent(new Event(type, { bubbles: true })));
+  };
+  F.heldByMouse = () => {
+    const e = document.activeElement;
+    return !!e.closest('#side-panel, #sys-side-panel, #db-view, #sys-view') && !e.closest('#side-ai') && !e.matches('input:not([type=checkbox]):not([type=radio]), textarea, [role="menuitem"]');
+  };
+
   // 閉じている区分を全部開く
   const openFolds = () => {
     for (let k = 0; k < 40; k += 1) {

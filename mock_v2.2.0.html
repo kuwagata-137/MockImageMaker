@@ -1002,6 +1002,8 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .seg span{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:6px 6px;font-size:var(--ui-fs-s);background:#fff}
 .seg small{font-size:var(--ui-fs-xs);color:#64748b}
 .seg input:checked+span{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:600}
+#side-settings .seg input:disabled+span{border-color:#cbd5e1;background:#f1f5f9;color:#475569;cursor:default}
+#side-settings .seg input:disabled:checked+span{border-color:#64748b;background:#e2e8f0;color:#1e293b}
 .seg.grid3{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr))}
 .seg input:focus-visible+span{outline:2px solid var(--ui-focus);outline-offset:1px}
 .height-value{font-size:var(--ui-fs-m);font-weight:600}
@@ -1472,6 +1474,8 @@ body.screen-sorting .sys-dcard.dragging{opacity:.4}
 .swim-zoom{position:relative;overflow:hidden}
 .map-zoom{position:relative;overflow:hidden}
 #db-view.hand .map-canvas,#home-map.hand{cursor:grab}
+#db-view.view-only:not(.hand) .mnode{cursor:pointer}
+#db-view.view-only[data-view="process"]:not(.hand) .mnode{cursor:default}
 .mz-group{display:inline-flex;gap:4px;align-items:center}
 #db-view .map-canvas.grabbing,#db-view .map-canvas.grabbing *{cursor:grabbing!important}
 .mnode.sw.sel{outline:3px solid #2563eb;outline-offset:3px}
@@ -10236,6 +10240,7 @@ const ui = {
   refit: false, // 図や項目一覧を開いている間に中央の欄の大きさが変わったか（画面を開いた時に、倍率を合わせ直す。v2.2.0）
   zoomAuto: true, // 画面設計の倍率を、中央の欄に合わせて自動で決めているか（人が倍率を変えると false。refitScreen。v2.2.0）
   bandsH: 0, // 倍率を最後に合わせた時の、上の帯の高さの合計（refitForBands。v2.2.0）
+  bandsBack: null, // 帯が消えた時に戻す倍率 { h（その時の帯の高さ）, zoom, win（ウィンドウの大きさ）, fit（帯に合わせた倍率） }（refitForBands）
   foldMenu: null, // メニューバーのたたんだ組（編集の画面の 'screen'・'edit'・'align'・'items'、システムの画面の 'sys-edit'・'sys-group'）のうち、押して下に出している組（q73・q74）
   viewRev: null, // 見ている前の版の行の id（見ていないときは null。q41）
   viewReturn: null, // 前の版を見る前に開いていた所 { screenId, panel }（見るのをやめたときに戻る）
@@ -15498,7 +15503,7 @@ function renderSysMain(y) {
 // 名前を空にして打ち直している途中の欄は、空のまま戻す（flushSideField が待っている間に、描き直しで元の名前に戻さないため）
 function keepSysFocus() {
   const el = document.activeElement;
-  if (!el || !el.dataset || !el.dataset.sy || !el.closest('#sys-view')) return () => {};
+  if (!el || !el.dataset || !el.dataset.sy || !el.closest('#sys-view') || mouseUsed(el)) return () => {};
   const { sy, role = '', mat = '', note = '' } = el.dataset;
   const empty = (sy === 'name' || sy === 'role-name') && !cleanName(el.value);
   const [a, b] = [el.selectionStart, el.selectionEnd];
@@ -17403,7 +17408,7 @@ function sysEdgeSettingsHtml(y, e) {
 // 右の欄の作業の設定で打っている欄（data-sw）を控え、描き直した後に同じ欄へフォーカスと文字の位置を戻す関数を返す
 function keepSysSideFocus() {
   const el = document.activeElement;
-  if (!el || !el.dataset || !el.dataset.sw || !el.closest('#sys-side')) return () => {};
+  if (!el || !el.dataset || !el.dataset.sw || !el.closest('#sys-side') || mouseUsed(el)) return () => {};
   const { sw, step = '', edge = '' } = el.dataset;
   const text = isTextInput(el);
   const [a, b] = text ? [el.selectionStart, el.selectionEnd] : [null, null];
@@ -19384,17 +19389,30 @@ function refitScreen() {
   else ui.refit = true;
 }
 // 上の帯（前の版の黄色い帯・AI の紫とオレンジの帯）の高さが変わった時も、画面設計の下端が隠れないように合わせ直す。帯を描いた後に呼ぶ。
-// ドラッグの間は倍率を変えず、次に帯を描いた時に合わせる
+// ドラッグの間は倍率を変えず、次に帯を描いた時に合わせる。
+// 画面を切り替えた後は、収まる倍率より大きい倍率で見ていることがあるので、帯が消えた時は、帯が表示される前の倍率に戻す（ui.bandsBack。監査の指摘）。
+// 帯の表示中に、倍率かウィンドウの大きさが変わった時は戻さない
 function refitForBands() {
   if (ui.view !== 'editor' || drag) return;
   const h = $('#rv-band').offsetHeight + $('#ai-bands').offsetHeight;
   if (h === ui.bandsH) return;
+  const win = `${window.innerWidth}x${window.innerHeight}`;
+  const back = ui.bandsBack && ui.bandsBack.fit === ui.zoom && ui.bandsBack.win === win ? ui.bandsBack : { h: ui.bandsH, zoom: ui.zoom, win };
   ui.bandsH = h;
+  ui.bandsBack = null;
+  if (!ui.zoomAuto || ui.panel !== 'screen') { refitScreen(); return; }
+  if (h === back.h) {
+    const wrap = $('#canvas-wrap');
+    zoomAt(wrap.clientWidth / 2, wrap.clientHeight / 2, back.zoom);
+    ui.zoomAuto = true;
+    return;
+  }
   refitScreen();
+  ui.bandsBack = { ...back, fit: ui.zoom };
 }
 // 編集の画面を組み立てた時に 1 回だけ行う、枠の準備
 function initEditorFrame() {
-  Object.assign(ui, { refit: false, zoomAuto: true, bandsH: 0 });
+  Object.assign(ui, { refit: false, zoomAuto: true, bandsH: 0, bandsBack: null });
   applySideWidth(panelPrefs.sideW);
   $('#side-grip').addEventListener('keydown', (e) => {
     const step = { ArrowLeft: 16, ArrowRight: -16 }[e.key];
@@ -19608,6 +19626,7 @@ function updateToolbarState() {
   const onDiagram = isDiagramPanel();
   document.querySelectorAll('#toolbar [data-screen-or-diagram]').forEach((b) => { b.disabled = !onScreen && !onDiagram; });
   $('#db-view').classList.toggle('hand', onDiagram && ui.mode === 'hand');
+  $('#db-view').classList.toggle('view-only', store.isViewing); // 前の版の表示中は、図のボックスをつかむ形のカーソルにしない
   updateZoomLabel();
   if (currentDesign().screens.length < 2) $('#tb-del-screen').disabled = true; // 最後の 1 つの画面は消せない
   updatePager(onScreen);
@@ -19925,13 +19944,15 @@ function renderStage() {
   applyZoom();
 }
 
+// 図の上の説明のうち、ボックスを動かす案内。前の版の表示中は動かせないので書かない
+const mapDragNote = () => (store.isViewing ? '' : 'ボックスをドラッグで動かすと、その位置を覚えます。');
 // 編集の画面のつながりの図（この画面設計と、直接つながる画面設計だけ）
 function renderMapView(d) {
   const el = $('#db-view');
   const keep = el.dataset.view === 'map' && $('#design-map') ? keepScroll(['#db-view', '#design-map']) : () => {};
   el.dataset.view = 'map';
   el.innerHTML = `<div class="itable"><div class="itable-head"><h3>関連図（${esc(d.name)}）</h3>${viewCount(mapLinkedNote(d))}</div>
-    <p class="map-note">「${esc(d.name)}」と、直接関連する画面設計を描きます。ボックスをドラッグで動かすと、その位置を覚えます。
+    <p class="map-note">「${esc(d.name)}」と、直接関連する画面設計を描きます。${mapDragNote()}
       ${standalone ? 'ほかの画面設計は、この HTML に入っていないので開けません（出力したときの中身で描いています）。'
     : 'ほかの画面設計のボックスを押すと、その画面設計を開きます。全部の画面設計の図は、最初の画面の「関連図」で見られます。'}</p>${mapHeadHtml()}
     <div class="map-canvas" id="design-map">${mapHtml(store.state, d.id, d.mapPos || {})}</div></div>`;
@@ -19942,9 +19963,9 @@ function renderMapView(d) {
 // ステータスの移り方の図・画面の移り方の図（真ん中。q54 の案B・q55 の案A・q58）。表の幅の上限は外す（ほかの画面設計の箱が切れないように）
 const VIEW_NOTES = {
   process: () => 'ステータスをボックス、ステータスを進める操作を矢印で描きます。矢印には操作の名前と操作できる人、2 行目に条件を書きます。'
-    + 'ステータスと操作は、右のパネルで変更します。ボックスをドラッグで動かすと、その位置を覚えます。',
+    + (store.isViewing ? '' : 'ステータスと操作は、右のパネルで変更します。') + mapDragNote(),
   flow: () => '画面をボックス、ボタン・リンクの移動先を矢印で描きます。画面のボックスを押すと、その画面を開きます。'
-    + `ほかの画面設計の画面は灰色の点線のボックスです（${standalone ? 'この HTML に入っていないので開けません' : '押すと、その画面設計を開きます'}）。ボックスをドラッグで動かすと、その位置を覚えます。`,
+    + `ほかの画面設計の画面は灰色の点線のボックスです（${standalone ? 'この HTML に入っていないので開けません' : '押すと、その画面設計を開きます'}）。${mapDragNote()}`,
 };
 // 画面遷移図の上の行の［↔ 横向き］［↕ 縦向き］（v1.05 段階 B・q185 案C）
 function flowOrientHtml(d) {
@@ -19983,7 +20004,7 @@ function renderRevMenu() {
   const addNote = standalone ? '改訂は、画面設計を作ったモックイメージメーカーで行います' : `今の中身を「第 ${nextVersionNo(d)} 版」として残します`;
   root.innerHTML = `<div class="pop-menu rv-menu" role="menu" style="left:${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - 268)))}px;top:${Math.round(r.bottom + 4)}px">
     <button role="menuitem" data-action="add-revision"${standalone ? ' disabled' : ''}><b><i>${uiIcon('edit')}</i>改訂する</b><small>${esc(addNote)}</small></button>
-    <button role="menuitem" data-action="open-revisions"><b><i>${uiIcon('history')}</i>改訂履歴</b><small>版の一覧を開きます（前の版を見る・戻す）</small></button></div>`;
+    <button role="menuitem" data-action="open-revisions"><b><i>${uiIcon('history')}</i>改訂履歴</b><small>版の一覧を開きます${standalone ? '' : '（前の版を見る・戻す）'}</small></button></div>`;
 }
 function closeRevMenu() {
   if (!ui.revMenu) return;
@@ -21030,7 +21051,7 @@ function processSettingsHtml(d, p) {
     return head + '<p class="hint">ステータスの項目がまだありません。画面を開き、左の［アイテム］を押して、「進捗画面用」から「ステータス表示」か「進捗バー」を置くと作られます。</p>';
   }
   const linked = !!p.item.link;
-  return `${head}<p class="hint" style="margin-bottom:8px">ここで変更すると、図とステータス表示・進捗バーがすぐ変わります。</p>
+  return `${head}${store.isViewing ? '' : '<p class="hint" style="margin-bottom:8px">ここで変更すると、図とステータス表示・進捗バーがすぐ変わります。</p>'}
     ${linked ? linkBannerHtml(p.item) : ''}
     ${itemSectionHtml(d, p, { withType: true, locked: linked, note: linked ? '元の画面設計の中身' : 'どの画面でも同じ' })}`;
 }
@@ -29221,14 +29242,18 @@ const FOCUS_ROW_KEYS = ['id', 'step', 'edge', 'role', 'mat', 'note', 'i', 'item'
 let focusGoing = null; // Tab キーとマウスで欄を離れる時の、移る先の要素（{ el }）。離れた時の保存で描き直しても、移る先へフォーカスを移すため
 const foldKeyOf = (el) => { const f = el.closest('details[data-fold-key]'); return f ? f.dataset.foldKey : ''; };
 const focusMark = (el, skip = []) => JSON.stringify([el.tagName, el.type || '', skip.length ? '' : el.id, el.name || '', el.type === 'radio' ? el.value : '',
-  Object.entries(el.dataset).filter(([k]) => !skip.includes(k))]);
+  Object.entries(el.dataset).filter(([k]) => k !== 'mixed' && !skip.includes(k))]); // data-mixed は、欄の値を表す（設定一括変更の「複数の値」）
+// マウスで押した欄 { el, area（右のパネルか真ん中の欄の中か）, keyed（押した後にキーを押したか） }。マウスで操作した後は、フォーカスを欄に残さず、続けて押した矢印キー・Delete・
+// Ctrl+C・Ctrl+V・Esc を、選んだアイテムと工程の操作にする（v2.1.0 と同じ）。選択欄の一覧を開いている間のキーは、ページに届かないため、マウスで開いた一覧から選んだ時は、マウスの操作になる
+let focusPressed = null;
+const mouseUsed = (el) => !!el && !!focusPressed && focusPressed.el === el && !focusPressed.keyed && !isTextInput(el) && !el.closest('#dialog-root');
 const focusable = (el) => !el.disabled && el.tabIndex >= 0 && !(el.type === 'radio' && !el.checked) && (!el.checkVisibility || el.checkVisibility());
 // 今フォーカスのある欄を控え、描き直した後に呼ぶ関数を返す。同じ欄がなくなった時は、似た欄（別の工程の同じボタンなど）→ 同じ区分の次の欄・前の欄 → 区分の見出し →
 // ほかの区分の近い欄の順に移す。操作の処理がほかへフォーカスを移した時は、何もしない
 function keepPanelFocus() {
   const from = focusGoing ? focusGoing.el : document.activeElement;
   const rootSel = from && FOCUS_NEXT_ROOTS.find((sel) => from.closest(sel));
-  if (!rootSel) return () => {};
+  if (!rootSel || mouseUsed(from)) return () => {};
   const list = [...$(rootSel).querySelectorAll(FOCUS_FIELDS)];
   const at = list.indexOf(from);
   if (at < 0) return () => {};
@@ -29280,19 +29305,41 @@ function pressTargetOf(el) {
   const label = el.closest('label');
   return (label && label.control) || el.closest(FOCUS_FIELDS);
 }
+// マウスで押した欄が、描き直しの後も残っている時に、フォーカスを外す。選択欄と色の欄は、選ぶ一覧を閉じないように、値が変わった時（change）だけ外す。
+// 文字の欄・メニューを開くボタン・処理がほかへ移したフォーカスは、そのままにする。区分の見出しは押してもフォーカスが移らないので、パネルの中にあるフォーカスを外す
+function leavePressed(type) {
+  if (!focusPressed || focusPressed.keyed || !focusPressed.area) return;
+  const { el } = focusPressed;
+  const active = document.activeElement;
+  if (el.tagName === 'SUMMARY') { if (active && active.closest('#side-settings')) active.blur(); return; }
+  if (active !== el || isTextInput(el) || el.hasAttribute('aria-haspopup') || (type === 'click' && el.matches('select, input[type=color]'))) return;
+  el.blur();
+}
+function notePress(e) {
+  const el = pressTargetOf(e.target);
+  focusGoing = { el };
+  focusPressed = el && { el, area: !!el.closest('#side-panel, #sys-side-panel, #db-view, #sys-view') && !el.closest('#side-ai'), keyed: false };
+}
+function notePanelKey(e) {
+  if (!focusPressed || /^(Control|Shift|Alt|Meta)$/.test(e.key)) return;
+  if (/^(Tab|Enter| )$/.test(e.key)) focusPressed = null;
+  else focusPressed.keyed = true;
+}
 function bindPanelFocus() {
   const inRoots = (el) => !!el && !!el.closest && FOCUS_ROOTS.some((sel) => el.closest(sel));
   let keep = null;
   ['click', 'change'].forEach((type) => {
     window.addEventListener(type, (e) => { keep = inRoots(e.target) ? keepPanelFocus() : null; }, true);
-    window.addEventListener(type, () => { const back = keep; keep = null; if (back) back(); });
+    window.addEventListener(type, () => { const back = keep; keep = null; if (back) back(); leavePressed(type); });
   });
-  window.addEventListener('keydown', (e) => { focusGoing = e.key === 'Tab' && inRoots(e.target) ? { el: tabTargetOf(e.target, e.shiftKey) } : null; }, true);
-  window.addEventListener('mousedown', (e) => { focusGoing = { el: pressTargetOf(e.target) }; }, true);
+  window.addEventListener('keydown', (e) => { notePanelKey(e); focusGoing = e.key === 'Tab' && inRoots(e.target) ? { el: tabTargetOf(e.target, e.shiftKey) } : null; }, true);
+  window.addEventListener('mousedown', notePress, true);
   ['keyup', 'mouseup'].forEach((type) => window.addEventListener(type, () => { focusGoing = null; }, true));
 }
-// 右のパネルの中を操作している間は、矢印キー・Delete を、画面設計のアイテムと図の工程の操作にしない（画面設計か図を押すと、フォーカスがパネルから外れて効く）
-const isPanelKey = (e) => /^(Arrow|Delete$|Backspace$)/.test(String(e.key || '')) && !!e.target && !!e.target.closest && !!e.target.closest('#side-panel, #sys-side-panel');
+// 右のパネルの中をキーで操作している間は、矢印キー・Delete を、画面設計のアイテムと図の工程の操作にしない（画面設計か図を押すと、フォーカスがパネルから外れて効く。
+// マウスで押したボタンにフォーカスが残っている時は、アイテムと工程の操作にする）
+const isPanelKey = (e) => /^(Arrow|Delete$|Backspace$)/.test(String(e.key || '')) && !!e.target && !!e.target.closest && !!e.target.closest('#side-panel, #sys-side-panel')
+  && !(focusPressed && focusPressed.el === e.target);
 // 入力中に、ほかの変更（AI など）で今の中身を書いた時は、ファイルから消えた入力中の文字を書き直す
 function onPersistedWhileTyping() {
   if (!typing.inFile) return;
@@ -29545,6 +29592,13 @@ function checkMoveTexts(state, d, x) {
   const todo = own(CHECK_TODOS, x.via) ? CHECK_TODOS[x.via] : '';
   return [x.reason.replace(`画面設計「${d.name}」`, 'この画面設計'), todo + (CHECK_KIND_VIAS.includes(x.via) ? checkUnknownKinds(findDesign(state, x.other) || d) : '')];
 }
+// 出力した HTML に入っていない画面設計（移動先とルックアップ元）についての行か。確かめられないので、点検結果に入れない
+function checkOutsideHtml(state, d, x) {
+  if (!standalone) return false;
+  const it = x.via === 'lookup' && x.part ? findItem(d, x.part.itemId) : null;
+  const id = x.other || (it && it.lookup ? str(it.lookup.db.designId) : '');
+  return !!id && !findDesign(state, id);
+}
 // 点検結果 [{ kind, key, title（場所）, reason, todo, via, at, screenId, partId, itemId, part, screen, place, more }]。via と at は walkDeadEndsOf と同じ（at は、名前のないテーブルの列では列の id）。
 // ヘッダーの所は、同じ問題が画面ごとに並ぶので 1 行にまとめ、残りの画面の数を more に入れる
 function designCheckRows(state, d) {
@@ -29553,7 +29607,7 @@ function designCheckRows(state, d) {
   const rows = [];
   const bands = new Map();
   d.screens.forEach((s) => walkDeadEndsOf(state, d, s, look).forEach((x) => {
-    if (standalone && x.other && !findDesign(state, x.other)) return; // 出力した HTML に入っていない画面設計への移動先は、確かめられない
+    if (checkOutsideHtml(state, d, x)) return;
     const band = x.part ? null : `${x.label}|${x.reason}`;
     if (band && bands.has(band)) { bands.get(band).more += 1; return; }
     const [reason, todo] = checkMoveTexts(state, d, x);
@@ -29586,7 +29640,7 @@ const openCheckRows = () => { checkMemo = checkMemo || designCheckRows(store.sta
 
 const checkRowHtml = (r) => `<button class="ck-row${r.key === ui.checkAt ? ' last' : ''}" data-action="open-check-row" data-key="${esc(r.key)}" title="${esc(`${r.title}\n${r.reason}`)}">${uiIcon('warn')}<span><b>${esc(r.title)}</b><small>${esc(r.reason)}${r.more ? `（ほか ${r.more} 画面も同じです）` : ''}</small>${r.todo ? `<small class="todo">${esc(r.todo)}</small>` : ''}</span></button>`;
 function checkListHtml(rows) {
-  const notes = [store.isViewing ? '見ている前の版の点検結果です。' : '', standalone ? 'ほかの画面設計への移動先は、この HTML では点検しません。' : ''].filter(Boolean).map((x) => `<p class="ck-note">${x}</p>`).join('');
+  const notes = [store.isViewing ? '見ている前の版の点検結果です。' : '', standalone ? 'ほかの画面設計への移動先とルックアップ元は、この HTML では点検しません。' : ''].filter(Boolean).map((x) => `<p class="ck-note">${x}</p>`).join('');
   const head = `<div class="ck-top"><span class="ck-title">点検結果 ${rows.length} 件</span><button class="ck-x" data-action="end-check" title="点検を終えて、設定を表示します" aria-label="点検を終える">${uiIcon('close', 15)}</button></div>${notes}`;
   if (!rows.length) return `${head}<div class="ck-ok">${uiIcon('saved', 28)}<b>問題は見つかりませんでした。</b><p>点検した内容</p><ul>${CHECK_KINDS.map(([, name]) => `<li>${name}</li>`).join('')}</ul></div>`;
   return head + '<p class="ck-note">行を押すと、その場所を開きます。直した行は消えます。</p>' + CHECK_KINDS.map(([kind, name, note]) => {
@@ -30091,15 +30145,16 @@ const ctxItemHtml = (attrs, icon, label, key, off, cls = '') =>
 function ctxMenuHtml(m) {
   const locked = (action) => store.isViewing && !VIEW_OK_COMMANDS.includes(ACTION_COMMANDS[action]);
   const n = ui.sel.length;
+  const why = (action) => (locked(action) ? ` title="${VIEW_LOCK_REASON}"` : '');
   const row = (x) => {
     if (!x) return '<hr>';
     if (x === 'align') {
       const off = n < 2 || locked('align-left');
-      return ctxItemHtml(`data-ctx-sub aria-haspopup="menu" aria-expanded="${m.sub}" title="${n < 2 ? '2 個以上選ぶと、配置と大きさをそろえられます' : '最初に選んだものに合わせます'}"`, uiIcon('align'), n < 2 ? '配置（2 個以上で使用）' : '配置', '▶', off);
+      return ctxItemHtml(`data-ctx-sub aria-haspopup="menu" aria-expanded="${m.sub}" title="${locked('align-left') ? VIEW_LOCK_REASON : n < 2 ? '2 個以上選ぶと、配置と大きさをそろえられます' : '最初に選んだものに合わせます'}"`, uiIcon('align'), n < 2 ? '配置（2 個以上で使用）' : '配置', '▶', off);
     }
     const [action, icon, label, key] = x;
-    if (action === 'paste-part' && !m.byKey) return ctxItemHtml('data-action="paste-part-here" title="右クリックした位置を左上にして貼り付けます"', uiIcon(icon), label, '', locked(action) || !ui.clipboard);
-    return ctxItemHtml(`data-action="${action}"`, uiIcon(icon), label, key, locked(action) || (action === 'paste-part' && !ui.clipboard), action === 'delete-part' ? 'danger' : '');
+    if (action === 'paste-part' && !m.byKey) return ctxItemHtml(`data-action="paste-part-here" title="${locked(action) ? VIEW_LOCK_REASON : '右クリックした位置を左上にして貼り付けます'}"`, uiIcon(icon), label, '', locked(action) || !ui.clipboard);
+    return ctxItemHtml(`data-action="${action}"${why(action)}`, uiIcon(icon), label, key, locked(action) || (action === 'paste-part' && !ui.clipboard), action === 'delete-part' ? 'danger' : '');
   };
   const sub = ([cmd, action, label, svg]) => ctxItemHtml(`data-action="${action}"`, alignSvg(svg), label.replace('\n', ''), '', n < (cmd.startsWith('distribute') ? 3 : 2));
   return `<div class="ctx-menu" role="menu" tabindex="-1" aria-label="${m.on === 'sel' ? '選んだものの操作' : '画面設計の操作'}">${CTX_ITEMS[m.on].map(row).join('')}</div>`

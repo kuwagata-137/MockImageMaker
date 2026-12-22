@@ -1,5 +1,5 @@
 // 欄を操作した後のフォーカスの場面（v2.2.0 段階 4 の再確認の指摘 中A・軽微B）。tools/shoot-app-focus.js から呼ぶ。
-//  1. 点検の行を開き、右のパネルの［移動先］をキーで変え、続けて矢印キー・Delete を押す。画面設計を押した後は、矢印キーでアイテムが動く
+//  1. 点検の行を開き、右のパネルの［移動先］をキーで変え、続けて矢印キー・Delete を押す。画面設計か右のパネルの見出しをマウスで押した後は、矢印キーでアイテムが動く
 //  2. ウィンドウの中の欄を 1 つずつ操作し、フォーカスがウィンドウの中に残る。閉じた後は、開いた欄へ戻る
 //  3. 使えない名前の時の保存状態表示が、上の帯の幅が狭くても重ならない
 'use strict';
@@ -24,20 +24,20 @@ async function checkRowThenKeys(page, check, { shot }) {
   const after = await partOf(page, id);
   await shot(page, '点検の指摘2_移動先をキーで変えた後');
   check(first === 'props.to' && second === first && JSON.stringify(after) === JSON.stringify(at), '点検の行から［移動先］をキーで変え、続けて矢印キー・Delete を押しても、フォーカスは同じ欄にあり、アイテムは動かない・消えない', { first, second, at, after });
-  // 右のパネルのボタンをマウスで押した後も、矢印キーで動かない。画面設計のアイテムを押すと、矢印キーで 8 ずつ動く
+  // 右のパネルの見出しをマウスで押した後と、画面設計のアイテムを押した後は、矢印キーで 8 ずつ動く
   await page.click('#side-settings summary');
   await press(page, ['ArrowRight']);
   const still = await partOf(page, id);
   await page.click(`#stage .part[data-part-id="${id}"]`);
   await press(page, ['ArrowRight']);
   const moved = await partOf(page, id);
-  check(still[0] === at[0] && moved[0] === at[0] + 8 && await active(page) === 'body', '画面設計のアイテムを押した後は、矢印キーで 8 ずつ動く', { still, moved });
+  check(still[0] === at[0] + 8 && moved[0] === at[0] + 16 && await active(page) === 'body', '見出しと画面設計のアイテムをマウスで押した後は、矢印キーで 8 ずつ動く', { still, moved });
   // 文字の欄に入力中に画面設計のアイテムを押しても、右のパネルへフォーカスを戻さない
   await page.click('#side-settings [data-pf="label"]');
   await page.keyboard.type('あ');
   await page.click(`#stage .part[data-part-id="${id}"]`);
   await press(page, ['ArrowRight']);
-  check((await partOf(page, id))[0] === at[0] + 16, '文字の欄に入力した後に画面設計のアイテムを押しても、矢印キーで 8 ずつ動く');
+  check((await partOf(page, id))[0] === at[0] + 24, '文字の欄に入力した後に画面設計のアイテムを押しても、矢印キーで 8 ずつ動く');
 }
 
 const DIALOGS = {

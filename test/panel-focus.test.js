@@ -63,6 +63,77 @@ test('チェックボックス・ボタン・区分の見出しを操作して�
   assert.equal(JSON.stringify({ ...active().dataset }), mark);
 });
 
+test('マウスで選択ボタン・選択欄・チェックボックス・ボタンを操作した後は、フォーカスが欄に残らず、矢印キー・Delete・Esc が選んだアイテムの操作になる', async (t) => {
+  const { app, T, $, active, change, key } = await boot(t);
+  const { body } = app.document;
+  // ブラウザと同じ順（押す → フォーカスが移る → click → change）で起こす
+  const mouse = (el, { value } = {}) => {
+    const fire = (type) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true }));
+    if (fire('mousedown')) el.focus();
+    fire('mouseup');
+    if (value === undefined) el.click(); else fire('click');
+    if (value !== undefined) change(el, value);
+  };
+  const id = addButton(T);
+  const at = () => { const p = T.currentScreen().parts.find((x) => x.id === id); return p && p.x; };
+  mouse($('#side-settings [data-pf="props.to"]'), { value: 'screen' });
+  assert.equal(active(), body, '描き直した選択欄');
+  key('ArrowRight');
+  assert.equal(at(), 40);
+  assert.equal($('#side-settings [data-pf="props.to"]').value, 'screen', '選択欄の値は変わらない');
+  // 描き直さない欄も同じ
+  mouse($('#side-settings [data-pf="numbered"]'));
+  assert.equal(active(), body);
+  const radio = [...$('#side-settings').querySelectorAll('input[type=radio]')].find((x) => !x.checked);
+  mouse(radio);
+  assert.equal(active(), body);
+  key('ArrowRight');
+  assert.equal(at(), 48);
+  // 値を変えなかった選択欄は、一覧を閉じないように、押しただけではフォーカスを外さない。続けてキーで変えた時は、欄にフォーカスを残す
+  mouse($('#side-settings [data-pf="props.to"]'));
+  assert.equal(active().dataset.pf, 'props.to');
+  key('ArrowDown');
+  change(active(), 'back');
+  assert.equal(active().dataset.pf, 'props.to');
+  // マウスで見出しを押すと、パネルの中のフォーカスが外れる
+  mouse($('#side-settings summary'));
+  assert.equal(active(), body);
+  key('Escape');
+  assert.equal(T.ui.sel.length, 0);
+  T.selectPart(id);
+  mouse($('#side-settings summary'));
+  key('Delete');
+  assert.equal(at(), undefined);
+});
+
+test('アプリの画面の工程の設定も、マウスで操作した後は、フォーカスが欄に残らない。文字の欄は残る', async (t) => {
+  const { app, T, $, active, change } = await boot(t, systemState());
+  T.openSystem('y1', { panel: 'swimlane' });
+  T.selectStep(T.store.state.systems[0].swimlane.steps[0].id);
+  const down = (el) => { el.dispatchEvent(new app.window.MouseEvent('mousedown', { bubbles: true, cancelable: true })); el.focus(); el.dispatchEvent(new app.window.MouseEvent('mouseup', { bubbles: true })); };
+  for (const sel of ['[data-action="sys-step-align"][data-align="right"]', '[data-sw="look-dashed"]']) {
+    const el = $(`#sys-side ${sel}`);
+    down(el);
+    el.click();
+    assert.equal(active(), app.document.body, sel);
+  }
+  const size = $('#sys-side [data-sw="look-fs"]');
+  down(size);
+  change(size, '17');
+  assert.equal(active().dataset.sw, 'look-fs');
+});
+
+test('設定一括変更の「複数の値」のチェックボックスをキーで変えても、同じ欄にフォーカスが残る', async (t) => {
+  const { T, active, focus } = await boot(t);
+  T.openDesign('d1');
+  T.ui.sel = ['p1', 'p2'].map((id) => ({ k: 'p', id }));
+  T.updateEditor();
+  const box = focus('#side-settings [data-bulk="required"]');
+  assert.equal(box.indeterminate, true);
+  box.click();
+  assert.equal(active().dataset.bulk, 'required');
+});
+
 test('文字の欄を Tab キーで離れて描き直した時は、次の欄へフォーカスが移る。画面設計を押して離れた時は、右のパネルへ戻さない', async (t) => {
   const { app, T, $, active, focus, change, key } = await boot(t, systemState());
   T.openSystem('y1', { panel: 'swimlane' });

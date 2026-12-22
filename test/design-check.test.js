@@ -149,6 +149,11 @@ test('設定のない画面遷移図でも、点検結果の一覧を表示す�
 test('ブラウザと出力した HTML（AI サイドバーのない時）でも使える。出力した HTML では、入っていない画面設計への移動先を、見つからない所に数えない', async (t) => {
   const st = checkState();
   st.designs[0].screens[1].parts.push(part('b9', 'button', '問題なしへ', move({ to: 'screen', designId: 'd2', screenId: 's-d2' })));
+  // ルックアップ元の画面設計も HTML に入らないので、「見つかりません」の行にしない（監査の指摘）
+  st.designs[1].items = [item('k1', '取引先コード', 'text1')];
+  st.designs[1].screens = [{ ...screen('s-d2', '取引先の詳細', [ipart('q1', 32, 64, 1, 'k1')]), kind: 'detail' }];
+  st.designs[0].items.push({ ...item('i9', '取引先', 'text1'), lookup: { db: { designId: 'd2', name: '問題なし' }, key: { itemId: 'k1', name: '取引先コード' }, copies: [] } });
+  st.designs[0].screens.push({ ...screen('s3', '詳細', [ipart('p9', 32, 64, 1, 'i9')]), kind: 'detail' });
   const out = [];
   const a = await boot(t, { state: st, sidebar: false, exportAPI: { saveHtml: async (p) => { out.push(p); return { ok: true, path: 'a.html' }; } } });
   assert.deepEqual(a.tabs(), ['設定']);
@@ -168,7 +173,7 @@ test('ブラウザと出力した HTML（AI サイドバーのない時）でも
   const v = await boot(t, { html: out.pop().html, url: 'https://localhost/vendor/a.html', sidebar: false, open: null });
   v.click('#tb-check');
   assert.deepEqual(v.groups(), LISTED);
-  assert.match(v.$('#side-check').textContent, /ほかの画面設計への移動先は、この HTML では点検しません/);
+  assert.match(v.$('#side-check').textContent, /ほかの画面設計への移動先とルックアップ元は、この HTML では点検しません/);
 });
 
 test('前の版を見ている間も点検できる（見ている版の中身を点検し、そのことを表示する）', async (t) => {

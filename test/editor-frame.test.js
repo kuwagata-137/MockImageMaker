@@ -388,6 +388,32 @@ test('倍率: 人が変えた後は、一覧の固定・幅の変更・帯の表
   assert.equal(app.document.querySelectorAll('#canvas-wrap').length, 1);
 });
 
+test('倍率: 帯が消えた時は、帯が表示される前の倍率に戻す。帯の表示中に倍率かウィンドウの大きさを変えた時は戻さない', async (t) => {
+  const { app, T, $ } = await boot(t);
+  const define = (sel, prop, get) => Object.defineProperty($(sel), prop, { configurable: true, get });
+  const now = { h: 1000, band: 0 };
+  define('#canvas-wrap', 'clientWidth', () => 1304);
+  define('#canvas-wrap', 'clientHeight', () => now.h - now.band);
+  define('#rv-band', 'offsetHeight', () => now.band);
+  const band = (h) => { now.band = h; T.updateEditor(); return T.ui.zoom; };
+  T.runCommand('zoomFit');
+  now.h = 700; // 画面を切り替えた後のように、収まる倍率（80%）より大きい倍率で見ている形
+  assert.equal(T.ui.zoom, 1);
+  assert.ok(band(40) < 0.85);
+  assert.ok(band(80) < 0.8);
+  assert.equal(band(0), 1, '帯が 2 段になった後も、最初の倍率に戻す');
+  assert.equal(T.ui.zoomAuto, true);
+  band(40);
+  T.runCommand('zoomOut');
+  const mine = T.ui.zoom;
+  assert.equal(band(0), mine, '人が変えた倍率を保つ');
+  T.runCommand('zoomFit');
+  band(40);
+  now.h = 1000;
+  app.window.innerHeight += 300;
+  assert.equal(band(0), 1, 'ウィンドウの大きさが変わった時は、今の大きさに合わせる');
+});
+
 test('キーだけの操作: ［アイテム］で検索の欄へ移り、一覧とメニューを Esc で閉じると、開いたボタンへ戻る', async (t) => {
   const { app, T, $, click, key } = await boot(t);
   const active = () => app.document.activeElement;

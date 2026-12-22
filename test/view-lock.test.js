@@ -85,3 +85,33 @@ test('前の版の表示中: 大きさと高さを変えるつまみを表示せ
   assert.equal($$('#stage .grip').length, 8);
   assert.notEqual($('#stage [data-drag="resize"]').style.visibility, 'hidden');
 });
+
+test('前の版の表示中: 図とステータスの設定に、使えない操作の案内を書かない', async (t) => {
+  const { T, rev, $ } = await boot(t);
+  const note = (command) => { T.runCommand(command); return $('#db-view .map-note').textContent; };
+  const notes = () => [note('openMap'), note('openProcess') + $('#side-settings').textContent, note('openFlow')];
+  const DRAG = /ドラッグ|右のパネルで変更します|ここで変更すると/;
+  assert.ok(notes().every((x) => DRAG.test(x)));
+  T.startViewRevision(rev);
+  assert.deepEqual(notes().filter((x) => DRAG.test(x)), []);
+  assert.ok($('#db-view').classList.contains('view-only'));
+  T.leaveViewing();
+  assert.ok(notes().every((x) => DRAG.test(x)));
+  assert.ok(!$('#db-view').classList.contains('view-only'));
+});
+
+test('前の版の表示中: 右クリックメニューの押せない項目に理由を書き、押せない選択ボタンを灰色にする', async (t) => {
+  const { app, T, rev, $, $$ } = await boot(t);
+  T.startViewRevision(rev);
+  T.selectPart('p1');
+  $('#stage .part[data-part-id="p1"]').dispatchEvent(new app.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+  const off = $$('#ctx-menu-root button').filter((b) => b.disabled);
+  assert.ok(off.length >= 3);
+  assert.deepEqual(off.filter((b) => !REASON.test(b.title)).map((b) => b.textContent), []);
+  T.ui.sel = [];
+  T.updateEditor();
+  const seg = $$('#side-settings .seg input:disabled + span');
+  assert.ok(seg.length > 1);
+  const gray = ['rgb(241, 245, 249)', 'rgb(226, 232, 240)'];
+  assert.deepEqual(seg.map((e) => app.window.getComputedStyle(e).backgroundColor).filter((c) => !gray.includes(c)), []);
+});
