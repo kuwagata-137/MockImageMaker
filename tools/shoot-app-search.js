@@ -216,6 +216,10 @@ async function shootSaveStates(page, snap, w) {
   const m = await frameOf(page);
   check(frameOk(m) && await textOf(page, '#save-state') === '保存できていません', `${w}: 保存に失敗した時`, m.parts);
   await snap('保存状態表示_失敗');
+  await page.evaluate(() => { window.__aiStatus({ clients: [{ session: 'a', client: 'claude-code', version: '2.1.0', versionState: 'older' }] }); window.__test__.goHome(); });
+  const home = await frameOf(page);
+  check(frameOk(home) && !!home.parts['#save-state'], `${w}: 保存の失敗と版違いの札が重なった時の最初の画面`, home.parts);
+  await page.evaluate(() => { window.__aiStatus({ clients: [] }); window.__test__.openDesign('d-bihin'); });
   await page.evaluate(() => { Object.getPrototypeOf(localStorage).setItem = window.__setItem; });
 }
 

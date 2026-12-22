@@ -213,3 +213,27 @@ test('AI のツール check_design: 画面の点検結果と同じ中身を返�
   assert.equal(rows.length, r.result.summary.total);
   assert.equal(T.AI_TOOLS.check_design.write, false);
 });
+
+test('タブ・タイル・ツリーの行は、案内のとおり移動先に今の画面を選ぶと、点検結果から消える', async (t) => {
+  const state = checkState();
+  state.designs[0].screens = [screen('s1', '台帳', [
+    part('tb', 'tabs', '', { tabs: ['基本', '添付'], current: '基本' }),
+    part('tm', 'tileMenu', '', { tiles: '申請' }),
+    part('tr', 'tree', '', { lines: '本社\n工場', current: '本社' }),
+  ])];
+  const { app, T, $, click, row } = await boot(t, { state });
+  const change = (sel, value) => { const el = $(sel); assert.ok(el, `${sel} がない`); el.value = value; el.dispatchEvent(new app.window.Event('change', { bubbles: true })); };
+  click('#tb-check');
+  for (const [name, kind, pick] of [
+    ['台帳 ＞ 添付', 'タブ', () => change('#side-settings select[data-mt="tab"][data-i="1"][data-f="screen"]', 's1')],
+    ['台帳 ＞ 申請', 'タイル', () => change('#side-settings select[data-mt="tile"][data-i="0"][data-f="screen"]', 's1')],
+    ['台帳 ＞ 工場', '行', () => { change('#side-settings select[data-mt="line-add"]', '工場'); change('#side-settings select[data-mt="line"][data-key="工場"][data-f="screen"]', 's1'); }],
+  ]) {
+    assert.ok(row(name), `${name} の行がない: ${plain(T.designCheckRows(T.store.state, T.currentDesign())).map((r) => r.title)}`);
+    assert.match(row(name).textContent, new RegExp(`${kind}移動先を選びます。画面を移らない時は、この画面を選ぶと一覧から消えます。`));
+    click(row(name));
+    pick();
+    click('#ck-back');
+    assert.equal(row(name), undefined, `${name} の行が残っている`);
+  }
+});
