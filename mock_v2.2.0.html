@@ -998,6 +998,11 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .pal-pin{margin-left:auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:none;border-radius:var(--ui-r-m);background:none;color:var(--ui-text-weak);cursor:pointer}
 .pal-pin:hover{background:#eef2f7}
 .pal-pin.on{background:#e6efff;color:#1d4ed8}
+.pal-search{flex:none;width:auto;height:30px;margin:8px 12px 0;color:var(--ui-text-weak)}
+.pal-search input{padding:0;font-size:var(--ui-fs-s);color:var(--ui-text)}
+.pal-none{padding:10px 4px;font-size:var(--ui-fs-s);line-height:1.6;color:var(--ui-text-sub);overflow-wrap:anywhere}
+.pal-panel div.pal-head{cursor:default}
+.pal-panel div.pal-head:hover{background:none}
 .pal-panel .side-box{flex:1;min-height:0;max-height:none;border-bottom:none;padding:6px 12px 14px}
 .pal-panel .pal-group{border:none;border-top:1px solid #e5e7eb;border-radius:0;margin:0}
 .pal-panel .pal-group:first-child{border-top:none}
@@ -1246,7 +1251,7 @@ body.map-dragging .swim-over{display:none}
 .sys-dcard .thumb{flex:none;border:1px solid #e2e8f0}
 .sys-dcard.shared{border:2px solid #22c55e;padding:3px 31px 3px 4px}
 .sys-dname{display:block;min-width:0;max-width:150px}
-.sys-dcard b{display:block;font-size:var(--ui-fs-s);color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sys-dname b{display:block;font-size:var(--ui-fs-s);color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sys-dcard .share-tag{display:block;margin:1px 0 0;padding:0;border:none;background:none;color:#15803d;font-size:var(--ui-fs-xs);font-weight:400;line-height:1.25;white-space:nowrap}
 .sys-strip .sys-dwrap .sl-more{display:flex;align-items:center;justify-content:center;right:4px;top:50%;width:26px;height:28px;margin-top:-14px;border:none;opacity:1}
 .sys-strip .sl-add{width:auto;height:56px;margin:0;padding:0 14px}
@@ -9801,6 +9806,7 @@ const ui = {
   prevScreenId: null, // 画面を足す・複製する前に開いていた画面の id（元に戻すでその画面が消えたときに戻る先）
   revMenu: false, // ツールバーの［改訂履歴 ▾］のメニューを開いているか
   palOpen: false, // アイテム一覧を開いているか（v2.2.0。固定した時だけ、panelPrefs.palOpen に保存する）
+  palQuery: '', // アイテム検索の文字（v2.2.0。保存しない）
   refit: false, // 図や項目一覧を開いている間に中央の欄の幅が変わったか（画面を開いた時に、倍率を合わせ直す。v2.2.0）
   foldMenu: null, // メニューバーのたたんだ組（編集の画面の 'screen'・'edit'・'align'・'items'、システムの画面の 'sys-edit'・'sys-group'）のうち、押して下に出している組（q73・q74）
   viewRev: null, // 見ている前の版の行の id（見ていないときは null。q41）
@@ -15664,7 +15670,7 @@ async function restoreSystemRevisionWithConfirm(sysId, rowId) {
 
 // ── システムの画面とアプリ相関図（v2.0.0 #v2-4。たたき台 2）──
 // 最初の画面の左の一覧のシステムの見出し名を押すと開く（ui.systemId が 'rel:システム'。openSystem・renderSystem はアプリの画面と同じ関数）。
-// 題名は「<システムの名前>（システム）」。左の一覧は 概要・アプリ相関図・履歴 と、そのシステムのアプリの行（押すとアプリの画面）・「＋ アプリを追加する」。
+// 題名は「<システムの名前>（システム）」。左のアイコンの列は 概要・アプリ相関図・操作確認・履歴、下の横並びは そのシステムのアプリ（押すとアプリの画面）・「＋ アプリを追加する」。
 // アプリ相関図の描き方と操作（工程を追加する・接続する・整列する操作と、スペース・グループ・向き・拡大縮小）は、アプリのスイムレーン図と同じ関数（図の持ち主は relationOwner）。
 // 設計ノートは置かない（設計ノートは、資料からアプリを作るときの段階の記録で、アプリごとに持つため。Claude が決めた）
 const REL_PANELS = ['overview', 'swimlane', 'walk', 'history'];
@@ -15772,7 +15778,7 @@ function openSwimRef(y, stepId) {
 
 // ── 業務フロー図の画面（v2.0.0 #v2-5。たたき台 3）──
 // 最初の画面の左の一覧の業務フロー図の行を押すと開く（ui.systemId が 'bf-'。openSystem・renderSystem はアプリの画面と同じ関数）。
-// 題名は「<名前>（業務フロー図）」。左の一覧は 概要・役割・業務フロー図・元にした MPD・履歴 と、「リンク先 N つ」の行（押すとリンク先を開く）。
+// 題名は「<名前>（業務フロー図）」。左のアイコンの列は 概要・役割・業務フロー図・元にした MPD・履歴、下の横並びは「リンク先 N つ」（押すとリンク先を開く）。
 // 真ん中の業務フロー図の描き方と操作（工程を追加する・接続する・整列する操作と、スペース・グループ・向き・拡大縮小）は、アプリのスイムレーン図と同じ関数。
 // ツールバーの組「MPD」に［MPD を取り込み直す］［MPD に出力する］（資料の窓口があるデスクトップ版だけ押せる）。
 // 工程の右のパネルは、リンク先（システム → アプリ → 画面設計 → 画面 → ステータス）・［リンク先を開く］・［▶ 操作確認］・元にした MPD の工程。
@@ -16015,7 +16021,7 @@ function openBizRef(f, stepId) {
   openBizLink(t.kind, t.id);
   if (t.kind === 'design' && t.screenId) openScreen(t.screenId);
 }
-// 左の一覧のリンク先の行を押したとき（kind は bizLinks の行の kind）
+// 下の横並びのリンク先を押したとき（kind は bizLinks の行の kind）
 function openBizLink(kind, id) {
   if (kind === 'design' && findDesign(store.state, id)) openDesign(id);
   else if (kind === 'app' && findSystem(store.state, id)) openSystem(id);
@@ -16085,7 +16091,7 @@ async function readBizPlan(api, flowId, m) {
   if (!res.plan.steps.length) { toast(`「${m.name}」の図には工程がありません。`); return null; }
   return res.plan;
 }
-// 「＋ MPD から業務フロー図を追加する」（最初の画面の左の一覧）。名前は MPD の図の名前（なければファイルの名前）。作ったら業務フロー図の画面を開く
+// 「MPD から業務フロー図を追加する」（最初の画面の［追加・取り込み ▾］）。名前は MPD の図の名前（なければファイルの名前）。作ったら業務フロー図の画面を開く
 async function addBizFlowFromMpd() {
   const api = window.materialsAPI;
   if (!api || store.isViewing) return;
@@ -18585,6 +18591,7 @@ function mountEditor() {
           <aside class="pal-panel" id="pal-panel" aria-label="アイテム一覧" hidden>
             <div class="pal-top">${uiIcon('items')}アイテム<small>画面へドラッグして置く</small>
               <button class="pal-pin" id="pal-pin" data-action="pin-item-list" aria-pressed="false">${uiIcon('pin')}</button></div>
+            <label class="search pal-search">${uiIcon('search', 14)}<input type="search" id="pal-search" placeholder="アイテムを検索" aria-label="アイテムを検索" autocomplete="off"></label>
             <div class="side-box" id="side-box"></div>
           </aside>
           <div class="canvas-area">
@@ -18684,16 +18691,51 @@ function refreshPalPanel() {
 function setPalOpen(open) {
   if (ui.palOpen === open) return;
   ui.palOpen = open;
+  if (!open) { leavePalSearch(); setPalQuery(''); }
   if (panelPrefs.palPinned) savePanelPrefs({ palOpen: open });
   refreshPalPanel();
   if (panelPrefs.palPinned) refitScreen(); // 固定したアイテム一覧の分だけ、中央の欄の幅が変わる
 }
 function togglePalette() {
   if (store.isViewing) return;
-  if (ui.panel === 'screen') { setPalOpen(!ui.palOpen); return; }
-  setPalOpen(true);
+  setPalOpen(ui.panel !== 'screen' || !ui.palOpen);
   openScreenPanel();
+  if (palShown()) $('#pal-search').focus();
 }
+// アイテム検索（v2.2.0。画像 q215 の 3）。入力した文字を名前に含む項目とアイテムだけを、アイテム一覧に並べる（renderPalette）。
+// 欄はアイテム一覧の外側に置いて作り直さない（日本語の変換とカーソルを保つため）。変換中は絞り込まず、確定した時に絞り込む（変換途中の文字で一覧を入れ替えないため）。
+// 開いて閉じるまでの一時の絞り込みなので、保存しない
+function setPalQuery(text) {
+  const el = $('#pal-search');
+  if (el && el.value !== text) el.value = text;
+  if (ui.palQuery === text) return;
+  ui.palQuery = text;
+  if (!el || !currentDesign()) return;
+  renderPalette(currentDesign());
+  $('#side-box').scrollTop = 0;
+}
+// 検索欄を離れる（アイテムを置いた後と画面設計を押した後に、Delete や矢印のキーが検索欄でなく選んだアイテムに効くようにするため）
+function leavePalSearch() {
+  const el = $('#pal-search');
+  if (el && document.activeElement === el) el.blur();
+}
+function initPalSearch() {
+  ui.palQuery = '';
+  const el = $('#pal-search');
+  el.addEventListener('input', (e) => { if (!e.isComposing) setPalQuery(el.value); });
+  el.addEventListener('compositionend', () => setPalQuery(el.value));
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (e.isComposing) { e.stopPropagation(); return; } // 変換を取り消すだけ
+    if (!el.value) { if (panelPrefs.palPinned) el.blur(); return; } // 空の時は、onKeyDown がアイテム一覧を閉じる（固定した時は閉じない）
+    e.preventDefault();
+    e.stopPropagation();
+    setPalQuery('');
+  });
+}
+// 名前の照合に使う形。全角と半角・大文字と小文字・ひらがなとカタカナ・空白の違いをそろえる
+const palSearchKey = (text) => String(text == null ? '' : text).normalize('NFKC').toLowerCase().replace(/\s/g, '')
+  .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 function togglePalPin() {
   savePanelPrefs({ palPinned: !panelPrefs.palPinned, palOpen: true });
   refreshPalPanel();
@@ -18778,8 +18820,9 @@ function initEditorFrame() {
     e.stopPropagation(); // 選んだアイテムを動かさない
     setSideWidth(panelPrefs.sideW + step);
   });
+  initPalSearch();
   // 画面設計を押すと、重ねたアイテム一覧を閉じる（選ぶ処理が画面設計を描き直す前に受けるため、捕まえる側で受ける）
-  $('.canvas-area').addEventListener('mousedown', closePalOverlay, true);
+  $('.canvas-area').addEventListener('mousedown', () => { leavePalSearch(); closePalOverlay(); }, true);
   // 縮小画像の横並びは、縦のホイールでも横に送る
   const list = $('#screen-list');
   list.addEventListener('wheel', (e) => {
@@ -19749,29 +19792,36 @@ function calloutHandleHtml(s) {
 function renderPalette(d) {
   const box = $('#side-box');
   const top = box.scrollTop;
-  const head = (id, name, n, open) =>
-    `<button class="pal-head" data-action="toggle-palette" data-id="${id}" aria-expanded="${open}">${open ? '▼' : '▶'} ${esc(name)}<span class="n">${n}</span></button>`;
+  // アイテム検索で絞り込んでいる間は、一致した組だけを開いて並べる（閉じた組の中のアイテムも見つかるように。組は開閉できない見出しにする）
+  const query = palSearchKey(ui.palQuery);
+  const hit = (...names) => !query || names.some((x) => palSearchKey(x).includes(query));
+  const head = (id, name, n, open) => (query ? `<div class="pal-head">${esc(name)}<span class="n">${n}</span></div>`
+    : `<button class="pal-head" data-action="toggle-palette" data-id="${id}" aria-expanded="${open}">${open ? '▼' : '▶'} ${esc(name)}<span class="n">${n}</span></button>`);
   const btn = (type) => {
     const t = paletteEntry(type);
     const tip = type === 'callout' ? '吹き出し（アイテムの上にドラッグ＆ドロップすると、そのアイテムに接続する。押すと、選んでいるアイテムに接続して置く）' : `${t.name}（画面へドラッグして置く。押すと、見えている所の真ん中に置く）`;
     return `<button class="pal-btn" data-action="add-part" data-type="${type}" title="${esc(tip)}"><i>${paletteIcon(type, 18)}</i>${esc(t.pal || t.name)}</button>`;
   };
   const sc = currentScreen();
-  const items = d.items.filter((it) => isItemType(it.type));
+  const items = d.items.filter((it) => isItemType(it.type) && hit(it.name));
   const placed = (it) => oncePerScreen(it.type) && itemOnScreen(sc, it.id);
   const itemBtn = (it) => {
     const name = esc(it.name || '（名前なし）');
     if (placed(it)) return `<div class="pal-item placed" title="この画面にもう置いています"><i>${paletteIcon(it.type, 15)}</i><span>${name}</span><small>置いた</small></div>`;
     return `<button class="pal-item" data-action="add-item-part" data-item-id="${esc(it.id)}" title="「${name}」を画面へドラッグして置く（押すと、見えている所の真ん中に置く）"><i>${paletteIcon(it.type, 15)}</i><span>${name}</span><small>${esc(itemTypeName(it.type))}</small></button>`;
   };
-  const itemsOpen = !ui.paletteClosed.items;
+  const itemsOpen = !!query || !ui.paletteClosed.items;
   const itemList = [...items.filter((it) => !placed(it)), ...items.filter(placed)].map(itemBtn).join('')
     || '<div class="pal-empty">まだ項目がありません。下の組から入力欄のアイテムを置くと、ここにも並びます。</div>';
-  box.innerHTML = `<div class="pal-group items">${head('items', 'データベースの項目', items.length, itemsOpen)}${itemsOpen ? `<div class="pal-items">${itemList}</div>` : ''}</div>`
-    + PALETTE_GROUPS.map((g) => {
-      const open = !ui.paletteClosed[g.id];
-      return `<div class="pal-group">${head(g.id, g.name, g.types.length, open)}${open ? `<div class="pal-grid">${g.types.map(btn).join('')}</div>` : ''}</div>`;
-    }).join('');
+  const itemGroup = query && !items.length ? ''
+    : `<div class="pal-group items">${head('items', 'データベースの項目', items.length, itemsOpen)}${itemsOpen ? `<div class="pal-items">${itemList}</div>` : ''}</div>`;
+  const typeGroups = PALETTE_GROUPS.map((g) => {
+    const types = g.types.filter((type) => hit(paletteEntry(type).name, paletteEntry(type).pal));
+    if (!types.length) return '';
+    const open = !!query || !ui.paletteClosed[g.id];
+    return `<div class="pal-group">${head(g.id, g.name, types.length, open)}${open ? `<div class="pal-grid">${types.map(btn).join('')}</div>` : ''}</div>`;
+  }).join('');
+  box.innerHTML = itemGroup + typeGroups || `<p class="pal-none" role="status">「${esc(ui.palQuery.trim())}」を名前に含む項目とアイテムはありません。</p>`;
   box.scrollTop = top;
 }
 
@@ -21971,6 +22021,7 @@ function dragCalloutLink(ev) {
 }
 
 function placeCalloutAt(at, target) {
+  leavePalSearch();
   const id = actions.addCallout(ui.designId, currentScreen().id, at, target);
   if (id) selectCallout(id);
 }
@@ -22113,6 +22164,7 @@ function dropPlace(done, ev) {
 }
 
 function addPartAt(type, at, itemId = null) {
+  leavePalSearch();
   const sid = currentScreen().id;
   const id = itemId ? actions.addItemPart(ui.designId, sid, itemId, at) : actions.addPart(ui.designId, sid, type, at);
   if (id) selectPart(id);

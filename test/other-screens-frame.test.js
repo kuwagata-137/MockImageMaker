@@ -33,8 +33,10 @@ test('v2.1.0 にあったボタンと入力欄は、画面・左の入口・選�
   let n = 0;
   for (const [screen, scenes] of Object.entries(before)) {
     for (const [scene, controls] of Object.entries(scenes)) {
-      const has = new Set([...now[screen][scene], ...(screen.startsWith('最初の画面') ? menu : [])]);
-      controls.forEach((c) => { n += 1; if (!has.has(c)) missing.push(`${screen}・${scene}: ${c}`); });
+      // 今の版で data-* が増えたボタン（向きの切り替えの data-axis など）は、前の data-* が全部あれば残っているとみなす
+      const has = [...now[screen][scene], ...(screen.startsWith('最初の画面') ? menu : [])];
+      const kept = (c) => has.includes(c) || has.some((x) => c.split(' ').every((part) => x.split(' ').includes(part)));
+      controls.forEach((c) => { n += 1; if (!kept(c)) missing.push(`${screen}・${scene}: ${c}`); });
     }
   }
   assert.ok(n > 2000, `比べた数が少なすぎる: ${n}`);
@@ -42,12 +44,12 @@ test('v2.1.0 にあったボタンと入力欄は、画面・左の入口・選�
 });
 
 test('3 つの画面の枠: 濃紺の帯・1 段のツールバー・左のアイコンの列・下の横並び・右のパネルが、編集の画面と同じクラスでそろう。左の入口は、画面を移ると作り直す', async (t) => {
-  const { rel, biz } = states();
-  const { T, $, $$ } = await boot(t, { ...rel, bizFlows: biz.bizFlows }, { materialsAPI: materialsAPI() });
+  const { biz } = states();
+  const { T, $, $$ } = await boot(t, biz, { materialsAPI: materialsAPI() });
   const rail = () => $$('#sys-rail button').map((b) => b.querySelector('span').textContent);
   const parts = ['.brandbar.ui-top #sys-title', '#toolbar.ui-bar', '#sys-rail.ui-rail', '.ui-strip > #sys-list.ui-shots', '#sys-side-panel.ui-side .side-tab', '#sys-view'];
   const seen = {};
-  for (const id of [tripOf(rel), 'rel:kintone', biz.bizFlows[0].id]) {
+  for (const id of [tripOf(biz), 'rel:kintone', biz.bizFlows[0].id]) {
     T.openSystem(id, { panel: 'swimlane' });
     parts.forEach((sel) => assert.ok($(sel), `${id}: ${sel}`));
     assert.equal($$('#sys-rail button.active').length, 1);
@@ -56,7 +58,7 @@ test('3 つの画面の枠: 濃紺の帯・1 段のツールバー・左のア�
   }
   assert.deepEqual(Object.values(seen), [
     [['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '資料', '設計ノート', '履歴'], '画面設計 3 つ', '画面設計の一覧'],
-    [['概要', 'アプリ相関図', '操作確認', '履歴'], 'アプリ 3 つ', 'アプリの一覧'],
+    [['概要', 'アプリ相関図', '操作確認', '履歴'], 'アプリ 1 つ','アプリの一覧'],
     [['概要', '役割', '業務フロー図', '元にしたMPD', '履歴'], 'リンク先 3 つ', 'リンク先の一覧'],
   ]);
 });

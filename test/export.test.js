@@ -775,6 +775,7 @@ test('取り込み: 構築先の自由な名前は選択肢に足す。最初の
   t.after(() => storage.cleanup());
   const { app, api } = await bootSample(t, { exportAPI: xapi, storage });
   assert.deepEqual(plain(api.store.state.designs), []);
+  click($(app, '[data-action="home-add-menu"]')); // v2.2.0 で［追加・取り込み ▾］の中へ移した
   assert.ok($(app, '[data-action="import-html"]'), '最初の画面の「HTML を取り込む」');
   click($(app, '[data-action="import-html"]'));
   await waitFor(() => api.store.state.designs.length === 1, { label: '取り込み' });
