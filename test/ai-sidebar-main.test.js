@@ -454,7 +454,8 @@ test('指示の文: 「質問だけ」で変更を頼まれた時は、画面の
   const base = { text: 'x', design: { id: 'd1', name: '顧客管理' }, screen: null };
   const ask = sidebarPrompt({ ...base, readOnly: true });
   assert.match(sidebarPrompt(base), /今ある赤い番号は、振り直しを頼まれた時だけ振り直してください/);
-  assert.doesNotMatch(ask, /赤い番号/);
+  assert.match(sidebarPrompt(base), /ボタンの行（登録・キャンセルなど）より上に置いてください/);
+  assert.doesNotMatch(ask, /赤い番号|ボタンの行/);
   [ask, sidebarPrompt(base)].forEach((s) => assert.ok(s.includes('作業の途中の文も、返事も、すべて日本語で書いてください。')));
   const html = fs.readFileSync(path.join(ROOT, fs.readdirSync(ROOT).find((f) => /^mock_v.*\.html$/.test(f))), 'utf8');
   const [, auto, only] = /AI_SIDE_MODES = \{ auto: '([^']+)', ask: '([^']+)' \}/.exec(html);
