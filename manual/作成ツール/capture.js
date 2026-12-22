@@ -3,6 +3,7 @@
 // 使い方（リポジトリのルートで）:
 //   node manual/作成ツール/capture.js            … 全部の章を撮る（manual/images/ へ出す）
 //   node manual/作成ツール/capture.js home edit  … 章を絞って撮る（_manifest.json は今あるものに足す）
+//   Chrome のプロファイルは、起動のたびに別の一時フォルダを使う。場所を決める時は、環境変数 MIM_CHROME_PROFILE にフォルダを書く（同時に動かす時は、別々のフォルダにする）
 //   画像を確かめるだけの時は、環境変数 MIM_MANUAL_OUT に別のフォルダを書くと、画像と _manifest.json をそこへ出す（manual/images は変えない）
 //   その後 node manual/作成ツール/build.js で、アプリの中の使い方（manual/manual.html）と Word の別冊を作る
 //
@@ -58,6 +59,7 @@ async function launch() {
   if (pp) {
     const opts = { headless: true, args: ['--no-sandbox'] };
     if (process.env.MIM_CHROME_PATH) opts.executablePath = process.env.MIM_CHROME_PATH;
+    if (process.env.MIM_CHROME_PROFILE) opts.userDataDir = path.resolve(process.env.MIM_CHROME_PROFILE);
     const browser = await pp.launch(opts);
     return {
       browser, kind: 'puppeteer',
@@ -1752,10 +1754,10 @@ const CHAPTERS = {
     const SID = '11111111-2222-3333-4444-555555555555';
     const rule = (id, scope, text, more = {}) => ({
       id, scope, scopeLabel: MEMORY_SCOPES.find((s) => s.id === scope).label, text, origin: 'auto', createdAt: '2026-10-02T01:10:00.000Z', lastUsedAt: '2026-10-05T02:30:00.000Z',
-      enabled: true, author: '設計 太郎', evidence: `これからは、${text}`, rev: 1, status: 'active', suspendedBy: null, ...more,
+      enabled: true, author: '設計 太郎', evidence: text, rev: 1, status: 'active', suspendedBy: null, ...more,
     });
     const rules = [
-      rule('m1', 'item', '数値の項目には単位を付けて'),
+      rule('m1', 'item', 'これからは、数値の項目には単位を付けて'), // 自動の登録では、決まりのある一文の全体を、指示の原文のまま保存する
       rule('m2', 'screen', '登録する画面の入力欄は、2 列に並べる', { origin: 'manual', evidence: '', createdAt: '2026-10-01T05:00:00.000Z' }),
       rule('m3', 'text', '金額は税込で書く', { origin: 'manual', evidence: '', createdAt: '2026-10-01T05:00:00.000Z', author: '設計 花子' }),
       rule('m4', 'diagram', '画面遷移図は、左から右へ並べる', { enabled: false, status: 'disabled', createdAt: '2026-10-01T05:00:00.000Z', lastUsedAt: null }),
@@ -1849,7 +1851,7 @@ const CHAPTERS = {
     await page.waitForFunction(() => window.__test__.aiMem.data);
     await sleep(300);
     await shotTall('ai_memory', { clip: '.modal', pad: 12, anno: [
-      { box: '.modal [data-mem="tab"][data-tab="words"]', n: 1, pad: 2, at: 't' },
+      { box: ['.modal [data-mem="tab"][data-tab="rules"]', '.modal [data-mem="tab"][data-tab="words"]'], n: 1, pad: 2, at: 't' },
       { box: '.modal [data-mem="add"]', n: 2, pad: 3, at: 'l' },
       { box: { sel: '#aim-list [role="switch"], #aim-list [data-mem="toggle"], #aim-list input[type="checkbox"]', i: 0 }, n: 3, pad: 4, at: 'l' },
     ] }, 1000);
