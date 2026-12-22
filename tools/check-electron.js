@@ -156,6 +156,7 @@ async function firstRun() {
     input.value = '顧客管理';
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  await page.click('[data-action="toggle-item-list"]'); // 左の［アイテム］（v2.2.0）
   await page.click('.pal-btn[data-type="text1"]');
   await page.click('.pal-btn[data-type="callout"]');
   // つながりの図の箱（この画面設計）を、右へ 80・下へ 40 ドラッグする
@@ -230,10 +231,11 @@ async function secondRun() {
   const desc = await page.$eval('[data-field="design-desc"]', (e) => e.value);
   const parts = await page.$$eval('#stage .part', (els) => els.length);
   const callouts = await page.$$eval('#stage .callout', (els) => els.length);
-  const items = await page.$eval('[data-action="open-items"] small', (e) => e.textContent);
+  const items = await page.$eval('[data-action="open-items"]', (e) => /（([^（]*)）$/.exec(e.title)[1]);
   const screens = await page.$$eval('.sl-name', (els) => els.map((e) => e.textContent.replace(/^\d+\s+/, '')));
   // 改訂履歴の窓に第 1 版が出て、「見る」で第 1 版（文字を打つ前の説明）を開ける
-  await page.click('#toolbar [data-action="open-revisions"]');
+  await page.click('#tb-rev-arrow');
+  await page.click('#rev-menu-root [data-action="open-revisions"]');
   await page.waitForSelector('.modal .rv-list');
   const revs = await page.$$eval('.modal .rv-list tbody tr', (els) => els.map((tr) => `${tr.children[0].textContent.trim()}・${tr.children[2].textContent.trim()}`));
   await page.click('.modal [data-rv="view"]');
@@ -300,7 +302,7 @@ async function v2Run({ add }) {
   await page.click('.card-open[data-id="d-order"]');
   await page.waitForSelector('#stage .pstatus');
   const badge = await page.$eval('#stage .pstatus .pbadge', (e) => e.textContent);
-  const notes = await page.$$eval('#screen-list .db-entry small', (els) => els.map((e) => e.textContent));
+  const notes = await page.$$eval('#ed-rail button:is([data-action="open-items"], [data-action="open-map"], [data-action="open-process"], [data-action="open-flow"])', (els) => els.map((e) => /（([^（]*)）$/.exec(e.title)[1])); // 件数は吹き出しにある（v2.2.0）
   await page.click('[data-action="open-process"]');
   await page.waitForSelector('#side-settings [data-ps]');
   const states = await page.$$eval('#side-settings [data-ps]', (els) => els.map((e) => e.value));

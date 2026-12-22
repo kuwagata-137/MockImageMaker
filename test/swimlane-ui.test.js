@@ -150,20 +150,20 @@ test('全体を表示の倍率（swimFitZoom）: 図の幅を欄の幅に合わ�
 // ── メニューバー ──
 test('メニューバー: 「モード」の組（▶ 選択・→ 接続・✋ 手のひらツール。v1.03 段階 B・q148 案B）・「編集」の組（⧉ コピー・📋 貼り付け・✕ 削除）・「図の向き」（横向き・縦向き）・「配置」（工程を整列する）と「表示」の「全体を表示」。削除とコピーは選んでいるときだけ、貼り付けはコピーした後だけ押せる。スイムレーン図のほかでは押せない', async (t) => {
   const { app, api, $, $$, node } = await boot(t);
-  assert.deepEqual($$('#toolbar > .rgroup > .glabel').map((e) => e.textContent), ['ファイル', '履歴', 'モード', '編集', '図の向き', '配置', 'スペース', 'グループ', '表示']);
-  assert.deepEqual(['swim-horizontal', 'swim-vertical', 'swim-arrange'].map((a) => $(`#toolbar [data-action="${a}"]`).textContent.replace(/\s+/g, '')), ['横向き', '縦向き', '⊞工程を整列する']);
+  assert.deepEqual($$('#toolbar > [role="group"], #toolbar > .ui-group > [role="group"]').map((e) => e.getAttribute('aria-label')), ['ファイル', '履歴', '編集', '向き', 'スペース', 'グループ', 'モード', '表示']);
+  assert.deepEqual(['swim-horizontal', 'swim-vertical', 'swim-arrange'].map((a) => $(`#toolbar [data-action="${a}"]`).textContent.replace(/\s+/g, '')), ['横向き', '縦向き', '整列']);
   const sel = $('#toolbar [data-action="swim-select"]');
   const con = $('#toolbar [data-action="swim-connect"]');
   const hand = $('#toolbar [data-action="swim-hand"]');
   const copy = $('#toolbar [data-action="swim-copy"]');
   const paste = $('#toolbar [data-action="swim-paste"]');
   const del = $('#toolbar [data-action="swim-delete"]');
-  assert.deepEqual([sel, con, hand].map((b) => b.closest('.rgroup').querySelector('.glabel').textContent), ['モード', 'モード', 'モード']);
-  assert.deepEqual([copy, paste, del].map((b) => b.closest('.rgroup').querySelector('.glabel').textContent), ['編集', '編集', '編集']);
-  assert.deepEqual([sel, con, hand, copy, paste, del].map((b) => b.textContent.replace(/\s+/g, '')), ['▶選択', '→接続', '✋手のひらツール', '⧉選んだ工程をコピーする', '📋コピーした工程を貼り付ける', '✕選んだものを削除する']);
+  assert.deepEqual([sel, con, hand].map((b) => b.closest('[role="group"][aria-label]').getAttribute('aria-label')), ['モード', 'モード', 'モード']);
+  assert.deepEqual([copy, paste, del].map((b) => b.closest('[role="group"][aria-label]').getAttribute('aria-label')), ['編集', '編集', '編集']);
+  assert.deepEqual([sel, con, hand, copy, paste, del].map((b) => b.textContent.replace(/\s+/g, '')), ['選択', '接続', '手のひら', '選んだ工程をコピーするCtrl+C', 'コピーした工程を貼り付けるCtrl+V', '選んだものを削除するDelete']);
   assert.deepEqual([sel.classList.contains('on'), con.classList.contains('on'), hand.classList.contains('on'), del.disabled, copy.disabled, paste.disabled], [true, false, false, true, true, true]);
   assert.ok($('#toolbar [data-action="zoom-fit"]'));
-  assert.equal($('#toolbar [data-action="zoom-fit"]').textContent, '⊡ 全体を表示');
+  assert.equal($('#toolbar [data-action="zoom-fit"]').textContent, '全体');
   press(node('w-3'));
   assert.deepEqual([del.disabled, copy.disabled, paste.disabled], [false, false, true]);
   click(copy);
@@ -178,7 +178,7 @@ test('メニューバー: 「モード」の組（▶ 選択・→ 接続・✋ 
   assert.equal(api.ui.swimMode, 'hand');
   assert.deepEqual([sel.classList.contains('on'), hand.classList.contains('on')], [false, true]);
   click(sel);
-  click($('#sys-list .db-entry[data-panel="roles"]'));
+  click($('#sys-rail button[data-panel="roles"]'));
   assert.deepEqual([sel.disabled, con.disabled, hand.disabled, copy.disabled, paste.disabled, del.disabled, $('#toolbar [data-action="zoom-fit"]').disabled], [true, true, true, true, true, true, true]);
   assert.deepEqual(['swim-horizontal', 'swim-vertical', 'swim-arrange'].map((a) => $(`#toolbar [data-action="${a}"]`).disabled), [true, true, true]);
   void app;
@@ -1715,10 +1715,10 @@ test('見た目・グループ・グループ枠の出し先（段階 D・q161�
   assert.ok(!/sw-frame|sw-fr-label/.test(api.swimlaneHtml(S(), S().systems[0])), 'ほかの向きでは枠も見出し文字も描かない');
 });
 
-test('ツールバーのたたんだ組（段階 D・q162 案A）: 「編集」「グループ」は 1 つのボタン。押すと組のボタンを縦に出し、中のボタン・Esc で閉じる。グループ枠を描いている間は、たたんだボタンも青', async (t) => {
+test('ツールバーのメニュー（段階 D・q162 案A。v2.2.0 の q218 で 4 つ）: 「編集」「向き」「スペース」「グループ」は 1 つのボタン。押すと組のボタンを縦に出し、中のボタン・Esc で閉じる。グループ枠を描いている間は、たたんだボタンも青', async (t) => {
   const { app, $, $$ } = await boot(t);
   const fold = (k) => $(`#toolbar .fold-btn[data-fold="${k}"]`);
-  assert.deepEqual($$('#toolbar .fold-btn').map((b) => b.textContent.replace(/\s+/g, '')), ['✎編集▼', '▭グループ▼']);
+  assert.deepEqual($$('#toolbar .fold-btn').map((b) => b.textContent.replace(/\s+/g, '')), ['編集', '向き', 'スペース', 'グループ']);
   const isOpen = (k) => fold(k).closest('.rgroup').classList.contains('open');
   click(fold('sys-group'));
   assert.equal(isOpen('sys-group'), true);
@@ -1745,17 +1745,17 @@ function cpOf(env) {
   };
 }
 
-test('ツールバーの組「スペース」「グループ」（段階 D・q157 案A）: スペース挿入・調整は押している間は青（同じボタンでやめる）。向きのボタンは今の向きで ↔ 横・↕ 縦。グループ化は 2 つ以上、グループ解除はグループの工程を選んだときだけ押せる', async (t) => {
+test('ツールバーの組「スペース」「グループ」（段階 D・q157 案A）: スペース挿入・調整は押している間は青（同じボタンでやめる）。向きのボタンは今の向きで「横」「縦」。グループ化は 2 つ以上、グループ解除はグループの工程を選んだときだけ押せる', async (t) => {
   const env = await boot(t);
   const { $, api, node, toast } = env;
   const b = (id) => $('#' + id);
-  assert.equal(b('sys-gap-dir').textContent, '↔横', '横向きの流れの向きは左右');
+  assert.equal(b('sys-gap-dir').textContent.trim(), '挿入・調整する向き: 横切り替え', '横向きの流れの向きは左右');
   click(b('sys-gap-dir'));
   assert.equal(api.ui.swimGapAxis, 'cross');
-  assert.equal(b('sys-gap-dir').textContent, '↕縦', 'レーンをまたぐ向きは上下');
+  assert.equal(b('sys-gap-dir').textContent.trim(), '挿入・調整する向き: 縦切り替え', 'レーンをまたぐ向きは上下');
   click(b('sys-gap-dir'));
   click($('#sys-orient-v'));
-  assert.equal(b('sys-gap-dir').textContent, '↕縦', '縦向きの流れの向きは上下');
+  assert.equal(b('sys-gap-dir').textContent.trim(), '挿入・調整する向き: 縦切り替え', '縦向きの流れの向きは上下');
   click(b('sys-gap-ins'));
   assert.ok(b('sys-gap-ins').classList.contains('on'));
   assert.ok($('#sys-swim').classList.contains('gap-y'));

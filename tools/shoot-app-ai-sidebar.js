@@ -35,6 +35,7 @@ async function openSidebarApp(browser, { ROOT, HTML_NAME }, { found = true, widt
     };
     localStorage.clear();
     localStorage.setItem('mockimagemaker.v1', data);
+    localStorage.setItem('mockimagemaker.panels.v1', '{"aiOpen":true}'); // ［AI に指示する］のタブを表示して始める（v2.2.0）
   }, JSON.stringify(sampleState()), found);
   await page.goto(pathToFileURL(path.join(ROOT, HTML_NAME)).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__test__ && window.__test__.ready);
@@ -117,7 +118,7 @@ module.exports = async function shootAiSidebar(browser, env) {
   await sendAndAnswer(page);
   await sleep(GLOW_PEAK_MS);
   await shot(page, 'AIサイドバー_06_幅1280_送った後');
-  await page.click('#ai-side .ais-x');
+  await page.click('#side-tab-settings');
   await page.evaluate(() => window.__test__.runCommand('zoomFit'));
   await sleep(80);
   await shot(page, 'AIサイドバー_07_幅1280_閉じた時');

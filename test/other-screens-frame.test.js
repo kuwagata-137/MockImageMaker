@@ -1,0 +1,139 @@
+'use strict';
+// v2.2.0 段階 5: アプリ・システム・業務フロー図の画面と最初の画面の枠（画像 q218・q214 の案B）のテスト。
+// 1 つ目のテストは、v2.1.0 にあったボタンと入力欄が、画面・左の入口・選んでいるものごとに全部残っていることを確かめる
+// （見本の作り方は other-screens-controls.js の冒頭）。はみ出しと図の表示領域は、jsdom では測れないので、Electron で撮影して測る。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const { bootApp } = require('./harness');
+const { collectControls, EXPECTED_FILE, STATE_FILE } = require('./other-screens-controls');
+
+const KEY = 'mockimagemaker.v1';
+const states = () => JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+async function boot(t, state, opts = {}) {
+  const app = bootApp({ localStorage: { [KEY]: JSON.stringify(state) }, ...opts });
+  t.after(() => app.close());
+  const T = await app.api();
+  const $ = (sel) => app.document.querySelector(sel);
+  const $$ = (sel) => [...app.document.querySelectorAll(sel)];
+  const click = (sel) => { const el = $(sel); assert.ok(el, `${sel} がない`); el.click(); };
+  const key = (k) => app.document.body.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  return { app, T, $, $$, click, key };
+}
+const tripOf = (state) => state.systems.find((y) => y.name === '出張管理').id;
+const materialsAPI = () => ({ available: true, sweep: async () => ({ ok: true }) });
+
+test('v2.1.0 にあったボタンと入力欄は、画面・左の入口・選んでいるものごとに、全部残っている（最初の画面の追加と取り込みは［追加・取り込み ▾］の中）', async () => {
+  const before = JSON.parse(fs.readFileSync(EXPECTED_FILE, 'utf8'));
+  const now = await collectControls();
+  const menu = now['最初の画面']['追加・取り込みのメニュー'];
+  assert.ok(menu.includes('action=add-biz') && menu.includes('action=import-html') && menu.includes('action=new-system') && menu.includes('action=new-target'));
+  const missing = [];
+  let n = 0;
+  for (const [screen, scenes] of Object.entries(before)) {
+    for (const [scene, controls] of Object.entries(scenes)) {
+      const has = new Set([...now[screen][scene], ...(screen.startsWith('最初の画面') ? menu : [])]);
+      controls.forEach((c) => { n += 1; if (!has.has(c)) missing.push(`${screen}・${scene}: ${c}`); });
+    }
+  }
+  assert.ok(n > 2000, `比べた数が少なすぎる: ${n}`);
+  assert.deepEqual(missing, []);
+});
+
+test('3 つの画面の枠: 濃紺の帯・1 段のツールバー・左のアイコンの列・下の横並び・右のパネルが、編集の画面と同じクラスでそろう。左の入口は、画面を移ると作り直す', async (t) => {
+  const { rel, biz } = states();
+  const { T, $, $$ } = await boot(t, { ...rel, bizFlows: biz.bizFlows }, { materialsAPI: materialsAPI() });
+  const rail = () => $$('#sys-rail button').map((b) => b.querySelector('span').textContent);
+  const parts = ['.brandbar.ui-top #sys-title', '#toolbar.ui-bar', '#sys-rail.ui-rail', '.ui-strip > #sys-list.ui-shots', '#sys-side-panel.ui-side .side-tab', '#sys-view'];
+  const seen = {};
+  for (const id of [tripOf(rel), 'rel:kintone', biz.bizFlows[0].id]) {
+    T.openSystem(id, { panel: 'swimlane' });
+    parts.forEach((sel) => assert.ok($(sel), `${id}: ${sel}`));
+    assert.equal($$('#sys-rail button.active').length, 1);
+    assert.deepEqual($$('#toolbar .fold-btn').map((b) => b.textContent.trim()), ['編集', '向き', 'スペース', 'グループ']);
+    seen[id] = [rail(), $('#sys-list .sys-dhead').textContent, $('#sys-list').getAttribute('aria-label')];
+  }
+  assert.deepEqual(Object.values(seen), [
+    [['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '資料', '設計ノート', '履歴'], '画面設計 3 つ', '画面設計の一覧'],
+    [['概要', 'アプリ相関図', '操作確認', '履歴'], 'アプリ 3 つ', 'アプリの一覧'],
+    [['概要', '役割', '業務フロー図', '元にしたMPD', '履歴'], 'リンク先 3 つ', 'リンク先の一覧'],
+  ]);
+});
+
+test('左の入口を押すと、中央と見出しの件数が変わる。押したボタンは作り直さない（フォーカスを残す）', async (t) => {
+  const { rel } = states();
+  const { T, $, click } = await boot(t, rel, { materialsAPI: materialsAPI() });
+  T.openSystem(tripOf(rel), { panel: 'swimlane' });
+  const before = $('#sys-rail [data-panel="roles"]');
+  for (const [panel, head, count] of [['roles', '役割（出張管理）', '3 つ'], ['materials', '資料（出張管理）', 'ファイル 3 つ'], ['appflow', '画面遷移図（出張管理）', '画面 7 個'], ['notes', '設計ノート（出張管理）', '③ 確認待ち'], ['swimlane', 'スイムレーン図（出張管理）', '工程 7 つ']]) {
+    click(`#sys-rail [data-panel="${panel}"]`);
+    assert.equal(T.ui.sysPanel, panel);
+    assert.equal($('#sys-view h3').textContent, head);
+    assert.equal($('#sys-view .view-count').textContent, count);
+    assert.ok($(`#sys-rail [data-panel="${panel}"]`).title.includes(`　${count}\n`), '吹き出しも同じ件数');
+  }
+  assert.equal($('#sys-rail [data-panel="roles"]'), before);
+});
+
+test('［図の説明］: 説明文は、押した時だけ表示する。ほかの図へ移っても、表示したままにする', async (t) => {
+  const { rel } = states();
+  const { T, $, click } = await boot(t, rel);
+  T.openSystem(tripOf(rel), { panel: 'swimlane' });
+  assert.equal($('#fig-note').hidden, true);
+  assert.equal($('.fig-help').getAttribute('aria-expanded'), 'false');
+  click('.fig-help');
+  assert.equal($('#fig-note').hidden, false);
+  assert.equal($('.fig-help').getAttribute('aria-expanded'), 'true');
+  assert.match($('#fig-note').textContent, /役割ごとのレーンに、工程を左から順に並べ/);
+  T.openSystem('rel:kintone', { panel: 'swimlane' });
+  assert.equal($('#fig-note').hidden, false);
+  click('.fig-help');
+  assert.equal($('#fig-note').hidden, true);
+  assert.equal(JSON.stringify(T.store.state).includes('figHelp'), false, '保存データには入れない');
+});
+
+test('図を自動で合わせる倍率は、5% 刻みに切り捨てる（はみ出さない側）', async (t) => {
+  const { T } = await boot(t, states().rel);
+  assert.deepEqual([[1470, 824], [1000, 1000], [1000, 999], [400, 824], [20000, 824], [2000, 700]].map(([w, avail]) => T.swimFitStep(w, avail)), [0.55, 1, 0.95, 1, 0.1, 0.35]);
+});
+
+test('最初の画面の［追加・取り込み ▾］: 押すとメニューを出し、もう一度押す・Esc・ほかの所を押すと閉じる。関連図の表示でも使える。項目を選ぶと閉じる', async (t) => {
+  const { app, T, $, click, key } = await boot(t, states().rel, { materialsAPI: materialsAPI() });
+  const open = () => !!$('.home-add-pop');
+  const btn = '[data-action="home-add-menu"]';
+  click(btn);
+  assert.equal(open(), true);
+  assert.equal($(btn).getAttribute('aria-expanded'), 'true');
+  click(btn);
+  assert.equal(open(), false);
+  click(btn);
+  key('Escape');
+  assert.equal(open(), false);
+  assert.equal(app.document.activeElement, $(btn), 'フォーカスをボタンへ戻す');
+  click(btn);
+  click('#home-cards');
+  assert.equal(open(), false);
+  click('[data-action="home-map"]');
+  click(btn);
+  assert.equal(open(), true);
+  click('.home-add-pop [data-action="new-system"]');
+  assert.equal(open(), false);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok($('#dialog-root .modal'), '新しいアプリのウィンドウ');
+  click('[data-dlg="cancel"]');
+  assert.equal(T.ui.sysMenu, null);
+});
+
+test('最初の画面の「名前で検索」: 打つと、左の一覧と右の画面設計を絞り込む。欄は作り直さない', async (t) => {
+  const { app, $, $$ } = await boot(t, states().rel);
+  const box = $('#home-search');
+  assert.ok(box.closest('.ui-top'));
+  const type = (v) => { box.value = v; box.dispatchEvent(new app.window.Event('input', { bubbles: true })); };
+  type('支払');
+  assert.equal($('#home-search'), box);
+  assert.deepEqual($$('#home-side .sys-item .nm').map((e) => e.textContent), ['支払管理']);
+  assert.deepEqual($$('#home-cards .card-name').map((e) => e.textContent), ['支払']);
+  type('');
+  assert.ok($$('#home-side .sys-item').length > 3);
+});

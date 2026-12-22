@@ -278,10 +278,10 @@ test('AI: edit_process の after（実行後移動先）と、テーブルの項
   flow = null;
 });
 
-test('スキーマ: to に { back: true }、add_action・update_action に after、props に移動先の欄を書ける。ツールの数は 43 のまま', () => {
+test('スキーマ: to に { back: true }、add_action・update_action に after、props に移動先の欄を書ける。ツールの数は 44 のまま', () => {
   const { TOOLS } = require('../mcp-tools');
   const SC = require('../mcp-schemas');
-  assert.equal(TOOLS.length, 43);
+  assert.equal(TOOLS.length, 44);
   const tool = (n) => TOOLS.find((x) => x.name === n);
   const parse = (n, v) => tool(n).input.safeParse(v).success;
   assert.equal(SC.S.to.safeParse({ back: true }).success, true);
@@ -294,9 +294,9 @@ test('スキーマ: to に { back: true }、add_action・update_action に after
 });
 
 // ── v2.1.0 の再検査の N4・N5 ──
-test('N4: 移動先の欄だけで移る画面設計でも、左の札「画面遷移図」と PDF の画面遷移図のページの副題に「移動先 N つ」と書く（画面遷移図の線と同じ数え方）', async (t) => {
+test('N4: 移動先の欄だけで移る画面設計でも、左のアイコン「画面遷移図」の吹き出しと PDF の画面遷移図のページの副題に「移動先 N つ」と書く（画面遷移図の線と同じ数え方）', async (t) => {
   const { app, api, A, s1, s2, s3, d } = await boot(t);
-  const entry = () => $(app, '[data-action="open-flow"] small').textContent;
+  const entry = () => /（(移動先[^（]*)）$/.exec($(app, '#ed-rail [data-action="open-flow"]').title)[1];
   const flowSub = () => api.exportDocument(d(A), api.store.state, { paper: 'A4', orient: 'landscape', flow: true }).pages.find((h) => /<h2>画面遷移図<\/h2>/.test(h));
   assert.equal(entry(), '移動先なし');
   const b = api.actions.addPart(A, s1, 'button', { x: 32, y: 80 });

@@ -244,12 +244,15 @@ test('ツールバーの編集: 選んでいないときは押せない。番号
 });
 
 // 窓の幅が狭いと、メニューバーの右が切れたため（q73・q74）。jsdom では位置を測れないので、出した組の位置は tools/shoot-app.js で確かめる
-test('ツールバーのたたんだ組: 「編集」「配置」「項目」はいつも 1 つのボタン。押すと組のボタンを下に出し、中のボタンを押したら閉じる', async (t) => {
+test('ツールバーのメニュー: 「画面」「編集」「配置」「項目」はいつも 1 つのボタン。押すと組のボタンを下に出し、中のボタンを押したら閉じる', async (t) => {
   const { app, api, parts, screen } = await bootEditor(t);
   const fold = (k) => $(app, `#toolbar .fold-btn[data-fold="${k}"]`);
   const group = (k) => $(app, `#toolbar .rgroup[data-fold="${k}"]`);
   const isOpen = (k) => group(k).classList.contains('open') && fold(k).getAttribute('aria-expanded') === 'true';
-  assert.deepEqual($$(app, '#toolbar .rgroup > .glabel').map((e) => e.textContent), ['ファイル', '画面', '履歴', '画面の移動', '編集', '配置', '項目', 'モード', '表示']);
+  assert.deepEqual($$(app, '#toolbar [role="group"][aria-label]:not(.fold-pop), #tb-pager').map((e) => e.getAttribute('aria-label')),
+    ['ファイル', '履歴', '画面', '編集', '配置', '項目', 'モード', '表示', '改訂履歴と出力', '画面の移動']);
+  assert.deepEqual($$(app, '#toolbar .rgroup[data-fold="screen"] .fold-pop button').map((b) => [b.dataset.action, b.textContent.trim()]),
+    [['add-screen', '画面を追加する'], ['duplicate-screen', '画面を複製する'], ['delete-screen', '画面を削除する']]);
   assert.match(fold('align').textContent, /配置/);
   assert.match(fold('items').textContent, /項目/);
   // 中のボタンは #toolbar の中に残す（押せる・押せないを、ほかのボタンと同じく決めるため）
@@ -260,8 +263,8 @@ test('ツールバーのたたんだ組: 「編集」「配置」「項目」は
   assert.match(fold('edit').textContent, /編集/);
   assert.deepEqual($$(app, '#toolbar .rgroup[data-fold="edit"] .fold-pop.fold-list button').map((b) => b.id),
     ['tb-copy', 'tb-paste', 'tb-dup', 'tb-del', 'tb-select-all', 'tb-renumber']);
-  assert.equal($(app, '#tb-copy').textContent, '⧉ 選んだものをコピーする');
-  assert.equal($(app, '#toolbar .rgroup[data-fold="align"] .fold-pop.fold-list'), null, '縦に 1 列に並べるのは「編集」の組だけ');
+  assert.equal($(app, '#tb-copy').textContent.trim(), '選んだものをコピーする');
+  assert.equal($$(app, '#toolbar .rgroup.fold .fold-pop:not(.fold-list)').length, 0, 'どのメニューも縦に 1 列に並べる（v2.2.0）');
   assert.ok(!isOpen('align') && !isOpen('items') && !isOpen('edit'));
   assert.equal(fold('align').getAttribute('aria-expanded'), 'false');
 

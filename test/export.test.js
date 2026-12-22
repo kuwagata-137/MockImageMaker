@@ -459,10 +459,9 @@ test('単体で開いたとき: その画面設計の編集の画面がすぐ開
   assert.ok($(app, '#toolbar [data-action="save-html"]'));
   for (const sel of ['[data-action="home"]', '[data-action="import-items"]']) assert.equal($(app, sel), null, `${sel} を出さない`);
   assert.deepEqual($$(app, '[data-action="export"]').map((b) => b.id), ['tb-pdf'], '出力のボタンは［PDF を出力する］だけ（2026-11-16 の q187 案A）');
-  // メニューバーの「揃える」はたたむ。「項目」の組はボタンが「項目を足す」の 1 つだけなので、たたまない（q73・q74）
+  // ツールバーのメニューは、アプリと同じ 4 つ（v2.2.0）。「項目」のメニューは「項目を追加する」だけ（ほかの画面設計がないため）
   assert.ok($(app, '#toolbar .fold-btn[data-fold="align"]'));
-  assert.equal($(app, '#toolbar .fold-btn[data-fold="items"]'), null);
-  assert.ok($(app, '#toolbar [data-action="add-item-menu"]').closest('.rgroup:not(.fold)'));
+  assert.deepEqual($$(app, '#toolbar .rgroup[data-fold="items"] .fold-pop button').map((b) => b.dataset.action), ['add-item-menu']);
   api.runCommand('goHome');
   assert.equal(api.ui.view, 'editor', '一覧へ戻らない');
   api.runCommand('importHtml');
@@ -490,7 +489,7 @@ test('単体で開いたとき: ツールバーの［HTML を保存する］の�
   const pdfBtn = $(app, '#toolbar #tb-pdf');
   assert.ok(pdfBtn, '［PDF を出力する］がある');
   assert.equal($(app, '#toolbar [data-action="save-html"]').nextElementSibling, pdfBtn, '［HTML を保存する］の右');
-  assert.equal(pdfBtn.textContent.replace(/\s+/g, ''), '⇪PDFを出力する');
+  assert.equal(pdfBtn.textContent.replace(/\s+/g, ''), 'PDFを出力する');
   assert.equal($(app, '#sa-bar #tb-pdf'), null, '上のバーには置かない（q187 案A）');
   click(pdfBtn);
   await tick();
@@ -619,7 +618,8 @@ test('単体で開いたとき: つながった項目は「元なし」になら
   assert.equal(model.edges.length, 3, 'ルックアップ（取引先マスタ → 顧客管理・顧客管理 → 受注管理）と取り込み');
   api.runCommand('openMap');
   assert.match($(app, '#db-view .mnode[data-node="d:d4"]').textContent, /項目 1 個・画面 1/);
-  assert.equal($(app, '#screen-list .db-entry[data-action="open-map"] small').textContent, '3 つと関連している');
+  assert.match($(app, '#ed-rail [data-action="open-map"]').title, /3 つと関連している/);
+  assert.equal($(app, '#db-view .view-count').textContent, '3 つと関連している');
 });
 
 test('単体で開いたとき: 「HTML を保存」（Ctrl+S も）で、直した中身を入れた HTML を保存し直す。保存しないまま閉じようとすると止める', async (t) => {

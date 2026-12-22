@@ -135,11 +135,13 @@ module.exports = async function shootDash(browser, env) {
   // 231: アイテム一覧の「一覧画面用」の組（カレンダーはツリーの後ろ）
   await page.evaluate(() => {
     window.__test__.selectPart(null);
+    if (document.querySelector('#pal-panel').hidden) window.__test__.togglePalette(); // 左の［アイテム］（v2.2.0）
     const box = document.querySelector('#side-box');
     const head = [...box.querySelectorAll('.pal-head')].find((h) => h.textContent.includes('一覧画面用'));
     box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
   });
   await shot(page, '231_dash_アイテム一覧の一覧画面用の組');
+  await page.evaluate(() => window.__test__.togglePalette());
   await page.evaluate(() => window.__test__.goHome());
 
   // 232: 「画面を追加する」のウィンドウ（ひな形 14 個。アプリを初めて開いたときの中の大きさ 1280×750 で、ウィンドウの下まで見える）

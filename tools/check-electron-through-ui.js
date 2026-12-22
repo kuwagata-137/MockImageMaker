@@ -46,6 +46,7 @@ async function fitScreen(page) {
 
 async function dropPart(page, type, x, y) {
   const sel = `.pal-btn[data-type="${type}"]`;
+  if (await page.$eval('#pal-panel', (e) => e.hidden)) await page.click('[data-action="toggle-item-list"]'); // 左の［アイテム］（v2.2.0）
   for (let i = 0; i < 8 && !(await page.$(sel)); i++) {
     const closed = await page.$('.pal-head[aria-expanded="false"]:not([data-id="items"])');
     if (!closed) break;

@@ -51,25 +51,41 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .chip.t-salesforce{background:#e8f4fd;border-color:#7cc0f0;color:#0b6fb3}
 .chip.t-claude{background:#f3edff;border-color:#c4a8f5;color:#6d3fc9}
 
-/* ── 最初の画面（画面設計の一覧）─────────────────────── */
-.home-scroll{flex:1;overflow:auto}
-/* 最初の画面の幅の上限。窓の幅 1280（初めて開いたときの大きさ）で、見出しの右の探す欄とボタンが 1 段に収まる幅（q94。2026-10-24） */
-.home{max-width:1280px;margin:0 auto;padding:22px 24px 40px}
-.home.wide{max-width:none}
-.home-head{display:flex;align-items:flex-start;gap:10px}
-.home-head h1{font-size:var(--ui-fs-xxl);line-height:34px;font-weight:700;color:#0f172a;white-space:nowrap}
-/* 見出しの右の、名前で探す欄とボタン。窓が狭いときは、右に寄せたまま折り返す */
-.home-tools{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+/* ── 最初の画面（画面設計の一覧。v2.2.0 の画像 q214 の案B）── 左の濃紺の欄にシステムとアプリの一覧、右に選んだアプリの画面設計とごみ箱 */
+.home-body{flex:1;min-height:0;display:flex}
+.home-side{width:240px;flex:none;display:flex;flex-direction:column;padding:10px;background:var(--ui-dark-2);overflow-y:auto}
+.home-scroll{flex:1;min-width:0;overflow:auto}
+.home{min-height:100%;display:flex;flex-direction:column;padding:18px 20px 14px}
+.home.wide{display:block}
+/* 上の帯の右側（名前で検索・表示の切り替え・追加のボタン）。編集の画面のツールバーのボタン（.ui-btn）を、濃紺の帯に合う色にする */
+.ui-top .brand-ver{color:#cbd5e1}
+.ui-top-r .ui-btn,.home-side .home-help{height:28px;color:var(--ui-on-dark)}
+.ui-top-r .ui-btn:hover:not(:disabled),.home-side .home-help:hover{background:#334155}
+.home-side .home-help.on:not(:disabled){background:#3a465e;color:#fff}
+.ui-top-r .ui-btn.main{margin-left:0;background:var(--ui-primary);color:#fff}
+.ui-top-r .ui-btn.main:hover:not(:disabled){background:#1d4ed8}
+.ui-top .search{width:220px;height:28px;padding:0 8px;color:var(--ui-text-sub)}
+.ui-top .search input{padding:0;font-size:var(--ui-fs-s)}
+/* 表示の切り替えと［追加・取り込み ▾］は白地にする（画像 q214 の案B） */
+.home-seg{display:flex;border-radius:var(--ui-r-m);background:#fff}
+.ui-top .home-seg .ui-btn,.ui-top #home-add .ui-btn{background:#fff;color:#334155}
+.ui-top .home-seg .ui-btn:hover,.ui-top #home-add .ui-btn:hover{background:#eef2f7}
+.ui-top .home-seg .ui-btn.on,.ui-top #home-add .ui-btn[aria-expanded="true"]{background:#e6efff;color:#1d4ed8;font-weight:700}
+.home-add-pop.sys-pop{min-width:330px;z-index:30}
+.home-add-pop small{line-height:1.5;white-space:nowrap}
+.home-add-pop hr{border:none;border-top:1px solid #e2e8f0;margin:4px 0}
+.ui-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap} /* 読み上げ用の見出し（見た目には出さない） */
 .search{display:flex;align-items:center;gap:6px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);background:#fff;padding:0 10px;width:200px}
 .search input{border:none;outline:none;padding:7px 0;width:100%;background:transparent}
 .search:focus-within{border-color:#3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,.25)}
-.home-note{color:#64748b;font-size:var(--ui-fs-s);margin:8px 0 16px}
+.home-note{color:var(--ui-text-sub);font-size:var(--ui-fs-s);line-height:1.7;margin:0 0 14px}
+#home-cards{margin-bottom:24px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
 .empty{color:#64748b;padding:32px 4px;font-size:14px}
 .card{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);overflow:visible}
 .card:hover{border-color:#94a3b8;box-shadow:0 2px 10px rgba(15,23,42,.08)}
 .card-open{display:block;width:100%;border:none;background:none;text-align:left;cursor:pointer;border-radius:var(--ui-r-m)}
-.card-thumb{height:160px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;border-radius:10px 10px 0 0;display:flex;align-items:center;justify-content:center}
+.card-thumb{height:192px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;border-radius:10px 10px 0 0;display:flex;align-items:center;justify-content:center}
 .card-body{padding:12px 16px 14px}
 .card-name{font-size:var(--ui-fs-xl);font-weight:700;color:#0f172a;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:24px}
 .card-meta{display:flex;align-items:center;gap:6px;color:#64748b;font-size:var(--ui-fs-s);margin-bottom:4px}
@@ -80,7 +96,7 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .card-menu button{border:none;background:none;text-align:left;padding:8px 12px;border-radius:var(--ui-r-m);cursor:pointer;font-size:var(--ui-fs-m)}
 .card-menu button:hover{background:#f1f5f9}
 .card-menu button.danger{color:#dc2626}
-.trash{margin-top:28px;border-top:1px solid #e2e8f0;padding-top:14px}
+.trash{margin-top:auto;border-top:1px solid #e2e8f0;padding-top:14px}
 .trash-toggle{border:none;background:none;cursor:pointer;color:#475569;font-size:var(--ui-fs-m);font-weight:600;padding:4px 2px}
 .trash-list{margin-top:10px;background:#fff;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);padding:6px 14px}
 .trash-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f1f5f9}
@@ -90,47 +106,48 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .trash-empty,.trash-note{color:#64748b;font-size:var(--ui-fs-s);padding:8px 0}
 .trash-sub{font-size:var(--ui-fs-s);font-weight:700;color:#334155;margin:10px 0 0}
 .trash-meta{color:#64748b;font-size:var(--ui-fs-s);white-space:nowrap}
-/* システムのまとまり（第 9 段階。画像 q61 の案B）: 左にシステムの名前の一覧、右に選んだまとまりのカード */
-.sys-two{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
-.sys-list{background:#fff;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:8px;position:sticky;top:12px;max-height:calc(100vh - 80px);overflow:auto}
-.sys-list .sys-item{display:flex;width:100%;align-items:center;gap:8px;border:2px solid transparent;border-radius:var(--ui-r-m);padding:9px 10px;background:none;text-align:left;cursor:pointer;font-size:var(--ui-fs-m)}
-.sys-list .sys-item:hover{background:#f1f5f9}
+/* システムのまとまり（第 9 段階。画像 q61 の案B）: 左の濃紺の欄にシステムとアプリの一覧、右に選んだまとまりのカード */
+.sys-list{flex:1 0 auto;color:var(--ui-on-dark)}
+.sys-list .sys-item{display:flex;width:100%;align-items:center;gap:8px;border:2px solid transparent;border-radius:var(--ui-r-m);padding:8px 10px;background:none;text-align:left;cursor:pointer;font-size:var(--ui-fs-m)}
+.sys-list .sys-item:hover{background:#334155}
 .sys-list .sys-item .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sys-list .sys-item small{margin-left:auto;color:#64748b;font-size:var(--ui-fs-s);white-space:nowrap;flex-shrink:0}
-.sys-list .sys-item.on{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700}
-.sys-list .sys-item.drop-on{border-color:#2563eb;background:#dbeafe}
-.sys-list hr{border:none;border-top:1px dashed #cbd5e1;margin:6px 4px}
+.sys-list .sys-item small{margin-left:auto;color:#cbd5e1;font-size:var(--ui-fs-s);font-weight:400;white-space:nowrap;flex-shrink:0}
+.sys-list .sys-item.on,.sys-list .sys-item.on small{background:var(--ui-primary);color:#fff}
+.sys-list .sys-item.on{font-weight:700}
+.sys-list .sys-item.drop-on{border-color:#93c5fd;background:#1e40af}
+.sys-list hr{border:none;border-top:1px dashed #64748b;margin:8px 4px}
+.sys-list button:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+.home-help{align-self:flex-start;margin-top:12px}
 /* システムの見出し（v2.0.0 #v2-2。たたき台 1）: ▾・「システム」の札・名前・アプリ N 件。押すと中のアプリの行を畳む。アプリと（アプリ未登録）の行は字下げする */
-.sys-list .sys-sec{display:flex;width:100%;align-items:center;gap:6px;border:none;border-radius:var(--ui-r-m);padding:8px 6px;background:none;text-align:left;cursor:pointer;font-size:var(--ui-fs-m);font-weight:700;color:#0f172a}
-.sys-list .sys-sec:hover{background:#f1f5f9}
-.sys-list .sys-sec .fold{width:12px;flex-shrink:0;color:#475569;font-size:var(--ui-fs-xs);text-align:center}
+.sys-list .sys-sec{display:flex;width:100%;align-items:center;gap:6px;border:none;border-radius:var(--ui-r-m);padding:8px 6px;background:none;text-align:left;cursor:pointer;font-size:var(--ui-fs-m);font-weight:700;color:#fff}
+.sys-list .sys-sec:hover{background:#334155}
+.sys-list .sys-sec .fold{width:12px;flex-shrink:0;color:#cbd5e1;font-size:var(--ui-fs-xs);text-align:center}
 .sys-list .sys-sec .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sys-list .sys-sec small{margin-left:auto;color:#64748b;font-size:var(--ui-fs-s);font-weight:400;white-space:nowrap;flex-shrink:0}
+.sys-list .sys-sec small{margin-left:auto;color:#cbd5e1;font-size:var(--ui-fs-s);font-weight:400;white-space:nowrap;flex-shrink:0}
 /* 見出しの ▾ と名前のボタン（v2.0.0 #v2-4）。名前を押すとシステムの画面（アプリ相関図）を開く */
 .sys-list .sys-sec button.fold{border:none;background:none;padding:0;cursor:pointer;font-family:inherit}
 .sys-list .sys-sec button.nm{border:none;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
-.sys-list .sys-sec button.nm:hover{color:#1d4ed8;text-decoration:underline}
+.sys-list .sys-sec button.nm:hover{color:#93c5fd;text-decoration:underline}
 .sys-tag{flex-shrink:0;background:#1e3a5f;color:#fff;font-size:var(--ui-fs-xs);font-weight:700;border-radius:var(--ui-r-s);padding:1px 6px;white-space:nowrap}
+.sys-list .sys-tag{border:1px solid #64748b;background:none;color:#cbd5e1;font-weight:400;padding:0 5px}
 .sys-list .sys-sec-box .sys-item{padding-left:26px}
-.sys-list .sys-item.lone .nm{color:#64748b;font-style:italic}
-.sys-list .sys-item.lone.on .nm{color:#1d4ed8}
-.sys-list .sys-none{color:var(--ui-text-weak);font-size:var(--ui-fs-s);padding:4px 10px 8px 28px}
+.sys-list .sys-item.lone .nm{color:#cbd5e1;font-style:italic}
+.sys-list .sys-item.lone.on .nm{color:#fff}
+.sys-list .sys-none{color:#cbd5e1;font-size:var(--ui-fs-s);padding:4px 10px 8px 28px}
 .sys-crumb{font-size:var(--ui-fs-s);color:#64748b;white-space:nowrap}
-.sys-list .sys-new{display:block;width:100%;border:none;background:none;text-align:left;padding:9px 10px;border-radius:var(--ui-r-m);cursor:pointer;color:#2563eb;font-size:var(--ui-fs-m);white-space:nowrap}
-.sys-list .sys-new:hover{background:#eff6ff}
-.sys-block{border:1px solid #cbd5e1;border-radius:var(--ui-r-l);background:#fff;padding:14px 16px 16px;min-width:0}
-.sys-block.lone{background:#f8fafc;border-style:dashed}
-.sys-block.drop-on{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.3);background:#eff6ff}
+.sys-block{border-radius:var(--ui-r-m);min-width:0}
+.sys-block.drop-on{box-shadow:0 0 0 3px rgba(37,99,235,.6);background:#eff6ff}
 .sys-block .empty{padding:20px 4px}
-.sys-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.sys-head h2{font-size:var(--ui-fs-xl);color:#0f172a;min-width:0;overflow-wrap:anywhere}
+.sys-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.sys-head>*{flex:none}
+.sys-head>.spacer{flex:1 1 0}
+.sys-head h2{flex:0 1 auto;font-size:var(--ui-fs-xl);color:#0f172a;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sys-head .meta{font-size:var(--ui-fs-s);color:#64748b;white-space:nowrap}
 .sys-desc{font-size:var(--ui-fs-s);color:#475569;margin:-6px 0 12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .sys-pop-wrap{position:relative;display:inline-flex}
 .card.shared{border:2px solid #15803d}
 .share-tag{display:inline-block;border:1px solid #86efac;background:#f0fdf4;color:#166534;font-size:var(--ui-fs-s);border-radius:var(--ui-r-m);padding:1px 7px;margin:0 0 4px;cursor:pointer;white-space:nowrap}
 .share-tag:hover{background:#dcfce7}
-.sys-temp .home-head h1{white-space:normal;min-width:0;overflow-wrap:anywhere}
 
 /* 縮小画像（画面を同じ HTML で描いて縮める）。contain:strict は、縮める前の画面の幅（1280 など）を箱の外の幅に数えさせないため
    （数えると、画面遷移図のページのある PDF で、印刷が全部のページを約 0.66 倍に縮めていた。v2.1.0 の受入修正。overflow:hidden だけでは防げない） */
@@ -189,27 +206,12 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 .glabel{text-align:center;font-size:var(--ui-fs-xs);color:#64748b;padding:3px 2px 4px;white-space:nowrap}
 .stack{display:flex;flex-direction:column;gap:2px;align-items:stretch}
 .stack .tbtn{display:flex;align-items:center;gap:5px;text-align:left}
-.bigbtn{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:56px;padding:5px 7px 4px;border-radius:var(--ui-r-s);border:1px solid transparent;background:transparent;color:#334155;font-size:var(--ui-fs-xs);line-height:1.25;cursor:pointer}
-.bigbtn .ico{font-size:var(--ui-fs-xxl);line-height:1}
-.bigbtn:hover{background:#e2e8f0;color:#0f172a}
-.bigbtn.on{background:#2563eb;color:#fff;border-color:#3b82f6}
 .tbtn{background:transparent;border:1px solid transparent;color:#334155;padding:5px 10px;border-radius:var(--ui-r-s);cursor:pointer;font-size:var(--ui-fs-s);white-space:nowrap}
 .tbtn:hover{background:#e2e8f0;color:#0f172a}
 .tbtn:disabled{opacity:.4;cursor:default;background:transparent}
-/* 画面の移動（v1.04 の q165。番号の欄と「/ 全部の数」を横に、▲ ▼ を縦に積む） */
-.pager{display:flex;align-items:center;gap:4px;padding:0 2px;align-self:center}
-.pager-no{width:28px;height:20px;box-sizing:border-box;text-align:center;border:1px solid #94a3b8;border-radius:var(--ui-r-s);font-size:var(--ui-fs-s);padding:0;color:#0f172a;background:#fff}
-.pager-no:disabled{background:#f1f5f9;color:#94a3b8;border-color:#cbd5e1}
-.pager-total{font-size:var(--ui-fs-s);color:#475569;white-space:nowrap}
-.pager-step{display:flex;flex-direction:column;gap:2px}
-.pager-step .tbtn{width:22px;height:17px;padding:0;font-size:var(--ui-fs-xs);line-height:1;border-color:#cbd5e1}
 .tbtn.on{background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe}
-.bigbtn:disabled{opacity:.4;cursor:default}
 .zoom-label{min-width:52px;color:#475569;align-self:center}
 /* たたんだ組（q73・q74）: 組を 1 つのボタンにし、押すと組のボタンを下に出す。出す位置は placeFoldPop が決める */
-.fold-caret{font-size:var(--ui-fs-xs);color:#475569;margin-top:1px}
-.fold-btn.open{background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe}
-.fold-btn.open .fold-caret{color:#1d4ed8}
 .fold-pop{display:none;position:fixed;z-index:30;background:#fff;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);box-shadow:0 8px 24px rgba(15,23,42,.18);padding:6px 6px 0}
 .rgroup.open>.fold-pop{display:flex;flex-direction:column}
 .fold-pop>.glabel{border-top:1px solid #e2e8f0;margin-top:4px}
@@ -220,7 +222,6 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 #toolbar.fold-open{z-index:25}
 
 .editor-body{flex:1;min-height:0;display:flex}
-.screen-list{width:192px;flex-shrink:0;background:#fff;border-right:1px solid #e2e8f0;overflow-y:auto;padding:12px 12px 20px}
 .panel-title{font-size:var(--ui-fs-s);font-weight:700;color:#334155;margin-bottom:10px;word-break:auto-phrase} /* 文節で折り返す（見直し⑥-7） */
 .sl-item{display:block;width:100%;border:none;background:none;text-align:left;cursor:pointer;margin-bottom:12px;padding:0}
 .sl-thumb{display:flex;justify-content:center;padding:6px;border:2px solid transparent;border-radius:var(--ui-r-m);background:#f8fafc}
@@ -259,15 +260,6 @@ body.screen-sorting .sl-item.dragging{opacity:.4}
 .tpl-grid.sys-kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sys-blank-th{width:150px;height:80px;box-sizing:border-box;border:2px dashed #cbd5e1;border-radius:var(--ui-r-s);display:flex;align-items:center;justify-content:center;color:var(--ui-text-weak);font-size:var(--ui-fs-s)}
 .tpl-dup{margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:10px;font-size:var(--ui-fs-m);color:#475569}
-/* 左の一覧のいちばん上の「データベースの項目」（画像 q19 の案A） */
-.db-entry{display:flex;align-items:center;gap:8px;width:100%;border:2px solid #e2e8f0;border-radius:var(--ui-r-m);padding:8px 10px;margin-bottom:8px;background:#f8fafc;cursor:pointer;text-align:left}
-.db-entry:hover{background:#eef2f7}
-.db-entry .ic{font-size:18px;color:#1d3f6e;line-height:1}
-.db-entry b{display:block;font-size:var(--ui-fs-s);color:#0f172a}
-.db-entry small{display:block;color:#64748b;font-size:var(--ui-fs-xs)}
-.db-entry.active{border-color:#2563eb;background:#eff6ff}
-.db-entry.active b{color:#1d4ed8}
-.sl-sep{border-top:1px solid #e2e8f0;margin:6px 0 10px}
 
 .canvas-area{flex:1;min-width:0;position:relative;background:#e2e8f0}
 #canvas-wrap{position:absolute;inset:0;overflow:auto}
@@ -275,7 +267,6 @@ body.screen-sorting .sl-item.dragging{opacity:.4}
 #canvas-wrap.grabbing{cursor:grabbing}
 #zoom-spacer{position:absolute;left:0;top:0;pointer-events:none}
 #stage{position:absolute;left:0;top:0;padding:48px;transform-origin:0 0}
-.zoom-badge{position:absolute;right:16px;bottom:14px;background:#fff;border:1px solid #cbd5e1;border-radius:999px;padding:2px 12px;font-size:var(--ui-fs-s);color:#475569;pointer-events:none}
 
 /* 画面（描いた業務アプリの画面）。中身は HTML の要素で描く */
 .screen-frame{position:relative}
@@ -960,6 +951,114 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .check .nb{white-space:nowrap}
 .check small.sub{display:block;color:#64748b;font-size:var(--ui-fs-xs);font-weight:400}
 
+/* ── 編集の画面の枠（v2.2.0。画像 q217・q216）── 上の帯・ツールバー・左のアイコンの列・アイテム一覧・下の縮小画像の横並び・右のパネル。
+   色は :root の --ui-*。アプリ・システム・業務フロー図の画面が使う .brandbar・#toolbar・.screen-list・.side-panel は変えず、ui- のクラスで上書きする */
+.brandbar.ui-top{height:36px;min-height:36px;padding:0 12px 0 14px;gap:12px;background:var(--ui-dark);border:none;color:var(--ui-on-dark)}
+.ui-top-l,.ui-top-r{display:flex;align-items:center;gap:10px;min-width:0}
+.ui-top-l{flex:1 1 0}
+.ui-top-r{flex:1 0 auto}
+.ui-top .brand{display:flex;align-items:center;gap:8px;color:#fff;white-space:nowrap;flex:none}
+.ui-top .brand-design{color:#cbd5e1;min-width:0}
+.ui-top .brand-design b{color:#fff}
+.ui-top .ais-toggle{height:26px;padding:0 11px;position:relative}
+.ui-top .ais-toggle.new::after{content:'';position:absolute;right:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#f59e0b;border:2px solid var(--ui-dark)}
+#toolbar.ui-bar{height:44px;padding:0 10px;align-items:center;background:var(--ui-panel);border-bottom:1px solid var(--ui-line);box-shadow:none;overflow-y:hidden;scrollbar-width:thin}
+.ui-group{display:flex;align-items:center;flex:none}
+.ui-bar .rgroup{display:block;padding:0;margin:0;border:none}
+.ui-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 8px;border:none;border-radius:var(--ui-r-m);background:none;font-size:var(--ui-fs-s);color:#334155;white-space:nowrap;cursor:pointer;flex:none}
+.ui-btn:hover:not(:disabled){background:#eef2f7}
+.ui-btn:disabled{opacity:.4;cursor:default}
+.ui-btn.on:not(:disabled),.ui-btn.open:not(:disabled){background:#e6efff;color:#1d4ed8;font-weight:700}
+.ui-btn.main{margin-left:4px;padding:0 12px;background:var(--ui-primary);color:#fff;font-weight:700}
+.ui-btn.main:hover:not(:disabled){background:#1d4ed8}
+.ui-btn .cv{margin:0 -4px 0 -3px;opacity:.7}
+.ui-btn.zoom-label{min-width:44px;justify-content:center;padding:0 4px;color:#334155}
+.ui-sep{width:1px;height:20px;margin:0 3px;background:var(--ui-line);flex:none}
+.ui-btn:focus-visible,.ui-rail button:focus-visible,.side-tab:focus-visible,.sl-item:focus-visible,.pager button:focus-visible,.pal-pin:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+.ui-bar .fold-list .tbtn{padding:7px 16px 7px 8px;font-size:var(--ui-fs-m);border-radius:var(--ui-r-m)}
+.ui-bar .fold-pop{padding:4px}
+.ui-bar .fold-list .fl-ico{display:flex;align-items:center;justify-content:center;color:var(--ui-text-sub)}
+/* 左のアイコンの列（件数は吹き出しと、開いた画面の見出しに書く） */
+.ui-rail{width:68px;flex:none;display:flex;flex-direction:column;gap:4px;padding:6px 3px;background:var(--ui-dark);overflow-y:auto;scrollbar-width:none}
+.ui-rail button{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;padding:8px 0;border:none;border-radius:var(--ui-r-m);background:none;color:var(--ui-on-dark);font-size:var(--ui-fs-xs);line-height:1.25;text-align:center;white-space:nowrap;cursor:pointer}
+.ui-rail button:hover:not(:disabled){background:#2b3750}
+.ui-rail button.act{background:#2b3750;color:#fff}
+.ui-rail button.active,.ui-rail button.active:hover{background:var(--ui-primary);color:#fff;font-weight:700}
+.ui-rail button:disabled{opacity:.4;cursor:default}
+.ui-rail hr{border:none;border-top:1px solid #3a465e;margin:2px 6px;flex:none}
+.ui-mid{flex:1;min-width:0;display:flex;flex-direction:column}
+.ui-mid-row{flex:1;min-height:0;display:flex;position:relative}
+.ui-mid .canvas-area{background:var(--ui-bg)}
+/* アイテム一覧: 画面設計の上に重ねる。ピンで固定すると横に並べる。アイテムをドラッグしている間（away）は隠す */
+.pal-panel{position:absolute;left:0;top:0;bottom:0;z-index:20;width:236px;display:flex;flex-direction:column;background:var(--ui-panel);box-shadow:6px 0 20px rgba(15,23,42,.25)}
+.pal-panel.pinned{position:static;flex:none;border-right:1px solid var(--ui-line);box-shadow:none}
+.pal-panel.away{display:none}
+.pal-top{height:40px;flex:none;display:flex;align-items:center;gap:7px;padding:0 6px 0 14px;border-bottom:1px solid var(--ui-line);font-size:var(--ui-fs-m);font-weight:700;color:#0f172a;white-space:nowrap}
+.pal-top small{font-size:var(--ui-fs-xs);font-weight:400;color:var(--ui-text-weak)}
+.pal-pin{margin-left:auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:none;border-radius:var(--ui-r-m);background:none;color:var(--ui-text-weak);cursor:pointer}
+.pal-pin:hover{background:#eef2f7}
+.pal-pin.on{background:#e6efff;color:#1d4ed8}
+.pal-panel .side-box{flex:1;min-height:0;max-height:none;border-bottom:none;padding:6px 12px 14px}
+.pal-panel .pal-group{border:none;border-top:1px solid #e5e7eb;border-radius:0;margin:0}
+.pal-panel .pal-group:first-child{border-top:none}
+.pal-panel .pal-head,.pal-panel .pal-group.items .pal-head{height:32px;padding:0 4px;background:none;color:var(--ui-text)}
+.pal-panel .pal-head:hover{background:#f1f5f9}
+.pal-panel .pal-grid{padding:2px 0 8px}
+.pal-panel .pal-btn{height:52px;gap:4px;background:#fff;color:var(--ui-text)}
+.pal-panel .pal-btn i,.pal-panel .pal-item i{display:flex;justify-content:center;color:var(--ui-text-sub)}
+.pal-panel .pal-btn:hover{background:#eff6ff}
+.pal-panel .pal-items{padding:2px 0 8px}
+.pal-panel .pal-group.items{border:none}
+.pal-panel .pal-item{height:28px;padding:0 8px;border-color:#e5e7eb}
+.pal-panel .pal-item.placed{opacity:1;background:#f8fafc}
+.pal-panel .pal-item.placed>*{color:var(--ui-text-weak)}
+/* 下の縮小画像の横並びと、右端の画面の番号の欄（q165） */
+.ui-strip{height:72px;flex:none;display:flex;background:var(--ui-dark-2);color:var(--ui-on-dark)}
+.ui-shots{flex:1;min-width:0;display:flex;align-items:flex-start;gap:8px;padding:5px 12px 0;overflow:auto hidden}
+.ui-shots::-webkit-scrollbar{height:6px}
+.ui-shots::-webkit-scrollbar-thumb{background:#64748b;border-radius:3px}
+.ui-shots .sl-wrap{flex:none;width:88px;padding:0}
+.ui-shots .sl-item{margin:0}
+.ui-shots .sl-thumb{width:68px;height:44px;margin:0 auto;padding:0;align-items:center;border-radius:var(--ui-r-s);background:none}
+.ui-shots .sl-item:hover .sl-thumb{background:none;border-color:#64748b}
+.ui-shots .sl-item.active .sl-thumb{border-color:#60a5fa}
+.ui-shots .sl-name{margin-top:2px;line-height:15px;text-align:center;color:#cbd5e1}
+.ui-shots .sl-item.active .sl-name{color:#fff;font-weight:700}
+.ui-shots .sl-more{right:9px;top:-1px;width:24px;height:18px;font-size:var(--ui-fs-m)}
+.ui-shots .sl-wrap.drop-before::before,.ui-shots .sl-wrap.drop-after::after{right:auto;top:0;bottom:0;width:3px;height:auto;background:#60a5fa}
+.ui-shots .sl-wrap.drop-before::before{left:-6px}
+.ui-shots .sl-wrap.drop-after::after{left:auto;right:-6px;bottom:0}
+.ui-shots .sl-add{flex:none;width:92px;height:50px;margin:4px 4px 0;padding:0 6px;border-color:#7f8da5;background:none;color:var(--ui-on-dark);font-size:var(--ui-fs-s);font-weight:400;line-height:1.35}
+.ui-shots .sl-add:hover{background:#334155}
+.pager{display:flex;align-items:center;gap:4px;flex:none;padding:0 10px;font-size:var(--ui-fs-s)}
+.pager button{display:flex;align-items:center;justify-content:center;width:26px;height:28px;border:none;border-radius:var(--ui-r-s);background:none;color:var(--ui-on-dark);cursor:pointer}
+.pager button:hover:not(:disabled){background:#334155}
+.pager button:disabled{opacity:.4;cursor:default}
+.pager-no{width:32px;height:26px;padding:0;border:1px solid #7f8da5;border-radius:var(--ui-r-s);background:none;color:#fff;font-size:var(--ui-fs-s);text-align:center}
+.pager-no:focus{outline:none;border-color:#60a5fa;background:#172033}
+.pager-no:disabled{opacity:.4}
+.pager-total{white-space:nowrap}
+/* 右のパネル: ［設定］と［AI に指示する］の切り替え。左の境界をドラッグすると、320〜400 で幅を変える */
+.side-panel.ui-side{position:relative;border-left:1px solid var(--ui-line)}
+.side-grip{position:absolute;left:-4px;top:0;bottom:0;z-index:21;width:7px;cursor:ew-resize}
+.side-grip:hover,.side-grip:focus-visible,body.side-sizing .side-grip{background:rgba(37,99,235,.45);outline:none}
+body.side-sizing,body.side-sizing *{cursor:ew-resize!important}
+.side-tabs{height:40px;flex:none;display:flex;border-bottom:1px solid var(--ui-line);background:var(--ui-panel)}
+.side-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border:solid transparent;border-width:3px 0;background:none;font-size:var(--ui-fs-m);color:var(--ui-text-sub);white-space:nowrap}
+button.side-tab{cursor:pointer}
+button.side-tab:hover{background:#f8fafc}
+.side-tab.on{font-weight:700;color:#1d4ed8;border-bottom-color:var(--ui-primary)}
+.side-tab.ai.on{color:#6d28d9;border-bottom-color:var(--ui-ai)}
+.side-tab.lone{flex:none;padding:0 16px;border-bottom-color:transparent;color:#0f172a;font-weight:700}
+.side-new{background:#f59e0b;color:#fff;font-size:var(--ui-fs-xs);line-height:16px;font-weight:700;border-radius:999px;padding:0 6px}
+.view-count{font-size:var(--ui-fs-s);color:var(--ui-text-sub)}
+/* Windows の「コントラスト テーマ」を使っている時は、色が置き換わって選んだ印が見えなくなるので、選択の色で示す */
+@media (forced-colors:active){
+  .ui-rail button.active,.ui-rail button.act,.ui-btn.on,.ui-btn.open,.pal-pin.on,button.side-tab.on{forced-color-adjust:none;background:Highlight;color:HighlightText}
+  .side-tab,.ui-shots .sl-thumb{border-color:Canvas}
+  .ui-shots .sl-item.active .sl-thumb{border-color:Highlight}
+}
+
 /* ── データベースの項目の一覧表（真ん中。画像 q19）── */
 .db-view{position:absolute;inset:0;overflow:auto;padding:22px 26px 40px}
 .itable{background:#fff;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:16px 18px 18px;max-width:1240px;position:relative}
@@ -1117,29 +1216,48 @@ body.map-dragging .swim-over{display:none}
 .pa-card .field{margin-bottom:6px}
 .pa-card .field input{font-size:var(--ui-fs-s);padding:4px 6px}
 .pa-card .field>span{font-size:var(--ui-fs-xs)}
-/* ── システムの画面（第 9 段階。画像 q62 の案A・q64 の案A・q65）── 編集の画面と同じ形: 上にメニューバー、左に入口 4 つと画面設計のカード、
-   真ん中に押した入口の中身、右に案内。左の欄（.screen-list）と右の欄（.side-panel）の幅は編集の画面と同じ */
+/* ── アプリ・システム・業務フロー図の画面（第 9 段階。v2.2.0 で画像 q218 の形にした）── 編集の画面と同じ枠（.ui-top・.ui-bar・.ui-rail・.ui-strip・.ui-side）を使い、
+   左のアイコンの列に入口、真ん中に押した入口の中身、下の横並びに画面設計・アプリ・リンク先、右に設定を置く */
 .brand-design small{font-size:var(--ui-fs-xs);color:var(--ui-text-weak);margin-left:2px}
-.sys-entry>span:last-child{min-width:0}
-.sys-entry small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sys-dwrap{padding-bottom:8px}
-.sys-dwrap.drop-before::before{top:-5px}
-.sys-dwrap.drop-after::after{bottom:2px}
-.sys-dcard{display:block;width:100%;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);background:#fff;padding:6px;text-align:left;cursor:pointer}
-.sys-dcard:hover{border-color:#94a3b8;box-shadow:0 2px 8px rgba(15,23,42,.08)}
-.sys-dcard.shared{border:2px solid #15803d;padding:5px}
-.sys-dthumb{display:flex;justify-content:center;background:#f8fafc;border-radius:var(--ui-r-s)}
-.sys-dcard b{display:block;margin-top:5px;font-size:var(--ui-fs-s);color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sys-dcard .share-tag{margin:4px 0 0}
+/* 上の帯の名前: 長い時は名前だけを省略表示にし、「（アプリ）」などの種類は残す */
+#sys-title{display:flex;align-items:baseline;min-width:0;white-space:nowrap}
+#sys-title b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sys-title small{flex:none;color:var(--ui-on-dark)}
+#sys-side-panel{width:320px}
+#sys-view{padding:12px}
+/* 工程を並べる図: 中央の欄の残りの高さいっぱいに表示する。ウィンドウが低い時は、図を 260 より低くせず、中央の欄をスクロールする */
+.itable.swim-fig{min-height:100%;height:100%;display:flex;flex-direction:column;padding:10px 12px 12px}
+.swim-fig>*{flex:none}
+.swim-fig .itable-head{flex-wrap:nowrap;margin-bottom:6px}
+.swim-fig .itable-head>*{flex:none}
+.swim-fig .itable-head h3{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.swim-fig .fig-help{margin-left:auto}
+.swim-fig .map-head{margin-bottom:6px}
+.swim-fig .sys-swim{flex:1 1 0;min-height:260px}
+/* ツールバーのメニューのキーの表示（右端にそろえる） */
+.fold-list .tbtn kbd{margin-left:auto;padding-left:20px;font-family:inherit;color:var(--ui-text-weak)}
+/* 下の横並び（件数・カード・追加のボタン） */
+.sys-strip{align-items:center;padding-top:0}
+.sys-strip .sys-dhead{flex:none;font-size:var(--ui-fs-s);line-height:1.5;color:#cbd5e1;white-space:nowrap}
+.sys-strip .sl-wrap{width:auto}
+.sys-dcard,.sys-strip .rel-app{height:56px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);background:#fff;color:#0f172a;text-align:left;cursor:pointer}
+.sys-dcard{display:flex;align-items:center;gap:8px;padding:4px 32px 4px 5px}
+.sys-dcard:hover,.sys-strip .rel-app:hover{border-color:#60a5fa;box-shadow:0 0 0 1px #60a5fa}
+.sys-dcard .thumb{flex:none;border:1px solid #e2e8f0}
+.sys-dcard.shared{border:2px solid #22c55e;padding:3px 31px 3px 4px}
+.sys-dname{display:block;min-width:0;max-width:150px}
+.sys-dcard b{display:block;font-size:var(--ui-fs-s);color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sys-dcard .share-tag{display:block;margin:1px 0 0;padding:0;border:none;background:none;color:#15803d;font-size:var(--ui-fs-xs);font-weight:400;line-height:1.25;white-space:nowrap}
+.sys-strip .sys-dwrap .sl-more{display:flex;align-items:center;justify-content:center;right:4px;top:50%;width:26px;height:28px;margin-top:-14px;border:none;opacity:1}
+.sys-strip .sl-add{width:auto;height:56px;margin:0;padding:0 14px}
+.sys-strip .sys-dcard:focus-visible,.sys-strip .rel-app:focus-visible,.sys-strip .sl-add:focus-visible{outline:2px solid #60a5fa;outline-offset:1px}
 body.screen-sorting .sys-dcard.dragging{opacity:.4}
-.sys-dempty{color:#64748b;font-size:var(--ui-fs-s);line-height:1.6;margin-bottom:8px}
-.sys-add{width:100%;justify-content:center}
+.sys-dempty{flex:none;color:#cbd5e1;font-size:var(--ui-fs-s);white-space:nowrap}
 .pop-menu.sys-pop.sys-fixed{position:fixed;right:auto;z-index:30}
 .sys-empty{color:#64748b;font-size:var(--ui-fs-m);line-height:1.7;margin:6px 0 12px}
 .sys-sum{margin-top:2px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:var(--ui-fs-s);color:#475569}
-/* システムの画面（v2.0.0 #v2-4。たたき台 2）: 左の一覧のアプリの行（押すとアプリの画面を開く）・概要の名前・リンク先を開くボタン */
-.rel-app{display:block;width:100%;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);background:#fff;padding:7px 10px;margin-bottom:6px;text-align:left;cursor:pointer}
-.rel-app:hover{border-color:#94a3b8;box-shadow:0 2px 8px rgba(15,23,42,.08)}
+/* システムの画面（v2.0.0 #v2-4。たたき台 2）: 下の横並びのアプリ（押すとアプリの画面を開く）・概要の名前・リンク先を開くボタン */
+.rel-app{flex:none;min-width:130px;max-width:230px;padding:0 12px}
 .rel-app b{display:block;font-size:var(--ui-fs-s);color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rel-app small{display:block;color:#64748b;font-size:var(--ui-fs-xs)}
 .rel-name{margin:2px 0 0;font-size:var(--ui-fs-l);font-weight:700;color:#0f172a}
@@ -1148,7 +1266,7 @@ body.screen-sorting .sys-dcard.dragging{opacity:.4}
    取り込み直しの数の表・編集の画面の「業務フロー図の工程」の行 */
 .sys-tag.biz{background:#15803d}
 .sys-list .sys-sec-box.biz .sys-sec .nm{font-weight:700}
-.biz-link small{white-space:normal;line-height:1.4}
+.rel-app small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .biz-ref .sw-btns{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
 .btn.wk-start{color:#1d4ed8}
 .biz-src{border-top:1px solid #e2e8f0;padding:8px 0 10px}
@@ -1170,7 +1288,6 @@ body.screen-sorting .sys-dcard.dragging{opacity:.4}
 .sys-role .sys-lanew input{width:62px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m)}
 .sys-role input::placeholder{color:var(--ui-text-weak)}
 .sys-role .cnt{width:66px;flex-shrink:0;text-align:right;font-size:var(--ui-fs-s);color:#64748b;white-space:nowrap}
-.sys-swim{max-height:max(240px,calc(100vh - 300px))}
 .swim-zoom{position:relative;overflow:hidden}
 .map-zoom{position:relative;overflow:hidden}
 #db-view.hand .map-canvas,#home-map.hand{cursor:grab}
@@ -1416,14 +1533,9 @@ body.swim-dragging .swim-over{display:none}
 .sa-state{font-size:var(--ui-fs-s);color:#166534;white-space:nowrap}
 .sa-state.dirty{color:#b45309;font-weight:700}
 /* 改訂履歴（第 6 段階。画像 q40c・q41・q42・q44） */
-.rv-split{display:flex;flex-direction:column;align-items:stretch;border-radius:var(--ui-r-s)}
-.rv-split .rv-main{border-bottom-left-radius:0;border-bottom-right-radius:0;padding-bottom:2px}
-.rv-arrow{height:15px;padding:0;border:1px solid transparent;border-top-color:#e2e8f0;background:transparent;color:#475569;font-size:var(--ui-fs-xs);line-height:1;cursor:pointer;border-radius:0 0 5px 5px}
-.rv-split:hover{outline:1px solid #cbd5e1}
-.rv-arrow:hover,.rv-arrow.open{background:#dbeafe;color:#1d4ed8}
-.rv-arrow:disabled{opacity:.4;cursor:default;background:transparent}
-.pop-menu.rv-menu{position:fixed;min-width:260px}
+.pop-menu.rv-menu{position:fixed;z-index:30;min-width:260px}
 .pop-menu.rv-menu button{flex-direction:column;align-items:flex-start;gap:1px}
+.pop-menu.rv-menu button i{color:var(--ui-text-sub)}
 .pop-menu.rv-menu b{font-size:var(--ui-fs-m);color:#0f172a;display:flex;gap:8px;align-items:center}
 .pop-menu.rv-menu small{font-size:var(--ui-fs-xs);color:#64748b;padding-left:26px}
 .pop-menu button:disabled{opacity:.45;cursor:default;background:none}
@@ -1494,16 +1606,12 @@ body.swim-dragging .swim-over{display:none}
 .aic-muted{color:#64748b}
 .aic-fix{margin-top:8px;font-size:var(--ui-fs-s);color:#7c2d12;background:#fff7ed;border:1px solid #fdba74;border-radius:var(--ui-r-m);padding:8px 12px;line-height:1.65}
 .aic-fix ul{margin:4px 0 0;padding-left:18px}
-/* AI サイドバー（v2.0.0 #v2-6。編集の画面の右端の「AI に指示する」欄。見本はたたき台 4）。見出し・送信のボタン・開くボタンは AI の紫 */
+/* AI サイドバー（v2.0.0 #v2-6。v2.2.0 で、右のパネルの［AI に指示する］のタブに入れた）。送信のボタン・開くボタンは AI の紫 */
 .ais-toggle{display:inline-flex;align-items:center;gap:5px;border:1px solid #c4b5fd;background:#fff;color:#5b21b6;border-radius:var(--ui-r-m);padding:3px 10px;font-size:var(--ui-fs-s);font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit}
 .ais-toggle:hover{background:#f5f3ff}
 .ais-toggle.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .ais-toggle .ic{font-size:13px}
-.ais{width:288px;flex-shrink:0;display:flex;flex-direction:column;min-height:0;background:#fcfaff;border-left:1px solid #ddd6fe}
-.ais-head{flex:none;display:flex;align-items:center;gap:8px;background:#7c3aed;color:#fff;padding:8px 8px 8px 14px;font-size:var(--ui-fs-m);font-weight:700}
-.ais-title{flex:1}
-.ais-x{border:none;background:none;color:#fff;font-size:var(--ui-fs-l);cursor:pointer;padding:2px 6px;border-radius:var(--ui-r-s);font-family:inherit}
-.ais-x:hover{background:rgba(255,255,255,.2)}
+.ais{flex:1;display:flex;flex-direction:column;min-height:0;background:#fcfaff}
 .ais-state{flex:none;padding:10px 12px;border-bottom:1px solid #ede9fe}
 .ais-chip{cursor:default}
 .ais-chip.wait .dot{background:#a78bfa}
@@ -1748,9 +1856,6 @@ body.file-over .home-scroll{outline:3px dashed #2563eb;outline-offset:-10px;back
 .wk-pick{display:flex;align-items:baseline;gap:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);cursor:pointer}
 .wk-pick small{margin-left:auto;padding-left:12px;color:#64748b;white-space:nowrap}
 /* ツールバーの［▶ 操作確認］の絵は青 */
-.bigbtn.wk-start{min-width:44px}
-.bigbtn.wk-start .ico{color:#2563eb}
-.bigbtn.wk-start:disabled .ico{color:inherit}
 /* ホーム画面（v2.1.0）。操作確認モードで描くシステムの入口の画面（kintone のポータルとスペース・Salesforce のホームとアプリケーションランチャー・ほかのシステムの簡単なホーム）。
    ロゴ・アイコン・字は写さない（帯は今の Salesforce・kintone の帯と同じ形。カードの中の見本は灰色の線と空の図で描く） */
 .wkh{display:flex;flex-direction:column}
@@ -2099,7 +2204,7 @@ body.xp-doc .pg+.pg{break-before:page}
 //   9. 命令（runCommand）    … ボタン・キー・アプリのメニューからの命令を 1 か所で受ける
 //  10. AI の窓口            … AI（Claude Code など）の頼みを受けて実行する（第 7 段階。AI設計基盤_設計書.md の 8・9 章）
 //  10-2. CRM の見本         … 「＋ 新しいシステム」で選ぶ CRM の見本のシステムを組む（第 17 段階。AI の窓口の中身を使い回す）
-//  10-3. AI サイドバー      … 編集の画面の右端の「AI に指示する」欄。main が使う人の Claude Code を起動する（v2.0.0 #v2-6）
+//  10-3. AI サイドバー      … 編集の画面の右のパネルの「AI に指示する」欄。main が使う人の Claude Code を起動する（v2.0.0 #v2-6）
 //  11. 起動
 //  12. テスト用の窓口（window.__test__。テストのときだけ埋まる）
 // 手本: 保存と元に戻すと一覧の画面は CheckListMaker の index.html、
@@ -9197,11 +9302,42 @@ const UI_ICONS = {
   pin: 'M9 3h6l-1 6 3 4H7l3-4zM12 13v8', caret: 'M7 10l5 5 5-5', prev: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18',
   saved: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.5 12l2.5 2.5 4.5-5', ai: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z',
   logo: 'M3 4h18v14H3zM3 8h18M7 12h5M7 15h8',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1', paste: 'M6 5h12v16H6zM9 3h6v4H9zM9 12h6M9 16h4', duplicate: 'M9 9h11v11H9zM5 15H4V4h11v1M14.5 12v5M12 14.5h5',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6', selectAll: 'M4 7V4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M9 9h6v6H9z',
+  number: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 9l2.5-1.5v9', import: 'M12 3v12M7 10l5 5 5-5M4 14v6h16v-6', save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-6h10v6',
+  // アプリ・システム・業務フロー図の画面（段階 5。画像 q218）
+  connect: 'M3 9h6v6H3zM17 9h4v6h-4zM9 12h7M13 9l3 3-3 3', orient: 'M3 4h18v16H3zM3 9.3h18M3 14.7h18M8 12h7M13 10.5l2 1.5-2 1.5', vertical: 'M3 4h18v16H3zM9 4v16M15 4v16M12 7v9M10.5 14l1.5 2 1.5-2',
+  arrange: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', space: 'M3 12h2M7.5 12h2M12 12h2M16.5 12h2M12 9V3M9.5 5.5L12 3l2.5 2.5M12 15v6M9.5 18.5L12 21l2.5-2.5',
+  updown: 'M12 3v18M8.5 6.5L12 3l3.5 3.5M8.5 17.5L12 21l3.5-3.5', leftright: 'M3 12h18M6.5 8.5L3 12l3.5 3.5M17.5 8.5L21 12l-3.5 3.5',
+  group: 'M3 5h18v14H3zM6.5 9h4v6h-4zM13.5 9h4v6h-4z', ungroup: 'M3 5h8v6H3zM13 13h8v6h-8zM14 5l4 4M18 5l-4 4', frame: 'M3 5h18v14H3zM3 9h18',
+  roles: 'M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 20c0-4 2.5-6 6-6s6 2 6 6M16 5.5a2.7 2.7 0 0 1 0 5.3M17.5 14.3c2.3.6 3.5 2.5 3.5 5.7', lanes: 'M3 4h18v16H3zM3 9.3h18M3 14.7h18M7 4v16',
+  overview: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h6', clip: 'M19 11l-8 8a4.5 4.5 0 0 1-6.4-6.4l8.500-8.500a3 3 0 0 1 4.3 4.3l-8.400 8.400a1.5 1.5 0 0 1-2.200-2.200L14 8',
+  note: 'M6 3h13v18H6zM10 3v18M13 8h3M13 12h3M3.5 7h4M3.5 12h4M3.5 17h4', diamond: 'M12 3l9 9-9 9-9-9z', dots: 'M5 12h.1M12 12h.1M19 12h.1',
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .8-1 1.7M12 16.5v.3',
+};
+// アイテム一覧のボタンの絵（v2.2.0）。アイテムの種類の id → 線の絵
+const PALETTE_ICONS = {
+  text1: 'M3 8h18v8H3zM6 11v2', text2: 'M4 6h16M4 10h16M4 14h16M4 18h9', number: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16', date: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  dropdown: 'M3 7h18v10H3zM14 11l2 2 2-2', radio: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', checkbox: 'M4 4h16v16H4zM8 12l3 3 5-6',
+  table: 'M3 5h18v14H3zM3 10h18M3 14.5h18M9 5v14', button: 'M3 8h18v8H3zM8 12h8', graph: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6', heading: 'M6 5v14M18 5v14M6 12h12',
+  desc: 'M4 7h16M4 12h16M4 17h10', divider: 'M3 12h18', callout: 'M4 5h16v11H11l-4 4v-4H4z', file: 'M14 3H6v18h12V7zM14 3v4h4',
+  user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-5 15-5 16 0', datetime: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
+  calc: 'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1', search: UI_ICONS.search, filter: 'M4 5h16l-6 8v6l-4-2v-4z', pager: 'M8 8l-4 4 4 4M16 8l4 4-4 4M10 12h.1M14 12h.1',
+  tree: 'M4 4h6v4H4zM14 10h6v4h-6zM14 17h6v4h-6zM7 8v11h7M7 12h7', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h2M14 14h2M8 17h2',
+  frame: 'M3 6h18v14H3zM6 4h7v4H6z', recordHead: 'M3 5h18v14H3zM6 9h4v5H6zM13 9h5M13 14h5', activity: 'M4 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 9v6M11 7h9M11 17h9',
+  mail: 'M3 5h18v14H3zM3 7l9 6 9-6', hero: 'M3 5h18v14H3zM7 10h10M9 14h6', tileMenu: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  articles: 'M4 5h5v5H4zM12 6h8M12 9h6M4 14h5v5H4zM12 15h8M12 18h6', chat: 'M3 4h13v9H8l-3 3v-3H3zM12 16h4l3 3v-3h2V8h-2',
+  status: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM9 12l2 2 4-4', steps: 'M2 8h6l3 4-3 4H2l2-4zM12 8h6l3 4-3 4h-6l2-4z', tabs: 'M3 9V5h6v4M9 5h6v4M3 9h18v11H3z',
+  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15 8.5h.1', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  icon: 'M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z',
 };
 function uiIcon(name, size = 16) {
   if (!own(UI_ICONS, name)) throw new Error(`操作画面のアイコンがありません: ${name}`);
-  return `<svg class="ui-ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${UI_ICONS[name]}"/></svg>`;
+  return uiLineSvg(UI_ICONS[name], size);
 }
+const uiLineSvg = (d, size) => `<svg class="ui-ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+// アイテムの種類の絵。線の絵がない種類（古い版の種類など）は、アイテムの種類が持つ文字の絵にする
+const paletteIcon = (type, size) => (own(PALETTE_ICONS, type) ? uiLineSvg(PALETTE_ICONS[type], size) : esc(paletteEntry(type).icon));
 
 // 活動履歴（第 14 段階。画像 q118 の案A）。種類の言葉ごとの CSS の印（ac-〇〇）と、丸の中の絵（白い線）。ほかの言葉は灰色の丸（ac-other）
 const ACTIVITY_KINDS = {
@@ -9618,6 +9754,8 @@ const ui = {
   homeFold: {}, // 最初の画面の左の一覧で畳んだシステム（target → true。v2.0.0 #v2-2。保存しない）
   homeTarget: null, // 「＋ 新しいシステム」で追加した直後のシステム（新しいアプリのウィンドウの「システム」の最初の値。行を選ぶと外す。v2.0.0 #v2-2）
   bizFold: false, // 最初の画面の左の一覧の「業務フロー図」の段を畳んだか（v2.0.0 #v2-5。保存しない）
+  figHelp: false, // ［図の説明］を押して、図の説明文を表示しているか（v2.2.0 段階 5。保存しない）
+  homeHelp: false, // 最初の画面の［一覧の説明］を押して、説明文を表示しているか（v2.2.0 段階 5。保存しない）
   sysMenu: null, // 最初の画面のシステムのまとまりで開いているメニュー（'add:システムの id'〔＋ 画面設計を入れる〕か 'more:システムの id'〔…〕）。システムの画面の「＋ 画面設計を入れる ▾」も同じ。設計ノートの進み具合のボタン（'stage:'）とメニューバーの「出力」（'export:'。第 11 段階）も同じ形。
   //   システムの画面の設計ノートの「この段階の進み具合」のボタンのメニューは 'stage:システムの id'（第 10 段階）
   // システムの画面（第 9 段階の T6a）。どれも保存しない
@@ -9661,8 +9799,10 @@ const ui = {
   colId: null, // 表の部品の設定の欄で選んでいる列の id
   screenMenu: null, // 左の画面の一覧で「…」のメニューを開いている画面の id
   prevScreenId: null, // 画面を足す・複製する前に開いていた画面の id（元に戻すでその画面が消えたときに戻る先）
-  revMenu: false, // メニューバーの「改訂履歴」の ▼ のメニューを開いているか
-  foldMenu: null, // メニューバーのたたんだ組（編集の画面の 'edit'・'align'・'items'、システムの画面の 'sys-edit'・'sys-group'）のうち、押して下に出している組（q73・q74）
+  revMenu: false, // ツールバーの［改訂履歴 ▾］のメニューを開いているか
+  palOpen: false, // アイテム一覧を開いているか（v2.2.0。固定した時だけ、panelPrefs.palOpen に保存する）
+  refit: false, // 図や項目一覧を開いている間に中央の欄の幅が変わったか（画面を開いた時に、倍率を合わせ直す。v2.2.0）
+  foldMenu: null, // メニューバーのたたんだ組（編集の画面の 'screen'・'edit'・'align'・'items'、システムの画面の 'sys-edit'・'sys-group'）のうち、押して下に出している組（q73・q74）
   viewRev: null, // 見ている前の版の行の id（見ていないときは null。q41）
   viewReturn: null, // 前の版を見る前に開いていた所 { screenId, panel }（見るのをやめたときに戻る）
   diffHidden: false, // 単体で開いた HTML で、違いの札を隠しているか（q44d）
@@ -9686,43 +9826,56 @@ Object.defineProperty(ui, 'stepSel', {
 const isSelected = (k, id) => ui.sel.some((x) => x.k === k && x.id === id);
 const appEl = () => $('#app');
 
+// 最初の画面（v2.2.0 段階 5。画像 q214 の案B の「3. 最初の画面」）。上の濃紺の帯に、元に戻す・名前で検索・表示の切り替え・追加のボタン 2 つ、
+// 左の濃紺の欄（#home-side）にシステムとアプリの一覧、右（.home-scroll）に選んだアプリの画面設計とごみ箱を置く。関連図を表示している間は、左の欄を出さない
 function renderHome() {
-  const keep = keepScroll(['.home-scroll', '#home-map']);
+  const keep = keepScroll(['.home-scroll', '#home-side', '#home-map']);
   appEl().innerHTML = `
-    <header class="brandbar">
-      <span class="brand">モックイメージメーカー</span><span class="brand-ver">v${APP_VERSION}</span>
-      ${aiChipSlotHtml()}
-      <button class="tbtn" data-action="undo" ${store.canUndo() ? '' : 'disabled'} title="直前の操作を取り消します（Ctrl+Z）">↶ 元に戻す</button>
-      <button class="tbtn" data-action="redo" ${store.canRedo() ? '' : 'disabled'} title="取り消した操作をやり直します（Ctrl+Y）">↷ やり直す</button>
-    </header>
+    ${uiTopHtml(`<span class="brand-ver">v${APP_VERSION}</span>`, homeToolsHtml())}
     <div id="ai-bands"></div>
-    <main class="home-scroll">
-      <section class="home${ui.homeMap ? ' wide' : ''}">
-        <div class="home-head">
-          <h1>システム・アプリ・画面設計</h1>
-          <div class="home-tools">
-          ${ui.homeMap ? '' : `<label class="search"><span aria-hidden="true">🔍</span><input type="search" id="home-search" placeholder="名前で検索" aria-label="名前で検索" value="${esc(ui.query)}"></label>`}
-          <button class="btn${ui.homeMap ? '' : ' on'}" data-action="home-cards" aria-pressed="${!ui.homeMap}">▦ 並べて表示</button>
-          <button class="btn${ui.homeMap ? ' on' : ''}" data-action="home-map" aria-pressed="${ui.homeMap}">⇄ 関連図</button>
-          <button class="btn" data-action="import-html" title="モックイメージメーカーで出力した HTML（ベンダーが変更して返したものなど）を取り込みます。HTML ファイルをこの画面へドラッグ＆ドロップしても取り込めます（左の一覧のアプリの行か、右のアプリの欄へドラッグ＆ドロップすると、そのアプリに追加します）">⇩ HTML を取り込む</button>
-          <button class="btn" data-action="new" title="新しい画面設計を作って開きます">＋ 新しい画面設計</button>
-          <button class="btn" data-action="new-system" title="いくつかの画面設計をまとめるアプリを作ります">＋ 新しいアプリ</button>
-          <button class="btn primary" data-action="new-target" title="kintone・Salesforce のようなシステムを、左の一覧に追加します">＋ 新しいシステム</button>
-          </div>
-        </div>
-        ${ui.homeMap ? `
-        <p class="home-note">画面設計 1 つを、データベース 1 つ（ボックス）として描きます。ボックスを押すと、その画面設計を開きます。ドラッグで動かすと、その位置を覚えます。</p>
-        ${mapLegendHtml()}
-        <div class="map-canvas" id="home-map">${mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
-        <p class="home-note">システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。業務フロー図を押すと、複数のシステムにまたがる業務の流れの図を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
-        <div id="home-cards">${renderHomeGroups()}</div>
-        <div class="trash" id="home-trash">${renderTrash()}</div>`}
-      </section>
-    </main>`;
+    <div class="home-body">
+      ${ui.homeMap ? '' : `<div class="home-side" id="home-side">${homeSideHtml()}</div>`}
+      <main class="home-scroll">
+        <section class="home${ui.homeMap ? ' wide' : ''}">
+          <h1 class="ui-sr">システム・アプリ・画面設計</h1>
+          ${ui.homeMap ? `
+          <p class="home-note">画面設計 1 つを、データベース 1 つ（ボックス）として描きます。ボックスを押すと、その画面設計を開きます。ドラッグで動かすと、その位置を覚えます。</p>
+          ${mapLegendHtml()}
+          <div class="map-canvas" id="home-map">${mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
+          <p class="home-note" id="home-note"${ui.homeHelp ? '' : ' hidden'}>システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。業務フロー図を押すと、複数のシステムにまたがる業務の流れの図を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
+          <div id="home-cards">${renderHomeGroups()}</div>
+          <div class="trash" id="home-trash">${renderTrash()}</div>`}
+        </section>
+      </main>
+    </div>`;
   if (ui.homeMap) applyMapZoom();
   keep();
   if (ui.homeMap) fitHomeMapFirst();
   renderAiChrome();
+}
+// 上の帯の右側。目立つボタンは［＋ 新しい画面設計］の 1 つにし、ほかの追加と取り込みは［追加・取り込み ▾］にまとめる
+function homeToolsHtml() {
+  const view = (action, on, icon, label) => barBtn(`data-action="${action}" aria-pressed="${on}"`, icon, label, on ? ' on' : '');
+  return aiChipSlotHtml()
+    + barBtn(`data-action="undo" aria-label="元に戻す" title="元に戻す: 直前の操作を取り消します（Ctrl+Z）"${store.canUndo() ? '' : ' disabled'}`, 'undo', '')
+    + barBtn(`data-action="redo" aria-label="やり直す" title="やり直す: 取り消した操作をやり直します（Ctrl+Y）"${store.canRedo() ? '' : ' disabled'}`, 'redo', '')
+    + (ui.homeMap ? '' : `<label class="search">${uiIcon('search', 14)}<input type="search" id="home-search" placeholder="名前で検索" aria-label="名前で検索" value="${esc(ui.query)}"></label>`)
+    + `<span class="home-seg" role="group" aria-label="表示の切り替え">${view('home-cards', !ui.homeMap, 'items', '並べて表示')}${view('home-map', ui.homeMap, 'relation', '関連図')}</span>`
+    + `<span class="sys-pop-wrap" id="home-add">${homeAddHtml()}</span>`
+    + barBtn('data-action="new" title="新しい画面設計を作って開きます"', 'plus', '新しい画面設計', ' main');
+}
+// ［追加・取り込み ▾］とメニュー。開閉は ui.sysMenu（'homeAdd:home'）で、アプリの「＋ 画面設計を追加する ▾」と同じ仕組み（toggleSysMenu）。
+// 業務フロー図を追加できるのは、資料の窓口があるデスクトップ版だけ（MPD のファイルを写すため）
+const HOME_ADD_MENU = 'homeAdd:home';
+function homeAddHtml() {
+  const open = ui.sysMenu === HOME_ADD_MENU;
+  const item = (action, label, note) => `<button role="menuitem" data-action="${action}"><b>${label}</b><small>${note}</small></button>`;
+  const menu = `<div class="pop-menu sys-pop home-add-pop" role="menu" aria-label="追加・取り込み">
+      ${item('new-system', '新しいアプリ', 'いくつかの画面設計をまとめる')}
+      ${item('new-target', '新しいシステム', 'kintone・Salesforce のようなシステムを、左の一覧に追加する')}<hr>
+      ${item('import-html', 'HTML を取り込む', 'モックイメージメーカーで出力した HTML（ベンダーが変更して返したものなど）を取り込む。<br>この画面へファイルをドラッグしても取り込める（アプリの行か欄に放すと、そのアプリに追加する）')}
+      ${window.materialsAPI ? item('add-biz', 'MPD から業務フロー図を追加する', 'MPD（MultipurposeDiagramMaker で保存した業務の流れの図）を選ぶ') : ''}</div>`;
+  return `<button class="ui-btn" data-action="home-add-menu" data-id="home" aria-haspopup="menu" aria-expanded="${open}" title="アプリ・システム${window.materialsAPI ? '・業務フロー図' : ''}の追加と、HTML の取り込みのメニューを開きます">${uiIcon('plus')}追加・取り込み<span class="cv">${uiIcon('caret', 13)}</span></button>${open ? menu : ''}`;
 }
 // 描き直す前のスクロールの位置を控え、描き直した後に戻す関数を返す（同じ id・クラスの要素が描き直した後もあるときだけ戻す）
 function keepScroll(selectors) {
@@ -11113,7 +11266,7 @@ function appDiagramSideHtml() {
     return hint('ボックスを押すと、その画面設計を開きます。一覧にないデータベースのボックスは開きません。')
       + hint('ボックスをドラッグで動かすと、その位置を覚えます。「ボックスを自動で並べ直す」で、覚えた位置を消して並べ直します。');
   }
-  return hint('枠は、左の一覧の画面設計の並びで、左から右へ並べます。ボックスを押すと、その画面設計のその画面を開きます。')
+  return hint('枠は、下の一覧の画面設計の並びで、左から右へ並べます。ボックスを押すと、その画面設計のその画面を開きます。')
     + hint('灰色の点線のボックスは、このアプリに入っていない画面設計の画面です（押すと、その画面設計を開きます）。')
     + hint('ボックスをドラッグで動かすと、その位置を覚えます。「ボックスを自動で並べ直す」で、覚えた位置を消して並べ直します。横向き・縦向きを切り替えた時も、自動で並べ直します。');
 }
@@ -11122,7 +11275,7 @@ function fitAppMapFirst() {
   const box = $('#sys-map');
   const inner = box && box.querySelector('.map-inner');
   if (!inner || !(box.clientWidth > 0)) return;
-  const fit = swimFitZoom(parseFloat(inner.style.width) || 0, box.clientWidth - 2);
+  const fit = swimFitStep(parseFloat(inner.style.width) || 0, box.clientWidth - 2);
   ui.appMapZoom = fit < 1 ? Math.max(0.5, fit) : 1;
   applyMapZoom();
   updateZoomLabel();
@@ -11154,7 +11307,7 @@ function endAppMapDrag(done) {
 function runAppDiagramCommand(cmd) {
   switch (cmd) {
     case 'zoomIn': case 'zoomOut': case 'zoomReset': zoomMapByCommand(cmd); return true;
-    case 'zoomFit': fitMapView(); return true;
+    case 'zoomFit': fitMapView(swimFitStep); return true;
     case 'swimSelect': case 'modeSelect': setMode('select'); return true;
     case 'swimHand': case 'modeHand': setMode('hand'); return true;
     case 'swimConnect': return true;
@@ -13552,6 +13705,8 @@ function swimFitZoom(w, avail, h = 0, availH = 0) {
   const byH = h > 0 && availH > 0 ? Math.floor((availH * 100) / h) / 100 : 1;
   return Math.max(ZOOM_STEPS[0], Math.min(1, Math.floor((avail * 100) / w) / 100, byH));
 }
+// 図を自動で合わせる倍率（v2.2.0 段階 5）。swimFitZoom を、編集の画面の画面設計と同じ 5% 刻みに切り捨てる（アプリ・システム・業務フロー図の画面と、最初の画面の関連図）
+const swimFitStep = (...box) => Math.max(ZOOM_STEPS[0], (Math.floor((swimFitZoom(...box) * 100) / FIT_STEP + 1e-9) * FIT_STEP) / 100);
 // 列を書かなかった作業（col が null か undefined）に、矢印の順から列を付けた写しを返す（AI がスイムレーン図を組み立てるときに使う）。
 // 列はつながりの図と同じく、矢印の元から何段目か（mapForwardEdges で輪を閉じる矢印〔差し戻しなど〕を外し、mapRanks で決める）。
 // 列を書いた作業はそのまま動かさず、列のない作業は、前の作業（矢印の元）のいちばん右の列の次にする。前の作業がなく、列を書いた
@@ -13646,17 +13801,23 @@ function homeTarget() {
   return appTargetOf(g ? g.target : null);
 }
 
+// 右の欄（選んだアプリか（アプリ未登録）の画面設計）
 function renderHomeGroups() {
-  const sections = homeSections(store.state, ui.query);
-  const groups = sections.flatMap((s) => s.groups);
+  const groups = homeGroups(store.state, ui.query);
   if (cleanName(ui.query) && !groups.length && !bizHomeFlows(ui.query).length) return `<p class="empty">「${esc(cleanName(ui.query))}」に当たるシステム・アプリ・画面設計はありません。</p>`;
   const cur = pickHomeGroup(groups);
-  return `<div class="sys-two">${sysListHtml(sections, cur)}${cur ? sysBlockHtml(cur) : homeEmptyHtml()}</div>`;
+  return cur ? sysBlockHtml(cur) : homeEmptyHtml();
+}
+// 左の濃紺の欄: システムとアプリの一覧と、いちばん下の［一覧の説明］（右の欄の上に説明文を表示する）
+function homeSideHtml() {
+  const sections = homeSections(store.state, ui.query);
+  return sysListHtml(sections, pickHomeGroup(sections.flatMap((s) => s.groups)))
+    + `<button class="ui-btn home-help${ui.homeHelp ? ' on' : ''}" data-action="home-help" aria-expanded="${ui.homeHelp}" aria-controls="home-note" title="この一覧の見方と操作方法を、右の欄に表示します（もう一度押すと閉じます）">${uiIcon('help')}一覧の説明</button>`;
 }
 // 画面設計もアプリもないとき（追加したシステムだけがあるときも）の右の欄
 function homeEmptyHtml() {
   const lead = store.state.settings.customTargets.length
-    ? 'まだアプリと画面設計がありません。「＋ 新しいアプリ」か「＋ 新しい画面設計」から始めましょう。'
+    ? 'まだアプリと画面設計がありません。「＋ 新しい画面設計」か、「追加・取り込み」の「新しいアプリ」から始めましょう。'
     : 'まだ画面設計がありません。「＋ 新しい画面設計」から始めましょう。';
   return `<section class="sys-block lone" aria-label="画面設計"><p class="empty">${lead}</p></section>`;
 }
@@ -13676,10 +13837,8 @@ function sysListHtml(sections, cur) {
     const body = folded ? '' : s.groups.length ? s.groups.map(row).join('') : '<p class="sys-none">アプリはまだありません。</p>';
     return `<div class="sys-sec-box" data-target="${esc(s.target)}">${head}${body}</div>`;
   };
-  const biz = bizHomeSectionHtml(); // 業務フロー図の段（v2.0.0 #v2-5）
-  return `<nav class="sys-list" aria-label="システムとアプリの一覧">${sections.map(sec).join('<hr>')}${sections.length ? '<hr>' : ''}${biz ? biz + '<hr>' : ''}
-    <button class="sys-new" data-action="new-target" title="kintone・Salesforce のようなシステムを、左の一覧に追加します">＋ 新しいシステム</button>
-    <button class="sys-new" data-action="new-system" title="いくつかの画面設計をまとめるアプリを作ります">＋ 新しいアプリ</button>${BIZ_ADD_BTN()}</nav>`;
+  // システムの段と、業務フロー図の段（v2.0.0 #v2-5）。追加のボタンは、上の帯の［追加・取り込み ▾］に置く
+  return `<nav class="sys-list" aria-label="システムとアプリの一覧">${[...sections.map(sec), bizHomeSectionHtml()].filter(Boolean).join('<hr>')}</nav>`;
 }
 // 最初の画面の左の一覧の「業務フロー図」の段（v2.0.0 #v2-5。たたき台 1）: 見出し（「業務」の札・「業務フロー図」・N 件。▾ で畳む）と、業務フロー図の行
 // （名前・工程 N つ。作った順。押すと業務フロー図の画面を開く）。名前で探している時は、名前の当たる業務フロー図だけ。出す業務フロー図がなければ段を出さない
@@ -13696,8 +13855,6 @@ function bizHomeSectionHtml() {
     + `<button class="fold" data-action="biz-fold" aria-expanded="${!ui.bizFold}" aria-label="${fold}" title="${fold}">${ui.bizFold ? '▸' : '▾'}</button>`
     + `<span class="sys-tag biz">業務</span><span class="nm">業務フロー図</span><small>${flows.length} 件</small></div>${ui.bizFold ? '' : flows.map(row).join('')}</div>`;
 }
-// 「＋ MPD から業務フロー図を追加する」（資料の窓口があるデスクトップ版だけ。MPD のファイルを写すため）
-const BIZ_ADD_BTN = () => (window.materialsAPI ? '<button class="sys-new" data-action="add-biz" title="MPD（MultipurposeDiagramMaker で保存した業務の流れの図）を選んで、業務フロー図を作ります">＋ MPD から業務フロー図を追加する</button>' : '');
 // 右の欄。アプリの欄は、HTML ファイルをドロップする先にもなる（data-drop-sys）。見出しの頭に「システムの名前 ›」
 function sysBlockHtml(g) {
   const S = store.state;
@@ -13713,8 +13870,8 @@ function sysBlockHtml(g) {
   const open = (kind) => ui.sysMenu === `${kind}:${y.id}`;
   return `<section class="sys-block" data-drop-sys="${id}" aria-label="${esc(y.name)}">
     <div class="sys-head">
-      ${crumb(y.target)}<h2>${esc(y.name)}</h2><span class="meta">画面設計 ${designsOfSystem(S, y).length} つ・役割 ${y.roles.length} つ</span><span class="spacer"></span>
-      <button class="btn small primary" data-action="open-system" data-id="${id}" title="「${esc(y.name)}」のアプリの画面を開きます">このアプリを開く</button>
+      ${crumb(y.target)}<h2 title="${esc(y.name)}">${esc(y.name)}</h2><span class="meta">画面設計 ${designsOfSystem(S, y).length} つ・役割 ${y.roles.length} つ</span><span class="spacer"></span>
+      <button class="btn small" data-action="open-system" data-id="${id}" title="「${esc(y.name)}」のアプリの画面を開きます">このアプリを開く</button>
       <span class="sys-pop-wrap"><button class="btn small" data-action="sys-add-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${open('add')}">＋ 画面設計を追加する ▾</button>${open('add') ? sysAddMenuHtml(y) : ''}</span>
       <span class="sys-pop-wrap"><button class="btn small" data-action="sys-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${open('more')}" aria-label="「${esc(y.name)}」の操作" title="${window.exportAPI ? 'このアプリの操作（名前と説明を変更する・システムを変更する・アプリ設計書を出力する・削除する）' : 'このアプリの操作（名前と説明を変更する・システムを変更する・削除する）'}">…</button>${open('more') ? sysMoreMenuHtml(y) : ''}</span>
     </div>
@@ -13757,9 +13914,14 @@ function closeSysMenu() {
   ui.sysMenu = null;
   refreshSysMenuOwner();
 }
-const refreshSysMenuOwner = () => (ui.view === 'system' ? refreshSysList() : refreshCards());
+function refreshSysMenuOwner() {
+  if (ui.view === 'system') { refreshSysList(); return; }
+  refreshCards();
+  const add = $('#home-add'); // 最初の画面の［追加・取り込み ▾］（関連図を表示している間もある）
+  if (add) add.innerHTML = homeAddHtml();
+}
 // メニューの種類（ui.sysMenu の頭）→ メニューを開くボタンの data-action（Esc で閉じたときに、フォーカスを戻す先・外を押したかの見分け）
-const SYS_MENU_OPENERS = { add: 'sys-add-menu', more: 'sys-menu', stage: 'sys-note-stage-menu', export: 'export' };
+const SYS_MENU_OPENERS = { add: 'sys-add-menu', more: 'sys-menu', stage: 'sys-note-stage-menu', export: 'export', homeAdd: 'home-add-menu' };
 // メニューと、メニューを開くボタン（ここの外を押すとメニューを閉じる。onAppClick）
 const SYS_MENU_INSIDE = ['.sys-pop', ...Object.values(SYS_MENU_OPENERS).map((a) => `[data-action="${a}"]`)].join(', ');
 
@@ -13780,7 +13942,7 @@ function renderCard(d, { sys = null } = {}) {
     <article class="card${shared ? ' shared' : ''}${ai ? ' ai-mark' + aiGlowClass(ai.at) : ''}" data-id="${esc(d.id)}"${ai ? aiGlowStyle(ai.at) : ''}>
       ${ai ? `<span class="ai-card-tag">${ai.kind === 'created' ? 'AI が作った' : 'AI が変更した'}</span>` : ''}
       <button class="card-open" data-action="open" data-id="${esc(d.id)}" title="「${esc(d.name)}」を開く">
-        <div class="card-thumb">${thumbHtml(d, d.screens[0], 240, 136)}</div>
+        <div class="card-thumb">${thumbHtml(d, d.screens[0], 282, 176)}</div>
         <div class="card-body">
           <h2 class="card-name">${esc(d.name)}</h2>
           <div class="card-meta">${targetChip(d.target)}<span>画面 ${d.screens.length} つ・${revisionLabel(d)}</span></div>
@@ -13846,10 +14008,12 @@ function renderTrash() {
     </div>`;
 }
 
-// 左の一覧と右のまとまりを描き直す（名前で探す欄・ごみ箱はそのまま）
+// 左の一覧と右のまとまりを描き直す（名前で探す欄・ごみ箱はそのまま。左の欄は #home-side がスクロールするので、描き直しても位置は変わらない）
 function refreshCards() {
   const el = $('#home-cards');
-  if (el) el.innerHTML = renderHomeGroups();
+  if (!el) return;
+  $('#home-side').innerHTML = homeSideHtml();
+  el.innerHTML = renderHomeGroups();
 }
 
 // 新しい画面設計のウィンドウ。アプリ（第 9 段階）があるときは「追加先のアプリ」を選ぶ欄を出す（最初の値は systemId。null なら「（追加しない）」）。
@@ -14007,7 +14171,7 @@ async function newSystemWithDialog(target = homeTarget()) {
   const rel = ui.view === 'system' && isRelationId(ui.systemId) ? relationTargetOf(ui.systemId) : null;
   const next = rel == null ? '「＋ 画面設計を追加する」から画面設計を追加します。'
     : r.target !== rel ? `このアプリは、システム「${targetLabel(r.target)}」のアプリ相関図のレーンに並びます。`
-    : 'アプリ相関図に、このアプリのレーンを追加しました。左の一覧のアプリの行を押すと、アプリの画面で画面設計を追加できます。';
+    : 'アプリ相関図に、このアプリのレーンを追加しました。下の一覧のアプリの名前を押すと、アプリの画面で画面設計を追加できます。';
   // CRM の見本は、最初の画面から作ったときは今までどおり画面設計の案内を付けない
   toast(made + (crm ? '画面設計 5 つ（顧客・商談・問い合わせ・作業指示・ナレッジ）が入っています。' : '') + (crm && rel == null ? '' : next));
 }
@@ -14035,7 +14199,7 @@ function openNewTargetDialog() {
     title: '新しいシステム',
     okLabel: 'システムを追加する',
     body: `<label class="field"><span>名前（システムの名前）</span><input type="text" name="name" maxlength="${TARGET_MAX}" placeholder="例: Power Apps"></label>
-      <p class="hint">システムは、kintone・Salesforce のような製品の単位です。追加すると、最初の画面の左の一覧に見出しが並びます。このシステムのアプリは「＋ 新しいアプリ」で作ります。</p>`,
+      <p class="hint">システムは、kintone・Salesforce のような製品の単位です。追加すると、最初の画面の左の一覧に見出しが並びます。このシステムのアプリは、「追加・取り込み」の「新しいアプリ」で作ります。</p>`,
     init: (m) => $('[name=name]', m).focus(),
     collect: (m) => {
       const n = cleanName($('[name=name]', m).value, TARGET_MAX);
@@ -14052,7 +14216,7 @@ async function newTargetWithDialog() {
   if (!t) return;
   Object.assign(ui, { homeTarget: t, homeFold: { ...ui.homeFold, [t]: false }, query: '', homeMap: false, menuFor: null, sysMenu: null });
   if (ui.view === 'home') renderHome();
-  toast(`システム「${t}」を追加しました。「＋ 新しいアプリ」でアプリを作ると、このシステムの下に並びます。`);
+  toast(`システム「${t}」を追加しました。「追加・取り込み」の「新しいアプリ」でアプリを作ると、このシステムの下に並びます。`);
 }
 
 // 「今ある画面設計を入れる」「今ある画面設計を複製して入れる」の窓（画像 q47。手本は「画面を足す」の窓と、ほかのモックから項目を取り込む窓）。
@@ -14251,6 +14415,9 @@ async function onHomeAction(action, id, btn) {
     case 'home-map': case 'home-cards': Object.assign(ui, { homeMap: action === 'home-map', menuFor: null, sysMenu: null }); renderHome(); return;
     case 'map-reset': actions.resetMapPos(null); return;
     case 'toggle-trash': ui.trashOpen = !ui.trashOpen; $('#home-trash').innerHTML = renderTrash(); return;
+    // ［追加・取り込み ▾］と［一覧の説明］（v2.2.0 段階 5）
+    case 'home-add-menu': toggleSysMenu(...HOME_ADD_MENU.split(':')); return;
+    case 'home-help': ui.homeHelp = !ui.homeHelp; $('#home-note').hidden = !ui.homeHelp; refreshCards(); return;
     case 'home-group': Object.assign(ui, { homeGroup: btn.dataset.group, homeTarget: null, menuFor: null, sysMenu: null }); refreshCards(); return;
     // システムの見出しを押すと、中のアプリの行を畳む・開く（v2.0.0 #v2-2。保存しない）
     case 'home-fold': ui.homeFold = { ...ui.homeFold, [btn.dataset.target]: !ui.homeFold[btn.dataset.target] }; Object.assign(ui, { menuFor: null, sysMenu: null }); refreshCards(); return;
@@ -14441,36 +14608,37 @@ function openSystemPanel(panel) {
   renderSystem();
 }
 
+// 画面の枠（v2.2.0 段階 5。画像 q218）。編集の画面（mountEditor）と同じ濃紺の帯・1 段のツールバー・左のアイコンの列・下の横並び・右のパネル（ui- のクラス）。
+// 左のアイコンの列（#sys-rail）に入口、下の横並び（#sys-list）に画面設計・アプリ・リンク先の一覧を置く
 function mountSystem() {
   appEl().innerHTML = `
-    <header class="brandbar"><span class="brand">モックイメージメーカー</span><span class="brand-design" id="sys-title"></span>${aiChipSlotHtml()}</header>
-    <div id="toolbar">${sysToolbarHtml()}</div>
+    ${uiTopHtml('<span class="brand-design" id="sys-title"></span>', aiChipSlotHtml())}
+    <div id="toolbar" class="ui-bar">${sysToolbarHtml()}</div>
     <div id="ai-bands"></div>
     <div id="sys-menu-root"></div>
     <div class="editor-body" id="sys-body">
-      <aside class="screen-list" id="sys-list" aria-label="アプリのトップと画面設計の一覧"></aside>
-      <div class="canvas-area"><div class="db-view" id="sys-view"></div></div>
-      <aside class="side-panel" id="sys-side-panel" aria-label="工程の一覧と設定"><div class="side-box" id="sys-box" hidden></div><div class="side-settings" id="sys-side"></div></aside>
+      <nav class="ui-rail" id="sys-rail" aria-label="表示する項目"></nav>
+      <div class="ui-mid">
+        <div class="ui-mid-row"><div class="canvas-area"><div class="db-view" id="sys-view"></div></div></div>
+        <div class="ui-strip"><div class="ui-shots sys-strip" id="sys-list" role="group"></div></div>
+      </div>
+      <aside class="side-panel ui-side" id="sys-side-panel" aria-label="工程の一覧と設定">
+        <div class="side-tabs"><span class="side-tab lone">${uiIcon('settings')}設定</span></div>
+        <div class="side-box" id="sys-box" hidden></div><div class="side-settings" id="sys-side"></div></aside>
     </div>`;
+  // 下の横並びは、縦のホイールでも横に送る（編集の画面の縮小画像と同じ）
+  const list = $('#sys-list');
+  list.addEventListener('wheel', (e) => {
+    if (!e.deltaY || e.deltaX || e.ctrlKey || list.scrollWidth <= list.clientWidth) return;
+    e.preventDefault();
+    list.scrollLeft += e.deltaY;
+  }, { passive: false });
 }
-// 図の向きのボタンの絵（q141）。3 本のレーンと、工程の進む向きの矢印
-const SWIM_ORIENT_ICONS = {
-  horizontal: '<svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true"><rect x="1" y="1.5" width="20" height="5" fill="none" stroke="currentColor" stroke-width="1.2"/>'
-    + '<rect x="1" y="7.5" width="20" height="5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1" y="13.5" width="20" height="5" fill="none" stroke="currentColor" stroke-width="1.2"/>'
-    + '<path d="M5 10h11M13 7.5l3 2.5-3 2.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-  vertical: '<svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true"><rect x="2" y="0.5" width="6" height="19" fill="none" stroke="currentColor" stroke-width="1.2"/>'
-    + '<rect x="8" y="0.5" width="6" height="19" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="14" y="0.5" width="6" height="19" fill="none" stroke="currentColor" stroke-width="1.2"/>'
-    + '<path d="M11 4v11M8.5 12l2.5 3 2.5-3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
-};
-// 組「スペース」「グループ」のボタンの絵（v1.03 段階 D・q157 案A）: 点線と押し出す向きの矢印（挿入は外向き・調整は両向き）・見出しの帯つきの枠
-const SWIM_ARRANGE_ICONS = {
-  gapInsert: '<svg width="22" height="18" viewBox="0 0 18 14" aria-hidden="true"><line x1="1" y1="7" x2="17" y2="7" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3,2"/>'
-    + '<path d="M9 1v3M9 10v3M7 3l2-2 2 2M7 11l2 2 2-2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
-  gapAdjust: '<svg width="22" height="18" viewBox="0 0 18 14" aria-hidden="true"><line x1="1" y1="7" x2="17" y2="7" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3,2"/>'
-    + '<path d="M9 1v12M7 3l2-2 2 2M7 11l2 2 2-2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
-  frame: '<svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><rect x="1" y="2.5" width="20" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>'
-    + '<rect x="1" y="2.5" width="20" height="3.5" rx="2" fill="currentColor" opacity=".35"/></svg>',
-};
+// 上の濃紺の帯（アプリ・システム・業務フロー図の画面と、最初の画面）。title はアプリ名の右、right は右端に置く HTML
+const uiTopHtml = (title, right) => `<header class="brandbar ui-top">
+      <div class="ui-top-l"><span class="brand">${uiIcon('logo', 17)}モックイメージメーカー</span>${title}</div>
+      <div class="ui-top-r">${right}</div>
+    </header>`;
 // 図の名前（システムの画面のツールバーの説明に使う）。アプリ相関図・業務フロー図・アプリのスイムレーン図（v2.0.0 #v2-5）
 const swimDiagramName = (id) => (isRelationId(id) ? 'アプリ相関図' : isBizFlowId(id) ? '業務フロー図' : 'スイムレーン図');
 // 「全体を表示」の説明（向きで変える。q141）。アプリ相関図と業務フロー図は、図の名前を入れる（swimFitTitle）
@@ -14483,60 +14651,72 @@ const SWIM_FIT_TITLES = {
   horizontal: 'スイムレーン図の幅を、スイムレーン図を出す所の幅に合わせます',
   vertical: 'スイムレーン図の全体（幅と高さ）が、スイムレーン図を出す所に収まる倍率にします',
 };
-// メニューバー（編集の画面と同じ見た目。組はファイル・履歴・モード・編集・図の向き・配置・表示）。モードと編集と図の向きと拡大縮小は、スイムレーン図を出しているときだけ押せる。
-// モードの組（T6b・v1.03 段階 B）: ▶ 選択・→ 接続・✋ 手のひらツール（MPD と同じ 3 つのモード。キー v・c）
+// ツールバー（v2.2.0 段階 5。画像 q218）。編集の画面と同じ 1 段に、［一覧へ戻る］・元に戻す・メニュー 4 つと［整列］・モード・倍率と、右端に［出力］か MPD の 2 つを並べる。
+// 組の名前は、読み上げ用の aria-label に書く。図のボタンは、スイムレーン図・アプリ相関図・業務フロー図を表示している時だけ押せる
 function sysToolbarHtml() {
-  const group = (label, body) => `<div class="rgroup"><div class="gbody">${body}</div><div class="glabel">${label}</div></div>`;
+  const group = (label, body) => `<div class="ui-group" role="group" aria-label="${label}">${body}</div>`;
+  const sep = '<i class="ui-sep"></i>';
   const lane = isRelationId(ui.systemId) ? 'アプリ' : '役割'; // レーンになるもの（システムの画面のアプリ相関図はアプリ。v2.0.0 #v2-4）
   const biz = isBizFlowId(ui.systemId); // 業務フロー図（v2.0.0 #v2-5）は、組「MPD」に［MPD を取り込み直す］［MPD に出力する］
   return [
+    group('ファイル', barBtn('data-action="home" title="システム・アプリ・画面設計の一覧へ戻ります"', 'back', '一覧へ戻る')), sep,
+    group('履歴', barBtn('data-action="undo" id="sys-undo" aria-label="元に戻す" title="元に戻す: 直前の操作を取り消します（Ctrl+Z）"', 'undo', '')
+      + barBtn('data-action="redo" id="sys-redo" aria-label="やり直す" title="やり直す: 取り消した操作をやり直します（Ctrl+Y）"', 'redo', '')), sep,
+    `<div class="ui-group">${sysBarMenusHtml(lane)}</div>`, sep,
+    // モードの組（v1.03 段階 B・q148 案B。MPD と同じ 3 つのモード）: 選択・接続・手のひらツール
+    group('モード', barBtn('data-action="swim-select" id="sys-mode-select" title="工程と矢印を選んで、動かす・変更するモード（V キー）"', 'cursor', '選択')
+      + barBtn('data-action="swim-connect" id="sys-mode-connect" title="接続元と接続先の工程を順に押して、矢印で接続するモード（C キー）"', 'connect', '接続')
+      + barBtn('data-action="swim-hand" id="sys-mode-hand" title="手のひらツール: 何もない所のドラッグで図を動かすモード（ホイールで拡大縮小。マウスの左右のボタンの同時押しで選択と切り替え。Esc で選択に戻る）"', 'hand', '手のひら')), sep,
+    group('表示', barBtn(`data-action="zoom-out" data-sys-zoom aria-label="縮小する" title="${swimDiagramName(ui.systemId)}を縮小（Ctrl+－）"`, 'minus', '')
+      + '<button class="ui-btn zoom-label" data-action="zoom-reset" data-sys-zoom id="sys-zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button>'
+      + barBtn(`data-action="zoom-in" data-sys-zoom aria-label="拡大する" title="${swimDiagramName(ui.systemId)}を拡大（Ctrl+＋）"`, 'plus', '')
+      + barBtn(`data-action="zoom-fit" data-sys-zoom id="sys-zoom-fit" title="${esc(swimFitTitle(ui.systemId, 'horizontal'))}"`, 'fit', '全体')),
+    '<span class="spacer"></span>',
+    ...(biz ? [group('MPD', BIZ_MPD_BUTTONS())] : []),
     // 「出力」は小さなメニュー（説明書（PDF）を出力…・MPD に出力…。デスクトップ版だけ。第 10 段階の後半の q76・第 11 段階の q82）。
     // data-id は、Esc でメニューを閉じたときにフォーカスを戻す先の見分け（SYS_MENU_OPENERS）
-    group('ファイル', '<button class="bigbtn" data-action="home" title="システム・アプリ・画面設計の一覧へ戻ります"><span class="ico">←</span>一覧へ戻る</button>'
-      + (window.exportAPI && !isRelationId(ui.systemId) && !biz ? `<button class="bigbtn" data-action="export" data-id="${esc(ui.systemId || '')}" aria-haspopup="menu" aria-expanded="false" title="このアプリを、アプリ設計書（PDF）か MPD に出力します"><span class="ico">⇪</span>アプリを<br>出力する</button>` : '')),
-    ...(biz ? [group('MPD', BIZ_MPD_BUTTONS)] : []),
-    group('履歴', `<div class="stack">
-      <button class="tbtn" data-action="undo" id="sys-undo" title="直前の操作を取り消します（Ctrl+Z）">↶ 元に戻す</button>
-      <button class="tbtn" data-action="redo" id="sys-redo" title="取り消した操作をやり直します（Ctrl+Y）">↷ やり直す</button></div>`),
-    // モードの組（v1.03 段階 B・q148 案B。編集の画面の組「モード」・MPD と同じく、モードを独立した組にする）: ▶ 選択・→ 接続・✋ 手のひらツール
-    group('モード', `
-      <button class="bigbtn" data-action="swim-select" id="sys-mode-select" title="工程と矢印を選んで、動かす・変更するモード（V キー）"><span class="ico">▶</span>選択</button>
-      <button class="bigbtn" data-action="swim-connect" id="sys-mode-connect" title="接続元と接続先の工程を順に押して、矢印で接続するモード（C キー）"><span class="ico">→</span>接続</button>
-      <button class="bigbtn" data-action="swim-hand" id="sys-mode-hand" title="何もない所のドラッグで図を動かすモード（ホイールで拡大縮小。マウスの左右のボタンの同時押しで選択と切り替え。Esc で選択に戻る）"><span class="ico">✋</span>手のひら<br>ツール</button>`),
-    // 編集の組: コピー・貼り付け（Ctrl+C・Ctrl+V。貼り付けモードの間は青）と削除（選んだ工程か矢印）。
-    // 窓の幅 1280 に入りきらなくなったので、編集の画面と同じく 1 つのボタンにたたむ（v1.03 段階 D・q162 案A。どれもキーがある）
-    foldGroup('sys-edit', '編集', '<span class="ico">✎</span>', '編集（選んだ工程と矢印）',
-      '編集のボタン（選んだ工程をコピーする・コピーした工程を貼り付ける・選んだものを削除する）を出します', [
-        listBtn('data-action="swim-copy" id="sys-copy" title="選んだ工程をコピーします（Ctrl+C）"', '⧉', '選んだ工程をコピーする'),
-        listBtn('data-action="swim-paste" id="sys-paste" title="コピーした工程を、図の押した所に貼り付けます（Ctrl+V。Esc でやめる）"', '📋', 'コピーした工程を貼り付ける'),
-        listBtn('data-action="swim-delete" id="sys-del" title="選んだ工程か矢印を削除します（Delete キー）"', '✕', '選んだものを削除する'),
-      ].join(''), 'fold-list'),
-    // 図の向き（q141）: 押している向きが青。向きはシステムに保存し、説明書（PDF）とAI の画像も同じ向きで描く
-    group('図の向き', `
-      <button class="bigbtn" data-action="swim-horizontal" id="sys-orient-h" title="${lane}のレーンを上から下へ並べ、工程を左から右へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.horizontal}</span>横向き</button>
-      <button class="bigbtn" data-action="swim-vertical" id="sys-orient-v" title="${lane}のレーンを左から右へ並べ、工程を上から下へ進めます"><span class="ico">${SWIM_ORIENT_ICONS.vertical}</span>縦向き</button>`),
-    // 配置（v1.03。MPD の「配置」の組の ⊞ 整列）: 今の向きの工程の位置を、順番（列）と役割から並べ直す
-    group('配置', `<button class="bigbtn" data-action="swim-arrange" id="sys-arrange" title="工程の位置を、順番（列）と${lane}から並べ直します（Ctrl+Z で戻せます）"><span class="ico">⊞</span>工程を<br>整列する</button>`),
-    // スペース（v1.03 段階 D・q157 案A・q158 案A。MPD のスペース挿入・スペース調整と向きの切り替え）。押している間は青。向きのボタンの文字は updateSysToolbar が決める
-    group('スペース', `<div class="stack">
-      <button class="tbtn" data-action="swim-gap-insert" id="sys-gap-ins" title="押した所に点線を引き、点線より先の工程を押し出してスペースを挿入します（押すと 80・ドラッグでその幅。Esc か右クリックでやめる）">${SWIM_ARRANGE_ICONS.gapInsert} スペース挿入</button>
-      <button class="tbtn" data-action="swim-gap-adjust" id="sys-gap-adj" title="押した所の点線の両側で、いちばん近い工程の外枠の間を既定の間にそろえます（詰まっていれば広げる。Esc か右クリックでやめる）">${SWIM_ARRANGE_ICONS.gapAdjust} スペース調整</button></div>
-      <button class="bigbtn" data-action="swim-gap-dir" id="sys-gap-dir" title="スペースを挿入・調整する向きを切り替えます（縦＝上下・横＝左右。レーンをまたぐ向きは、点線のあるレーンの太さが変わります）"><span class="ico">↔</span>横</button>`),
-    // グループ（v1.03 段階 D・q157 案A・q159 案B）: グループ化・グループ解除（Ctrl+G・Ctrl+Shift+G）・グループ枠を描く（押している間は青）。
-    // 「編集」と同じく 1 つのボタンにたたむ（q162 案A）。グループ枠を描いている間は、たたんだボタンも青（updateSysToolbar）
-    foldGroup('sys-group', 'グループ', '<span class="ico">▭</span>', 'グループ',
-      'グループのボタン（グループ化・グループ解除・グループ枠）を出します', [
-        listBtn('data-action="swim-group" id="sys-group" title="選んだ工程を 1 つのグループにまとめます。1 つを押すと、グループの工程を全部選びます（Ctrl+G）"', '⧉', 'グループ化'),
-        listBtn('data-action="swim-ungroup" id="sys-ungroup" title="選んだ工程のグループを解除します（Ctrl+Shift+G）"', '⧈', 'グループ解除'),
-        listBtn('data-action="swim-frame" id="sys-frame" title="図をドラッグして、見出しの帯つきの枠を描きます。見出しをダブルクリックすると名前を変えられます（Esc でやめる）"', SWIM_ARRANGE_ICONS.frame, 'グループ枠'),
-      ].join(''), 'fold-list'),
-    group('表示', `<div class="stack">
-      <button class="tbtn" data-action="zoom-in" data-sys-zoom title="${swimDiagramName(ui.systemId)}を拡大（Ctrl+＋）">＋ 拡大</button>
-      <button class="tbtn" data-action="zoom-out" data-sys-zoom title="${swimDiagramName(ui.systemId)}を縮小（Ctrl+－）">－ 縮小</button></div>
-      <div class="stack">
-      <button class="tbtn" data-action="zoom-fit" data-sys-zoom id="sys-zoom-fit" title="${esc(swimFitTitle(ui.systemId, 'horizontal'))}">⊡ 全体を表示</button>
-      <button class="tbtn zoom-label" data-action="zoom-reset" data-sys-zoom id="sys-zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button></div>`),
+    ...(window.exportAPI && !isRelationId(ui.systemId) && !biz ? [group('出力', `<button class="ui-btn" data-action="export" data-id="${esc(ui.systemId || '')}" aria-haspopup="menu" aria-expanded="false" title="このアプリを、アプリ設計書（PDF）か MPD に出力します">${uiIcon('output')}出力<span class="cv">${uiIcon('caret', 13)}</span></button>`)] : []),
   ].join('');
+}
+// メニューの中のボタン。キーか補足の言葉を右端に書く（画像 q218）
+const sysMenuItem = (attrs, icon, text, key = '') => barItem(attrs, icon, key ? `${text}<kbd>${key}</kbd>` : text);
+// ツールバーのメニュー 4 つと、［向き］［スペース］の間の［整列］（画像 q218）。lane はレーンになるもの（役割かアプリ）
+function sysBarMenusHtml(lane) {
+  // 編集: コピー・貼り付け（貼り付けモードの間は、メニューのボタンも青）と削除（選んだ工程か矢印）
+  return barMenu('sys-edit', '編集', 'edit', '編集のメニュー（選んだ工程をコピーする・コピーした工程を貼り付ける・選んだものを削除する）を開きます', [
+    sysMenuItem('data-action="swim-copy" id="sys-copy" title="選んだ工程をコピーします（Ctrl+C）"', 'copy', '選んだ工程をコピーする', 'Ctrl+C'),
+    sysMenuItem('data-action="swim-paste" id="sys-paste" title="コピーした工程を、図の押した所に貼り付けます（Ctrl+V。Esc でやめる）"', 'paste', 'コピーした工程を貼り付ける', 'Ctrl+V'),
+    sysMenuItem('data-action="swim-delete" id="sys-del" title="選んだ工程か矢印を削除します（Delete キー）"', 'close', '選んだものを削除する', 'Delete'),
+  // 図の向き（q141）: 今の向きが青。向きはシステムに保存し、説明書（PDF）と AI の画像も同じ向きで描く
+  ]) + barMenu('sys-orient', '向き', 'orient', '図の向きのメニュー（横向き・縦向き）を開きます', [
+    sysMenuItem(`data-action="swim-horizontal" id="sys-orient-h" title="${lane}のレーンを上から下へ並べ、工程を左から右へ進めます"`, 'orient', '横向き'),
+    sysMenuItem(`data-action="swim-vertical" id="sys-orient-v" title="${lane}のレーンを左から右へ並べ、工程を上から下へ進めます"`, 'vertical', '縦向き'),
+  // 整列（v1.03。MPD の「配置」の組の ⊞ 整列）: 今の向きの工程の位置を、順番（列）と役割から並べ直す
+  ]) + barBtn(`data-action="swim-arrange" id="sys-arrange" title="工程を整列する: 工程の位置を、順番（列）と${lane}から並べ直します（Ctrl+Z で戻せます）"`, 'arrange', '整列')
+  // スペース（v1.03 段階 D・q157 案A・q158 案A。MPD のスペース挿入・スペース調整と向きの切り替え）。モードの間は青。向きのボタンの文字は updateSysToolbar が決める
+    + barMenu('sys-space', 'スペース', 'space', 'スペースのメニュー（スペース挿入・スペース調整・向き）を開きます', [
+      sysMenuItem('data-action="swim-gap-insert" id="sys-gap-ins" title="押した所に点線を引き、点線より先の工程を押し出してスペースを挿入します（押すと 80・ドラッグでその幅。Esc か右クリックでやめる）"', 'space', 'スペース挿入'),
+      sysMenuItem('data-action="swim-gap-adjust" id="sys-gap-adj" title="押した所の点線の両側で、いちばん近い工程の外枠の間を既定の間にそろえます（詰まっていれば広げる。Esc か右クリックでやめる）"', 'updown', 'スペース調整'), '<hr>',
+      '<button class="tbtn" data-action="swim-gap-dir" id="sys-gap-dir" title="スペースを挿入・調整する向きを切り替えます（縦＝上下・横＝左右。レーンをまたぐ向きは、点線のあるレーンの太さが変わります）"></button>',
+    // グループ（v1.03 段階 D・q157 案A・q159 案B）: グループ化・グループ解除・グループ枠を描く（描いている間は、メニューのボタンも青）
+    ]) + barMenu('sys-group', 'グループ', 'group', 'グループのメニュー（グループ化・グループ解除・グループ枠）を開きます', [
+      sysMenuItem('data-action="swim-group" id="sys-group" title="選んだ工程を 1 つのグループにまとめます。1 つを押すと、グループの工程を全部選びます（Ctrl+G）"', 'group', 'グループ化', 'Ctrl+G'),
+      sysMenuItem('data-action="swim-ungroup" id="sys-ungroup" title="選んだ工程のグループを解除します（Ctrl+Shift+G）"', 'ungroup', 'グループ解除', 'Ctrl+Shift+G'),
+      sysMenuItem('data-action="swim-frame" id="sys-frame" title="図をドラッグして、見出しの帯つきの枠を描きます。見出しをダブルクリックすると名前を変えられます（Esc でやめる）"', 'frame', 'グループ枠'),
+    ]);
+}
+// ［向き］のボタンの絵と、［スペース］のメニューの向きの行を、今の図に合わせる（中身が変わる時だけ書き換える）
+function updateSysBarLabels(orient, gapVertical) {
+  const btn = $('#toolbar .fold-btn[data-fold="sys-orient"]');
+  if (btn.dataset.orient !== orient) {
+    btn.dataset.orient = orient;
+    btn.querySelector('.ui-ic').outerHTML = uiIcon(orient === 'vertical' ? 'vertical' : 'orient');
+  }
+  const dir = $('#sys-gap-dir');
+  const axis = gapVertical ? '縦' : '横';
+  if (dir.dataset.axis === axis) return;
+  dir.dataset.axis = axis;
+  dir.innerHTML = `<span class="fl-ico">${uiIcon(gapVertical ? 'updown' : 'leftright')}</span> 挿入・調整する向き: ${axis}<kbd>切り替え</kbd>`;
 }
 // メニューバーのボタンは描き直さず、押せる・押せないと倍率の文字だけを変える（真ん中の欄を離れたときの保存で描き直すと、押したボタンが click の前に消えるため）
 function updateSysToolbar() {
@@ -14562,17 +14742,19 @@ function updateSysToolbar() {
     $(sel).disabled = !editable;
     $(sel).classList.toggle('on', editable && !!ui.swimGap && ui.swimGap.op === op);
   });
-  const dir = $('#sys-gap-dir');
-  dir.disabled = !editable;
-  const dirY = !!y && (ui.swimGapAxis === 'flow') === (swimOrientOf(y) === 'vertical');
-  const dirHtml = `<span class="ico">${dirY ? '↕' : '↔'}</span>${dirY ? '縦' : '横'}`;
-  if (dir.innerHTML !== dirHtml) dir.innerHTML = dirHtml;
+  $('#sys-gap-dir').disabled = !editable;
+  updateSysBarLabels(y ? swimOrientOf(y) : 'horizontal', !!y && (ui.swimGapAxis === 'flow') === (swimOrientOf(y) === 'vertical'));
   $('#sys-group').disabled = !editable || swimWithGroup(y, ui.stepSels).length < 2;
   $('#sys-ungroup').disabled = !editable || !ui.stepSels.some((id) => (findStep(y, id) || {}).groupId);
   $('#sys-frame').disabled = !editable;
   $('#sys-frame').classList.toggle('on', editable && !!ui.swimFrameDraw);
-  // たたんだ組（q162）: 中のボタンが青（貼り付け・グループ枠を描いている間）なら、たたんだボタンも青。押せなくなった組は閉じる
-  document.querySelectorAll('#toolbar .rgroup.fold').forEach((g) => g.querySelector('.fold-btn').classList.toggle('on', !!g.querySelector('.fold-pop .on')));
+  // メニュー（q162）: 中のボタンが青（貼り付け・スペース挿入・スペース調整・グループ枠のモードの間）なら、メニューのボタンも青（今の向きを示す青は数えない）。
+  // 図を表示していない時は、メニューのボタンも押せない。押せなくなったメニューは閉じる
+  document.querySelectorAll('#toolbar .rgroup.fold').forEach((g) => {
+    const btn = g.querySelector('.fold-btn');
+    btn.disabled = !zoomable;
+    btn.classList.toggle('on', !!g.querySelector('.fold-pop .on:not([aria-pressed])'));
+  });
   const foldBtn = ui.foldMenu && $(`#toolbar .fold-btn[data-fold="${ui.foldMenu}"]`);
   if (!foldBtn || foldBtn.disabled) ui.foldMenu = null;
   renderFoldMenu();
@@ -14600,7 +14782,9 @@ function renderSystem({ keepMain = false, keepSide = false } = {}) {
   if (!$('#sys-body')) { mountSystem(); keepMain = false; keepSide = false; }
   const menuFocus = keepNoteMenuFocus();
   fixSwimState(y);
-  $('#sys-title').innerHTML = `${esc(y.name)}<small>（${y.relation ? 'システム' : isBizFlow(y) ? '業務フロー図' : 'アプリ'}）</small>`;
+  // 名前が長い時は、名前だけを省略表示にする（全部の名前は吹き出しに表示する）
+  $('#sys-title').innerHTML = `<b>${esc(y.name)}</b><small>（${y.relation ? 'システム' : isBizFlow(y) ? '業務フロー図' : 'アプリ'}）</small>`;
+  $('#sys-title').title = y.name;
   updateSysToolbar();
   refreshSysList();
   if (keepMain) document.querySelectorAll('#sys-view [data-sys-name]').forEach((el) => { el.textContent = y.name; });
@@ -14643,37 +14827,64 @@ function renderSysSide(y) {
   focus();
   renderSysBox(y);
 }
-// 左の一覧と、開いているメニューを描き直す
+// 左のアイコンの列・下の横並びと、開いているメニューを描き直す
 function refreshSysList() {
   const y = findSwim(store.state, ui.systemId);
   const el = $('#sys-list');
   if (!y || !el) return;
+  refreshSysRail(y);
   const keep = keepScroll(['#sys-list']);
+  el.setAttribute('aria-label', y.relation ? 'アプリの一覧' : isBizFlow(y) ? 'リンク先の一覧' : '画面設計の一覧');
   el.innerHTML = y.relation ? relListHtml(y) : isBizFlow(y) ? bizListHtml(y) : sysScreenListHtml(y); // 業務フロー図（v2.0.0 #v2-5）
   keep();
   renderSysMenus();
 }
+// 左のアイコンの列（v2.2.0 段階 5。画像 q218）。ボタンは画面を開いた時だけ作り、印と吹き出し（名前・件数・開くもの）だけを書き換える。
+// 入口は [鍵, アイコン, 名前（言葉の切れ目を <br> で区切る）, 件数の文, 開くものの説明]
+const sysPanelEntries = (y) => (y.relation ? relPanelEntries(y) : isBizFlow(y) ? bizPanelEntries(y) : appPanelEntries(y));
+function refreshSysRail(y) {
+  const el = $('#sys-rail');
+  const list = sysPanelEntries(y);
+  if (el.dataset.owner !== y.id) {
+    el.dataset.owner = y.id;
+    el.innerHTML = list.map(([panel, icon, label]) => `<button data-action="sys-panel" data-panel="${panel}">${uiIcon(icon, 20)}<span>${label}</span></button>`).join('');
+  }
+  list.forEach(([panel, , label, note, title], i) => {
+    const b = el.children[i];
+    const on = ui.sysPanel === panel;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = `${label.replace('<br>MPD', ' MPD').replace('<br>', '')}　${note}\n${title}`; // 「元にした MPD」は英字の前を空ける
+  });
+}
+// 開いている入口の件数の文（見出しの横に書く）
+const sysPanelNote = (y) => (sysPanelEntries(y).find(([panel]) => panel === ui.sysPanel) || [])[3] || '';
 
-// ── システムの画面の左の欄: 入口 6 つ（編集の画面の「データベースの項目」の札と同じ形。資料はデスクトップ版だけ）と、入っている画面設計のカード ──
-function sysScreenListHtml(y) {
+// ── アプリの画面の入口 8 つ（資料はデスクトップ版だけ）と、下の横並び（入っている画面設計のカードと「＋ 画面設計を追加する」）──
+function appPanelEntries(y) {
   const designs = designsOfSystem(store.state, y);
-  const entry = (panel, ic, label, note, title) => `<button class="db-entry sys-entry${ui.sysPanel === panel ? ' active' : ''}" data-action="sys-panel" data-panel="${panel}" aria-pressed="${ui.sysPanel === panel}" title="${title}">
-      <span class="ic">${ic}</span><span><b>${label}</b><small>${esc(note)}</small></span></button>`;
   const steps = y.swimlane.steps.length;
   const screens = designs.reduce((n, d) => n + d.screens.length, 0);
   const mats = y.materials.length;
-  return entry('overview', '✎', '概要', '名前と説明', 'アプリの名前と説明を開きます')
-    + entry('roles', '👥', '役割', y.roles.length ? `${y.roles.length} つ` : 'まだありません', '役割（申請者・上長など。スイムレーン図のレーン）を開きます')
-    + entry('swimlane', '⇶', 'スイムレーン図', steps ? `工程 ${steps} つ` : '工程なし', '役割ごとのレーンに工程を並べた、業務の流れの図を開きます')
+  return [
+    ['overview', 'overview', '概要', '名前と説明', 'アプリの名前と説明を開きます'],
+    ['roles', 'roles', '役割', y.roles.length ? `${y.roles.length} つ` : 'まだありません', '役割（申請者・上長など。スイムレーン図のレーン）を開きます'],
+    ['swimlane', 'lanes', 'スイム<br>レーン図', steps ? `工程 ${steps} つ` : '工程なし', '役割ごとのレーンに工程を並べた、業務の流れの図を開きます'],
     // アプリ画面遷移図・アプリ関連図（v2.0.0 #v2-3。たたき台 7・8）
-    + entry('appflow', '⇢', '画面遷移図', screens ? `画面 ${screens} 個` : '画面なし', 'アプリの全部の画面設計の画面と、ボタン・リンクの移動先を 1 枚に描いた図を開きます')
-    + entry('appmap', '⇄', '関連図', designs.length ? `画面設計 ${designs.length} つ` : '画面設計なし', 'このアプリの画面設計どうしの、ルックアップ・項目の取り込み・関連レコード一覧の関連図を開きます')
-    + (window.materialsAPI ? entry('materials', '📎', '資料', mats ? `ファイル ${mats} つ` : 'まだありません', 'アプリを作るときに参考にするファイル（業務の様式・規程・業務の流れの図）を開きます') : '')
-    + entry('notes', '📓', '設計ノート', noteEntryNote(y), '段階ごとの進捗・決めたことと理由・まだ決まっていないことを開きます')
-    + entry('history', '◷', '履歴', sysHistoryNote(y), 'AI がこのアプリを変更する前の中身（自動で記録した行）を開きます')
-    + `<div class="sl-sep"></div><div class="panel-title sys-dhead">${designs.length ? `画面設計 ${designs.length} つ` : '画面設計'}</div>`
+    ['appflow', 'transition', '画面<br>遷移図', screens ? `画面 ${screens} 個` : '画面なし', 'アプリの全部の画面設計の画面と、ボタン・リンクの移動先を 1 枚に描いた図を開きます'],
+    ['appmap', 'relation', '関連図', designs.length ? `画面設計 ${designs.length} つ` : '画面設計なし', 'このアプリの画面設計どうしの、ルックアップ・項目の取り込み・関連レコード一覧の関連図を開きます'],
+    ...(window.materialsAPI ? [['materials', 'clip', '資料', mats ? `ファイル ${mats} つ` : 'まだありません', 'アプリを作るときに参考にするファイル（業務の様式・規程・業務の流れの図）を開きます']] : []),
+    ['notes', 'note', '設計ノート', noteEntryNote(y), '段階ごとの進捗・決めたことと理由・まだ決まっていないことを開きます'],
+    ['history', 'history', '履歴', sysHistoryNote(y), 'AI がこのアプリを変更する前の中身（自動で記録した行）を開きます'],
+  ];
+}
+// 下の横並びの左端の見出し（「画面設計 3 つ」。1 つもない時は名前だけ）
+const stripHeadHtml = (label, n) => `<div class="sys-dhead">${label}${n ? ` <br>${n} つ` : ''}</div>`;
+function sysScreenListHtml(y) {
+  const designs = designsOfSystem(store.state, y);
+  return stripHeadHtml('画面設計', designs.length)
     + (designs.length ? designs.map(sysDesignCardHtml).join('') : '<p class="sys-dempty">まだ画面設計が入っていません。</p>')
-    + `<button class="btn small sys-add" data-action="sys-add-menu" data-id="${esc(y.id)}" aria-haspopup="menu" aria-expanded="${ui.sysMenu === 'add:' + y.id}">＋ 画面設計を追加する ▾</button>`;
+    + `<button class="sl-add sys-add" data-action="sys-add-menu" data-id="${esc(y.id)}" aria-haspopup="menu" aria-expanded="${ui.sysMenu === 'add:' + y.id}"><span>＋ 画面設計を<br>追加する ▾</span></button>`;
 }
 // 履歴の入口の小さな字。AI が直す前の状態の行があればその数、なければ戻す前の状態などの行の数
 function sysHistoryNote(y) {
@@ -14682,22 +14893,22 @@ function sysHistoryNote(y) {
   if (ai) return `AI が変更する前の状態 ${ai}`;
   return rows.length ? `戻す前の状態 ${rows.length}` : 'まだありません';
 }
-// 画面設計のカード（縮小画像・名前。ごみ箱にないシステム 2 つ以上に入っている共通の画面設計は、緑の枠と札）。押すと開き、ドラッグで並べ替える。
-// マウスを乗せると右上に「…」（開く・上へ動かす・下へ動かす・このシステムから外す）
+// 画面設計のカード（縮小画像・名前。ごみ箱にないアプリ 2 つ以上に入っている共通の画面設計は、緑の枠と「N つのアプリで使っている」）。押すと開き、ドラッグで並べ替える。
+// 右端の「…」は、開く・前へ移動する・後ろへ移動する・このアプリから外すのメニュー
 function sysDesignCardHtml(d) {
   const users = systemsOf(store.state, d.id);
   const shared = users.length > 1;
   const id = esc(d.id);
   return `<div class="sl-wrap sys-dwrap" data-id="${id}">
     <button class="sys-dcard${shared ? ' shared' : ''}" data-action="sys-open-design" data-id="${id}" title="「${esc(d.name)}」を開きます（ドラッグで並べ替えます）">
-      <div class="sys-dthumb">${thumbHtml(d, d.screens[0], 152, 86)}</div><b>${esc(d.name)}</b>
-      ${shared ? `<span class="share-tag" data-action="share-tag" data-id="${id}" title="${esc(users.map((x) => x.name).join('・'))}で使っています">${users.length} つのアプリで使っている</span>` : ''}
+      ${thumbHtml(d, d.screens[0], 76, 44)}<span class="sys-dname"><b>${esc(d.name)}</b>
+      ${shared ? `<span class="share-tag" data-action="share-tag" data-id="${id}" title="${esc(users.map((x) => x.name).join('・'))}で使っています">${users.length} つのアプリで<br>使っている</span>` : ''}</span>
     </button>
     <button class="sl-more${ui.sysDesignMenu === d.id ? ' open' : ''}" data-action="sys-design-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${ui.sysDesignMenu === d.id}" aria-label="「${esc(d.name)}」の操作" title="開く・並べ替え・このアプリから外す">…</button>
   </div>`;
 }
-// 左の欄のメニュー（カードの「…」と「＋ 画面設計を入れる ▾」）と、設計ノートの「この段階の進み具合」のボタンのメニュー（第 10 段階）と、
-// メニューバーの「出力」の小さなメニュー（第 11 段階）。欄の外まではみ出せるように、窓に対して置く。窓の下からはみ出すときは上に開く。
+// 下の横並びのメニュー（カードの「…」と「＋ 画面設計を追加する ▾」）と、設計ノートの「この段階の進み具合」のボタンのメニュー（第 10 段階）と、
+// ツールバーの「出力」の小さなメニュー（第 11 段階）。欄の外まではみ出せるように、窓に対して置く。下からはみ出すときは上に開き、右からはみ出すときは右端に寄せる。
 // 進み具合のボタン（真ん中）と「出力」（メニューバー）は、メニューを開け閉めしても描き直さないので、ボタンの aria-expanded はここで付け直す
 function renderSysMenus() {
   const root = $('#sys-menu-root');
@@ -14717,7 +14928,7 @@ function renderSysMenus() {
   root.innerHTML = ui.sysDesignMenu ? sysDesignMenuHtml(shown, ui.sysDesignMenu) : stage ? noteStageMenuHtml(y) : exp ? sysExportMenuHtml(y) : sysAddMenuHtml(y, ' sys-fixed');
   const menu = root.firstElementChild;
   const r = anchor.getBoundingClientRect();
-  menu.style.left = Math.round(r.left) + 'px';
+  menu.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8))) + 'px';
   menu.style.top = Math.round(r.bottom + 4) + 'px';
   if (r.bottom + 4 + menu.offsetHeight > window.innerHeight - 8) menu.style.top = Math.max(8, Math.round(r.top - 4 - menu.offsetHeight)) + 'px';
 }
@@ -14727,8 +14938,8 @@ function sysDesignMenuHtml(shown, designId) {
   return `<div class="screen-menu sys-dmenu" role="menu">
     <button role="menuitem" data-action="sys-dm-open" data-id="${id}">この画面設計を開く</button>
     <hr>
-    <button role="menuitem" data-action="sys-dm-up" data-id="${id}"${i === 0 ? ' disabled' : ''}>この画面設計を上へ移動する</button>
-    <button role="menuitem" data-action="sys-dm-down" data-id="${id}"${i === shown.length - 1 ? ' disabled' : ''}>この画面設計を下へ移動する</button>
+    <button role="menuitem" data-action="sys-dm-up" data-id="${id}"${i === 0 ? ' disabled' : ''}>この画面設計を前へ移動する</button>
+    <button role="menuitem" data-action="sys-dm-down" data-id="${id}"${i === shown.length - 1 ? ' disabled' : ''}>この画面設計を後ろへ移動する</button>
     <hr>
     <button role="menuitem" data-action="sys-dm-remove" data-id="${id}">画面設計をこのアプリから外す</button>
   </div>`;
@@ -14757,7 +14968,7 @@ function onSysDesignMenu(y, action, designId) {
       if (actions.removeDesignFromSystem(y.id, d.id)) toast(`「${d.name}」を${y.name}から外しました。画面設計は残っています。`);
   }
 }
-// カードのドラッグで並べ替える（編集の画面の画面の一覧と同じ作り。放したカードの上半分なら前、下半分なら後ろ。「＋ 画面設計を入れる」の上ならいちばん下）。
+// カードのドラッグで並べ替える（編集の画面の縮小画像と同じ作り。放したカードの左半分なら前、右半分なら後ろ。「＋ 画面設計を追加する」の上ならいちばん後ろ）。
 // 少し動かすまでは並べ替えを始めない（押して開くだけのとき）。並べ替えた直後の click では開かない（sysSortEndedAt）
 let sysSortEndedAt = 0;
 function startSysDesignSort(ev, designId) {
@@ -14785,7 +14996,7 @@ function dragSysDesignSort(ev) {
   const wrap = hit ? hit.closest('#sys-list .sys-dwrap[data-id]') : null;
   if (!wrap) { drag.to = null; return; }
   const r = wrap.getBoundingClientRect();
-  const after = ev.clientY > r.top + r.height / 2;
+  const after = ev.clientX > r.left + r.width / 2;
   drag.to = wraps.indexOf(wrap) + (after ? 1 : 0);
   wrap.classList.add(after ? 'drop-after' : 'drop-before');
 }
@@ -14840,8 +15051,24 @@ function keepSysFocus() {
     if (a != null) now.setSelectionRange(Math.min(a, now.value.length), Math.min(b, now.value.length));
   };
 }
-// 見出し（名前の所は、名前を直したときに描き直さずに書き換える。data-sys-name）
-const sysHead = (title, y) => `<div class="itable-head"><h3>${title}（<span data-sys-name>${esc(y.name)}</span>）</h3></div>`;
+// 見出し（名前の所は、名前を直したときに描き直さずに書き換える。data-sys-name）。横に件数の文（左のアイコンの吹き出しと同じ）、extra は右端に置く HTML
+const sysHead = (title, y, extra = '') => `<div class="itable-head"><h3>${title}（<span data-sys-name>${esc(y.name)}</span>）</h3>${viewCount(sysPanelNote(y))}${extra}</div>`;
+// 工程を並べる 3 つの図（スイムレーン図・アプリ相関図・業務フロー図）の枠（v2.2.0 段階 5。画像 q218）。図は、中央の欄の残りの高さいっぱいに表示する。
+// 説明文 note は、［図の説明］を押している間だけ表示する（ui.figHelp。保存しない）
+function swimFigureHtml(title, y, note) {
+  const help = `<button class="ui-btn fig-help${ui.figHelp ? ' on' : ''}" data-action="sys-fig-help" aria-expanded="${ui.figHelp}" aria-controls="fig-note" title="この図の見方と操作方法を表示します（もう一度押すと閉じます）">${uiIcon('help')}図の説明</button>`;
+  return `<div class="itable wide swim-fig">${sysHead(title, y, help)}
+    <p class="map-note" id="fig-note"${ui.figHelp ? '' : ' hidden'}>${note}</p>
+    <div class="map-head">${VIEW_LEGENDS.swimlane}</div>
+    <div class="map-canvas sys-swim" id="sys-swim">${swimInnerHtml(y)}</div></div>`;
+}
+function toggleFigHelp() {
+  ui.figHelp = !ui.figHelp;
+  $('#fig-note').hidden = !ui.figHelp;
+  const btn = $('#sys-view .fig-help');
+  btn.classList.toggle('on', ui.figHelp);
+  btn.setAttribute('aria-expanded', String(ui.figHelp));
+}
 // 数の文（0 は「役割なし」など）
 const sysCount = (n, label, unit) => (n ? `${label} ${n} ${unit}` : `${label}なし`);
 // 今ある（ごみ箱にない）画面設計の数。写しの並びには、完全に削除した画面設計も残っている
@@ -14988,12 +15215,9 @@ function sysSwimlaneHtml(y) {
   if (!y.roles.length) {
     return `<div class="itable" style="max-width:760px">${sysHead('スイムレーン図', y)}
       <p class="sys-empty">まず「役割」で、申請者・上長などの役割を追加します。役割ごとにレーンができます。</p>
-      <button class="btn small primary" data-action="sys-role-first" title="左の一覧の「役割」へ移り、役割を 1 つ追加します">役割を追加する</button></div>`;
+      <button class="btn small primary" data-action="sys-role-first" title="左の「役割」を開き、役割を 1 つ追加します">役割を追加する</button></div>`;
   }
-  return `<div class="itable wide">${sysHead('スイムレーン図', y)}
-    <p class="map-note">役割ごとのレーンに、工程を${swimOrientOf(y) === 'vertical' ? '上' : '左'}から順に並べ、矢印で接続した業務の流れの図です。工程はドラッグで好きな位置へ動かせます（ガイドに吸い付きます。Shift で縦か横にまっすぐ、Alt を押している間は吸い付きません）。「工程を整列する」で順番どおりに並べ直します。工程と矢印を押すと、右のパネルで変更できます。</p>
-    <div class="map-head">${VIEW_LEGENDS.swimlane}</div>
-    <div class="map-canvas sys-swim" id="sys-swim">${swimInnerHtml(y)}</div></div>`;
+  return swimFigureHtml('スイムレーン図', y, `役割ごとのレーンに、工程を${swimOrientOf(y) === 'vertical' ? '上' : '左'}から順に並べ、矢印で接続した業務の流れの図です。工程はドラッグで好きな位置へ動かせます（ガイドに吸い付きます。Shift で縦か横にまっすぐ、Alt を押している間は吸い付きません）。［整列］で順番どおりに並べ直します。工程と矢印を押すと、右のパネルで変更できます。`);
 }
 // 真ん中のスイムレーン図の中身（押す所も描く）。描いた図の位置（swimDrawn）を控える（マウスの位置から帯と列・○＋ を求めるため）。
 // sys は描く中身（箱をドラッグしている間は、動かした先に置いた写し）
@@ -15121,7 +15345,7 @@ function fitSwimlaneFirst(y) {
   const box = $('#sys-swim');
   if (!box || ui.sysFitted[y.id] || !(box.clientWidth > 0) || !swimDrawn) return;
   ui.sysFitted[y.id] = true;
-  const fit = swimFitZoom(swimDrawn.w, box.clientWidth - 2); // 縦向きも幅だけ合わせる（高さまで合わせると字が小さくなりすぎる。縦はホイールで送る）
+  const fit = swimFitStep(swimDrawn.w, box.clientWidth - 2); // 縦向きも幅だけ合わせる（高さまで合わせると字が小さくなりすぎる。縦はホイールで送る）
   const zoom = fit < 1 ? Math.max(0.5, fit) : 1;
   if (zoom === ui.sysZoom) return;
   ui.sysZoom = zoom;
@@ -15135,7 +15359,7 @@ function refitSwimAfterOrient(sysId) {
   if (ui.view === 'system' && ui.systemId === sysId) ui.sysZoom = 1;
 }
 // 今描いている図を、真ん中の欄 box に収める倍率（swimFitZoom。縦向きは高さも合わせる）。欄の外の枠の 2 は引く
-const swimFitNow = (box) => swimFitZoom(swimDrawn.w, box ? box.clientWidth - 2 : 0,
+const swimFitNow = (box) => swimFitStep(swimDrawn.w,box ? box.clientWidth - 2 : 0,
   swimDrawn.vertical ? swimDrawn.h : 0, box && swimDrawn.vertical ? box.clientHeight - 2 : 0);
 // メニューバーの「横向き」「縦向き」（q141）。向きを変えたら、そのシステムを初めて出すときと同じ倍率に合わせ直し、図の左上を出す
 // （横向きで合わせた倍率のままだと、縦向きの図が大きすぎたり小さすぎたりするため）。今と同じ向きなら何もしない
@@ -15447,21 +15671,24 @@ const REL_PANELS = ['overview', 'swimlane', 'walk', 'history'];
 const REL_MAIN = { overview: relOverviewHtml, swimlane: relSwimlaneHtml, walk: relWalkHtml, history: relHistoryHtml };
 // アプリ相関図の中身の数の文「工程 9 つ・矢印 8 本」（概要・履歴の行・戻す前の確認のウィンドウ）
 const relContentCounts = (c) => [sysCount(c.swimlane.steps.length, '工程', 'つ'), sysCount(c.swimlane.edges.length, '矢印', '本')].join('・');
-// 左の一覧: 入口 3 つ（アプリの画面の入口と同じ形）と、レーンの順のアプリの行（名前と画面設計の数）と「＋ アプリを追加する」
-function relListHtml(y) {
-  const entry = (panel, ic, label, note, title) => `<button class="db-entry sys-entry${ui.sysPanel === panel ? ' active' : ''}" data-action="sys-panel" data-panel="${panel}" aria-pressed="${ui.sysPanel === panel}" title="${title}">
-      <span class="ic">${ic}</span><span><b>${label}</b><small>${esc(note)}</small></span></button>`;
+// 左のアイコンの列の入口 4 つ（アプリの画面の入口と同じ形）
+function relPanelEntries(y) {
   const steps = swimShownOwner(y).swimlane.steps.length;
+  return [
+    ['overview', 'overview', '概要', '名前と説明', 'システムの名前と説明を開きます'],
+    ['swimlane', 'lanes', 'アプリ<br>相関図', steps ? `工程 ${steps} つ` : '工程なし', 'アプリごとのレーンに、アプリどうしの受け渡しを並べた図を開きます'],
+    ['walk', 'play', '操作確認', 'ホーム画面から', 'システムのホーム画面から、全部の画面設計の画面を押して確かめる操作確認モードを開きます'],
+    ['history', 'history', '履歴', sysHistoryNote(y), 'AI がアプリ相関図を変更する前の中身（自動で記録した行）を開きます'],
+  ];
+}
+// 下の横並び: レーンの順のアプリ（名前と画面設計の数。押すとアプリの画面を開く）と「＋ アプリを追加する」
+function relListHtml(y) {
   const apps = y.roles.map((r) => findSystem(store.state, r.id)).filter(Boolean);
   const row = (a) => `<button class="rel-app" data-action="sys-open-app" data-id="${esc(a.id)}" title="「${esc(a.name)}」のアプリの画面を開きます">
       <b>${esc(a.name)}</b><small>画面設計 ${designsOfSystem(store.state, a).length} つ</small></button>`;
-  return entry('overview', '✎', '概要', '名前と説明', 'システムの名前と説明を開きます')
-    + entry('swimlane', '⇶', 'アプリ相関図', steps ? `工程 ${steps} つ` : '工程なし', 'アプリごとのレーンに、アプリどうしの受け渡しを並べた図を開きます')
-    + entry('walk', '▶', '操作確認', 'ホーム画面から', 'システムのホーム画面から、全部の画面設計の画面を押して確かめる操作確認モードを開きます')
-    + entry('history', '◷', '履歴', sysHistoryNote(y), 'AI がアプリ相関図を変更する前の中身（自動で記録した行）を開きます')
-    + `<div class="sl-sep"></div><div class="panel-title sys-dhead">${apps.length ? `アプリ ${apps.length} つ` : 'アプリ'}</div>`
+  return stripHeadHtml('アプリ', apps.length)
     + (apps.length ? apps.map(row).join('') : '<p class="sys-dempty">まだアプリがありません。</p>')
-    + '<button class="btn small sys-add" data-action="sys-app-add" title="このシステムに、新しいアプリを作ります">＋ アプリを追加する</button>';
+    + '<button class="sl-add sys-add" data-action="sys-app-add" title="このシステムに、新しいアプリを作ります"><span>＋ アプリを<br>追加する</span></button>';
 }
 // 概要: 名前（変更できない）と説明の欄と、数の要約。説明は欄を離れたとき（change）に保存する（onSystemFieldChange の desc）
 function relOverviewHtml(y) {
@@ -15498,10 +15725,7 @@ function relSwimlaneHtml(y) {
       <p class="sys-empty">このシステムには、まだアプリがありません。アプリを追加すると、アプリごとのレーンができます。</p>
       <button class="btn small primary" data-action="sys-app-add" title="このシステムに、新しいアプリを作ります">アプリを追加する</button></div>`;
   }
-  return `<div class="itable wide">${sysHead('アプリ相関図', y)}
-    <p class="map-note">アプリごとのレーンに、アプリで行う登録や受け渡しの工程を並べ、矢印で接続した図です。矢印の文字には、受け渡すデータを書きます。工程を押すと、右のパネルでリンク先（画面設計・画面）を選び、「リンク先を開く」で開けます。工程を追加する・接続する・整列する操作と、スペース・グループの操作は、アプリのスイムレーン図と同じです。</p>
-    <div class="map-head">${VIEW_LEGENDS.swimlane}</div>
-    <div class="map-canvas sys-swim" id="sys-swim">${swimInnerHtml(y)}</div></div>`;
+  return swimFigureHtml('アプリ相関図', y, 'アプリごとのレーンに、アプリで行う登録や受け渡しの工程を並べ、矢印で接続した図です。矢印の文字には、受け渡すデータを書きます。工程を押すと、右のパネルでリンク先（画面設計・画面）を選び、「リンク先を開く」で開けます。工程を追加する・接続する・整列する操作と、スペース・グループの操作は、アプリのスイムレーン図と同じです。');
 }
 // 履歴（アプリの履歴と同じ形）: AI が変更する前の状態・戻す前の状態の行（新しい行が上）と「この状態に戻す…」
 function relHistoryHtml(y) {
@@ -15556,8 +15780,8 @@ function openSwimRef(y, stepId) {
 const BIZ_PANELS = ['overview', 'roles', 'swimlane', 'source', 'history'];
 const BIZ_MAIN = { overview: bizOverviewHtml, roles: sysRolesHtml, swimlane: bizSwimlaneHtml, source: bizSourceHtml, history: bizHistoryHtml };
 // ツールバーの組「MPD」のボタン（たたき台 3）
-const BIZ_MPD_BUTTONS = '<button class="bigbtn" data-action="sys-biz-reimport" id="sys-biz-reimport" title="元にした MPD の新しい版を選んで、元の図の変更を反映します（工程とリンク先の対応は保ちます）"><span class="ico">⇩</span>MPD を<br>取り込み直す</button>'
-  + '<button class="bigbtn" data-action="sys-biz-export" id="sys-biz-export" title="この業務フロー図を、元にした MPD を元にした HTML ファイルに出力します（元の図にあるほかのシェイプとグループ枠は残します）"><span class="ico">⇧</span>MPD に<br>出力する</button>';
+const BIZ_MPD_BUTTONS = () => barBtn('data-action="sys-biz-reimport" id="sys-biz-reimport" title="元にした MPD の新しい版を選んで、元の図の変更を反映します（工程とリンク先の対応は保ちます）"', 'import', 'MPD を取り込み直す')
+  + barBtn('data-action="sys-biz-export" id="sys-biz-export" title="この業務フロー図を、元にした MPD を元にした HTML ファイルに出力します（元の図にあるほかのシェイプとグループ枠は残します）"', 'output', 'MPD に出力する');
 // 組「MPD」のボタンを押せるか（資料の窓口がない〔ブラウザ〕・前の版を見ている・保存を止めている・元にした MPD がない時は押せない）
 function updateBizMpdTools() {
   const f = ui.view === 'system' && isBizFlowId(ui.systemId) ? findBizFlow(store.state, ui.systemId) : null;
@@ -15574,20 +15798,23 @@ function bizHistoryNote(f) {
   const rows = f.revisions.filter(isObj).length;
   return rows ? `${rows} 件` : 'まだありません';
 }
-// 左の一覧: 入口 5 つ（アプリの画面の入口と同じ形）と、リンク先の行（名前と「システム › アプリ」。工程の並びの順）
-function bizListHtml(f) {
-  const entry = (panel, ic, label, note, title) => `<button class="db-entry sys-entry${ui.sysPanel === panel ? ' active' : ''}" data-action="sys-panel" data-panel="${panel}" aria-pressed="${ui.sysPanel === panel}" title="${title}">
-      <span class="ic">${ic}</span><span><b>${label}</b><small>${esc(note)}</small></span></button>`;
+// 左のアイコンの列の入口 5 つ（アプリの画面の入口と同じ形）
+function bizPanelEntries(f) {
   const steps = f.swimlane.steps.length;
+  return [
+    ['overview', 'overview', '概要', '名前と説明', '業務フロー図の名前と説明を開きます'],
+    ['roles', 'roles', '役割', f.roles.length ? `${f.roles.length} つ` : 'まだありません', '役割（業務フロー図のレーン）を開きます'],
+    ['swimlane', 'lanes', '業務<br>フロー図', steps ? `工程 ${steps} つ` : '工程なし', '役割ごとのレーンに工程を並べた、業務の流れの図を開きます'],
+    ['source', 'diamond', '元にした<br>MPD', f.source ? f.source.name : 'まだありません', '業務フロー図を作った MPD（MultipurposeDiagramMaker で保存した業務の流れの図）を開きます'],
+    ['history', 'history', '履歴', bizHistoryNote(f), 'MPD を取り込み直す前と、AI が変更する前の中身（自動で記録した行）を開きます'],
+  ];
+}
+// 下の横並び: リンク先（名前と「システム › アプリ」。工程の並びの順。押すと開く）
+function bizListHtml(f) {
   const links = bizLinks(store.state, f);
-  const row = (l) => `<button class="rel-app biz-link" data-action="sys-biz-link" data-kind="${l.kind}" data-id="${esc(l.id)}" title="「${esc(l.name)}」を開きます（工程 ${l.steps.length} つのリンク先）">
+  const row = (l) => `<button class="rel-app biz-link" data-action="sys-biz-link" data-kind="${l.kind}" data-id="${esc(l.id)}" title="「${esc(l.name)}」を開きます（工程 ${l.steps.length} つのリンク先）\n${esc(l.path)}">
       <b>${esc(l.name)}</b><small>${esc(l.path)}</small></button>`;
-  return entry('overview', '✎', '概要', '名前と説明', '業務フロー図の名前と説明を開きます')
-    + entry('roles', '👥', '役割', f.roles.length ? `${f.roles.length} つ` : 'まだありません', '役割（業務フロー図のレーン）を開きます')
-    + entry('swimlane', '⇶', '業務フロー図', steps ? `工程 ${steps} つ` : '工程なし', '役割ごとのレーンに工程を並べた、業務の流れの図を開きます')
-    + entry('source', '🔷', '元にした MPD', f.source ? f.source.name : 'まだありません', '業務フロー図を作った MPD（MultipurposeDiagramMaker で保存した業務の流れの図）を開きます')
-    + entry('history', '◷', '履歴', bizHistoryNote(f), 'MPD を取り込み直す前と、AI が変更する前の中身（自動で記録した行）を開きます')
-    + `<div class="sl-sep"></div><div class="panel-title sys-dhead">${links.length ? `リンク先 ${links.length} つ` : 'リンク先'}</div>`
+  return stripHeadHtml('リンク先', links.length)
     + (links.length ? links.map(row).join('') : '<p class="sys-dempty">まだリンク先がありません。工程を押すと、右のパネルでリンク先を選べます。</p>');
 }
 // 概要: 名前と説明の欄・数の要約・ごみ箱へ移すボタン。欄は欄を離れたとき（change）に保存する（onSystemFieldChange）
@@ -15605,12 +15832,9 @@ function bizSwimlaneHtml(f) {
   if (!f.roles.length) {
     return `<div class="itable" style="max-width:760px">${sysHead('業務フロー図', f)}
       <p class="sys-empty">まず「役割」で、申請者・上長などの役割を追加します。役割ごとにレーンができます。</p>
-      <button class="btn small primary" data-action="sys-role-first" title="左の一覧の「役割」へ移り、役割を 1 つ追加します">役割を追加する</button></div>`;
+      <button class="btn small primary" data-action="sys-role-first" title="左の「役割」を開き、役割を 1 つ追加します">役割を追加する</button></div>`;
   }
-  return `<div class="itable wide">${sysHead('業務フロー図', f)}
-    <p class="map-note">役割ごとのレーンに工程を並べた、複数のシステムにまたがる業務の流れの図です。元にした MPD と対応していて、［MPD を取り込み直す］で元の図の変更を反映し、［MPD に出力する］でこの図の変更を MPD に反映します。工程を押すと、右のパネルでリンク先（システム・アプリ・画面設計・画面・ステータス）を選べます。工程の下には、リンク先を「システム › 画面設計」の形で表示します。</p>
-    <div class="map-head">${VIEW_LEGENDS.swimlane}</div>
-    <div class="map-canvas sys-swim" id="sys-swim">${swimInnerHtml(f)}</div></div>`;
+  return swimFigureHtml('業務フロー図', f, '役割ごとのレーンに工程を並べた、複数のシステムにまたがる業務の流れの図です。元にした MPD と対応していて、［MPD を取り込み直す］で元の図の変更を反映し、［MPD に出力する］でこの図の変更を MPD に反映します。工程を押すと、右のパネルでリンク先（システム・アプリ・画面設計・画面・ステータス）を選べます。工程の下には、リンク先を「システム › 画面設計」の形で表示します。');
 }
 // 元にした MPD: ファイルの名前・大きさ・取り込んだ日時・取り込んだ工程の数と、［MPD を取り込み直す…］［MPD に出力する…］
 function bizSourceHtml(f) {
@@ -16052,7 +16276,7 @@ function materialTimeoutText(name, action) {
   }
   if (action === 'more') return `「${name}」の続きを ${MATERIAL_WAIT_SECONDS} 秒待っても読み終わらなかったため、読むのを止めました。もう一度「続きを読む」を押してください。${tail}`;
   // biz は業務フロー図の MPD の読み取り（v2.0.0 #v2-5。「＋ MPD から業務フロー図を追加する」か［MPD を取り込み直す］）
-  const again = action === 'swim' ? '「この図をスイムレーン図にする」' : action === 'biz' ? '「＋ MPD から業務フロー図を追加する」か［MPD を取り込み直す］' : '「この資料を読む」';
+  const again = action === 'swim' ? '「この図をスイムレーン図にする」' : action === 'biz' ? '「追加・取り込み」の「MPD から業務フロー図を追加する」か［MPD を取り込み直す］' : '「この資料を読む」';
   return `「${name}」を ${MATERIAL_WAIT_SECONDS} 秒待っても読み終わらなかったため、読むのを止めました。もう一度${again}を押してください。${tail}`;
 }
 // call()（資料の窓口の頼み）の返事を、clock が数え終わるまで待つ。来なければお知らせを出して MATERIAL_TIMED_OUT を返す（遅れて届いた返事は捨てる）
@@ -16635,15 +16859,15 @@ function sysSwimHintHtml(y) {
   }
   if (ui.swimMode === 'connect') {
     return `<div class="panel-title">接続モード</div>${hint('接続元の工程を押してから、接続先の工程を押します（続けて接続できます）。')}`
-      + hint('ツールバーの「▶ 選択」か V キーで、接続モードをやめます。');
+      + hint('ツールバーの「選択」か V キーで、接続モードをやめます。');
   }
   if (ui.swimMode === 'hand') {
     return `<div class="panel-title">手のひらツール</div>${hint('何もない所をドラッグすると、図が動きます。ホイールで拡大縮小します。工程と矢印は、選択のときと同じように動かす・変更することができます。')}`
-      + hint('ツールバーの「▶ 選択」・V キー・Esc か、マウスの左右のボタンの同時押しで、選択に戻ります。');
+      + hint('ツールバーの「選択」・V キー・Esc か、マウスの左右のボタンの同時押しで、選択に戻ります。');
   }
   return `<div class="panel-title">工程の設定</div>`
     + hint('工程を追加する: 上の一覧から図へドラッグします。一覧のボタンを押してから図を押しても置けます。何もない所をダブルクリックすると「作業」を追加します。')
-    + hint('工程を接続する: 工程にマウスを近づけると出る青い ○＋ を押してから、接続先の工程を押します。ツールバーの「→ 接続」（C キー）でも接続できます。')
+    + hint('工程を接続する: 工程にマウスを近づけると出る青い ○＋ を押してから、接続先の工程を押します。ツールバーの「接続」（C キー）でも接続できます。')
     + hint('工程か矢印を押すと、ここで変更できます。ダブルクリックで文字を変更し、右クリックか Delete キーで削除します。')
     + hint('工程をいくつか選ぶ: Ctrl か Shift を押しながら工程を押すか、何もない所からドラッグして囲みます（全体が枠に入った工程を選びます）。Ctrl+A ですべて選びます。');
 }
@@ -16838,6 +17062,7 @@ function onSystemScreenClick(action, btn) {
   const id = btn.dataset.id;
   switch (action) {
     case 'sys-panel': openSystemPanel(btn.dataset.panel); return true;
+    case 'sys-fig-help': toggleFigHelp(); return true; // ［図の説明］（v2.2.0 段階 5）
     // 操作確認（v2.1.0）: ホーム画面から始める・操作確認用 HTML を出力する
     case 'sys-walk-start': if (y.relation) startSystemWalk(y.target); return true;
     case 'sys-walk-export': if (y.relation) exportWalkthrough(y.target).catch(reportPageError); return true;
@@ -16936,7 +17161,7 @@ function onSystemMouseDown(e) {
   if (onSwimChord(e)) return;
   if (e.button !== 0) return;
   if (onSwimMouseDown(e)) return;
-  if (e.target.closest('#sys-list button, #sys-menu-root button, #sys-box button')) e.preventDefault();
+  if (e.target.closest('#sys-rail button, #sys-list button, #sys-menu-root button, #sys-box button, #sys-view .fig-help')) e.preventDefault();
   const card = e.target.closest('#sys-list .sys-dcard');
   if (card) startSysDesignSort(e, card.dataset.id);
   const pal = e.target.closest('#sys-box .pal-btn[data-kind]');
@@ -18344,103 +18569,314 @@ function goHome() {
 
 function mountEditor() {
   appEl().innerHTML = `
-    <header class="brandbar"><span class="brand">モックイメージメーカー</span><span class="brand-design" id="ed-title"></span>${aiChipSlotHtml()}${aiSideToggleHtml()}</header>
+    <header class="brandbar ui-top">
+      <div class="ui-top-l"><span class="brand">${uiIcon('logo', 17)}モックイメージメーカー</span><span class="brand-design" id="ed-title"></span></div>
+      <div class="ui-top-r">${aiChipSlotHtml()}${aiSideToggleHtml()}</div>
+    </header>
     ${standalone ? standaloneBarHtml() : ''}
-    <div id="toolbar">${toolbarHtml()}</div>
+    <div id="toolbar" class="ui-bar">${toolbarHtml()}</div>
     <div class="rv-band" id="rv-band" hidden></div>
     <div id="ai-bands"></div>
     <div id="rev-menu-root"></div>
     <div class="editor-body">
-      <aside class="screen-list" id="screen-list" aria-label="画面一覧"></aside>
-      <div id="screen-menu-root"></div>
-      <div class="canvas-area">
-        <div id="canvas-wrap"><div id="zoom-spacer"></div><div id="stage"></div></div>
-        <div class="zoom-badge" id="zoom-badge">100%</div>
-        <div class="db-view" id="db-view" hidden></div>
+      <nav class="ui-rail" id="ed-rail" aria-label="表示する画面と図">${railHtml()}</nav>
+      <div class="ui-mid">
+        <div class="ui-mid-row">
+          <aside class="pal-panel" id="pal-panel" aria-label="アイテム一覧" hidden>
+            <div class="pal-top">${uiIcon('items')}アイテム<small>画面へドラッグして置く</small>
+              <button class="pal-pin" id="pal-pin" data-action="pin-item-list" aria-pressed="false">${uiIcon('pin')}</button></div>
+            <div class="side-box" id="side-box"></div>
+          </aside>
+          <div class="canvas-area">
+            <div id="canvas-wrap"><div id="zoom-spacer"></div><div id="stage"></div></div>
+            <div class="db-view" id="db-view" hidden></div>
+          </div>
+        </div>
+        <div class="ui-strip"><div class="ui-shots" id="screen-list" role="group" aria-label="画面一覧"></div>${pagerHtml()}</div>
+        <div id="screen-menu-root"></div>
       </div>
-      <aside class="side-panel" id="side-panel" aria-label="アイテム一覧と設定">
-        <div class="side-box" id="side-box"></div>
+      <aside class="side-panel ui-side" id="side-panel" aria-label="${aiSideAvailable() ? '設定と AI への指示' : '設定'}">
+        <div class="side-grip" id="side-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="右のパネルの幅" aria-valuemin="${SIDE_W_MIN}" aria-valuemax="${SIDE_W_MAX}" title="ドラッグすると、右のパネルの幅を変えます（${SIDE_W_MIN}〜${SIDE_W_MAX}）"></div>
+        ${sideTabsHtml()}
         <div class="side-settings" id="side-settings"></div>
+        ${aiSideSlotHtml()}
       </aside>
-      ${aiSideSlotHtml()}
     </div>`;
   initCanvasEvents($('#canvas-wrap'));
+  initEditorFrame();
   updateEditor();
   refreshStandaloneBar();
 }
 
-// たたんだ組（q73・q74）: 窓の幅が狭いとメニューバーの右が切れたため、組を 1 つのボタンにする（編集の画面と、システムの画面の q162）。
-// 組のボタンは #toolbar の中に残す（押せる・押せないを、ほかのボタンと同じく updateToolbarState・updateSysToolbar で決めるため）
-// popClass: 'fold-list' は、出した組のボタンを縦に 1 列に並べる（「編集」の組。q122）
-const foldGroup = (key, label, ico, note, title, body, popClass = '') => `<div class="rgroup fold" data-fold="${key}"><div class="gbody">
-      <button class="bigbtn fold-btn" data-action="fold-menu" data-fold="${key}" aria-expanded="false" title="${title}">${ico}${label}<span class="fold-caret">▼</span></button></div>
-    <div class="glabel">${label}</div>
-    <div class="fold-pop${popClass ? ` ${popClass}` : ''}" role="group" aria-label="${label}"><div class="gbody">${body}</div><div class="glabel">${note}</div></div></div>`;
+// ── 編集の画面の枠（v2.2.0）: 左のアイコンの列・アイテム一覧の開閉と固定・右のパネルのタブと幅 ──
+// このパソコンの設定。画面設計のデータ（mockimagemaker.v1）とは別のキーに保存し、次に起動した時も使う。
+// 単体で開いた HTML では読み書きしない（どこにも保存しない決まり。q37）。読めない・書けない時は、初期値のまま動かす
+const PANEL_PREFS_KEY = 'mockimagemaker.panels.v1';
+const SIDE_W_MIN = 320, SIDE_W_MAX = 400;
+// aiOpen: 右のパネルで［AI に指示する］を表示しているか・sideW: 右のパネルの幅・palPinned: アイテム一覧を固定しているか・palOpen: 固定したアイテム一覧を開いているか
+const panelPrefs = { aiOpen: false, sideW: SIDE_W_MIN, palPinned: false, palOpen: true };
+const sideWidth = (w) => Math.round(Math.min(SIDE_W_MAX, Math.max(SIDE_W_MIN, Number(w) || SIDE_W_MIN)));
+function loadPanelPrefs() {
+  if (standalone) return;
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(PANEL_PREFS_KEY)); } catch (e) { console.warn('パネルの設定を読めませんでした:', e); }
+  if (!isObj(raw)) return;
+  Object.assign(panelPrefs, { aiOpen: raw.aiOpen === true, sideW: sideWidth(raw.sideW), palPinned: raw.palPinned === true, palOpen: raw.palOpen !== false });
+  aiSide.open = panelPrefs.aiOpen;
+  ui.palOpen = panelPrefs.palPinned && panelPrefs.palOpen;
+}
+function savePanelPrefs(patch) {
+  Object.assign(panelPrefs, patch);
+  if (standalone) return;
+  try { localStorage.setItem(PANEL_PREFS_KEY, JSON.stringify(panelPrefs)); } catch (e) { console.warn('パネルの設定を保存できませんでした:', e); }
+}
+
+// 左のアイコンの列。ボタンは作り直さず、refreshRail で印と吹き出し（件数）だけを書き換える
+const RAIL_VIEWS = [
+  ['items', 'open-items', 'table', 'データベース<br>の項目'], ['map', 'open-map', 'relation', '関連図'],
+  ['process', 'open-process', 'status', 'ステータス<br>の流れ'], ['flow', 'open-flow', 'transition', '画面<br>遷移図'],
+];
+function railHtml() {
+  const btn = (key, action, icon, label) => `<button data-action="${action}" data-rail="${key}">${uiIcon(icon, 20)}<span>${label}</span></button>`;
+  return btn('screen', 'open-screen', 'screen', '画面') + btn('palette', 'toggle-item-list', 'items', 'アイテム') + '<hr>' + RAIL_VIEWS.map((v) => btn(...v)).join('');
+}
+function railTitles(d) {
+  const linked = mapLinkedNote(d);
+  return {
+    screen: `画面設計を表示します（画面 ${d.screens.length} つ）`, palette: store.isViewing ? '前の版を見ている間は、アイテムを置けません' : 'アイテム一覧を開きます（もう一度押すと閉じます）',
+    items: `項目一覧を開きます（${d.items.length} 個）`, map: `この画面設計と、直接関連する画面設計の図を開きます（${linked}）`,
+    process: `ステータスと、ステータスを進める操作の図を開きます（${processEntryNote(d)}）`, flow: `ボタンとリンクの移動先の画面を描いた図を開きます（${flowEntryNote(store.state, d)}）`,
+  };
+}
+function refreshRail(d) {
+  const titles = railTitles(d);
+  document.querySelectorAll('#ed-rail [data-rail]').forEach((b) => {
+    const key = b.dataset.rail;
+    const on = key === 'palette' ? palShown() : ui.panel === key;
+    b.classList.toggle(key === 'palette' ? 'act' : 'active', on);
+    b.setAttribute(key === 'palette' ? 'aria-expanded' : 'aria-pressed', String(on));
+    b.title = titles[key];
+    if (key === 'palette') b.disabled = store.isViewing;
+  });
+}
+// 真ん中を画面設計に戻す（左の［画面］。命令 openScreenPanel）
+function openScreenPanel() {
+  if (ui.panel === 'screen') return;
+  Object.assign(ui, { panel: 'screen', sel: [], addItemMenu: false });
+  updateEditor();
+}
+
+// アイテム一覧（左の［アイテム］）。固定していない時は画面設計の上に重ね、画面設計を押すと閉じる。固定した時は横に並べる
+const palShown = () => ui.palOpen && ui.panel === 'screen' && !store.isViewing;
+function refreshPalPanel() {
+  const el = $('#pal-panel');
+  if (!el) return;
+  const pinned = panelPrefs.palPinned;
+  el.hidden = !palShown();
+  el.classList.toggle('pinned', pinned);
+  const pin = $('#pal-pin');
+  pin.classList.toggle('on', pinned);
+  pin.setAttribute('aria-pressed', String(pinned));
+  pin.title = pinned ? 'アイテム一覧の固定を外し、画面設計の上に重ねて表示します' : 'アイテム一覧を開いたまま固定し、画面設計を右に寄せます';
+  pin.setAttribute('aria-label', pinned ? 'アイテム一覧の固定を外す' : 'アイテム一覧を固定する');
+  refreshRail(currentDesign());
+}
+function setPalOpen(open) {
+  if (ui.palOpen === open) return;
+  ui.palOpen = open;
+  if (panelPrefs.palPinned) savePanelPrefs({ palOpen: open });
+  refreshPalPanel();
+  if (panelPrefs.palPinned) refitScreen(); // 固定したアイテム一覧の分だけ、中央の欄の幅が変わる
+}
+function togglePalette() {
+  if (store.isViewing) return;
+  if (ui.panel === 'screen') { setPalOpen(!ui.palOpen); return; }
+  setPalOpen(true);
+  openScreenPanel();
+}
+function togglePalPin() {
+  savePanelPrefs({ palPinned: !panelPrefs.palPinned, palOpen: true });
+  refreshPalPanel();
+  refitScreen();
+}
+// 画面設計の上に重ねたアイテム一覧だけを閉じる（固定した時は閉じない）
+function closePalOverlay() {
+  if (ui.palOpen && !panelPrefs.palPinned) setPalOpen(false);
+}
+
+// 右のパネル。［設定］と［AI に指示する］を切り替える。AI サイドバーのない時（ブラウザ・出力した HTML）は、見出しの「設定」だけにする
+function sideTabsHtml() {
+  if (!aiSideAvailable()) return `<div class="side-tabs"><span class="side-tab lone">${uiIcon('settings')}設定</span></div>`;
+  return `<div class="side-tabs" role="tablist">
+      <button class="side-tab" role="tab" id="side-tab-settings" data-action="show-settings-tab" aria-controls="side-settings" title="選んだアイテムと画面の設定を表示します（アイテムのダブルクリックでも表示します）">${uiIcon('settings')}設定</button>
+      <button class="side-tab ai" role="tab" id="side-tab-ai" data-action="show-ai-tab" aria-controls="ai-side" title="AI への指示の欄を表示します">${uiIcon('ai')}AI に指示する<span class="side-new" id="side-ai-new" hidden>完了</span></button></div>`;
+}
+// 関連図と画面遷移図には設定がないので、AI だけを表示する（閉じている時は、右のパネルごと隠して図を広く見せる）
+const panelHasSettings = () => ui.panel !== 'map' && ui.panel !== 'flow';
+function refreshSidePanel() {
+  const el = $('#side-panel');
+  if (!el) return;
+  const ai = aiSideAvailable() && aiSide.open;
+  const settings = panelHasSettings();
+  el.hidden = !settings && !ai;
+  $('#side-settings').hidden = !settings || ai;
+  if (!aiSideAvailable()) return;
+  $('#side-tab-settings').hidden = !settings;
+  [['#side-tab-settings', !ai], ['#side-tab-ai', ai]].forEach(([sel, on]) => {
+    $(sel).classList.toggle('on', on);
+    $(sel).setAttribute('aria-selected', String(on));
+  });
+  $('#side-ai-new').hidden = !aiSide.unread;
+  const tg = $('#ais-toggle');
+  tg.classList.toggle('on', ai);
+  tg.classList.toggle('new', aiSide.unread);
+  tg.setAttribute('aria-pressed', String(ai));
+}
+// 右のパネルの表示を切り替える（ai: true は［AI に指示する］、false は［設定］）
+function showAiTab(ai) {
+  if (!aiSideAvailable() || ui.view !== 'editor' || aiSide.open === ai) return;
+  aiSide.open = ai;
+  savePanelPrefs({ aiOpen: ai });
+  refreshAiSide();
+}
+function applySideWidth(w) {
+  const el = $('#side-panel');
+  if (!el) return;
+  el.style.width = `${w}px`;
+  $('#side-grip').setAttribute('aria-valuenow', String(w));
+}
+function setSideWidth(w) {
+  const next = sideWidth(w);
+  applySideWidth(next);
+  if (next === panelPrefs.sideW) return;
+  savePanelPrefs({ sideW: next });
+  refitScreen();
+}
+function startSideWidth(ev) {
+  ev.preventDefault();
+  drag = { kind: 'side-width', sx: ev.clientX, w0: panelPrefs.sideW, w: panelPrefs.sideW };
+  document.body.classList.add('side-sizing');
+}
+function dragSideWidth(ev) {
+  drag.w = sideWidth(drag.w0 + drag.sx - ev.clientX);
+  applySideWidth(drag.w);
+  if (ui.panel === 'screen') syncZoomSpacer();
+}
+// 中央の欄の幅が変わった後に、画面設計の倍率を合わせ直す。図や項目一覧を開いている間は、画面を開いた時に合わせる
+function refitScreen() {
+  if (ui.panel === 'screen') fitScreenView();
+  else ui.refit = true;
+}
+// 編集の画面を組み立てた時に 1 回だけ行う、枠の準備
+function initEditorFrame() {
+  ui.refit = false;
+  applySideWidth(panelPrefs.sideW);
+  $('#side-grip').addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: 16, ArrowRight: -16 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation(); // 選んだアイテムを動かさない
+    setSideWidth(panelPrefs.sideW + step);
+  });
+  // 画面設計を押すと、重ねたアイテム一覧を閉じる（選ぶ処理が画面設計を描き直す前に受けるため、捕まえる側で受ける）
+  $('.canvas-area').addEventListener('mousedown', closePalOverlay, true);
+  // 縮小画像の横並びは、縦のホイールでも横に送る
+  const list = $('#screen-list');
+  list.addEventListener('wheel', (e) => {
+    if (!e.deltaY || e.deltaX || e.ctrlKey || list.scrollWidth <= list.clientWidth) return;
+    e.preventDefault();
+    list.scrollLeft += e.deltaY;
+  }, { passive: false });
+}
+// アイテム・吹き出し・一覧の行・ステータスのボックスのダブルクリックで［設定］を表示する（1 回押しただけでは、表示中のタブを変えない）
+function onEditorDblClick(e) {
+  if (ui.panel === 'screen' && ui.mode === 'hand') return;
+  const hit = e.target.closest('#stage .screen .part, #stage .callout, #stage .ptable tr[data-action], #db-view tr[data-action="select-item"]')
+    || (ui.panel === 'process' && e.target.closest('#design-map .mnode'));
+  if (hit) runCommand('showSettingsTab');
+}
+// 下の縮小画像で、開いている画面が見える所まで横に送る（画面を切り替えた時だけ。人が送った位置を、描き直しのたびに戻さないため）
+function revealActiveShot() {
+  const list = $('#screen-list');
+  const key = ui.panel === 'screen' ? ui.screenId : '';
+  if (list.dataset.shown === key) return;
+  list.dataset.shown = key;
+  const el = list.querySelector('.sl-item.active');
+  if (!el) return;
+  const [r, l] = [el.getBoundingClientRect(), list.getBoundingClientRect()];
+  if (r.left < l.left + 12) list.scrollLeft += r.left - l.left - 12;
+  else if (r.right > l.right - 12) list.scrollLeft += r.right - l.right + 12;
+}
+
+// メニューのボタンは #toolbar の中に残す（押せる・押せないを、ほかのボタンと同じく updateToolbarState・updateSysToolbar で決めるため。q73・q74・q162）。
 // 縦に 1 列に並べる組のボタン（絵の幅をそろえて、文字の始まりを縦にそろえる）
 const listBtn = (attrs, ico, text) => `<button class="tbtn" ${attrs}><span class="fl-ico">${ico}</span> ${text}</button>`;
 
-// 「表示」の組の［移動先を表示する］（v1.07 段階 1）。押した状態（on）で札を表示し、もう一度押すと札を隠す（文字は変えない）
-const MOVE_TOGGLE_BTN = '<button data-screen-only class="bigbtn on" data-action="move-targets" id="tb-move-targets" aria-pressed="true" '
-  + 'title="移動先のあるボタンとリンクの文字の左上に、移動先を表示します（もう一度押すと隠します）"><span class="ico">→</span>移動先を<br>表示する</button>';
-// 「表示」の組の［▶ 操作確認］（v2.0.0 #v2-1）。開いている画面だけを大きく表示し、移動先のあるボタンとリンクの文字を押して画面の移り方を確かめる
-const WALK_START_BTN = '<button data-screen-only class="bigbtn wk-start" data-action="walkthrough" id="tb-walk" '
-  + 'title="開いている画面を、実際の業務アプリのように押して確かめます。移動先のあるボタンとリンクの文字を押すと、その画面に切り替わります。Esc で操作確認を終了します">'
-  + '<span class="ico">▶</span>操作<br>確認</button>';
+// 編集の画面のツールバー（v2.2.0。画像 q217）。明るい 1 段に、［一覧へ戻る］・元に戻す・メニュー 4 つ・モード・倍率・移動先と、右に改訂履歴・出力・操作確認を並べる。
+// 組の名前（履歴・モードなど）は、読み上げ用の aria-label に書く
+const barBtn = (attrs, icon, text, cls = '') => `<button class="ui-btn${cls}" ${attrs}>${uiIcon(icon)}${text}</button>`;
+const barItem = (attrs, icon, text) => listBtn(attrs, uiIcon(icon), text);
+// メニューにした組。ボタンは #toolbar の中に残し、押すと下に出す（出す・閉じるは、たたんだ組と同じ renderFoldMenu）
+const barMenu = (key, label, icon, title, items, note = '') => `<div class="rgroup fold" role="group" aria-label="${label}" data-fold="${key}">
+    <button class="ui-btn fold-btn" data-action="fold-menu" data-fold="${key}" aria-expanded="false" title="${title}">${uiIcon(icon)}${label}<span class="cv">${uiIcon('caret', 13)}</span></button>
+    <div class="fold-pop fold-list" role="group" aria-label="${label}"><div class="gbody">${items.join('')}</div>${note ? `<div class="glabel">${note}</div>` : ''}</div></div>`;
+
+// ［移動先］（v1.07 段階 1）。押した状態（on）で札を表示し、もう一度押すと札を隠す
+const MOVE_TOGGLE_BTN = barBtn('data-screen-only data-action="move-targets" id="tb-move-targets" aria-pressed="true" '
+  + 'title="移動先のあるボタンとリンクの文字の左上に、移動先を表示します（もう一度押すと隠します）"', 'target', '移動先', ' on');
+// ［操作確認］（v2.0.0 #v2-1）。開いている画面だけを大きく表示し、移動先のあるボタンとリンクの文字を押して画面の移り方を確かめる
+const WALK_START_BTN = barBtn('data-screen-only data-action="walkthrough" id="tb-walk" '
+  + 'title="開いている画面を、実際の業務アプリのように押して確かめます。移動先のあるボタンとリンクの文字を押すと、その画面に切り替わります。Esc で操作確認を終了します"', 'play', '操作確認', ' main');
+// 単体で開いた HTML の［PDF を出力する］（2026-11-16 の q187 案A。ブラウザの印刷画面で PDF に保存する。q186 案A）
+const barOutputHtml = () => (standalone
+  ? barBtn('data-action="save-html" title="変更した中身を HTML ファイルに保存します（Ctrl+S）"', 'save', 'HTML を保存する')
+    + barBtn('data-action="export" id="tb-pdf" title="この画面設計を PDF に出力します（Ctrl+P）"', 'output', 'PDF を出力する')
+  : barBtn('data-action="export" title="この画面設計を PDF・HTML・PNG に出力します"', 'output', '出力'));
+function barMenusHtml() {
+  return barMenu('screen', '画面', 'screen', '画面のメニュー（画面を追加する・複製する・削除する）を開きます', [
+    barItem('data-action="add-screen" title="ひな形を選んで、開いている画面のすぐ後ろに画面を追加します"', 'plus', '画面を追加する'),
+    barItem('data-screen-only data-action="duplicate-screen" title="開いている画面を、アイテムも吹き出しもそのままコピーして、すぐ後ろに追加します"', 'duplicate', '画面を複製する'),
+    barItem('data-screen-only data-action="delete-screen" id="tb-del-screen" title="開いている画面を削除します（最後の 1 つは削除できません）"', 'trash', '画面を削除する'),
+  ]) + barMenu('edit', '編集', 'edit', '編集のメニュー（選んだものをコピーする・コピーしたものを貼り付ける・選んだものを複製する・選んだものを削除する・アイテムと吹き出しをすべて選ぶ・番号を振り直す）を開きます', [
+    barItem('data-action="copy-part" id="tb-copy" title="選んだアイテムと吹き出しをコピーします（Ctrl+C）"', 'copy', '選んだものをコピーする'),
+    barItem('data-action="paste-part" id="tb-paste" title="コピーしたアイテムと吹き出しを貼り付けます（Ctrl+V）"', 'paste', 'コピーしたものを貼り付ける'),
+    barItem('data-action="duplicate-part" id="tb-dup" title="選んだアイテムと吹き出しを複製します（Ctrl+D）"', 'duplicate', '選んだものを複製する'),
+    barItem('data-action="delete-part" id="tb-del" title="選んだアイテムと吹き出しを削除します（Delete）"', 'trash', '選んだものを削除する'),
+    barItem('data-action="select-all" id="tb-select-all" data-screen-only title="この画面のアイテムと吹き出しを、すべて選びます（Ctrl+A）"', 'selectAll', 'アイテムと吹き出しをすべて選ぶ'),
+    barItem('data-action="renumber" id="tb-renumber" title="赤い番号を、上から下・左から右の順に 1 から付け直します"', 'number', '番号を振り直す'),
+  ], '選んだアイテムと吹き出し') + barMenu('align', '配置', 'align', '配置のメニュー（左揃え・右揃え・上揃え・下揃え・中央揃え・整列）を開きます',
+    ALIGN_BUTTONS.map(([cmd, action, label, svg]) => listBtn(`data-action="${action}" data-align-cmd="${cmd}" title="選んだものを揃えます（最初に選んだものに合わせる）"`, alignSvg(svg), label.replace('\n', ''))),
+    '最初に選んだものに合わせる') + barMenu('items', '項目', 'database', `データベースの項目のメニュー（項目を追加する${standalone ? '' : '・ほかの画面設計から項目を取り込む'}）を開きます`, [
+    barItem('data-action="add-item-menu" id="tb-add-item" title="項目一覧に項目を追加します"', 'plus', '項目を追加する'),
+    ...(standalone ? [] : [barItem('data-action="import-items" id="tb-import" title="ほかの画面設計の項目を、元と連動したまま取り込みます"', 'import', 'ほかの画面設計から項目を取り込む')]),
+  ], 'データベースの項目');
+}
 function toolbarHtml() {
-  const group = (label, body) => `<div class="rgroup"><div class="gbody">${body}</div><div class="glabel">${label}</div></div>`;
-  const addItemBtn = '<button class="bigbtn" data-action="add-item-menu" id="tb-add-item" title="項目一覧に項目を追加します"><span class="ico">＋</span>項目を<br>追加する</button>';
+  const group = (label, body) => `<div class="ui-group" role="group" aria-label="${label}">${body}</div>`;
+  const sep = '<i class="ui-sep"></i>';
   return [
-    // 単体で開いた HTML の［PDF を出力する］（2026-11-16 の q187 案A。ブラウザの印刷画面で PDF に保存する。q186 案A）
-    group('ファイル', (standalone
-      ? '<button class="bigbtn" data-action="save-html" title="変更した中身を HTML ファイルに保存します（Ctrl+S）"><span class="ico">💾</span>HTML を<br>保存する</button>'
-        + '<button class="bigbtn" data-action="export" id="tb-pdf" title="この画面設計を PDF に出力します（Ctrl+P）"><span class="ico">⇪</span>PDF を<br>出力する</button>'
-      : `<button class="bigbtn" data-action="home" id="tb-home" title="画面設計の一覧へ戻ります"><span class="ico">←</span><span id="tb-home-label">一覧へ戻る</span></button>
-      <button class="bigbtn" data-action="export" title="この画面設計を PDF・HTML・PNG に出力します"><span class="ico">⇪</span>画面設計を<br>出力する</button>`)
-      // 改訂履歴のボタンと、その下の ▼（改訂する・改訂履歴のメニュー。改訂の機能が増えたら、このメニューに足す。q40c）
-      + `<div class="rv-split" id="tb-rev"><button class="bigbtn rv-main" data-action="open-revisions" title="改訂履歴のウィンドウを開きます（版の一覧・前の版を見る・前の版に戻す）"><span class="ico">◷</span>改訂<br>履歴</button>
-      <button class="rv-arrow" data-action="rev-menu" id="tb-rev-arrow" aria-haspopup="menu" aria-expanded="false" aria-label="改訂のメニュー" title="改訂のメニュー（改訂する・改訂履歴）">▼</button></div>`),
-    group('画面', `
-      <button class="bigbtn" data-action="add-screen" title="ひな形を選んで、開いている画面のすぐ後ろに画面を追加します"><span class="ico">＋</span>画面を<br>追加する</button>
-      <button data-screen-only class="bigbtn" data-action="duplicate-screen" title="開いている画面を、アイテムも吹き出しもそのままコピーして、すぐ後ろに追加します"><span class="ico">❐</span>画面を<br>複製する</button>
-      <button data-screen-only class="bigbtn" data-action="delete-screen" id="tb-del-screen" title="開いている画面を削除します（最後の 1 つは削除できません）"><span class="ico">✕</span>画面を<br>削除する</button>`),
-    group('履歴', `<div class="stack">
-      <button class="tbtn" data-action="undo" id="tb-undo" title="直前の操作を取り消します（Ctrl+Z）">↶ 元に戻す</button>
-      <button class="tbtn" data-action="redo" id="tb-redo" title="取り消した操作をやり直します（Ctrl+Y）">↷ やり直す</button></div>`),
-    // 画面の番号を打って移る欄（v1.04 の q165。番号を打って Enter・▲ は前の画面・▼ は次の画面。PageUp・PageDown と同じ）
-    group('画面の移動', `<div class="pager" id="tb-pager">
+    standalone ? '' : group('ファイル', `<button class="ui-btn" data-action="home" id="tb-home" title="画面設計の一覧へ戻ります">${uiIcon('back')}<span id="tb-home-label">一覧へ戻る</span></button>`) + sep,
+    group('履歴', barBtn('data-action="undo" id="tb-undo" aria-label="元に戻す" title="元に戻す: 直前の操作を取り消します（Ctrl+Z）"', 'undo', '')
+      + barBtn('data-action="redo" id="tb-redo" aria-label="やり直す" title="やり直す: 取り消した操作をやり直します（Ctrl+Y）"', 'redo', '')), sep,
+    `<div class="ui-group">${barMenusHtml()}</div>`, sep,
+    group('モード', barBtn('data-screen-or-diagram data-action="mode-select" id="tb-mode-select" title="アイテムや図のボックスを選んで動かすモード（マウスの左右のボタンの同時押しで手のひらツールと切り替え）"', 'cursor', '選択')
+      + barBtn('data-screen-or-diagram data-action="mode-hand" id="tb-mode-hand" title="手のひらツール: ドラッグで画面や図を動かすモード（ホイールで拡大縮小。マウスの左右のボタンの同時押しで選択と切り替え）"', 'hand', '手のひら')), sep,
+    group('表示', barBtn('data-screen-or-diagram data-action="zoom-out" aria-label="縮小する" title="画面や図を縮小します（Ctrl+－・Ctrl+ホイール）"', 'minus', '')
+      + '<button data-screen-or-diagram class="ui-btn zoom-label" data-action="zoom-reset" id="zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button>'
+      + barBtn('data-screen-or-diagram data-action="zoom-in" aria-label="拡大する" title="画面や図を拡大します（Ctrl+＋・Ctrl+ホイール）"', 'plus', '')
+      + barBtn('data-screen-or-diagram data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します"', 'fit', '全体') + sep + MOVE_TOGGLE_BTN),
+    '<span class="spacer"></span>',
+    group('改訂履歴と出力', `<button class="ui-btn" data-action="rev-menu" id="tb-rev-arrow" aria-haspopup="menu" aria-expanded="false" title="改訂履歴のメニュー（改訂する・改訂履歴）を開きます">${uiIcon('history')}改訂履歴<span class="cv">${uiIcon('caret', 13)}</span></button>`
+      + barOutputHtml() + WALK_START_BTN),
+  ].join('');
+}
+// 画面の番号を打って移る欄（v1.04 の q165。番号を打って Enter・‹ は前の画面・› は次の画面。PageUp・PageDown と同じ）。v2.2.0 で、下の縮小画像の右端に移した
+function pagerHtml() {
+  return `<div class="pager" id="tb-pager" role="group" aria-label="画面の移動">
+      <button data-action="prev-screen" id="tb-prev" title="前の画面へ移ります（PageUp）" aria-label="前の画面へ移る">${uiIcon('prev')}</button>
       <input class="pager-no" id="tb-page" data-screen-only inputmode="numeric" autocomplete="off" aria-label="画面の番号" title="画面の番号を打って Enter で、その画面へ移ります">
       <span class="pager-total" id="tb-page-total"></span>
-      <div class="pager-step"><button class="tbtn" data-action="prev-screen" id="tb-prev" title="前の画面へ移ります（PageUp）" aria-label="前の画面へ移る">▲</button>
-      <button class="tbtn" data-action="next-screen" id="tb-next" title="次の画面へ移ります（PageDown）" aria-label="次の画面へ移る">▼</button></div></div>`),
-    // 「編集」の組（q122）: ボタンの文字に対象を書いて長くなり、窓の幅 1280 に入りきらなくなったので、「配置」「項目」と同じくたたむ。
-    // 出した組は、ボタンを縦に 1 列に並べる
-    foldGroup('edit', '編集', '<span class="ico">✎</span>', '編集（選んだアイテムと吹き出し）',
-      '編集のボタン（選んだものをコピーする・コピーしたものを貼り付ける・選んだものを複製する・選んだものを削除する・アイテムと吹き出しをすべて選ぶ・番号を振り直す）を出します', [
-        listBtn('data-action="copy-part" id="tb-copy" title="選んだアイテムと吹き出しをコピーします（Ctrl+C）"', '⧉', '選んだものをコピーする'),
-        listBtn('data-action="paste-part" id="tb-paste" title="コピーしたアイテムと吹き出しを貼り付けます（Ctrl+V）"', '📋', 'コピーしたものを貼り付ける'),
-        listBtn('data-action="duplicate-part" id="tb-dup" title="選んだアイテムと吹き出しを複製します（Ctrl+D）"', '❐', '選んだものを複製する'),
-        listBtn('data-action="delete-part" id="tb-del" title="選んだアイテムと吹き出しを削除します（Delete）"', '✕', '選んだものを削除する'),
-        listBtn('data-action="select-all" id="tb-select-all" data-screen-only title="この画面のアイテムと吹き出しを、すべて選びます（Ctrl+A）"', '☐', 'アイテムと吹き出しをすべて選ぶ'),
-        listBtn('data-action="renumber" id="tb-renumber" title="赤い番号を、上から下・左から右の順に 1 から付け直します"', '①', '番号を振り直す'),
-      ].join(''), 'fold-list'),
-    foldGroup('align', '配置', alignSvg(ALIGN_BUTTONS[0][3]), '配置（最初に選んだものに合わせる）', '配置のボタン（左揃え・右揃え・上揃え・下揃え・中央揃え・整列）を出します',
-      ALIGN_BUTTONS.map(([cmd, action, label, svg]) =>
-        `<button class="bigbtn" data-action="${action}" data-align-cmd="${cmd}" title="選んだものを揃えます（最初に選んだものに合わせる）">${alignSvg(svg)}${label.replace('\n', '<br>')}</button>`).join('')),
-    // 単体で開いた HTML の「項目」の組は「項目を足す」の 1 つだけなので、たたまない
-    standalone ? group('項目', addItemBtn)
-      : foldGroup('items', '項目', '<span class="ico">＋</span>', 'データベースの項目', '「項目を追加する」「ほかの画面設計から項目を取り込む」のボタンを出します', `${addItemBtn}
-      <button class="bigbtn" data-action="import-items" id="tb-import" title="ほかの画面設計の項目を、元と連動したまま取り込みます"><span class="ico">⇩</span>ほかの画面設計から<br>項目を取り込む</button>`),
-    group('モード', `
-      <button data-screen-or-diagram class="bigbtn" data-action="mode-select" id="tb-mode-select" title="アイテムや図のボックスを選んで動かすモード（マウスの左右のボタンの同時押しで手のひらツールと切り替え）"><span class="ico">➤</span>選択</button>
-      <button data-screen-or-diagram class="bigbtn" data-action="mode-hand" id="tb-mode-hand" title="ドラッグで画面や図を動かすモード（ホイールで拡大縮小。マウスの左右のボタンの同時押しで選択と切り替え）"><span class="ico">✋</span>手のひら<br>ツール</button>`),
-    group('表示', `<div class="stack">
-      <button data-screen-or-diagram class="tbtn" data-action="zoom-in" title="画面や図を拡大します（Ctrl+＋・Ctrl+ホイール）">＋ 拡大</button>
-      <button data-screen-or-diagram class="tbtn" data-action="zoom-out" title="画面や図を縮小します（Ctrl+－・Ctrl+ホイール）">－ 縮小</button></div>
-      <div class="stack">
-      <button data-screen-or-diagram class="tbtn" data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します">⊡ 全体を表示</button>
-      <button data-screen-or-diagram class="tbtn zoom-label" data-action="zoom-reset" id="zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button></div>
-      ${MOVE_TOGGLE_BTN}${WALK_START_BTN}`),
-  ].join('');
+      <button data-action="next-screen" id="tb-next" title="次の画面へ移ります（PageDown）" aria-label="次の画面へ移る">${uiIcon('next')}</button></div>`;
 }
 
 // keepSide: 右の欄の文字を書き換えたときは、右の欄を描き直さない（次に押した入力欄が作り直されて、文字が打てなくなるため）
@@ -18452,19 +18888,20 @@ function updateEditor({ keepSide = false } = {}) {
   const sc0 = currentScreen();
   ui.sel = ui.sel.filter((x) => (x.k === 'p' ? findPart(sc0, x.id) : findCallout(sc0, x.id)));
   if (!findItem(d, ui.itemId)) ui.itemId = null;
-  $('#ed-title').textContent = `${d.name}（${targetLabel(d.target)}）`;
+  $('#ed-title').innerHTML = `<b>${esc(d.name)}</b>（${esc(targetLabel(d.target))}）`;
   updateToolbarState();
   if (ui.screenMenu && !d.screens.some((s) => s.id === ui.screenMenu)) ui.screenMenu = null;
   // AI の印を付けた画面を開いたら、光らせて印を消す（前の版を見ている間は、印を残し、見るのをやめてから光らせる）
   if (ui.panel === 'screen' && !store.isViewing) aiSeeScreen(currentScreen().id);
   $('#screen-list').innerHTML = screenListHtml(d);
+  revealActiveShot();
   renderScreenMenu(d);
   const onScreen = ui.panel === 'screen';
   $('#canvas-wrap').hidden = !onScreen;
-  $('#zoom-badge').hidden = !onScreen;
   $('#db-view').hidden = onScreen;
   $('#side-box').hidden = !onScreen || store.isViewing; // 前の版を見ている間は、部品の箱を出さない
-  $('#side-panel').hidden = ui.panel === 'map' || ui.panel === 'flow';
+  refreshPalPanel();
+  refreshSidePanel();
   if (onScreen) renderStage();
   else if (ui.panel === 'map') renderMapView(d);
   else if (ui.panel === 'process' || ui.panel === 'flow') renderDiagramView(d, ui.panel);
@@ -18476,6 +18913,7 @@ function updateEditor({ keepSide = false } = {}) {
   refreshAiSide(); // AI サイドバー（v2.0.0 #v2-6。対象の画面・送信できない理由）
   renderRevMenu();
   if (store.isViewing) lockForViewing();
+  if (onScreen && ui.refit) { ui.refit = false; fitScreenView(); }
 }
 
 function updateToolbarState() {
@@ -18496,7 +18934,7 @@ function updateToolbarState() {
   $('#tb-mode-hand').classList.toggle('on', ui.mode === 'hand');
   $('#tb-move-targets').classList.toggle('on', !ui.moveHidden);
   $('#tb-move-targets').setAttribute('aria-pressed', String(!ui.moveHidden));
-  document.querySelectorAll('#toolbar [data-screen-only]').forEach((b) => { b.disabled = !onScreen; });
+  document.querySelectorAll('#toolbar [data-screen-only], #tb-pager [data-screen-only]').forEach((b) => { b.disabled = !onScreen; });
   // モードと表示の組は、3 つの図を開いている間も押せる（v1.05）
   const onDiagram = isDiagramPanel();
   document.querySelectorAll('#toolbar [data-screen-or-diagram]').forEach((b) => { b.disabled = !onScreen && !onDiagram; });
@@ -18534,7 +18972,7 @@ function updateHomeButton() {
   $('#tb-home').title = back ? `${back.name}の画面へ戻ります` : '画面設計の一覧へ戻ります';
 }
 const VIEW_OK_ACTIONS = ['home', 'back-system', 'zoom-in', 'zoom-out', 'zoom-reset', 'zoom-fit', 'mode-select', 'mode-hand', 'prev-screen', 'next-screen', 'move-targets', 'walkthrough'];
-// 画面の移動の欄（v1.04 の q165）。番号と全部の数を書き、最初の画面では ▲、最後の画面では ▼ を押せなくする。画面でないものを開いている間は欄ごと押せない。
+// 画面の移動の欄（v1.04 の q165）。番号と全部の数を書き、最初の画面では ‹、最後の画面では › を押せなくする。画面でないものを開いている間は欄ごと押せない。
 // 番号を打っている間（data-typing）は、打ちかけの番号を消さない
 function updatePager(onScreen) {
   const no = $('#tb-page');
@@ -18582,31 +19020,30 @@ function onPagerAway(e) {
   if (no && no.id === 'tb-page' && !(e.target && e.target.closest && e.target.closest('#tb-pager'))) no.blur();
 }
 
-function screenListHtml(d) {
+// 関連図で、この画面設計と直接関連する画面設計の数
+function mapLinkedNote(d) {
   const linked = mapModel(store.state, d.id).nodes.length - 1;
-  const entry = `<button class="db-entry${ui.panel === 'items' ? ' active' : ''}" data-action="open-items" title="項目一覧を開きます">
-      <span class="ic">▦</span><span><b>データベースの項目</b><small>${d.items.length} 個</small></span></button>
-    <button class="db-entry${ui.panel === 'map' ? ' active' : ''}" data-action="open-map" title="この画面設計と、直接関連する画面設計の図を開きます">
-      <span class="ic">⇄</span><span><b>関連図</b><small>${linked > 0 ? `${linked} つと関連している` : '関連なし'}</small></span></button>
-    <button class="db-entry${ui.panel === 'process' ? ' active' : ''}" data-action="open-process" title="ステータスと、ステータスを進める操作の図を開きます">
-      <span class="ic">◎</span><span><b>ステータスの流れ</b><small>${processEntryNote(d)}</small></span></button>
-    <button class="db-entry${ui.panel === 'flow' ? ' active' : ''}" data-action="open-flow" title="ボタンとリンクの移動先の画面を描いた図を開きます">
-      <span class="ic">⇢</span><span><b>画面遷移図</b><small>${flowEntryNote(store.state, d)}</small></span></button>`;
-  // 縮小画像にマウスを乗せると右上に「…」が出る（画像 q31）。縮小画像はドラッグで並べ替える。いちばん下に「＋ 画面を足す」（画像 q29）。
+  return linked > 0 ? `${linked} つと関連している` : '関連なし';
+}
+// 開いた図と項目一覧の見出しの横に書く件数（v2.1.0 までは左の一覧の入口に書いていた）
+const viewCount = (text) => `<span class="view-count">${esc(text)}</span>`;
+
+function screenListHtml(d) {
+  // 縮小画像にマウスを乗せると右上に「…」が出る（画像 q31）。縮小画像はドラッグで並べ替える。いちばん右に「＋ 画面を足す」（画像 q29。v2.2.0 で、下の横並びにした）。
   // AI が直した画面の「AI」の印は、前の版を見ている間は出さない（前の版の縮小画像には付けない）
   const aiDot = (s) => (!store.isViewing && aiView.unseen.has(s.id) ? '<span class="ai-dot" title="AI が変更した画面です。開くと、変更したアイテムを強調します">AI</span>' : '');
-  return entry + '<div class="sl-sep"></div><div class="panel-title">画面</div>' + d.screens.map((s, i) => `
+  return d.screens.map((s, i) => `
     <div class="sl-wrap" data-id="${esc(s.id)}">
       <button class="sl-item${ui.panel === 'screen' && s.id === ui.screenId ? ' active' : ''}" data-action="select-screen" data-id="${esc(s.id)}" title="${esc(s.name)}（ドラッグで並べ替えます）">
-        <div class="sl-thumb">${thumbHtml(d, s, 148, 94)}${aiDot(s)}</div>
+        <div class="sl-thumb">${thumbHtml(d, s, 64, 40)}${aiDot(s)}</div>
         <div class="sl-name">${i + 1}　${esc(s.name)}</div>
       </button>
-      <button class="sl-more${ui.screenMenu === s.id ? ' open' : ''}" data-action="screen-menu" data-id="${esc(s.id)}" aria-haspopup="menu" aria-expanded="${ui.screenMenu === s.id}" aria-label="「${esc(s.name)}」の画面の操作" title="この画面の操作（名前を変更する・複製する・上へ移動する・下へ移動する・削除する）">…</button>
+      <button class="sl-more${ui.screenMenu === s.id ? ' open' : ''}" data-action="screen-menu" data-id="${esc(s.id)}" aria-haspopup="menu" aria-expanded="${ui.screenMenu === s.id}" aria-label="「${esc(s.name)}」の画面の操作" title="この画面の操作（名前を変更する・複製する・前へ移動する・後ろへ移動する・削除する）">…</button>
     </div>`).join('')
-    + '<button class="sl-add" data-action="add-screen" title="ひな形を選んで、開いている画面のすぐ後ろに画面を追加します">＋ 画面を追加する</button>';
+    + '<button class="sl-add" data-action="add-screen" title="ひな形を選んで、開いている画面のすぐ後ろに画面を追加します">＋ 画面を<br>追加する</button>';
 }
 
-// 左の一覧の入口に書く数。ステータスの移り方は操作の数、画面の移り方は、ある画面を指す移る先（ボタン・リンクの文字）の数
+// 左のアイコンの吹き出しと、開いた図の見出しに書く数。ステータスの移り方は操作の数、画面の移り方は、ある画面を指す移る先（ボタン・リンクの文字）の数
 function processEntryNote(d) {
   const it = d.items.find((x) => x.type === 'status');
   if (!it) return 'ステータスなし';
@@ -18632,13 +19069,14 @@ function renderScreenMenu(d) {
       <button role="menuitem" data-action="screen-rename" data-id="${id}">この画面の名前を変更する</button>
       <button role="menuitem" data-action="screen-dup" data-id="${id}">この画面を複製する</button>
       <hr>
-      <button role="menuitem" data-action="screen-up" data-id="${id}"${i === 0 ? ' disabled' : ''}>この画面を上へ移動する</button>
-      <button role="menuitem" data-action="screen-down" data-id="${id}"${i === d.screens.length - 1 ? ' disabled' : ''}>この画面を下へ移動する</button>
+      <button role="menuitem" data-action="screen-up" data-id="${id}"${i === 0 ? ' disabled' : ''}>この画面を前へ移動する</button>
+      <button role="menuitem" data-action="screen-down" data-id="${id}"${i === d.screens.length - 1 ? ' disabled' : ''}>この画面を後ろへ移動する</button>
       <hr>
       <button role="menuitem" class="danger" data-action="screen-del" data-id="${id}"${d.screens.length < 2 ? ' disabled title="最後の 1 つの画面は削除できません"' : ''}>この画面を削除する</button>
     </div>`;
-  // 窓の下からはみ出すときは、「…」の上に開く
+  // 窓の下からはみ出すときは、「…」の上に開く。右からはみ出すときは、右の端に寄せる
   const menu = root.firstElementChild;
+  menu.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)))}px`;
   if (r.bottom + 4 + menu.offsetHeight > window.innerHeight - 8) menu.style.top = Math.max(8, Math.round(r.top - 4 - menu.offsetHeight)) + 'px';
 }
 function closeScreenMenu() {
@@ -18767,8 +19205,8 @@ function onScreenMenu(action, screenId) {
   }
 }
 
-// 画面の縮小画像のドラッグで並べ替える（画像 q31）。放した画面の上半分なら前、下半分なら後ろに入れる。
-// 「＋ 画面を足す」の上で放したときは、いちばん下に入れる。少し動かすまでは並べ替えを始めない（押して画面を切り替えるだけのとき）
+// 画面の縮小画像のドラッグで並べ替える（画像 q31）。放した画面の左半分なら前、右半分なら後ろに入れる。
+// 「＋ 画面を足す」の上で放したときは、いちばん後ろに入れる。少し動かすまでは並べ替えを始めない（押して画面を切り替えるだけのとき）
 function startScreenSort(ev, screenId) {
   drag = { kind: 'screen-sort', id: screenId, sx: ev.clientX, sy: ev.clientY, moved: false, to: null };
 }
@@ -18792,7 +19230,7 @@ function dragScreenSort(ev) {
   const wrap = hit && hit.closest ? hit.closest('#screen-list .sl-wrap[data-id]') : null;
   if (!wrap) { drag.to = null; return; }
   const r = wrap.getBoundingClientRect();
-  const after = ev.clientY > r.top + r.height / 2;
+  const after = ev.clientX > r.left + r.width / 2;
   drag.to = wraps.indexOf(wrap) + (after ? 1 : 0);
   wrap.classList.add(after ? 'drop-after' : 'drop-before');
 }
@@ -18831,7 +19269,7 @@ function renderMapView(d) {
   const el = $('#db-view');
   const keep = el.dataset.view === 'map' && $('#design-map') ? keepScroll(['#db-view', '#design-map']) : () => {};
   el.dataset.view = 'map';
-  el.innerHTML = `<div class="itable"><div class="itable-head"><h3>関連図（${esc(d.name)}）</h3></div>
+  el.innerHTML = `<div class="itable"><div class="itable-head"><h3>関連図（${esc(d.name)}）</h3>${viewCount(mapLinkedNote(d))}</div>
     <p class="map-note">「${esc(d.name)}」と、直接関連する画面設計を描きます。ボックスをドラッグで動かすと、その位置を覚えます。
       ${standalone ? 'ほかの画面設計は、この HTML に入っていないので開けません（出力したときの中身で描いています）。'
     : 'ほかの画面設計のボックスを押すと、その画面設計を開きます。全部の画面設計の図は、最初の画面の「関連図」で見られます。'}</p>${mapLegendHtml()}
@@ -18857,7 +19295,7 @@ function renderDiagramView(d, view) {
   const el = $('#db-view');
   const keep = el.dataset.view === view && $('#design-map') ? keepScroll(['#db-view', '#design-map']) : () => {};
   el.dataset.view = view;
-  el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3></div>
+  el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3>${viewCount(view === 'flow' ? flowEntryNote(store.state, d) : processEntryNote(d))}</div>
     <p class="map-note">${VIEW_NOTES[view]()}</p>
     <div class="map-head">${VIEW_LEGENDS[view]}<span class="spacer"></span>${view === 'flow' ? flowOrientHtml(d) : ''}<button class="btn small" data-action="view-reset" data-view="${view}" title="ドラッグで動かしたボックスを、自動で並べた位置に戻します">ボックスを自動で並べ直す</button></div>
     <div class="map-canvas" id="design-map">${viewHtml(view, store.state, d, d[VIEW_POS[view]] || {})}</div></div>`;
@@ -18873,7 +19311,7 @@ function viewingRevision() {
   return findRevision(findDesign(realState(), ui.designId), ui.viewRev);
 }
 
-// メニューバーの「改訂履歴」の ▼ のメニュー（q40c）
+// ツールバーの［改訂履歴 ▾］のメニュー（q40c）
 function renderRevMenu() {
   const root = $('#rev-menu-root');
   const arrow = $('#tb-rev-arrow');
@@ -18882,9 +19320,9 @@ function renderRevMenu() {
   const r = arrow.getBoundingClientRect();
   const d = findDesign(realState(), ui.designId);
   const addNote = standalone ? '改訂は、画面設計を作ったモックイメージメーカーで行います' : `今の中身を「第 ${nextVersionNo(d)} 版」として残します`;
-  root.innerHTML = `<div class="pop-menu rv-menu" role="menu" style="left:${Math.round(r.left)}px;top:${Math.round(r.bottom + 4)}px">
-    <button role="menuitem" data-action="add-revision"${standalone ? ' disabled' : ''}><b><i>✎</i>改訂する</b><small>${esc(addNote)}</small></button>
-    <button role="menuitem" data-action="open-revisions"><b><i>◷</i>改訂履歴</b><small>版の一覧を開きます（前の版を見る・戻す）</small></button></div>`;
+  root.innerHTML = `<div class="pop-menu rv-menu" role="menu" style="left:${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - 268)))}px;top:${Math.round(r.bottom + 4)}px">
+    <button role="menuitem" data-action="add-revision"${standalone ? ' disabled' : ''}><b><i>${uiIcon('edit')}</i>改訂する</b><small>${esc(addNote)}</small></button>
+    <button role="menuitem" data-action="open-revisions"><b><i>${uiIcon('history')}</i>改訂履歴</b><small>版の一覧を開きます（前の版を見る・戻す）</small></button></div>`;
 }
 function closeRevMenu() {
   if (!ui.revMenu) return;
@@ -19196,7 +19634,7 @@ function itemTableHtml(d) {
   return `
     <div class="itable">
       <div class="itable-head">
-        <h3>データベースの項目（${esc(d.name)}）</h3>
+        <h3>データベースの項目（${esc(d.name)}）</h3>${viewCount(`${d.items.length} 個`)}
         <span class="hint">行の左のつまみ（⋮⋮）をドラッグすると並べ替えられます。行を押すと、右のパネルに設定が出ます。</span>
         <span class="spacer"></span>
         <button class="btn primary small" data-action="add-item-menu" aria-expanded="${ui.addItemMenu}">＋ 項目を追加する ▾</button>
@@ -19305,7 +19743,7 @@ function calloutHandleHtml(s) {
   return `<span class="co-handle" data-co-handle="${esc(c.id)}" style="left:${CALLOUT_ZONE + e.x}px;top:${CALLOUT_ZONE + e.y}px" title="ドラッグしてアイテムに重ねると、そのアイテムに接続します（何もない所で放すと、接続を外します）"></span>`;
 }
 
-// 右の欄の上の部品の箱。組の見出しを押すと開く・閉じる（最初は全部開いている）。
+// アイテム一覧の中身（v2.2.0 で、右の欄の上から左の［アイテム］へ移した）。組の見出しを押すと開く・閉じる（最初は全部開いている）。
 // いちばん上の「データベースの項目」の組には、この画面設計の項目を並べる（画像 q19）。この画面にまだ置いていない項目を先に並べ、
 // 置いた項目は薄く出して「置いた」と書く（同じ項目を 1 つの画面に 2 回は置かないため、置けない）
 function renderPalette(d) {
@@ -19316,22 +19754,20 @@ function renderPalette(d) {
   const btn = (type) => {
     const t = paletteEntry(type);
     const tip = type === 'callout' ? '吹き出し（アイテムの上にドラッグ＆ドロップすると、そのアイテムに接続する。押すと、選んでいるアイテムに接続して置く）' : `${t.name}（画面へドラッグして置く。押すと、見えている所の真ん中に置く）`;
-    return `<button class="pal-btn" data-action="add-part" data-type="${type}" title="${esc(tip)}"><i>${t.icon}</i>${esc(t.pal || t.name)}</button>`;
+    return `<button class="pal-btn" data-action="add-part" data-type="${type}" title="${esc(tip)}"><i>${paletteIcon(type, 18)}</i>${esc(t.pal || t.name)}</button>`;
   };
   const sc = currentScreen();
   const items = d.items.filter((it) => isItemType(it.type));
   const placed = (it) => oncePerScreen(it.type) && itemOnScreen(sc, it.id);
   const itemBtn = (it) => {
-    const t = partType(it.type);
     const name = esc(it.name || '（名前なし）');
-    if (placed(it)) return `<div class="pal-item placed" title="この画面にもう置いています"><i>${t.icon}</i><span>${name}</span><small>置いた</small></div>`;
-    return `<button class="pal-item" data-action="add-item-part" data-item-id="${esc(it.id)}" title="「${name}」を画面へドラッグして置く（押すと、見えている所の真ん中に置く）"><i>${t.icon}</i><span>${name}</span><small>${esc(itemTypeName(it.type))}</small></button>`;
+    if (placed(it)) return `<div class="pal-item placed" title="この画面にもう置いています"><i>${paletteIcon(it.type, 15)}</i><span>${name}</span><small>置いた</small></div>`;
+    return `<button class="pal-item" data-action="add-item-part" data-item-id="${esc(it.id)}" title="「${name}」を画面へドラッグして置く（押すと、見えている所の真ん中に置く）"><i>${paletteIcon(it.type, 15)}</i><span>${name}</span><small>${esc(itemTypeName(it.type))}</small></button>`;
   };
   const itemsOpen = !ui.paletteClosed.items;
   const itemList = [...items.filter((it) => !placed(it)), ...items.filter(placed)].map(itemBtn).join('')
     || '<div class="pal-empty">まだ項目がありません。下の組から入力欄のアイテムを置くと、ここにも並びます。</div>';
-  box.innerHTML = '<div class="panel-title">アイテム <small>（画面へドラッグして置く）</small></div>'
-    + `<div class="pal-group items">${head('items', 'データベースの項目', items.length, itemsOpen)}${itemsOpen ? `<div class="pal-items">${itemList}</div>` : ''}</div>`
+  box.innerHTML = `<div class="pal-group items">${head('items', 'データベースの項目', items.length, itemsOpen)}${itemsOpen ? `<div class="pal-items">${itemList}</div>` : ''}</div>`
     + PALETTE_GROUPS.map((g) => {
       const open = !ui.paletteClosed[g.id];
       return `<div class="pal-group">${head(g.id, g.name, g.types.length, open)}${open ? `<div class="pal-grid">${g.types.map(btn).join('')}</div>` : ''}</div>`;
@@ -19782,7 +20218,7 @@ function itemSettingsHtml(d, p) {
 function processSettingsHtml(d, p) {
   const head = `<div class="panel-title">ステータスと操作（${esc(d.name)}）</div>`;
   if (!p) {
-    return head + '<p class="hint">ステータスの項目がまだありません。画面を開き、右のアイテム一覧の「進捗画面用」から「ステータス表示」か「進捗バー」を置くと作られます。</p>';
+    return head + '<p class="hint">ステータスの項目がまだありません。画面を開き、左の［アイテム］を押して、「進捗画面用」から「ステータス表示」か「進捗バー」を置くと作られます。</p>';
   }
   const linked = !!p.item.link;
   return `${head}<p class="hint" style="margin-bottom:8px">ここで変更すると、図とステータス表示・進捗バーがすぐ変わります。</p>
@@ -19794,7 +20230,7 @@ function itemsHintHtml(d) {
   return `
     <div class="panel-title">データベースの項目</div>
     <p class="hint">「${esc(d.name)}」が持つ項目を、画面に関係なく 1 か所にまとめた表です。どの画面の入力欄のアイテムも、この表の項目を指します。</p>
-    <p class="hint" style="margin-top:8px">表の行を押すと、ここにその項目の設定が出ます。画面に置くときは、左の一覧で画面を選び、右のアイテム一覧のいちばん上の「データベースの項目」から画面へドラッグします。</p>`;
+    <p class="hint" style="margin-top:8px">表の行を押すと、ここにその項目の設定が出ます。画面に置くときは、下の縮小画像で画面を選び、左の［アイテム］を押して、いちばん上の「データベースの項目」から画面へドラッグします。</p>`;
 }
 
 // グラフの欄。グラフの種類のボタンは 3 つずつの段（右のパネルの幅に 4 つは入らないため）。大きな数字とメーターは 1 つの値なので「分類する項目」「分け方」を出さず、
@@ -21008,7 +21444,6 @@ function applyZoom() {
   if (!stage) return;
   stage.style.transform = `scale(${ui.zoom})`;
   syncZoomSpacer();
-  $('#zoom-badge').textContent = Math.round(ui.zoom * 100) + '%';
   updateZoomLabel();
 }
 // ツールバーの倍率の表示。3 つの図を開いている間は、図の倍率（v1.05）
@@ -21106,14 +21541,15 @@ function zoomMapByCommand(cmd) {
 }
 // 全体を表示（v1.05 段階 B・q183 案A）: 図の幅と高さが、真ん中の欄に収まる倍率（ZOOM_STEPS の最初〜100%）にし、図の左上を表示する。
 // 高さは、真ん中の欄の高さから、上下の余白を引いたもの（図の枠の上端を、真ん中の欄の上端に合わせて送るため）
+// fitZoom は倍率の求め方（アプリの図と最初の画面の関連図は、5% 刻みの swimFitStep を渡す）
 const MAP_FIT_PAD = 24;
-function fitMapView() {
+function fitMapView(fitZoom = swimFitZoom) {
   const t = mapZoomTarget();
   const [a, b] = t ? [t.box, t.outer] : [];
   const inner = a && a.querySelector('.map-inner');
   if (!a || !b || !inner) return;
   const [w, h] = [parseFloat(inner.style.width) || 0, parseFloat(inner.style.height) || 0];
-  ui[t.key] = swimFitZoom(w, a.clientWidth - 2, h, b.clientHeight - MAP_FIT_PAD * 2);
+  ui[t.key] = fitZoom(w, a.clientWidth - 2, h, b.clientHeight - MAP_FIT_PAD * 2);
   applyMapZoom();
   a.scrollLeft = 0;
   a.scrollTop = 0;
@@ -21136,7 +21572,7 @@ function fitHomeMapFirst() {
   const inner = box && box.querySelector('.map-inner');
   if (!inner || ui.homeFitted || !(box.clientWidth > 0)) return;
   ui.homeFitted = true;
-  const fit = swimFitZoom(parseFloat(inner.style.width) || 0, box.clientWidth - 2);
+  const fit = swimFitStep(parseFloat(inner.style.width) || 0, box.clientWidth - 2);
   const zoom = fit < 1 ? Math.max(0.5, fit) : 1;
   if (zoom === ui.homeZoom) return;
   ui.homeZoom = zoom;
@@ -21240,17 +21676,18 @@ function zoomByCommand(cmd) {
 }
 
 // 画面設計を開いたときの倍率（q93・q95。2026-10-24）。画面（幅 w・高さ h）が、真ん中の欄（availW × availH）から
-// まわりに FIT_MARGIN ずつ残して収まる、ZOOM_STEPS のいちばん大きい倍率。100% より大きくしない。欄の大きさが分からない（0。jsdom など）ときは 1
-const FIT_MARGIN = 24;
+// まわりに FIT_MARGIN ずつ残して収まる、5% 刻みのいちばん大きい倍率（v2.2.0。前は余白 24・10% 刻み。［＋］［－］は 10% 刻みのまま）。
+// 100% より大きくしない。欄の大きさが分からない（0。jsdom など）ときは 1
+const FIT_MARGIN = 12;
+const FIT_STEP = 5; // %
 function fitScreenZoom(w, h, availW, availH) {
   const aw = availW - FIT_MARGIN * 2, ah = availH - FIT_MARGIN * 2;
   if (!(aw > 0) || !(ah > 0) || !(w > 0) || !(h > 0)) return 1;
   const max = Math.min(1, aw / w, ah / h);
-  const fit = [...ZOOM_STEPS].reverse().find((z) => z <= max + 1e-9);
-  return fit == null ? ZOOM_STEPS[0] : fit;
+  return Math.max(ZOOM_STEPS[0], (Math.floor((max * 100) / FIT_STEP + 1e-9) * FIT_STEP) / 100);
 }
 
-// 今の画面を、収まる倍率にして真ん中の欄の真ん中に置く（画面設計を開いたとき。左の一覧で画面を切り替えたときは呼ばない）
+// 今の画面を、収まる倍率にして真ん中の欄の真ん中に置く（画面設計を開いたとき・中央の欄の幅が変わったとき。画面を切り替えたときは呼ばない）
 function fitScreenView() {
   const wrap = $('#canvas-wrap');
   const s = currentScreen();
@@ -21630,6 +22067,7 @@ function dragPlace(ev) {
   if (!drag.ghost) {
     drag.moved = true;
     flushSideField();
+    if (!panelPrefs.palPinned) $('#pal-panel').classList.add('away'); // 重ねたアイテム一覧の下にも置けるように、放すまで隠す（dropPlace で戻す）
     drag.ghost = document.createElement('div');
     drag.ghost.className = 'place-ghost';
     const item = drag.itemId ? findItem(currentDesign(), drag.itemId) : null;
@@ -21656,6 +22094,7 @@ function dropPlace(done, ev) {
   const scr = $('#stage .screen');
   const hit = document.elementFromPoint ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
   const zone = $('#co-zone');
+  $('#pal-panel').classList.remove('away'); // 放した所（hit）を調べた後に、アイテム一覧を戻す
   if (done.type === 'callout') {
     if (!scr || !hit || !zone || !zone.contains(hit)) return;
     const r = scr.getBoundingClientRect();
@@ -21935,6 +22374,7 @@ function openFlowNode(key) {
 function onDragMove(ev) {
   if (!drag) return;
   if (drag.kind === 'map') { dragMap(ev); return; }
+  if (drag.kind === 'side-width') { dragSideWidth(ev); return; }
   if (drag.kind === 'add') { dragAdditive(ev); return; }
   if (drag.kind === 'group') { dragGroup(ev); return; }
   if (drag.kind === 'band') { dragBand(ev); return; }
@@ -21980,8 +22420,9 @@ function onDragEnd(ev) {
   if (!drag) return;
   const done = drag;
   drag = null;
-  document.body.classList.remove('resizing', 'moving', 'sorting', 'linking', 'copying', 'screen-sorting');
+  document.body.classList.remove('resizing', 'moving', 'sorting', 'linking', 'copying', 'screen-sorting', 'side-sizing');
   if (done.kind === 'map') { endMapDrag(done); return; }
+  if (done.kind === 'side-width') { setSideWidth(done.w); return; }
   if (done.kind === 'add') {
     // Ctrl を押して押しただけ（動かしていない）なら、選ぶものに足す・外す
     const { k, id } = done.hit;
@@ -27016,7 +27457,7 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   // 違いの印（第 6 段階。q42b）。比べられる版（写しのある版）がなければ、押せなくして理由を添える
   const vers = versionRows(d).filter(hasSnapshot).sort((a, b) => b.no - a.no);
   const diffPick = (k) => {
-    if (!vers.length) return `<div class="xp-sub">変更マーク</div><label class="check"><input type="checkbox" data-xdiff disabled><span>前の版との違いを変更マークで示す<small class="sub">まだ版がありません（ツールバーの「改訂履歴」の ▼ の「改訂する」で版を作ると選べます）</small></span></label>`;
+    if (!vers.length) return `<div class="xp-sub">変更マーク</div><label class="check"><input type="checkbox" data-xdiff disabled><span>前の版との違いを変更マークで示す<small class="sub">まだ版がありません（ツールバーの［改訂履歴］の「改訂する」で版を作ると選べます）</small></span></label>`;
     const options = vers.map((r) => `<option value="${esc(r.id)}">${esc(revisionTitle(r))}（${esc(revisionDay(r))}）</option>`).join('');
     const more = { pdf: '表紙の次に、その版からの変更点の一覧のページを入れます。', html: '開いたときから変更マークが出ます（上のバーの「変更マークを隠す」で隠せます）。', png: '' }[k];
     return `<div class="xp-sub">変更マーク</div><label class="check xp-diff"><input type="checkbox" data-xdiff${o.diff ? ' checked' : ''}><span>`
@@ -27046,7 +27487,7 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
       <p class="xp-note">画面設計 1 つ分（画面 ${d.screens.length} つ・項目 ${d.items.length} 個）を、モックイメージメーカーごと 1 つの HTML ファイルにします。<br>
         受け取った人は、ブラウザ（Chrome・Edge など）で開いて、見る・変更する・保存し直すことができます。</p>
       <p class="xp-note">ほかの画面設計から取り込んだ項目は、今の中身のコピーを入れます（受け取った人は変更できません）。<br>
-        変更して返してもらった HTML は、最初の画面の「⇩ HTML を取り込む」で取り込めます。</p>
+        変更して返してもらった HTML は、最初の画面の「追加・取り込み」の「HTML を取り込む」で取り込めます。</p>
       ${moveTargetsPick('data-xmove', o.moveTargets)}
       ${diffPick('html')}
     </div>
@@ -27720,7 +28161,7 @@ function runCommand(cmd, arg) {
   if (isHomeMap()) {
     switch (cmd) {
       case 'zoomIn': case 'zoomOut': case 'zoomReset': zoomMapByCommand(cmd); return true;
-      case 'zoomFit': fitMapView(); return true;
+      case 'zoomFit': fitMapView(swimFitStep); return true;
       case 'modeSelect': setMode('select'); return true;
       case 'modeHand': setMode('hand'); return true;
     }
@@ -27731,6 +28172,12 @@ function runCommand(cmd, arg) {
     case 'openMap': openMapPanel(); return true;
     case 'openProcess': openViewPanel('process'); return true;
     case 'openFlow': openViewPanel('flow'); return true;
+    // 編集の画面の枠（v2.2.0）
+    case 'openScreenPanel': openScreenPanel(); return true;
+    case 'toggleItemList': togglePalette(); return true;
+    case 'pinItemList': togglePalPin(); return true;
+    case 'showSettingsTab': showAiTab(false); return true;
+    case 'showAiTab': showAiTab(true); return true;
     case 'addItemMenu':
       if (ui.panel !== 'items') Object.assign(ui, { panel: 'items', partId: null });
       ui.addItemMenu = !ui.addItemMenu;
@@ -27778,7 +28225,7 @@ function runCommand(cmd, arg) {
 }
 
 // 前の版を見ている間にも使える命令（見る・選ぶ・移る・拡大縮小と、今の中身に戻ってから行う命令）
-const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'newTarget', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'prevScreen', 'nextScreen', 'gotoScreen',
+const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'newTarget', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'openScreenPanel', 'showSettingsTab', 'showAiTab', 'prevScreen', 'nextScreen', 'gotoScreen',
   'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect', 'toggleMoveTargets', 'startWalkthrough'];
 
 // 移動先表示の札を、表示する・隠す（v1.07 段階 1）。保存しない（アプリを閉じるまで覚える。倍率と同じ）
@@ -27822,6 +28269,7 @@ const ACTION_COMMANDS = {
   'copy-part': 'copyPart', 'paste-part': 'pastePart', 'duplicate-part': 'duplicatePart', 'delete-part': 'deletePart', renumber: 'renumber',
   'open-items': 'openItems', 'open-map': 'openMap', 'open-process': 'openProcess', 'open-flow': 'openFlow', 'add-item-menu': 'addItemMenu', 'import-items': 'importItems', 'delete-callout': 'deletePart',
   'select-all': 'selectAll', 'number-on': 'numberOn', 'number-off': 'numberOff', 'delete-many': 'deletePart',
+  'open-screen': 'openScreenPanel', 'toggle-item-list': 'toggleItemList', 'pin-item-list': 'pinItemList', 'show-settings-tab': 'showSettingsTab', 'show-ai-tab': 'showAiTab', // 編集の画面の枠（v2.2.0）
   'add-screen': 'addScreen', 'duplicate-screen': 'duplicateScreen', 'delete-screen': 'deleteScreen',
   'add-revision': 'addRevision', 'open-revisions': 'openRevisions', 'ai-connect': 'aiConnect',
   new: 'newDesign', 'new-system': 'newSystem', 'new-target': 'newTarget', // new-system は新しいアプリ（コードの名前のまま）・new-target は新しいシステム（v2.0.0 #v2-2）
@@ -27914,7 +28362,7 @@ function onAppClick(e) {
   if (ui.sysMenu && !e.target.closest(SYS_MENU_INSIDE)) closeSysMenu();
   if (ui.sysDesignMenu && !e.target.closest('.sys-dmenu, [data-action="sys-design-menu"]')) closeSysDesignMenu();
   if (ui.screenMenu && !e.target.closest('.screen-menu, .sl-more')) closeScreenMenu();
-  if (ui.revMenu && !e.target.closest('.rv-menu, .rv-arrow')) closeRevMenu();
+  if (ui.revMenu && !e.target.closest('.rv-menu, #tb-rev-arrow')) closeRevMenu();
   if (ui.foldMenu && !e.target.closest('.fold-pop, .fold-btn')) closeFoldMenu();
   if (ui.addItemMenu && !e.target.closest('.pop-menu, [data-action="add-item-menu"]')) {
     ui.addItemMenu = false;
@@ -27924,6 +28372,7 @@ function onAppClick(e) {
   const btn = e.target.closest('[data-action]');
   if (!btn || btn.disabled) return;
   const { action, id } = btn.dataset;
+  if (btn.closest('.home-add-pop')) closeSysMenu(); // ［追加・取り込み ▾］のメニューは、選んだら閉じる
   if (ACTION_COMMANDS[action]) { runCommand(ACTION_COMMANDS[action]); return; }
   if (onAiClick(action, btn)) return;
   if (ui.view === 'editor') flushSideField(); // 押した時点で右の欄を離れなかったボタン（mousedown を止めた）の、打ちかけの文字を先に保存する（見直し⑤-4）
@@ -28013,6 +28462,12 @@ function onKeyDown(e) {
     closeSysDesignMenu();
     const more = [...document.querySelectorAll('#sys-list .sl-more')].find((b) => b.dataset.id === id);
     if (more) more.focus();
+    return;
+  }
+  // 画面設計の上に重ねたアイテム一覧を閉じる（アイテムを選んでいる時は、選ぶのをやめるのが先。一覧の中にフォーカスがある時は一覧が先）
+  if (e.key === 'Escape' && ui.view === 'editor' && palShown() && !panelPrefs.palPinned && !drag && !ui.screenMenu
+    && (!ui.sel.length || (e.target && e.target.closest && e.target.closest('#pal-panel, #ed-rail'))) && !(e.target && e.target.closest && e.target.closest('#side-panel'))) {
+    closePalOverlay();
     return;
   }
   if (e.key === 'Escape' && ui.screenMenu) {
@@ -32935,35 +33390,34 @@ function crmSampleSwimlane(sysId, ids) {
   actions.setSwimlane(sysId, { steps: swimAutoCols(specs.map((s) => s.step), swimEdges), edges: swimEdges });
 }
 
-// ── 10-3. AI サイドバー（v2.0.0 #v2-6。編集の画面の右端の「AI に指示する」欄。見本はたたき台 4）──────────
+// ── 10-3. AI サイドバー（v2.0.0 #v2-6。編集の画面の右のパネルの「AI に指示する」欄〔v2.2.0 で、設定と切り替える形にした〕）──────────
 // 質問 q206 の案A: main（ai-sidebar-main.js）が、使う人の Claude Code を子プロセスとして起動し、指示を渡す。
 // Claude Code は、このアプリの MCP の入口だけを使う。変更は今までどおり AI の窓口（aiWrite）を通る（紫の強調・改訂履歴の
 // 「AI が変更する前の状態」・書き込みを断る条件はそのまま）。サイドバーから store を直接書き換えない。
 // デスクトップ版（preload の aiSidebarAPI がある時）の編集の画面だけに表示する（出力した HTML と、ブラウザで開いた時は表示しない）。
-// 開閉と会話の履歴は保存しない（アプリを閉じるまで覚える）。会話は画面設計ごとに分け、続けて指示すると、同じ会話の続きとして渡す（--resume）
+// 会話の履歴は保存しない（アプリを閉じるまで覚える）。会話は画面設計ごとに分け、続けて指示すると、同じ会話の続きとして渡す（--resume）
 const AI_SIDE_TEXT_MAX = 4000; // 指示の字数の上限（ai-sidebar-main.js の TEXT_MAX と同じ）
 const AI_SIDE_STEPS_MAX = 6; // 進み具合に並べる行の数
 const AI_SIDE_TURNS_MAX = 40; // 画面設計ごとに覚える会話の数
 const AI_SIDE_DESC = '開いている画面について、変更したい内容を入力します。AI が、モックイメージメーカーのツールで画面設計を直接変更します。変更する前の状態は、改訂履歴に残ります。';
 const AI_SIDE_SETUP = 'AI に指示するには、このパソコンに Claude Code をインストールし、ご自分のアカウントでログインしてください。'
   + 'インストールの手順は、Claude Code の公式ドキュメント「Set up Claude Code」にあります。';
-// open: 開いているか。claude: main の返事 { found, version }（null は確認中）。convs: 画面設計の id → { sessionId, turns }。
+// claude: main の返事 { found, version }（null は確認中）。convs: 画面設計の id → { sessionId, turns }。
 // run: 動いている指示 { runId, designId, designName, startedAt, steps, stopping, before }。draft: 指示の欄の文字。notice: 送信できなかった理由
-const aiSide = { open: true, claude: null, checking: false, bound: false, convs: new Map(), run: null, draft: '', notice: '', tick: null };
+// open は、右のパネルで［AI に指示する］を表示しているか（v2.2.0。panelPrefs.aiOpen に保存する）。unread: 表示していない間に AI の作業が終わったか
+const aiSide = { open: false, unread: false, claude: null, checking: false, bound: false, convs: new Map(), run: null, draft: '', notice: '', tick: null };
 let aiSideSeq = 0;
 const aiSideAvailable = () => !!(window.aiSidebarAPI && !standalone);
 
-// いちばん上の帯の右端の［✦ AI に指示する］（押すたびに開く・閉じるを切り替える）と、サイドバーの置き場（mountEditor）
+// いちばん上の帯の右端の［✦ AI に指示する］（押すたびに開く・閉じるを切り替える）と、右のパネルの中のサイドバーの置き場（mountEditor）
 function aiSideToggleHtml() {
   if (!aiSideAvailable()) return '';
   return `<button class="ais-toggle${aiSide.open ? ' on' : ''}" id="ais-toggle" data-action="ai-side-toggle" aria-pressed="${aiSide.open}" `
-    + 'title="右端の「AI に指示する」欄を開きます（もう一度押すと閉じます）"><span class="ic">✦</span>AI に指示する</button>';
+    + 'title="右のパネルに「AI に指示する」欄を表示します（もう一度押すと閉じます）"><span class="ic">✦</span>AI に指示する</button>';
 }
-const aiSideSlotHtml = () => (aiSideAvailable() ? `<aside class="ais" id="ai-side" aria-label="AI に指示する"${aiSide.open ? '' : ' hidden'}></aside>` : '');
+const aiSideSlotHtml = () => (aiSideAvailable() ? `<div class="ais" id="ai-side" role="tabpanel" aria-label="AI に指示する"${aiSide.open ? '' : ' hidden'}></div>` : '');
 function aiSideSkeletonHtml() {
-  return `<div class="ais-head"><span class="ais-title">AI に指示する</span>
-      <button class="ais-x" data-action="ai-side-toggle" title="「AI に指示する」欄を閉じます" aria-label="「AI に指示する」欄を閉じる">✕</button></div>
-    <div class="ais-state" id="ais-state"></div>
+  return `<div class="ais-state" id="ais-state"></div>
     <div class="ais-log" id="ais-log" aria-live="polite"></div>
     <div class="ais-form" id="ais-form">
       <div class="ais-target" id="ais-target"></div>
@@ -33004,11 +33458,8 @@ function refreshAiSide() {
   const el = $('#ai-side');
   if (!el) return;
   el.hidden = !aiSide.open;
-  const tg = $('#ais-toggle');
-  if (tg) {
-    tg.classList.toggle('on', aiSide.open);
-    tg.setAttribute('aria-pressed', String(aiSide.open));
-  }
+  if (aiSide.open) aiSide.unread = false;
+  refreshSidePanel();
   if (!aiSide.open) return;
   if (!el.firstElementChild) mountAiSide(el);
   if (!aiSide.claude && !aiSide.checking) aiSideCheck(false);
@@ -33109,12 +33560,10 @@ function aiSideCheck(refresh) {
     });
 }
 
-// 開く・閉じる（いちばん上の帯の［✦ AI に指示する］・サイドバーの ✕。命令 toggleAiSidebar）
+// 開く・閉じる（いちばん上の帯の［✦ AI に指示する］。閉じると［設定］に戻る。命令 toggleAiSidebar）
 function toggleAiSidebar() {
   if (!aiSideAvailable() || ui.view !== 'editor') return;
-  aiSide.open = !aiSide.open;
-  refreshAiSide();
-  if (ui.panel === 'screen') syncZoomSpacer(); // 真ん中の欄の幅が変わったので、画面を真ん中に置き直す
+  showAiTab(!aiSide.open);
   const area = $('#ais-text');
   if (aiSide.open && area && !area.disabled && !$('#ais-form').hidden) area.focus();
   else if (!aiSide.open && $('#ais-toggle')) $('#ais-toggle').focus();
@@ -33197,6 +33646,7 @@ function aiSideFinish(ev) {
   } else if (ev.type === 'stopped') {
     aiSidePush(conv, { role: 'note', text: changed ? '中止しました。中止する前に AI が変更した内容は、画面設計に残っています。' : '中止しました。画面設計は変わっていません。' });
   } else aiSidePush(conv, { role: 'error', text: str(ev.message) || 'Claude Code の処理に失敗しました。' });
+  aiSide.unread = !aiSide.open; // ［設定］を表示している間に終わった時は、［AI に指示する］に印を付ける
   refreshAiSide();
 }
 
@@ -33230,7 +33680,11 @@ function bindGlobalEvents() {
   // 文字の欄にフォーカスしたときの値を控える（人が打っていない欄は保存しない。fieldUntyped）
   app.addEventListener('focusin', (e) => rememberFieldValue(e.target));
   // システムの画面のスイムレーン図のダブルクリック（文字の欄・作業を足す）と右クリック（消す。ブラウザのメニューを出さない）（第 9 段階の T6b）
-  app.addEventListener('dblclick', (e) => { if (ui.view === 'system' && !isDialogOpen()) onSwimDblClick(e); });
+  app.addEventListener('dblclick', (e) => {
+    if (isDialogOpen()) return;
+    if (ui.view === 'system') onSwimDblClick(e);
+    else if (ui.view === 'editor') onEditorDblClick(e);
+  });
   app.addEventListener('contextmenu', (e) => {
     if (modeChordSuppress) { e.preventDefault(); return; } // 左右のボタンの同時押し（選択と手のひらツールの切り替え）の右クリックでは、メニューを出さない
     if (ui.view === 'system' && !isDialogOpen()) onSwimContextMenu(e);
@@ -33247,6 +33701,7 @@ function bindGlobalEvents() {
     // 「…」・「＋ 画面を足す」・「…」のメニューの項目は、押した時点で右の欄を離れない（離れると打ちかけの文字の保存で画面の一覧が描き直され、
     // 押したボタンが click の前に消えて、1 回目の押しが効かないため）。打ちかけの文字は、押したときの処理の初めに保存する
     if (e.target.closest('.sl-more, .sl-add, .screen-menu button')) { e.preventDefault(); return; }
+    if (e.target.closest('#side-grip')) { startSideWidth(e); return; } // 右のパネルの幅（v2.2.0）
     // 部品の箱と真ん中の欄（項目の一覧表・3 つの図）のボタンも同じ（変更のたびに作り直す所。組の見出し・一覧表の ✕・「自動で並べ直す」など。
     // デバッグとリリースの見直し⑤-4）。打ちかけの文字は、click の処理の初め（onAppClick）に保存する
     if (e.target.closest('#side-box button, #db-view button')) e.preventDefault();
@@ -33342,6 +33797,7 @@ async function boot() {
   else if (created.notice) showBanner(created.notice);
   if (!embedded) sweepMaterialFiles(created);
   store.subscribe(onStoreChange);
+  loadPanelPrefs(); // 右のパネルとアイテム一覧の開閉・幅（v2.2.0）
   bindGlobalEvents();
   watchOtherTabs();
   if (window.menuAPI) window.menuAPI.onCommand(runCommand);
@@ -33383,7 +33839,7 @@ function exposeForTest() {
     PART_TYPES, PALETTE_GROUPS, fitRect, resizedRect, describePart, tableRows, renumberedParts, processModel, processLayout, flowModel, viewHtml, hasFlowPage, minScreenHeight, selectPart, currentScreen,
     currentDesign, currentPart, openScreen, openItemsPanel, selectItem, resolvePart, findItem, describeItem, mapModel, mapLayout, SCREEN_TEMPLATES,
     exportDocument, exportSystemDocument, noteDocRows, systemDocCan, systemCoverHtml, systemShareTag, exportPngDocs, buildStandaloneHtml, embedPayload, parseExportedHtml, importHtmlText, openExportDialog, runExport, openSystemDocDialog, docOpts,
-    fitScreenZoom, fitScreenView, paperSize, safeFileName, saveStandalone, isStandaloneDirty, revisionLabel, exportOpts, peersOf, EMBED_ID, EMBED_FORMAT,
+    fitScreenZoom, fitScreenView, PANEL_PREFS_KEY, panelPrefs, showAiTab, togglePalette, togglePalPin, setSideWidth, paperSize, safeFileName, saveStandalone, isStandaloneDirty, revisionLabel, exportOpts, peersOf, EMBED_ID, EMBED_FORMAT,
     designDiff, designFromSnapshot, nextVersionNo, latestVersion, openAddRevisionDialog, openRevisionsDialog, startViewRevision, leaveViewing,
     restoreRevisionWithConfirm, openDiffListDialog, editorDiff, todayDay,
     revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
@@ -33398,7 +33854,7 @@ function exposeForTest() {
     openSystemPanel, selectStep, freeRoleName, editorBackSystem, systemRevisionTitle, SYS_PANELS,
     wireOverlaps, WIRE_GAP_MIN, swimlaneModel, swimlaneLayout, swimlaneHtml, swimlaneImageDoc, swimAutoCols, SWIM_LABEL_W, diagramCrop, VIEW_TITLES, VIEW_LEGENDS, bdmExportPlan,
     DIAGRAM_MIN_ZOOM, diagramShapes, tileSpans, diagramTiles, tileCrossings, tileMarkLayout, tileFigureHtml, screenTiles, screenComposite, screenImageDoc,
-    swimPlusAt, swimSideToward, swimFitZoom, SWIM_NEAR, selectEdge, setSwimMode, setSwimPal,
+    swimPlusAt, swimSideToward, swimFitZoom, swimFitStep, SWIM_NEAR, selectEdge, setSwimMode, setSwimPal,
     SWIM_ORIENTS, SWIM_ORIENT_NAMES, swimOrientOf, SWIM_HEAD_H, setSwimOrientView,
     SWIM_HDR, SWIM_LANE, SWIM_STEP, SWIM_SHAPES, SWIM_W_MAX, swimBoxSize, swimTextW, swimStoredPos, swimDrawing, swimRoutes,
     swimLaneWords, swimLaneLabel, SWIM_LANE_FS, SWIM_LANE_FS_MIN,

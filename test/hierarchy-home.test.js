@@ -15,6 +15,11 @@ const OLD = '2026-10-01T00:00:00.000Z';
 const CUSTOM = '社内ポータル基盤'; // 利用者が追加したシステム（架空）
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const click = (el) => el.dispatchEvent(new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true }));
+// 最初の画面の［追加・取り込み ▾］を開き、メニューのボタンを返す（ない時は null。v2.2.0）
+const homeAdd = ($, action) => {
+  if (!$('.home-add-pop')) click($('.ui-top [data-action="home-add-menu"]'));
+  return $(`.home-add-pop [data-action="${action}"]`);
+};
 function setValue(el, value, type = 'input') {
   el.value = value;
   el.dispatchEvent(new el.ownerDocument.defaultView.Event(type, { bubbles: true }));
@@ -85,7 +90,7 @@ test('左の一覧: システムごとの見出し（「システム」の札・
   ]);
   assert.deepEqual($$('.sys-list .sys-sec .sys-tag').map((e) => e.textContent), ['システム', 'システム', 'システム']);
   assert.equal($(`.sys-list .sys-sec-box[data-target="${CUSTOM}"] .sys-none`).textContent, 'アプリはまだありません。');
-  assert.equal($$('.sys-list hr').length, 3, 'システムの間と、ボタンの上に点線');
+  assert.equal($$('.sys-list hr').length, 2, 'システムの間に点線');
   // 最初はいちばん上のアプリ。右の見出しは「システムの名前 › アプリの名前　画面設計 N つ・役割 N つ」とボタン
   assert.equal(head(), 'kintone ›出張申請画面設計 2 つ・役割 1 つ このアプリを開く ＋ 画面設計を追加する ▾ …');
   assert.deepEqual(cards(), ['出張申請', '経費精算']);
@@ -143,7 +148,7 @@ test('名前で探す: システムの名前が当たれば、そのシステム
 
 test('［＋ 新しいシステム］: 名前を入れるウィンドウ（肯定のボタンが左）。組み込みと同じ名前・もうある名前は断る。追加すると見出しが並び、新しいアプリのウィンドウの「システム」の最初の値になる', async (t) => {
   const { api, $, $$, S, list } = await boot(t);
-  click($('.home-head [data-action="new-target"]'));
+  click(homeAdd($, 'new-target'));
   await waitFor(() => $('.modal'));
   assert.equal($('.modal h2').textContent, '新しいシステム');
   assert.deepEqual(dialogButtons($$), ['システムを追加する', 'キャンセル']);
@@ -157,9 +162,9 @@ test('［＋ 新しいシステム］: 名前を入れるウィンドウ（肯�
   await waitFor(() => !$('.modal'), { label: 'ウィンドウが閉じる' });
   assert.deepEqual(plain(S().settings.customTargets), [CUSTOM, '勤怠の基盤']);
   assert.deepEqual(list().slice(-1), [['見出し', '勤怠の基盤', 'アプリ 0 件', true]]);
-  assert.equal($('#toast').textContent, 'システム「勤怠の基盤」を追加しました。「＋ 新しいアプリ」でアプリを作ると、このシステムの下に並びます。');
+  assert.equal($('#toast').textContent, 'システム「勤怠の基盤」を追加しました。「追加・取り込み」の「新しいアプリ」でアプリを作ると、このシステムの下に並びます。');
   // 新しいアプリのウィンドウ: システムの最初の値は、追加したシステム
-  click($('.sys-list [data-action="new-system"]'));
+  click(homeAdd($, 'new-system'));
   await waitFor(() => $('.modal'));
   assert.equal($('.modal .target-select').value, 'c:勤怠の基盤');
   setValue($('.modal [name=name]'), '勤怠管理');
@@ -201,7 +206,7 @@ test('アプリの「…」の「システムを変更する…」: 今のシス
 test('新しい画面設計のウィンドウ: 欄の名前は「システム」と「追加先のアプリ」。システムの最初の値は、追加先のアプリのシステム（（アプリ未登録）では、その行のシステム）', async (t) => {
   const { $, $$, item } = await boot(t);
   click(item('y-cust'));
-  click($('.home-head [data-action="new"]'));
+  click($('.ui-top [data-action="new"]'));
   await waitFor(() => $('.modal'));
   assert.deepEqual($$('.modal .field > span:first-child').map((e) => e.textContent), ['名前（業務アプリの名前）', 'システム', '見た目', '追加先のアプリ']);
   assert.equal($('.modal .target-select').value, 'b:salesforce');
@@ -210,7 +215,7 @@ test('新しい画面設計のウィンドウ: 欄の名前は「システム」
   click($('[data-dlg="cancel"]'));
   await waitFor(() => !$('.modal'));
   click(item('lone:salesforce'));
-  click($('.home-head [data-action="new"]'));
+  click($('.ui-top [data-action="new"]'));
   await waitFor(() => $('.modal'));
   assert.equal($('.modal .target-select').value, 'b:salesforce');
   assert.equal($('.modal [name=system]').value, '');
@@ -224,7 +229,7 @@ test('新しい画面設計のウィンドウ: 欄の名前は「システム」
 test('［＋ 新しいアプリ］のウィンドウ: 「システム」の欄（最初の値は左の一覧で選んでいるシステム）。作ったアプリは、そのシステムの下に並ぶ', async (t) => {
   const { $, $$, S, item, list } = await boot(t);
   click(item('lone:salesforce'));
-  click($('.home-head [data-action="new-system"]'));
+  click(homeAdd($, 'new-system'));
   await waitFor(() => $('.modal'));
   assert.deepEqual($$('.modal .field > span:first-child').filter((e) => !e.closest('[hidden]')).map((e) => e.textContent), ['作り方', 'システム', '名前（アプリの名前）', '説明']);
   assert.equal($('.modal .target-select').value, 'b:salesforce');

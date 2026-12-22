@@ -147,7 +147,8 @@ async function reloadRun({ before, sysId, tripId }) {
     '起動し直した画面: 最初の画面のカード・スイムレーン図の作業の箱・資料の行と置き場のファイル・設計ノートの読み取ったこと',
     `カード ${cards.join('・')} ／ 作業の箱 ${nodes} ／ 資料 ${rows} 行・ファイル ${files.length} ／ 読み取ったこと ${findings.length} 字`);
   await page.click(`.sys-dcard[data-id="${tripId}"]`);
-  await page.click('#toolbar [data-action="open-revisions"]');
+  await page.click('#tb-rev-arrow');
+  await page.click('#rev-menu-root [data-action="open-revisions"]');
   await page.waitForSelector('.modal .rv-list');
   const revs = await page.$$eval('.modal .rv-list tbody tr', (trs) => trs.map((tr) => tr.children[2].textContent.trim()));
   report(revs.length === 2 && revs.some((r) => /最初の版/.test(r)) && revs.some((r) => /取り込む前の状態/.test(r)),

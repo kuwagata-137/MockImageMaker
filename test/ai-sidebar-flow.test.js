@@ -44,7 +44,7 @@ function wire(t, { found = true, env = {} } = {}) {
 }
 async function boot(t, opts) {
   const w = wire(t, opts);
-  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()) }, aiSidebarAPI: w.api });
+  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()), 'mockimagemaker.panels.v1': '{"aiOpen":true}' }, aiSidebarAPI: w.api });
   const T = await app.api();
   t.after(() => app.close());
   T.openDesign('d1');
@@ -106,7 +106,7 @@ test('通し: ログインの期限が切れた時は、Claude Code の英文の
 
 test('通し: Claude Code が見つからない時は、入れ方の案内を表示する', async (t) => {
   const w = wire(t, { found: false });
-  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()) }, aiSidebarAPI: w.api });
+  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()), 'mockimagemaker.panels.v1': '{"aiOpen":true}' }, aiSidebarAPI: w.api });
   const T = await app.api();
   t.after(() => app.close());
   T.openDesign('d1');

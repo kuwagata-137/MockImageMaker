@@ -156,11 +156,13 @@ module.exports = async function shootPortal(browser, env) {
   await shot(page, '252_portal_右のパネル_ヘッダーの形');
   // 253: アイテム一覧の「ポータル画面用」の組
   await page.evaluate(() => {
+    if (document.querySelector('#pal-panel').hidden) window.__test__.togglePalette(); // 左の［アイテム］（v2.2.0）
     const box = document.querySelector('#side-box');
     const head = [...box.querySelectorAll('.pal-head')].find((h) => h.textContent.includes('ポータル画面用'));
     box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
   });
   await shot(page, '253_portal_アイテム一覧のポータル画面用の組');
+  await page.evaluate(() => window.__test__.togglePalette());
   await page.evaluate(() => window.__test__.goHome());
 
   // 254: 「画面を追加する」のウィンドウ（ひな形 14 個を 5 つずつ 3 段。アプリを初めて開いたときの中の大きさ 1280×750 で、ウィンドウの下まで見える）

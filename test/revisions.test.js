@@ -329,14 +329,20 @@ test('違い: 何も変えていなければ、変更点の一覧は空。並べ
 });
 
 // ── メニューバーと窓 ──
-test('メニューバー: 「改訂履歴」ボタンで改訂履歴の窓、▼ で「改訂する」「改訂履歴」のメニュー。アプリのメニューからも開く', async (t) => {
+test('ツールバー: ［改訂履歴 ▾］で「改訂する」「改訂履歴」のメニュー。メニューの「改訂履歴」で改訂履歴の窓。アプリのメニューからも開く', async (t) => {
   const { app, api } = await bootSample(t);
   api.openDesign('d1');
-  assert.ok($(app, '#toolbar [data-action="open-revisions"]'));
+  assert.equal($(app, '#toolbar [data-action="rev-menu"]').textContent, '改訂履歴');
+  click($(app, '#toolbar [data-action="rev-menu"]'));
+  click($(app, '#rev-menu-root [data-action="open-revisions"]'));
+  await tick();
+  assert.match($(app, '.modal h2').textContent, /改訂履歴/);
+  click($(app, '.modal [data-dlg="cancel"]'));
+  await tick();
   click($(app, '#toolbar [data-action="rev-menu"]'));
   const menu = $(app, '#rev-menu-root .rv-menu');
-  assert.ok(menu, '▼ でメニューが開く');
-  assert.deepEqual($$(app, '#rev-menu-root .rv-menu b').map((b) => b.textContent.replace(/^\S/, '').trim()), ['改訂する', '改訂履歴']);
+  assert.ok(menu, 'メニューが開く');
+  assert.deepEqual($$(app, '#rev-menu-root .rv-menu b').map((b) => b.textContent.trim()), ['改訂する', '改訂履歴']);
   assert.match(menu.textContent, /第 1 版/);
   // 「改訂する」で窓が開く。第 1 版なので変更内容の一覧はない
   click($(app, '#rev-menu-root [data-action="add-revision"]'));

@@ -1,0 +1,246 @@
+'use strict';
+// v2.2.0 段階 2: 編集の画面の枠（左のアイコンの列・アイテム一覧の開閉と固定・右のパネルのタブと幅・下の縮小画像）のテスト。
+// ドラッグで置く・隠れた所に置けるなどの位置に関わる動きは、jsdom では確かめられない（tools/shoot-app.js の frame の場面で確かめる）。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { bootApp } = require('./harness');
+const { sampleState, STORAGE_KEY, plain, tick } = require('./ai-fixtures');
+
+const PREFS = 'mockimagemaker.panels.v1';
+function fakeSidebarAPI() {
+  const f = { cb: null, sent: [], status: async () => ({ found: true, version: '2.1.0' }), send: async (r) => { f.sent.push(plain(r)); return { ok: true }; }, stop: async () => ({ ok: true }), onEvent: (cb) => { f.cb = cb; } };
+  return f;
+}
+async function boot(t, { prefs = null, sidebar = fakeSidebarAPI(), open = 'd1', ...opts } = {}) {
+  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()), ...(prefs == null ? {} : { [PREFS]: typeof prefs === 'string' ? prefs : JSON.stringify(prefs) }) }, ...(sidebar ? { aiSidebarAPI: sidebar } : {}), ...opts });
+  const T = await app.api();
+  t.after(async () => { await tick(); await tick(); app.close(); }); // Claude Code の確認の返事を待ってから閉じる
+  const $ = (sel) => app.document.querySelector(sel);
+  const $$ = (sel) => [...app.document.querySelectorAll(sel)];
+  const fire = (el, type, init = {}) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+  const click = (sel) => { const el = $(sel); assert.ok(el, `${sel} がない`); fire(el, 'mousedown'); fire(el, 'mouseup'); el.click(); };
+  const key = (k, target = app.document.body) => target.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const saved = () => JSON.parse(app.window.localStorage.getItem(PREFS));
+  if (open) T.openDesign(open);
+  await tick();
+  return { app, T, $, $$, fire, click, key, saved, sidebar };
+}
+const shown = ($) => ({ panel: !$('#side-panel').hidden, settings: !$('#side-settings').hidden, ai: !$('#ai-side').hidden });
+
+test('左のアイコンの列: 画面・アイテム・4 つの入口。件数は吹き出しに書き、開いているものに印を付ける', async (t) => {
+  const { T, $, $$, click } = await boot(t);
+  assert.deepEqual($$('#ed-rail button').map((b) => [b.dataset.action, b.textContent]), [['open-screen', '画面'], ['toggle-item-list', 'アイテム'],
+    ['open-items', 'データベースの項目'], ['open-map', '関連図'], ['open-process', 'ステータスの流れ'], ['open-flow', '画面遷移図']]);
+  const d = T.currentDesign();
+  assert.ok($('[data-rail="screen"]').title.includes(`画面 ${d.screens.length} つ`));
+  assert.ok($('[data-rail="items"]').title.includes(`${d.items.length} 個`));
+  const active = () => $$('#ed-rail .active').map((b) => b.dataset.rail);
+  assert.deepEqual(active(), ['screen']);
+  for (const [sel, panel] of [['open-items', 'items'], ['open-map', 'map'], ['open-process', 'process'], ['open-flow', 'flow'], ['open-screen', 'screen']]) {
+    click(`#ed-rail [data-action="${sel}"]`);
+    assert.equal(T.ui.panel, panel);
+    assert.deepEqual(active(), [panel]);
+  }
+  assert.equal($('#canvas-wrap').hidden, false);
+});
+
+test('アイテム一覧: ［アイテム］で開いて閉じる。画面設計を押すと閉じる。Esc は、選んでいるアイテムがあれば先に選ぶのをやめる。置く動きは今までどおり', async (t) => {
+  const { T, $, click, fire, key } = await boot(t);
+  const open = () => !$('#pal-panel').hidden;
+  assert.equal(open(), false, '最初は閉じている');
+  click('[data-action="toggle-item-list"]');
+  assert.equal(open(), true);
+  assert.equal($('[data-rail="palette"]').getAttribute('aria-expanded'), 'true');
+  const n = T.currentScreen().parts.length;
+  click('.pal-btn[data-type="text1"]');
+  assert.equal(T.currentScreen().parts.length, n + 1);
+  assert.equal(open(), true, 'アイテムを置いても開いたまま');
+  assert.equal(T.ui.sel.length, 1);
+  key('Escape');
+  assert.deepEqual([T.ui.sel.length, open()], [0, true], '選ぶのをやめるのが先');
+  key('Escape');
+  assert.equal(open(), false);
+  click('[data-action="toggle-item-list"]');
+  fire($('#stage .screen'), 'mousedown');
+  fire($('#stage .screen'), 'mouseup');
+  assert.equal(open(), false, '画面設計を押すと閉じる');
+  click('[data-action="toggle-item-list"]');
+  click('[data-action="toggle-item-list"]');
+  assert.equal(open(), false, 'もう一度押すと閉じる');
+  // ほかのものを開いている間は隠し、［アイテム］を押すと画面設計に戻って開く
+  T.runCommand('openFlow');
+  click('[data-action="toggle-item-list"]');
+  assert.deepEqual([T.ui.panel, open()], ['screen', true]);
+});
+
+test('アイテム一覧の固定: ピンで固定すると、画面設計を押しても Esc でも閉じない。固定と開閉は、このパソコンの設定に保存し、画面設計のデータは変えない', async (t) => {
+  const { T, $, click, fire, key, saved } = await boot(t);
+  const before = JSON.stringify(T.store.state);
+  click('[data-action="toggle-item-list"]');
+  click('#pal-pin');
+  assert.equal($('#pal-panel').classList.contains('pinned'), true);
+  assert.equal($('#pal-pin').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual([saved().palPinned, saved().palOpen], [true, true]);
+  fire($('#stage .screen'), 'mousedown');
+  fire($('#stage .screen'), 'mouseup');
+  key('Escape');
+  assert.equal($('#pal-panel').hidden, false);
+  T.goHome();
+  T.openDesign('d2');
+  assert.equal($('#pal-panel').hidden, false, 'ほかの画面設計でも固定したまま');
+  click('[data-action="toggle-item-list"]');
+  assert.deepEqual([$('#pal-panel').hidden, saved().palPinned, saved().palOpen], [true, true, false], '固定したまま閉じられる');
+  assert.equal(JSON.stringify(T.store.state), before);
+});
+
+test('次に起動した時: 固定したアイテム一覧・右のパネルの幅・［AI に指示する］を、前に閉じた時のまま表示する。壊れた設定は初期値にする', async (t) => {
+  const a = await boot(t, { prefs: { aiOpen: true, sideW: 372, palPinned: true, palOpen: true } });
+  assert.equal(a.$('#pal-panel').hidden, false);
+  assert.equal(a.$('#side-panel').style.width, '372px');
+  assert.deepEqual(shown(a.$), { panel: true, settings: false, ai: true });
+  const b = await boot(t, { prefs: '{壊れた', open: 'd1' });
+  assert.equal(b.$('#side-panel').style.width, '320px');
+  assert.deepEqual([shown(b.$).settings, b.$('#pal-panel').hidden], [true, true]);
+  const c = await boot(t, { prefs: { sideW: 9999 } });
+  assert.equal(c.$('#side-panel').style.width, '400px', '範囲に収める');
+});
+
+test('右のパネルのタブ: アイテムを選んでも変えず、ダブルクリックで［設定］を開く。上の帯のボタンで切り替える', async (t) => {
+  const { T, $, $$, click, fire, saved } = await boot(t);
+  T.actions.addPart('d1', T.currentScreen().id, 'text1', { x: 40, y: 400 });
+  const part = () => $$('#stage .screen .part').at(-1);
+  assert.deepEqual(shown($), { panel: true, settings: true, ai: false }, '初めは［設定］');
+  click('#side-tab-ai');
+  assert.deepEqual(shown($), { panel: true, settings: false, ai: true });
+  assert.equal(saved().aiOpen, true);
+  assert.deepEqual($$('.side-tab').map((b) => b.getAttribute('aria-selected')), ['false', 'true']);
+  fire(part(), 'mousedown');
+  fire(part(), 'mouseup');
+  assert.equal(T.ui.sel.length, 1);
+  assert.equal(shown($).ai, true, '1 回押しただけでは変えない');
+  fire(part(), 'dblclick');
+  assert.deepEqual(shown($), { panel: true, settings: true, ai: false });
+  assert.equal(saved().aiOpen, false);
+  click('#ais-toggle');
+  assert.equal(shown($).ai, true);
+  click('#ais-toggle');
+  assert.equal(shown($).settings, true);
+  // 手のひらツールの間のダブルクリックでは変えない
+  T.showAiTab(true);
+  T.runCommand('modeHand');
+  fire(part(), 'dblclick');
+  assert.equal(shown($).ai, true);
+});
+
+test('図を開いている時: 関連図と画面遷移図は AI だけ（閉じるとパネルごと隠す）。ステータスの流れと項目一覧には［設定］を残す', async (t) => {
+  const { T, $, click } = await boot(t);
+  for (const cmd of ['openMap', 'openFlow']) {
+    T.runCommand(cmd);
+    assert.equal($('#side-panel').hidden, true, cmd);
+    click('#ais-toggle');
+    assert.deepEqual(shown($), { panel: true, settings: false, ai: true }, cmd);
+    assert.equal($('#side-tab-settings').hidden, true, '［設定］は表示しない');
+    click('#ais-toggle');
+    assert.equal($('#side-panel').hidden, true, cmd);
+  }
+  for (const cmd of ['openProcess', 'openItems']) {
+    T.runCommand(cmd);
+    assert.deepEqual(shown($), { panel: true, settings: true, ai: false }, cmd);
+    assert.equal($('#side-tab-settings').hidden, false);
+  }
+});
+
+test('［設定］の表示中に AI の作業が終わると、［AI に指示する］に印を付ける。表示すると消す', async (t) => {
+  const { T, $, click, sidebar } = await boot(t, { prefs: { aiOpen: true } });
+  $('#ais-text').value = '項目を追加して';
+  T.runCommand('aiSideSend');
+  await tick();
+  click('#side-tab-settings');
+  assert.equal($('#side-ai-new').hidden, true, '作業中は付けない');
+  sidebar.cb({ runId: sidebar.sent[0].runId, type: 'done', ok: true, text: '追加しました。', sessionId: 's' });
+  assert.equal($('#side-ai-new').hidden, false);
+  assert.ok($('#ais-toggle').classList.contains('new'), '図を開いている時も分かるように、上の帯のボタンにも付ける');
+  click('#side-tab-ai');
+  assert.equal($('#side-ai-new').hidden, true);
+  assert.equal($('#ais-toggle').classList.contains('new'), false);
+});
+
+test('右のパネルの幅: 境界のドラッグとキーで 320〜400 に変え、放した時に保存する。選んだアイテムは動かさない', async (t) => {
+  const { app, T, $, fire, key, saved } = await boot(t);
+  const id = T.actions.addPart('d1', T.currentScreen().id, 'text1', { x: 40, y: 400 });
+  T.selectPart(id);
+  fire($('#side-grip'), 'mousedown', { clientX: 900 });
+  fire(app.document.body, 'mousemove', { clientX: 860 });
+  assert.equal($('#side-panel').style.width, '360px');
+  assert.equal(app.window.localStorage.getItem(PREFS), null, '放すまで保存しない');
+  fire(app.document.body, 'mousemove', { clientX: 300 });
+  assert.equal($('#side-panel').style.width, '400px');
+  fire(app.document.body, 'mouseup', { clientX: 300 });
+  assert.equal(saved().sideW, 400);
+  key('ArrowRight', $('#side-grip'));
+  assert.equal(saved().sideW, 384);
+  assert.equal(T.currentPart().x, 40, '矢印キーでアイテムを動かさない');
+  fire($('#side-grip'), 'mousedown', { clientX: 900 });
+  fire(app.document.body, 'mousemove', { clientX: 1300 });
+  fire(app.document.body, 'mouseup', { clientX: 1300 });
+  assert.equal(saved().sideW, 320);
+});
+
+test('ブラウザで開いた時: AI のタブを表示せず、見出しの「設定」だけにする', async (t) => {
+  const { T, $, $$ } = await boot(t, { sidebar: null, prefs: { aiOpen: true } });
+  assert.deepEqual($$('.side-tab').map((x) => [x.tagName, x.textContent]), [['SPAN', '設定']]);
+  assert.equal($('#side-settings').hidden, false);
+  T.runCommand('openFlow');
+  assert.equal($('#side-panel').hidden, true);
+});
+
+test('出力した HTML: 同じ枠で開く。パネルの設定は読まず、保存もしない（どこにも保存しない決まり）', async (t) => {
+  const out = [];
+  const { app, T } = await boot(t, { sidebar: null, exportAPI: { saveHtml: async (p) => { out.push(p); return { ok: true, path: 'a.html' }; } } });
+  const done = T.openExportDialog('d1');
+  await tick();
+  app.document.querySelector('[data-xkind="html"]').click();
+  app.document.querySelector('[data-dlg="ok"]').click();
+  await tick();
+  await done;
+  const saved = JSON.stringify({ aiOpen: true, sideW: 390, palPinned: true, palOpen: true });
+  const v = bootApp({ html: out.pop().html, url: 'https://localhost/vendor/a.html', localStorage: { [PREFS]: saved } });
+  t.after(() => v.close());
+  await v.api();
+  const $ = (s) => v.document.querySelector(s);
+  assert.equal($('#side-panel').style.width, '320px');
+  assert.equal($('#pal-panel').hidden, true);
+  $('[data-action="toggle-item-list"]').click();
+  $('#pal-pin').click();
+  assert.equal($('#pal-panel').classList.contains('pinned'), true, '開いている間は固定できる');
+  assert.equal(v.window.localStorage.getItem(PREFS), saved, '書き換えない');
+});
+
+test('前の版を見ている間: ［アイテム］は押せず、アイテム一覧を隠す。画面・図・タブは切り替えられる', async (t) => {
+  const { T, $, click } = await boot(t, { prefs: { palPinned: true, palOpen: true } });
+  const rev = T.actions.addRevision('d1', { note: '第 1 版' });
+  assert.ok(T.startViewRevision(rev));
+  assert.equal($('#pal-panel').hidden, true);
+  assert.equal($('[data-rail="palette"]').disabled, true);
+  click('[data-action="open-flow"]');
+  assert.equal(T.ui.panel, 'flow');
+  click('[data-action="open-screen"]');
+  assert.equal(T.ui.panel, 'screen');
+  click('#side-tab-ai');
+  assert.equal(shown($).ai, true);
+  click('[data-action="rev-stop-view"]');
+  assert.equal($('#pal-panel').hidden, false);
+  assert.equal($('[data-rail="palette"]').disabled, false);
+});
+
+test('縮小画像の「…」: 「前へ移動する」「後ろへ移動する」で並べ替える', async (t) => {
+  const { T, $, $$, click } = await boot(t);
+  const ids = () => plain(T.currentDesign().screens.map((s) => s.id));
+  const [a, b] = ids();
+  click(`.sl-more[data-id="${a}"]`);
+  assert.deepEqual($$('.screen-menu button').map((x) => x.textContent), ['この画面の名前を変更する', 'この画面を複製する', 'この画面を前へ移動する', 'この画面を後ろへ移動する', 'この画面を削除する']);
+  assert.equal($('.screen-menu [data-action="screen-up"]').disabled, true);
+  click('.screen-menu [data-action="screen-down"]');
+  assert.deepEqual(ids().slice(0, 2), [b, a]);
+});

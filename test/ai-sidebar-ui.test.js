@@ -27,8 +27,9 @@ function fakeSidebarAPI({ found = true } = {}) {
   return f;
 }
 
-async function boot(t, { sidebar = fakeSidebarAPI(), open = 'd1', ...opts } = {}) {
-  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()) }, ...(sidebar ? { aiSidebarAPI: sidebar } : {}), ...opts });
+// prefs は、このパソコンの設定（右のパネルのタブなど。v2.2.0）。ふつうは［AI に指示する］を表示した状態で始める
+async function boot(t, { sidebar = fakeSidebarAPI(), open = 'd1', prefs = { aiOpen: true }, ...opts } = {}) {
+  const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(sampleState()), ...(prefs ? { 'mockimagemaker.panels.v1': JSON.stringify(prefs) } : {}) }, ...(sidebar ? { aiSidebarAPI: sidebar } : {}), ...opts });
   const T = await app.api();
   t.after(() => app.close());
   const $ = (sel) => app.document.querySelector(sel);
@@ -78,15 +79,17 @@ test('出力した HTML では、aiSidebarAPI があっても表示しない', a
   assert.equal(v.document.querySelector('#ais-toggle'), null);
 });
 
-test('デスクトップ版の編集の画面: 右端に「AI に指示する」欄を表示し、Claude Code を使用できることと、対象の画面を表示する。最初の画面には表示しない', async (t) => {
+test('デスクトップ版の編集の画面: 右のパネルの［AI に指示する］のタブに指示の欄を表示し、Claude Code を使用できることと、対象の画面を表示する。最初の画面には表示しない', async (t) => {
   const { T, $, sidebar } = await boot(t, { open: null });
   assert.equal($('#ai-side'), null, '最初の画面');
   T.openDesign('d1');
   await tick();
   await tick();
   assert.equal($('#ai-side').hidden, false);
-  assert.ok($('.editor-body > #side-panel + #ai-side'), 'アイテム一覧と設定の右');
-  assert.equal(text($('#ai-side .ais-head')), 'AI に指示する ✕');
+  assert.ok($('.editor-body > #side-panel > #ai-side'), '右のパネルの中');
+  assert.equal(text($('#side-panel .side-tab.on')), 'AI に指示する完了');
+  assert.equal($('#side-ai-new').hidden, true, '「完了」の印は、作業が終わるまで表示しない');
+  assert.equal($('#side-settings').hidden, true, '設定とは切り替えて表示する');
   assert.equal(text($('#ais-state .ais-chip')), 'Claude Code を使用できます');
   assert.equal(text($('#ais-state .ais-desc')), T.AI_SIDE_DESC);
   assert.equal($('#ais-log').hidden, true, '会話がない時は、会話の欄を表示しない');
@@ -105,10 +108,11 @@ test('デスクトップ版の編集の画面: 右端に「AI に指示する」
   assert.equal(sidebar.calls.status.length, 1, '開き直しても聞き直さない');
 });
 
-test('開閉: いちばん上の帯の［✦ AI に指示する］と ✕ で閉じて開く。閉じたことは、ほかの画面設計を開いても覚えている', async (t) => {
+test('開閉: いちばん上の帯の［✦ AI に指示する］と［設定］のタブで閉じて開く。閉じたことは、ほかの画面設計を開いても覚えている', async (t) => {
   const { T, $, click } = await boot(t);
-  click('#ai-side .ais-x');
+  click('#side-tab-settings');
   assert.equal($('#ai-side').hidden, true);
+  assert.equal($('#side-settings').hidden, false, '同じ場所に［設定］を表示する');
   assert.equal($('#ais-toggle').getAttribute('aria-pressed'), 'false');
   assert.equal($('#ais-toggle').classList.contains('on'), false);
   T.openDesign('d2');
