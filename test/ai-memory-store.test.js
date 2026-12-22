@@ -233,10 +233,12 @@ test('書き込み中の印を削除できない時: 待つ上限で busy にし
     tries += 1;
     return failWith('EPERM');
   });
-  const memory = open({ lock: { retryMs: 50, staleMs: 100, waitMs: 1000, busyMs: 300 } });
+  const [retryMs, waitMs] = [50, 1000];
+  const memory = open({ lock: { retryMs, staleMs: 100, waitMs, busyMs: 300 } });
   await assert.rejects(memory.add({ scope: 'common', text: 'x' }), { code: 'busy' });
   assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
-  assert.ok(tries > 0 && tries <= 20, `${tries} 回`);
+  // 最初の 1 回 ＋ 待つ上限までのやり直し ＋ 上限を超えたことを確かめる 1 回。待たずに繰り返すと、この数を大きく超える
+  assert.ok(tries > 0 && tries <= waitMs / retryMs + 2, `${tries} 回`);
 });
 
 test('一時的に開けないファイル: やり直して読む。開けないままの時は、送信の前に知らせ、削除の対象にしない', async (t) => {
