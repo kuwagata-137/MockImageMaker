@@ -12,7 +12,7 @@ const { bootApp, waitFor } = require('./harness');
 const KEY = 'mockimagemaker.v1';
 const OLD = '2026-10-01T00:00:00.000Z';
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const fire = (el, type, init = {}) => el.dispatchEvent(new (el.ownerDocument || el).defaultView.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+const fire = (el, type, init = {}) => el.dispatchEvent(new (el.ownerDocument || el).defaultView.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
 // 押す（押して放す。ブラウザと同じく click も送る）。押した時点で図が描き直されて el が外れたときは、放すのは今の文書の上
 // （ブラウザでは、放したときのマウスの下の要素に届くため）
 function press(el, init = {}) {

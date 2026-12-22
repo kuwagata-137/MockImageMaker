@@ -435,7 +435,7 @@ test('ドラッグの途中で PageDown を押しても、画面は移らない�
   const s1 = design().screens[0].id;
   const s2 = api.actions.addScreen(id, 'blank', s1);
   click($(app, `.sl-item[data-id="${s1}"]`));
-  const mouse = (el, type, init) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+  const mouse = (el, type, init) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
   mouse($(app, '.screen-resize'), 'mousedown', { clientY: 100 });
   key(app, app.document.body, { key: 'PageDown' });
   assert.equal(api.ui.screenId, s1, 'ドラッグの途中では移らない');

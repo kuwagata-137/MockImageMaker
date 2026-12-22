@@ -539,7 +539,7 @@ test('ルックアップのある項目を取り込むと、写す先は名前�
 // ── データベースどうしのつながりの図（画像 q23）──
 
 function mouseAt(app, target, type, x, y) {
-  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, clientX: x, clientY: y }));
 }
 // 箱を (dx, dy) だけドラッグする。0, 0 なら動かさずに放す（押しただけ）
 function dragNode(app, el, dx, dy) {

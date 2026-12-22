@@ -14,7 +14,7 @@ function key(app, target, init) {
   target.dispatchEvent(new app.window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
 }
 function mouse(app, target, type, init) {
-  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
 }
 function setValue(el, value) {
   el.value = value;
@@ -1122,7 +1122,7 @@ test('画面の高さをドラッグしている途中に Ctrl+Z で画面が消
   assert.equal(screen().id, id);
   const M = app.window.MouseEvent;
   $(app, '[data-drag="resize"]').dispatchEvent(new M('mousedown', { bubbles: true, cancelable: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 600 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 600 }));
   key(app, app.document.body, { key: 'z', ctrlKey: true });
   assert.equal(api.currentDesign().screens.length, 1, '足した画面は元に戻すで消えた');
   app.document.dispatchEvent(new M('mouseup', { bubbles: true, clientY: 600 }));

@@ -226,12 +226,32 @@ test('AI が同じアプリを変更しても、アプリの画面の説明・�
   await wait();
   assert.equal(saved().systems[0].name, '新しい名前');
   T.openSystem('y1', { panel: 'swimlane' });
-  T.runCommand('sysStepSelect', id);
-  T.ui.stepSels = [id];
+  T.selectStep(id);
   T.openSwimEditor('step', id);
   input($('.swim-edit'), '図の上で入力');
   await ai('AI の説明 2');
   assert.equal($('.swim-edit') && $('.swim-edit').value, '図の上で入力');
+  // 続けて入力でき、離れると確定する。文字を変えていない欄では、AI が書いた文字を上書きしない
+  input($('.swim-edit'), '図の上で入力した続き');
   await wait();
-  assert.equal(texts()[0], '図の上で入力');
+  assert.equal(texts()[0], '図の上で入力した続き');
+  $('.swim-edit').blur();
+  assert.equal(T.store.state.systems[0].swimlane.steps[0].text, '図の上で入力した続き');
+  assert.equal($('.swim-edit'), null);
+  T.openSwimEditor('step', id);
+  T.actions.updateStep('y1', id, { text: 'ほかの変更' });
+  assert.equal($('.swim-edit').value, 'ほかの変更');
+  $('.swim-edit').blur();
+  assert.equal(T.store.state.systems[0].swimlane.steps[0].text, 'ほかの変更');
+  // 右の欄の工程のメモ
+  T.openSystem('y1', { panel: 'swimlane' });
+  T.selectStep(id);
+  const memo = app.document.querySelector('#sys-side [data-sw="memo"]');
+  assert.ok(memo);
+  memo.focus();
+  input(memo, 'メモの途中');
+  await ai('AI の説明 3');
+  assert.deepEqual([app.document.activeElement.dataset.sw, app.document.activeElement.value], ['memo', 'メモの途中']);
+  await wait();
+  assert.equal(texts()[1], 'メモの途中');
 });

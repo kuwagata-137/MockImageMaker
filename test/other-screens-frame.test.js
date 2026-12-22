@@ -6,7 +6,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const { bootApp } = require('./harness');
+const path = require('path');
+const { bootApp, ROOT, HTML_NAME } = require('./harness');
 const { collectControls, EXPECTED_FILE, STATE_FILE } = require('./other-screens-controls');
 
 const KEY = 'mockimagemaker.v1';
@@ -164,6 +165,59 @@ test('スペース挿入・スペース調整の間は、［選択］の青を�
     key('Escape');
     assert.deepEqual(view(), ['スペース', false, true]);
   }
+});
+
+test('貼り付け中とグループ枠を描く間は、［編集］［グループ］のボタン名を、そのモードの名前にして、そのボタンだけを青にする。やめると元に戻す', async (t) => {
+  const { biz } = states();
+  const { T, $, $$, click, key } = await boot(t, biz);
+  const names = () => ['sys-edit', 'sys-space', 'sys-group'].map((f) => $(`#toolbar .fold-btn[data-fold="${f}"]`).textContent.trim());
+  const blue = () => $$('#toolbar .fold-btn.on, #sys-mode-select.on, #sys-mode-connect.on, #sys-mode-hand.on').map((b) => b.textContent.trim());
+  const usual = ['編集', 'スペース', 'グループ'];
+  for (const id of [tripOf(biz), biz.bizFlows[0].id]) {
+    T.openSystem(id, { panel: 'swimlane' });
+    T.selectStep(T.findSwim(T.store.state, id).swimlane.steps[0].id);
+    click('#sys-copy');
+    for (const [mode, name] of [['#sys-mode-select', '選択'], ['#sys-mode-hand', '手のひら']]) {
+      click(mode);
+      click('#sys-paste');
+      assert.deepEqual([names(), blue()], [['貼り付け', 'スペース', 'グループ'], ['貼り付け']]);
+      key('Escape');
+      assert.deepEqual([names(), blue()], [usual, [name]]);
+    }
+    click('#sys-frame');
+    assert.deepEqual([names(), blue()], [['編集', 'スペース', 'グループ枠'], ['グループ枠']]);
+    click('#sys-paste');
+    assert.deepEqual([names(), blue()], [['貼り付け', 'スペース', 'グループ'], ['貼り付け']], 'グループ枠から貼り付けに切り替える');
+    key('Escape');
+    assert.deepEqual([names(), blue()], [usual, ['選択']]);
+  }
+});
+
+// 2 つの色（#rrggbb）の明度差
+function contrast(a, b) {
+  const lum = (hex) => [0.2126, 0.7152, 0.0722].reduce((sum, w, i) => {
+    const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return sum + w * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+test('フォーカスの枠と背景の明度差は 3:1 以上、設計ノートの確認待ちと確認済みの印は 4.5:1 以上', () => {
+  // 画面ごとの実際の枠は、Electron で Tab キーを押して測る。ここでは、枠と印に使う色の値を確かめる
+  const css = fs.readFileSync(path.join(ROOT, HTML_NAME), 'utf8').split('</style>')[0];
+  const colorOf = (pattern) => { const m = css.match(pattern); assert.ok(m, `${pattern} がない`); return m[1]; };
+  const light = colorOf(/--ui-focus:(#[0-9a-f]{6});\n\}/);
+  const dark = colorOf(/\n\.ui-top,\.ui-rail,[^{]*\{--ui-focus:(#[0-9a-f]{6})\}/);
+  ['#ffffff', '#f8fafc', '#f1f5f9', '#e6efff', '#dbeafe', '#dfe5ee'].forEach((bg) => assert.ok(contrast(light, bg) >= 3, `${light} と ${bg}`));
+  ['#172033', '#222d45', '#2b3750'].forEach((bg) => assert.ok(contrast(dark, bg) >= 3, `${dark} と ${bg}`));
+  ['#2563eb', '#1d3f6e', '#dc2626', '#7c3aed'].forEach((bg) => assert.ok(contrast('#ffffff', bg) >= 3, `白と ${bg}`));
+  const fixed = css.split('\n').filter((l) => /:focus-visible[^{]*\{[^}]*outline:[^}]*#60a5fa/.test(l)).filter((l) => !/^\.(sys-list button|ui-search|sys-strip )/.test(l));
+  assert.deepEqual(fixed, [], '明るい青の枠を直接書くのは、濃紺の所だけ');
+  ['review', 'done'].forEach((s) => {
+    const mark = colorOf(new RegExp(`\\.nt-tab\\.${s} i\\{color:(#[0-9a-f]{6})\\}`));
+    ['#f8fafc', '#eef2f7'].forEach((bg) => assert.ok(contrast(mark, bg) >= 4.5, `${s} の印 ${mark} と ${bg}`));
+  });
 });
 
 test('左のアイコンの吹き出し: マウスを合わせると名前と件数を表示し、離れると消す。件数が変わると書き換える。編集の画面も同じ', async (t) => {

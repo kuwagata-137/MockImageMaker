@@ -11,7 +11,7 @@ const KEY = 'mockimagemaker.v1';
 const OLD = '2026-10-01T00:00:00.000Z';
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const click = (el) => el.dispatchEvent(new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true }));
-const mouse = (el, type, init = {}) => el.dispatchEvent(new (el.ownerDocument || el).defaultView.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+const mouse = (el, type, init = {}) => el.dispatchEvent(new (el.ownerDocument || el).defaultView.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
 function setValue(el, value, type = 'change') {
   el.value = value;
   el.dispatchEvent(new el.ownerDocument.defaultView.Event(type, { bubbles: true }));

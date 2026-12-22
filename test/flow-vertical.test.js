@@ -11,7 +11,7 @@ const $ = (app, sel) => app.document.querySelector(sel);
 const $$ = (app, sel) => [...app.document.querySelectorAll(sel)];
 const plain = (v) => JSON.parse(JSON.stringify(v));
 function mouseAt(app, target, type, x, y) {
-  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, clientX: x, clientY: y }));
 }
 const wpsOf = (p) => p.dataset.wps.split(' ').map((s) => s.split(',').map(Number));
 

@@ -18,7 +18,7 @@ async function boot(t, { prefs = null, sidebar = fakeSidebarAPI(), open = 'd1', 
   t.after(async () => { await tick(); await tick(); app.close(); }); // Claude Code の確認の返事を待ってから閉じる
   const $ = (sel) => app.document.querySelector(sel);
   const $$ = (sel) => [...app.document.querySelectorAll(sel)];
-  const fire = (el, type, init = {}) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+  const fire = (el, type, init = {}) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
   const click = (sel) => { const el = $(sel); assert.ok(el, `${sel} がない`); fire(el, 'mousedown'); fire(el, 'mouseup'); el.click(); };
   const key = (k, target = app.document.body) => target.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
   const saved = () => JSON.parse(app.window.localStorage.getItem(PREFS));
@@ -248,7 +248,7 @@ function fakeLayout(app) {
   app.document.elementFromPoint = (x) => (x < 304 && !$('#pal-panel').hidden && !$('#pal-panel').classList.contains('away') ? $('#side-box') : x >= 90 ? $('#stage .screen') : $('#ed-rail'));
 }
 
-test('アイテム一覧からのドラッグ: 一覧の外へ 1 回出るまでは置かない。画面設計の外で放した時も取りやめ、影を消して一覧を戻す。置いたアイテムと重なる時だけ一覧を閉じる', async (t) => {
+test('アイテム一覧からのドラッグ: 押した位置から 24 ドット以内で放した時は置かず、離れれば一覧があった所にも置ける。画面設計の外で放した時は取りやめ、影を消して一覧を戻す。置いたアイテムと重なる時だけ一覧を帯に縮める', async (t) => {
   const { app, T, $, click, fire } = await boot(t);
   fakeLayout(app);
   const parts = () => T.currentScreen().parts.length;
@@ -260,14 +260,76 @@ test('アイテム一覧からのドラッグ: 一覧の外へ 1 回出るまで
     await tick();
     assert.equal($('.place-ghost'), null, '影を残さない');
     assert.equal($('#pal-panel').classList.contains('away'), false);
-    return { parts: parts(), list: !$('#pal-panel').hidden };
+    return { parts: parts(), list: !$('#pal-panel').hidden, edge: !$('#pal-edge').hidden };
   };
   const n = parts();
-  assert.deepEqual(await drag([126, 300]), { parts: n, list: true }, '6 ドットずれて押した時');
-  assert.deepEqual(await drag([200, 400], [130, 300]), { parts: n, list: true }, '一覧の上だけで動かした時');
-  assert.deepEqual(await drag([500, 400], [80, 400]), { parts: n, list: true }, '画面設計の外で放した時');
-  assert.deepEqual(await drag([500, 400], [700, 500]), { parts: n + 1, list: true }, '重ならない所では、一覧を開いておく');
-  assert.deepEqual(await drag([500, 400], [130, 500]), { parts: n + 2, list: false }, '一覧と重なる所では、一覧を閉じる');
+  const open = { list: true, edge: false };
+  assert.deepEqual(await drag([126, 300]), { parts: n, ...open }, '6 ドットずれて押した時');
+  assert.deepEqual(await drag([136, 317]), { parts: n, ...open }, '23.3 ドット');
+  assert.deepEqual(await drag([500, 400], [130, 300]), { parts: n, ...open }, '離れてから、押した位置へ戻した時');
+  assert.deepEqual(await drag([500, 400], [80, 400]), { parts: n, ...open }, '画面設計の外で放した時');
+  assert.deepEqual(await drag([500, 400], [700, 500]), { parts: n + 1, ...open }, '重ならない所では、一覧を開いておく');
+  assert.deepEqual(await drag([130, 400], [140, 500]), { parts: n + 2, list: false, edge: true }, '一覧があった所へまっすぐ置ける。一覧と重なるので、帯に縮める');
+});
+
+test('縮めたアイテム一覧の帯: 0.15 秒重ねると開く。検索の文字は残し、マウスが離れても閉じない。入力欄にフォーカスがある時は開かない。Esc は選択が先で、画面設計を押すと消える', async (t) => {
+  const { app, T, $, click, fire, key } = await boot(t);
+  fakeLayout(app);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const state = () => [!$('#pal-panel').hidden, !$('#pal-edge').hidden];
+  const hover = (el, type) => el.dispatchEvent(new app.window.MouseEvent(type));
+  const fold = async () => {
+    if ($('#pal-panel').hidden) click('[data-action="toggle-item-list"]');
+    fire($('.pal-btn[data-type="number"]'), 'mousedown', { clientX: 120, clientY: 300 });
+    fire(app.document, 'mousemove', { clientX: 140, clientY: 500 });
+    fire(app.document, 'mouseup', { clientX: 140, clientY: 500 });
+    await tick();
+    assert.deepEqual(state(), [false, true]);
+  };
+  const [edge, rail] = [$('#pal-edge'), $('[data-rail="palette"]')];
+  assert.deepEqual([edge.title, edge.tabIndex], ['アイテム一覧を開く', -1]);
+  click('[data-action="toggle-item-list"]');
+  $('#pal-search').value = '数';
+  $('#pal-search').dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  await fold();
+  assert.equal(rail.getAttribute('aria-expanded'), 'false');
+  hover(edge, 'mouseenter');
+  await wait(60);
+  hover(edge, 'mouseleave');
+  await wait(160);
+  assert.deepEqual(state(), [false, true], '通りすがり');
+  hover(edge, 'mouseenter');
+  await wait(200);
+  assert.deepEqual([state(), $('#pal-search').value], [[true, false], '数']);
+  hover(edge, 'mouseleave');
+  await wait(160);
+  assert.deepEqual(state(), [true, false], '離れても閉じない');
+  await fold();
+  hover(rail, 'mouseenter');
+  await wait(200);
+  click('[data-action="toggle-item-list"]');
+  assert.deepEqual(state(), [true, false], '重ねて開いた直後に押しても閉じない');
+  click('[data-action="toggle-item-list"]');
+  assert.deepEqual([state(), $('#pal-search').value], [[false, false], ''], '次の押しで閉じる');
+  hover(rail, 'mouseleave');
+  hover(rail, 'mouseenter');
+  await wait(200);
+  assert.deepEqual(state(), [false, false], '帯に縮めていない時は、重ねても開かない');
+  await fold();
+  $('#side-settings [data-pf="label"]').focus();
+  hover(edge, 'mouseenter');
+  await wait(200);
+  assert.deepEqual(state(), [false, true], '入力欄にフォーカスがある時');
+  app.document.activeElement.blur();
+  key('Escape');
+  assert.deepEqual([state(), T.ui.sel.length], [[false, true], 0], '選択を外すのが先');
+  key('Escape');
+  assert.deepEqual(state(), [false, false]);
+  await fold();
+  fire($('#stage .screen'), 'mousedown');
+  fire($('#stage .screen'), 'mouseup');
+  assert.deepEqual(state(), [false, false], '画面設計を押した時');
+  assert.equal(app.window.localStorage.getItem(PREFS), null, '帯は保存しない');
 });
 
 test('倍率: 人が変えた後は、一覧の固定・幅の変更・帯の表示で合わせ直さない。［全体］を押すか画面設計を開き直すと、自動で合わせる状態に戻る', async (t) => {

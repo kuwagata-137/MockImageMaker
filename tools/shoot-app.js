@@ -955,6 +955,7 @@ async function shootRevisions(browser) {
     if (wants('search')) await require('./shoot-app-search')(browser, { ROOT, HTML_NAME, shot }); // 全体検索・画面設計点検・保存状態表示（v2.2.0 段階 4）
     if (wants('editing')) await require('./shoot-app-editing')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能（v2.2.0 段階 3）
     if (wants('editing-audit')) await require('./shoot-app-editing-audit')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能の監査の指摘
+    if (wants('editing-recheck')) await require('./shoot-app-editing-recheck')(browser, { ROOT, HTML_NAME, shot }); // 配置・帯・ドラッグの取り消し
     if (wants('dense')) await require('./shoot-app-dense')(browser, { ROOT, openDeskApp, OUT, VERSION });
   } finally {
     await browser.close();

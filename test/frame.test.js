@@ -12,7 +12,7 @@ const $ = (app, sel) => app.document.querySelector(sel);
 const $$ = (app, sel) => [...app.document.querySelectorAll(sel)];
 const click = (el) => el.dispatchEvent(new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true }));
 function mouse(app, target, type, init) {
-  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
 }
 function setValue(el, value) {
   el.value = value;

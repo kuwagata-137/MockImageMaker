@@ -210,14 +210,14 @@ test('画面の高さ: 8 ドットずつ・機器の 1 画面分より低くな�
   const handle = $(app, '[data-drag="resize"]');
   const M = app.window.MouseEvent;
   handle.dispatchEvent(new M('mousedown', { bubbles: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 600 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 600 }));
   assert.match($(app, '.screen-size').textContent, /1280 × 904/, 'ドラッグ中も高さが見える');
   assert.equal(api.store.state.designs[0].screens[0].height, 800, 'ドラッグ中はまだ保存しない');
   app.document.dispatchEvent(new M('mouseup', { bubbles: true }));
   assert.equal(api.store.state.designs[0].screens[0].height, 904);
   assert.equal(saved(app).designs[0].screens[0].height, 904);
   handle.ownerDocument.querySelector('[data-drag="resize"]').dispatchEvent(new M('mousedown', { bubbles: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 100 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 100 }));
   app.document.dispatchEvent(new M('mouseup', { bubbles: true }));
   assert.equal(api.store.state.designs[0].screens[0].height, 800, '1 画面分より低くはならない');
 });
@@ -479,7 +479,7 @@ test('右のパネルで打ちかけの文字は、高さのドラッグ・一�
   desc.value = '顧客の連絡先を管理する';
   const M = app.window.MouseEvent;
   $(app, '[data-drag="resize"]').dispatchEvent(new M('mousedown', { bubbles: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 600 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 600 }));
   app.document.dispatchEvent(new M('mouseup', { bubbles: true }));
   const d = () => api.store.state.designs[0];
   assert.equal(d().description, '顧客の連絡先を管理する');

@@ -136,6 +136,36 @@ async function checkTyping(page, snap, check, w) {
   check(ai && last.at.field === 'design-desc' && last.at.value.length === typed.length + 3 && last.saved === last.at.value, `${w}: 入力中に AI が同じ画面設計を変更しても、文字と入力の続きが残る`, { typed, ...last });
 }
 
+// スイムレーン図の図の上の文字の欄に入力中に、AI の変更と Ctrl＋ホイールの拡大が重なっても、続けて入力できる
+async function checkTypingOnFigure(page, snap, check, w) {
+  const id = await page.evaluate(() => {
+    const T = window.__test__;
+    const y = T.store.state.systems.find((x) => x.swimlane.steps.length);
+    T.openSystem(y.id, { panel: 'swimlane' });
+    T.openSwimEditor('step', y.swimlane.steps[0].id);
+    return y.id;
+  });
+  const count = () => page.evaluate((x) => window.__test__.store.state.systems.find((y) => y.id === x).swimlane.steps.length, id);
+  const before = await count();
+  await page.keyboard.type('申請書を');
+  const ok = await page.evaluate((x) => window.__test__.aiDispatch('update_system', { system: x, description: '出張の申請から精算まで' }, { session: 's', client: 'claude-code' }).then((r) => r.ok), id);
+  await page.keyboard.type('確認すると');
+  await page.keyboard.press('Backspace');
+  const zoomOf = () => page.$eval('#sys-swim .swim-inner', (e) => Math.round(e.getBoundingClientRect().width));
+  const width = await zoomOf();
+  const box = await (await page.$('#sys-swim')).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.down('Control'); await page.mouse.wheel({ deltaY: -100 }); await page.keyboard.up('Control');
+  await wait(200);
+  const zoomed = await zoomOf() !== width;
+  await page.keyboard.type('。');
+  const typed = await page.evaluate(() => (document.activeElement.matches('.swim-edit') ? document.activeElement.value : null));
+  await wait(1400);
+  const saved = await page.evaluate((x) => JSON.parse(localStorage.getItem('mockimagemaker.v1')).systems.find((y) => y.id === x).swimlane.steps[0].text, id);
+  check(ok && zoomed && typed === '申請書を確認する。' && saved === typed && await count() === before, `${w}: 図の上の文字の欄に入力中に、AI の変更と Ctrl＋ホイールの拡大が重なっても、続けて入力でき、工程は消えない`, { typed, saved, zoomed });
+  await page.keyboard.press('Escape');
+}
+
 // 全体検索のマウス操作: 検索欄のクリック・行のクリック・業務フロー図の行
 async function checkSearchMouse(page, snap, check, w) {
   await page.evaluate(() => { window.__test__.goHome(); window.__test__.openDesign('d-lend'); });
@@ -200,4 +230,4 @@ async function checkBackBar(page, snap, check, w) {
   await page.evaluate(() => window.__test__.setSideWidth(320));
 }
 
-module.exports = { lendDesign, kindDesign, async run(page, snap, check, w) { for (const f of [fixTen, checkClosedFolds, checkRowTexts, checkTyping, checkSearchMouse, checkBackBar]) await f(page, snap, check, w); } };
+module.exports = { lendDesign, kindDesign, async run(page, snap, check, w) { for (const f of [fixTen, checkClosedFolds, checkRowTexts, checkTyping, checkTypingOnFigure, checkSearchMouse, checkBackBar]) await f(page, snap, check, w); } };

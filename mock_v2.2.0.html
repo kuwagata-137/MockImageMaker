@@ -10,8 +10,17 @@
   --ui-dark:#172033;--ui-dark-2:#222d45;--ui-on-dark:#e2e8f0;--ui-primary:#2563eb;--ui-primary-soft:#dbeafe;--ui-ai:#7c3aed;--ui-ai-soft:#ede9fe;
   --ui-bg:#dfe5ee;--ui-panel:#fff;--ui-line:#d7dee8;--ui-text:#1f2937;--ui-text-sub:#475569;--ui-text-weak:#64748b;
   --ui-fs-xs:11px;--ui-fs-s:12px;--ui-fs-m:13px;--ui-fs-l:14px;--ui-fs-xl:16px;--ui-fs-xxl:20px;--ui-r-s:4px;--ui-r-m:8px;--ui-r-l:12px;
+  --ui-focus:#2563eb;
 }
 .ui-ic{display:block;flex:none}
+/* キーボードで移動した時のフォーカスの枠。背景との明度差を 3:1 以上にするため、白い所と薄い色の所は青、濃紺の所は明るい青にし、
+   塗りつぶしたボタンは内側に白い枠を付ける。画面設計（.screen）と操作確認モード（#walk-root）には使わない。
+   詳細度を 0 にして、ほかの枠の指定（AI の紫など）を優先する */
+.ui-top,.ui-rail,.ui-strip,.home-side,.sys-list,.aim-modal h2{--ui-focus:#60a5fa}
+.pop-menu,.card-menu,.screen-menu,.ctx-menu,.fold-pop,.home-seg,#home-add,.ai-chip,.ais-toggle,.sl-more{--ui-focus:#2563eb} /* 濃紺の所にある白いメニューとボタン */
+:where(:focus-visible:not(.screen,.screen *,#walk-root,#walk-root *)){outline:2px solid var(--ui-focus);outline-offset:-2px}
+:where(input:is([type=checkbox],[type=radio],[type=color]):focus-visible:not(.screen *,#walk-root *)){outline-offset:1px}
+:is(.btn.primary,.btn.danger,.btn.aim-purple,.ui-btn.main,.ui-rail button.active,.sys-list .sys-item.on,.ais-toggle.on,.ais-send,.aim-add,.nt-tab.on,.pf-sec:is(.item,.locked)>.set-fold>summary):focus-visible{outline:2px solid #fff;outline-offset:-4px}
 
 /* ── 全体 ─────────────────────────────────────────── */
 *{box-sizing:border-box;margin:0;padding:0}
@@ -262,6 +271,7 @@ body.screen-sorting .sl-item.dragging{opacity:.4}
 .ctx-menu .cm-label{flex:1;white-space:nowrap}
 .ctx-menu kbd{margin-left:12px;font-family:inherit;font-size:var(--ui-fs-xs);color:var(--ui-text-weak)}
 .ctx-menu button:hover:not(:disabled),.ctx-menu button:focus,.ctx-menu button[aria-expanded="true"]{background:var(--ui-primary-soft);outline:none}
+.ctx-menu button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
 .ctx-menu button.danger,.ctx-menu button.danger svg{color:#dc2626}
 .ctx-menu button:disabled{color:#94a3b8;cursor:default}
 .ctx-menu button:disabled svg{color:#cbd5e1}
@@ -949,6 +959,7 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .field>span:first-child small{font-weight:400;color:var(--ui-text-weak)}
 .field input[type=number],.field input[type=date],.field select{width:100%;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:6px 8px;background:#fff}
 .field input[type=number]:focus,.field input[type=date]:focus,.field select:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,.25)}
+.field input:is([type=checkbox],[type=radio],[type=color]):focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px;box-shadow:none}
 .side-settings .check{margin-bottom:8px}
 /* 設定の折りたたみ（v2.2.0。settingFoldHtml）。閉じた見出しの右に今の値を 1 行で表示し、初めの値から変えてある時は、青い点と濃い文字で知らせる */
 .set-fold{border-top:1px solid var(--ui-line)}
@@ -992,7 +1003,7 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .seg small{font-size:var(--ui-fs-xs);color:#64748b}
 .seg input:checked+span{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:600}
 .seg.grid3{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr))}
-.seg input:focus-visible+span{box-shadow:0 0 0 2px rgba(59,130,246,.35)}
+.seg input:focus-visible+span{outline:2px solid var(--ui-focus);outline-offset:1px}
 .height-value{font-size:var(--ui-fs-m);font-weight:600}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:var(--ui-fs-s);line-height:1.5;cursor:pointer}
 .check input{margin-top:3px}
@@ -1022,7 +1033,7 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .ui-btn .cv{margin:0 -4px 0 -3px;opacity:.7}
 .ui-btn.zoom-label{min-width:44px;justify-content:center;padding:0 4px;color:#334155}
 .ui-sep{width:1px;height:20px;margin:0 3px;background:var(--ui-line);flex:none}
-.ui-btn:focus-visible,.ui-rail button:focus-visible,.side-tab:focus-visible,.sl-item:focus-visible,.pager button:focus-visible,.pal-pin:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+.ui-btn:focus-visible,.ui-rail button:focus-visible,.side-tab:focus-visible,.sl-item:focus-visible,.pager button:focus-visible,.pal-pin:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
 .ui-bar .fold-list .tbtn{padding:7px 16px 7px 8px;font-size:var(--ui-fs-m);border-radius:var(--ui-r-m)}
 .ui-bar .fold-pop{padding:4px}
 .ui-bar .fold-list .fl-ico{display:flex;align-items:center;justify-content:center;color:var(--ui-text-sub)}
@@ -1050,6 +1061,9 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .pal-panel{position:absolute;left:0;top:0;bottom:0;z-index:20;width:236px;display:flex;flex-direction:column;background:var(--ui-panel);box-shadow:6px 0 20px rgba(15,23,42,.25)}
 .pal-panel.pinned{position:static;flex:none;border-right:1px solid var(--ui-line);box-shadow:none}
 .pal-panel.away{display:none}
+.pal-edge{position:absolute;left:0;top:0;bottom:0;z-index:20;width:20px;display:flex;align-items:center;justify-content:center;border:none;border-right:1px solid var(--ui-line);background:var(--ui-panel);box-shadow:2px 0 8px rgba(15,23,42,.14);color:var(--ui-text-sub);cursor:pointer} /* 縮めたアイテム一覧 */
+.pal-edge i{font-style:normal;font-size:var(--ui-fs-xxl);line-height:1}
+.pal-edge:hover{background:#e6efff;color:#1d4ed8}
 .pal-top{height:40px;flex:none;display:flex;align-items:center;gap:7px;padding:0 6px 0 14px;border-bottom:1px solid var(--ui-line);font-size:var(--ui-fs-m);font-weight:700;color:#0f172a;white-space:nowrap}
 .pal-top small{font-size:var(--ui-fs-xs);font-weight:400;color:var(--ui-text-weak)}
 .pal-pin{margin-left:auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:none;border-radius:var(--ui-r-m);background:none;color:var(--ui-text-weak);cursor:pointer}
@@ -1109,7 +1123,8 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 /* 右のパネル: ［設定］と［AI に指示する］の切り替え。左の境界をドラッグすると、320〜400 で幅を変える */
 .side-panel.ui-side{position:relative;border-left:1px solid var(--ui-line)}
 .side-grip{position:absolute;left:-4px;top:0;bottom:0;z-index:21;width:7px;cursor:ew-resize}
-.side-grip:hover,.side-grip:focus-visible,body.side-sizing .side-grip{background:rgba(37,99,235,.45);outline:none}
+.side-grip:hover,body.side-sizing .side-grip{background:rgba(37,99,235,.45)}
+.side-grip:focus-visible{background:var(--ui-focus);outline:none}
 body.side-sizing,body.side-sizing *{cursor:ew-resize!important}
 .side-tabs{height:40px;flex:none;display:flex;border-bottom:1px solid var(--ui-line);background:var(--ui-panel)}
 .side-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border:solid transparent;border-width:3px 0;background:none;font-size:var(--ui-fs-m);color:var(--ui-text-sub);white-space:nowrap}
@@ -1194,7 +1209,7 @@ button.side-tab:hover{background:#f8fafc}
 .ck-ok .ui-ic{margin:0 auto 8px;color:#16a34a}
 .ck-ok b{display:block;font-size:var(--ui-fs-l);color:var(--ui-text);margin-bottom:14px}
 .ck-ok ul{list-style:none;line-height:1.9}
-.ck-row:focus-visible,.ck-back:focus-visible,.ck-x:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+.ck-row:focus-visible,.ck-back:focus-visible,.ck-x:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
 .side-new{background:#f59e0b;color:#fff;font-size:var(--ui-fs-xs);line-height:16px;font-weight:700;border-radius:999px;padding:0 6px}
 .view-count{font-size:var(--ui-fs-s);color:var(--ui-text-sub)}
 /* Windows の「コントラスト テーマ」を使っている時は、色が置き換わって選んだ印が見えなくなるので、選択の色で示す */
@@ -1515,6 +1530,10 @@ body.swim-dragging .swim-over{display:none}
 .sw-sws{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .sw-sw{width:26px;height:26px;border-radius:var(--ui-r-m);border:0;padding:0;cursor:pointer}
 .sw-sw.on{outline:2px solid #1e293b;outline-offset:1px}
+/* フォーカスの枠は、選んだ色の印（濃い枠）の外側に付ける */
+.sw-sw:focus-visible,.sys-role .sw-dot:focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
+.sw-sw.on:focus-visible{position:relative;outline-offset:3px}
+.sw-sw.on:focus-visible::after{content:'';position:absolute;inset:-3px;border:2px solid #1e293b;border-radius:11px}
 .sw-sws input[type=color]{width:30px;height:26px;padding:0;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);cursor:pointer;background:#fff}
 .sw-fs{display:flex;gap:4px;align-items:center}
 .sw-look .sw-fs input{width:52px;flex:0 0 52px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m)}
@@ -1539,7 +1558,7 @@ body.swim-dragging .swim-over{display:none}
 .sw-kinds input{position:absolute;opacity:0;pointer-events:none}
 .sw-kinds span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:46px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);background:#fff;font-size:var(--ui-fs-xs);line-height:1.15;color:#334155;text-align:center;white-space:pre-line}
 .sw-kinds input:checked+span{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700;box-shadow:0 0 0 1px #2563eb}
-.sw-kinds input:focus-visible+span{box-shadow:0 0 0 2px rgba(59,130,246,.35)}
+.sw-kinds input:focus-visible+span{outline:2px solid var(--ui-focus);outline-offset:1px}
 /* 置き場と種類の 6 つのボタンは、絵を上に、文字を下にそろえる（真ん中にそろえると、文字が 2 行の「システムへの入力」だけ絵が上に寄っていた。T9 の見直し） */
 #sys-box .pal-btn,.sw-kinds span{justify-content:space-between;height:50px;padding:5px 2px 4px}
 .sw-kinds span svg{flex:none}
@@ -1591,8 +1610,8 @@ body.swim-dragging .swim-over{display:none}
 .nt-tab{border:1px solid #cbd5e1;border-bottom:none;border-radius:8px 8px 0 0;padding:7px 12px;background:#f8fafc;font-size:var(--ui-fs-s);white-space:nowrap;color:#334155;cursor:pointer}
 .nt-tab:hover{background:#eef2f7}
 .nt-tab i{font-style:normal;margin-left:6px;font-weight:700}
-.nt-tab.done i{color:#15803d}
-.nt-tab.review i{color:#d97706}
+.nt-tab.done i{color:#166534}
+.nt-tab.review i{color:#c2410c}
 /* 作業中の ▶ は、字の形がほかの印より大きいので小さくする */
 .nt-tab.doing i{color:#2563eb;font-size:var(--ui-fs-xs)}
 .nt-tab.todo i,.nt-tab.skipped i{color:var(--ui-text-weak)}
@@ -1782,7 +1801,8 @@ body.swim-dragging .swim-over{display:none}
 .ais-chip.wait .dot{background:#a78bfa}
 .ais-chip.none{display:inline-flex;align-items:center;border:1px solid #fdba74;background:#fff7ed;color:#9a3412;border-radius:999px;padding:2px 11px;font-size:12px;font-weight:600;white-space:nowrap}
 .ais-desc{margin:8px 0 0;font-size:var(--ui-fs-s);color:#475569;line-height:1.7}
-.ais-log{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px;outline:none}
+.ais-log{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px}
+.ais-log:not(:focus-visible){outline:none}
 /* 開いた直後の例（画像 q217 の①） */
 .ais-ex h4{margin:0 0 6px;font-size:var(--ui-fs-s);font-weight:600;color:#334155}
 .ais-ex+.ais-ex{margin-top:14px}
@@ -8299,7 +8319,8 @@ const actions = {
   // 吹き出しのつなぐ部品は、一緒に貼り付けた部品なら新しい部品へ、この画面にある部品ならそのまま、ほかは外す。
   // グループ枠と一緒にコピーしたアイテム（kid。選んだグループ枠の中のアイテム。戻り値の sel には入れない）は新しいグループ枠に入れ、
   // ほかのアイテムは、置いた先の真ん中で入るグループ枠を決める
-  insertCopies(designId, screenId, entries, dx, dy) {
+  // coShift は吹き出しをずらす量（省くと、アイテムと同じ dx・dy）
+  insertCopies(designId, screenId, entries, dx, dy, coShift = [dx, dy]) {
     const sc = findScreen(designId, screenId);
     const d = findDesign(store.state, designId);
     if (!sc || !isObj(entries)) return [];
@@ -8324,7 +8345,7 @@ const actions = {
     });
     const newCallouts = (entries.callouts || []).map((c) => {
       const target = map[c.target] || (findPart(sc, c.target) ? c.target : null);
-      const nc = normalizeCallout({ ...clone(c), id: newId('k'), target, ...keepCallout({ ...c, x: c.x + dx, y: c.y + dy }, sc) });
+      const nc = normalizeCallout({ ...clone(c), id: newId('k'), target, ...keepCallout({ ...c, x: c.x + coShift[0], y: c.y + coShift[1] }, sc) });
       out.push({ k: 'c', id: nc.id });
       return nc;
     });
@@ -10197,6 +10218,7 @@ const ui = {
   prevScreenId: null, // 画面を足す・複製する前に開いていた画面の id（元に戻すでその画面が消えたときに戻る先）
   revMenu: false, // ツールバーの［改訂履歴 ▾］のメニューを開いているか
   palOpen: false, // アイテム一覧を開いているか（v2.2.0。固定した時だけ、panelPrefs.palOpen に保存する）
+  palFold: false, // アイテム一覧を、画面設計の左の細い帯に縮めているか（v2.2.0。foldPalette。この間、palOpen は false。保存しない）
   foldPeek: null, // 点検の行と全体検索から移動した時にだけ開いている設定の区分（v2.2.0。revealSetting。保存しない）
   palQuery: '', // アイテム検索の文字（v2.2.0。保存しない）
   refit: false, // 図や項目一覧を開いている間に中央の欄の大きさが変わったか（画面を開いた時に、倍率を合わせ直す。v2.2.0）
@@ -15136,10 +15158,12 @@ function updateSysBarLabels(orient, gapVertical) {
     btn.dataset.orient = orient;
     btn.querySelector('.ui-ic').outerHTML = uiIcon(orient === 'vertical' ? 'vertical' : 'orient');
   }
-  // スペース挿入・調整の間は、ボタン名を、今のモードの名前にする（文字は、アイコンと ▾ の間）
-  const space = $('#toolbar .fold-btn[data-fold="sys-space"]');
-  const name = ui.swimGap ? swimGapName(ui.swimGap.op) : 'スペース';
-  if (space.childNodes[1].data !== name) space.childNodes[1].data = name;
+  // 貼り付け・スペース挿入・スペース調整・グループ枠のモードの間は、メニューのボタン名を、今のモードの名前にする（文字は、アイコンと ▾ の間）
+  [['sys-edit', ui.swimPaste ? '貼り付け' : '編集'], ['sys-space', ui.swimGap ? swimGapName(ui.swimGap.op) : 'スペース'],
+    ['sys-group', ui.swimFrameDraw ? 'グループ枠' : 'グループ']].forEach(([fold, name]) => {
+    const text = $(`#toolbar .fold-btn[data-fold="${fold}"]`).childNodes[1];
+    if (text.data !== name) text.data = name;
+  });
   const dir = $('#sys-gap-dir');
   const axis = gapVertical ? '縦' : '横';
   if (dir.dataset.axis === axis) return;
@@ -15153,9 +15177,11 @@ function updateSysToolbar() {
   const zoomable = sysZoomable();
   document.querySelectorAll('#toolbar [data-sys-zoom]').forEach((b) => { b.disabled = !zoomable; });
   $('#sys-zoom-label').textContent = Math.round(ui.sysZoom * 100) + '%';
+  // 貼り付け・スペース挿入・スペース調整・グループ枠のモードの間は、そのメニューのボタンだけを青にする
+  const menuMode = !!(ui.swimGap || ui.swimPaste || ui.swimFrameDraw);
   [['#sys-mode-select', 'select'], ['#sys-mode-connect', 'connect'], ['#sys-mode-hand', 'hand']].forEach(([sel, mode]) => {
     $(sel).disabled = !zoomable;
-    $(sel).classList.toggle('on', zoomable && ui.swimMode === mode && !ui.swimGap); // スペース挿入・調整の間は、［スペース］だけを青にする
+    $(sel).classList.toggle('on', zoomable && ui.swimMode === mode && !menuMode);
   });
   $('#sys-del').disabled = !zoomable || !(ui.stepSels.length || ui.edgeSel || ui.frameSel);
   $('#sys-copy').disabled = !zoomable || !ui.stepSels.length;
@@ -18207,14 +18233,16 @@ function cancelSwimDrag() {
   drag = null;
   if (d.frame) cancelAnimationFrame(d.frame);
   document.body.classList.remove('map-dragging', 'copying');
-  ['#swim-band', '.swim-ghost'].forEach((sel) => { const el = $(sel); if (el) el.remove(); });
+  ['#swim-band', '.swim-ghost', '#swim-lanedrop'].forEach((sel) => { const el = $(sel); if (el) el.remove(); });
+  document.querySelectorAll('#sys-swim .lane-grab').forEach((n) => n.classList.remove('lane-grab'));
+  swimAutoScroll.stop();
   clearSwimDropMarks();
   clearSwimGuide();
   clearRelinkMark();
   if (d.kind === 'swim-pan') d.box.classList.remove('grabbing');
   if (d.kind === 'swim-band') ui.stepSels = d.base;
   if (d.kind === 'swim-gap' && ui.swimGap) ui.swimGap.from = null;
-  if (d.kind === 'swim-frame') swimDragging(false);
+  swimDragging(false); // 枠・大きさ・区間・文字・レーンの太さのドラッグが付ける印
   const y = findSwim(store.state, ui.systemId);
   if (y && $('#sys-swim')) redrawSwimlane(y);
   refreshSwimMarks();
@@ -18952,11 +18980,10 @@ function keepSwimEditor() {
   const [a, b] = [ed.input.selectionStart, ed.input.selectionEnd];
   return () => {
     openSwimEditor(ed.kind, ed.id);
-    if (!swimEditor || text === ed.from) return;
+    if (!swimEditor) return;
     const { input } = swimEditor;
-    input.value = text;
-    input.setSelectionRange(a, b);
-    onTyping(input, imeComposing);
+    if (text !== ed.from && text !== input.value) { input.value = text; onTyping(input, imeComposing); }
+    if (text === input.value) input.setSelectionRange(a, b);
   };
 }
 function cancelSwimEditor() {
@@ -19046,6 +19073,7 @@ function mountEditor() {
             <label class="search pal-search">${uiIcon('search', 14)}<input type="search" id="pal-search" placeholder="アイテムを検索" aria-label="アイテムを検索" autocomplete="off"></label>
             <div class="side-box" id="side-box"></div>
           </aside>
+          <button class="pal-edge" id="pal-edge" data-action="toggle-item-list" tabindex="-1" title="アイテム一覧を開く" aria-label="アイテム一覧を開く" hidden><i>›</i></button>
           <div class="canvas-area">
             <div id="canvas-wrap"><div id="zoom-spacer"></div><div id="stage"></div></div>
             <div class="db-view" id="db-view" hidden></div>
@@ -19176,6 +19204,7 @@ function refreshPalPanel() {
   if (!el) return;
   const pinned = panelPrefs.palPinned;
   el.hidden = !palShown();
+  $('#pal-edge').hidden = !palFolded();
   el.classList.toggle('pinned', pinned);
   const pin = $('#pal-pin');
   pin.classList.toggle('on', pinned);
@@ -19185,15 +19214,41 @@ function refreshPalPanel() {
   refreshRail(currentDesign());
 }
 function setPalOpen(open) {
-  if (ui.palOpen === open) return;
-  ui.palOpen = open;
+  if (ui.palOpen === open && !ui.palFold) return;
+  Object.assign(ui, { palOpen: open, palFold: false });
   if (!open) { leavePalSearch(); setPalQuery(''); }
   if (panelPrefs.palPinned) savePanelPrefs({ palOpen: open });
   refreshPalPanel();
   if (panelPrefs.palPinned) refitScreen(); // 固定したアイテム一覧の分だけ、中央の欄の幅が変わる
 }
+// 重ねたアイテム一覧を、画面設計の左の細い帯（#pal-edge）に縮める。帯か左の［アイテム］にマウスを重ねるだけで開き直せるので、続けて置く時に押し直さなくてよい（v2.2.0 の監査の指摘）。
+// 縮めている間は、検索の文字を残す。画面設計の上を押すか、選択のない時に Esc を押すと、帯も消す（closePalOverlay）
+const palFolded = () => ui.palFold && ui.panel === 'screen' && !store.isViewing;
+function foldPalette() {
+  leavePalSearch();
+  Object.assign(ui, { palOpen: false, palFold: true });
+  refreshPalPanel();
+}
+const PAL_HOVER_MS = 150; // 通りすがりに開かないように、これだけ重ね続けた時に開く
+let palHoverOpened = false; // 重ねて開いた直後の［アイテム］を押した時は、閉じない（押すつもりで重ねた人の前で閉じないように）
+function initPalHover() {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); palHoverOpened = false; };
+  // 入力欄にフォーカスがある時と、ドラッグの途中は開かない
+  const open = () => {
+    if (!palFolded() || drag || document.activeElement.matches('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]')) return;
+    setPalOpen(true);
+    palHoverOpened = true;
+  };
+  [$('#pal-edge'), $('#ed-rail [data-rail="palette"]')].forEach((el) => {
+    el.addEventListener('mouseenter', (e) => { stop(); if (palFolded() && !e.buttons) timer = setTimeout(open, PAL_HOVER_MS); });
+    el.addEventListener('mouseleave', stop);
+    el.addEventListener('mousedown', () => clearTimeout(timer));
+  });
+}
 function togglePalette() {
   if (store.isViewing) return;
+  if (palHoverOpened && palShown()) { palHoverOpened = false; $('#pal-search').focus(); return; }
   setPalOpen(ui.panel !== 'screen' || !ui.palOpen);
   openScreenPanel();
   if (palShown()) $('#pal-search').focus();
@@ -19216,7 +19271,7 @@ function leavePalSearch() {
   if (el && document.activeElement === el) el.blur();
 }
 function initPalSearch() {
-  ui.palQuery = '';
+  Object.assign(ui, { palQuery: '', palFold: false });
   const el = $('#pal-search');
   el.addEventListener('input', (e) => { if (!e.isComposing) setPalQuery(el.value); });
   el.addEventListener('compositionend', () => setPalQuery(el.value));
@@ -19237,9 +19292,9 @@ function togglePalPin() {
   refreshPalPanel();
   refitScreen();
 }
-// 画面設計の上に重ねたアイテム一覧だけを閉じる（固定した時は閉じない）
+// 画面設計の上に重ねたアイテム一覧と、縮めた帯だけを閉じる（固定した時は閉じない）
 function closePalOverlay() {
-  if (ui.palOpen && !panelPrefs.palPinned) setPalOpen(false);
+  if ((ui.palOpen || ui.palFold) && !panelPrefs.palPinned) setPalOpen(false);
 }
 
 // 右のパネル。［設定］と［AI に指示する］を切り替える。AI サイドバーのない時（ブラウザ・出力した HTML）は、見出しの「設定」だけにする
@@ -19329,6 +19384,7 @@ function initEditorFrame() {
     setSideWidth(panelPrefs.sideW + step);
   });
   initPalSearch();
+  initPalHover();
   // 画面設計を押すと、重ねたアイテム一覧を閉じる（選ぶ処理が画面設計を描き直す前に受けるため、捕まえる側で受ける）
   $('.canvas-area').addEventListener('mousedown', () => { leavePalSearch(); closePalOverlay(); }, true);
   // 区分の見出しを押した時は、入力中の欄を離れない（離れた時の保存で右のパネルを描き直すと、押した見出しがなくなり、開閉できないため。入力中の文字は runCommand が保存する）
@@ -22350,37 +22406,69 @@ function onEditorChordUp(ev) {
 // している途中の編集の画面と図のドラッグをやめる（保存しない。描き直して元の形に戻す）。やめ方を決めていないドラッグの間は false（切り替えない）
 function cancelEditorDrag() {
   if (!drag) return true;
-  const d = drag;
-  if (!['pan', 'map-pan', 'map', 'move', 'size', 'group', 'band', 'add', 'co-move', 'co-size'].includes(d.kind)) return false;
-  drag = null;
-  hideAlignLines();
-  document.body.classList.remove('moving', 'copying', 'map-dragging');
-  if (d.kind === 'pan' || d.kind === 'map-pan') { d.wrap.classList.remove('grabbing'); return true; }
-  if (d.kind === 'band' && d.el) d.el.remove();
-  if (d.kind === 'map' && ui.view === 'home') { renderHome(); return true; }
-  if (d.kind === 'map' && ui.view === 'system') { renderSystem(); return true; } // アプリの図（v2.0.0 #v2-3）
-  if (d.kind === 'map') {
-    const dd = currentDesign();
-    if (ui.panel === 'map') renderMapView(dd);
-    else renderDiagramView(dd, ui.panel);
-    return true;
-  }
-  if (d.kind !== 'add') renderStage();
+  if (!['pan', 'map-pan', 'map', 'move', 'size', 'group', 'band', 'add', 'co-move', 'co-size'].includes(drag.kind)) return false;
+  cancelDrag();
   return true;
 }
-// ドラッグの途中の Esc。アイテムと吹き出しの移動・大きさの変更・複製・囲んで選ぶ・アイテム一覧からの配置を取り消し、元の位置に戻す（v2.2.0 の監査の指摘）。
-// 取り消した後は、ボタンを放すまで動かしても何も起きない。選んだものは、そのままにする
-function cancelDragByEsc() {
-  if (!drag || ui.view !== 'editor' || !['move', 'size', 'group', 'add', 'band', 'co-move', 'co-size', 'place'].includes(drag.kind)) return false;
-  document.addEventListener('mouseup', stopNextClick, { once: true, capture: true });
-  if (drag.kind !== 'place') return cancelEditorDrag();
-  const { ghost } = drag;
+// している途中のドラッグを、種類によらず取り消す（保存しない。描き直して、始める前の表示に戻す。手のひらツールは、見えている所のまま終える）。
+// 使う所: 左右のボタンの同時押し・Esc・マウスを放した操作が伝わらなかった時（onDragMove）・ウィンドウがフォーカスを失った時。ドラッグの種類を増やした時は、戻し方をここに足す
+const DRAG_CLASSES = ['resizing', 'moving', 'sorting', 'linking', 'copying', 'screen-sorting', 'side-sizing'];
+function cancelDrag() {
+  if (!drag) return;
+  if (String(drag.kind).startsWith('swim-')) { cancelSwimDrag(); return; }
+  const d = drag;
   drag = null;
-  if (ghost) ghost.remove();
   hideAlignLines();
-  document.body.classList.remove('placing');
-  $('#pal-panel').classList.remove('away');
+  document.body.classList.remove(...DRAG_CLASSES, 'map-dragging', 'placing');
+  switch (d.kind) {
+    case 'pan': case 'map-pan': d.wrap.classList.remove('grabbing'); return;
+    case 'map': redrawDraggedMap(); return;
+    case 'add': return;
+    case 'place':
+      if (d.ghost) d.ghost.remove();
+      $('#pal-panel').classList.remove('away');
+      return;
+    case 'side-width':
+      applySideWidth(d.w0);
+      if (ui.panel === 'screen') syncZoomSpacer();
+      return;
+    case 'screen-sort': if (d.moved) refreshScreenList(); return;
+    case 'sys-design-sort': if (d.moved) refreshSysList(); return;
+    case 'item-sort': renderItemsView(currentDesign()); return;
+    case 'resize':
+      ui.previewHeight = null;
+      renderStage();
+      d.wrap.scrollTop = d.st;
+      return;
+    default: // アイテムと吹き出しの移動・大きさの変更・囲んで選ぶ・吹き出しの線の先
+      if (d.el) d.el.remove();
+      renderStage();
+  }
+}
+// ドラッグしていた図（最初の画面の関連図・アプリの図・編集の画面の 3 つの図）を描き直す
+function redrawDraggedMap() {
+  if (ui.view === 'home') renderHome();
+  else if (ui.view === 'system') renderSystem();
+  else if (ui.panel === 'map') renderMapView(currentDesign());
+  else renderDiagramView(currentDesign(), ui.panel);
+}
+// ドラッグの途中の Esc。アイテムと吹き出しの移動・大きさの変更・複製・囲んで選ぶ・吹き出しの線の先・画面設計の高さの変更・アイテム一覧からの配置を取り消し、
+// 元の位置に戻す（v2.2.0 の監査の指摘）。取り消した後は、ボタンを放すまで動かしても何も起きない。選んだものは、そのままにする
+function cancelDragByEsc() {
+  if (!drag || ui.view !== 'editor' || !['move', 'size', 'group', 'add', 'band', 'co-move', 'co-size', 'co-link', 'resize', 'place'].includes(drag.kind)) return false;
+  cancelHeldDrag();
   return true;
+}
+// ボタンを押したままのドラッグを取り消す（Esc と、ウィンドウがフォーカスを失った時）。この後に放した時の click も止める。
+// ウィンドウの外で放して click が来なかった時に、次に押した時の click まで止めないように、次に押した所で待つのをやめる
+function cancelHeldDrag() {
+  if (!drag) return;
+  cancelDrag();
+  const release = () => { off(); stopNextClick(); };
+  const off = () => { document.removeEventListener('mouseup', release, true); document.removeEventListener('mousedown', press, true); };
+  const press = (e) => { if (e.button === 0) off(); };
+  document.addEventListener('mouseup', release, true);
+  document.addEventListener('mousedown', press, true);
 }
 // マウスのボタンを放した直後の click を 1 回だけ止める（放した所のボタンが押されないように）
 function stopNextClick() {
@@ -22894,16 +22982,13 @@ function startPlace(ev, type, itemId = null) {
 }
 
 const PLACE_GRAB = 8; // 置くときの影の左上から、マウスの位置までの幅（窓の上のドット）
-// 要素 el の見えている枠の上に、マウス（ev）があるか。隠れている要素は枠の大きさが 0 なので false
-function pointerOver(ev, el) {
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-}
-// 置いた物（el）が、画面設計の上に重ねたアイテム一覧で隠れる時は、一覧を閉じる。重ならない時は、続けて置けるように開いておく（v2.2.0 の監査の指摘）
+const PLACE_START = 24; // 押した位置からこれより離れた所で放すと置く（窓の上のドット。押した時に少しずれただけで、一覧の裏にアイテムを追加しないように）
+const placeReady = (pl, ev) => Math.hypot(ev.clientX - pl.sx, ev.clientY - pl.sy) > PLACE_START;
+// 置いた物（el）が、画面設計の上に重ねたアイテム一覧で隠れる時は、一覧を細い帯に縮める。重ならない時は、続けて置けるように開いておく（v2.2.0 の監査の指摘）
 function uncoverPlaced(el) {
   if (!el || !palShown() || panelPrefs.palPinned) return;
   const [a, b] = [el.getBoundingClientRect(), $('#pal-panel').getBoundingClientRect()];
-  if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) closePalOverlay();
+  if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) foldPalette();
 }
 function dragPlace(ev) {
   if (!drag.moved && Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) < 4) return;
@@ -22920,13 +23005,11 @@ function dragPlace(ev) {
     document.body.appendChild(drag.ghost);
     document.body.classList.add('placing');
   }
-  // マウスがアイテム一覧の外へ 1 回出るまでは置かない（一覧の裏にアイテムが追加されないように）。出た後は、重ねた一覧の下にも置けるように、放すまで一覧を隠す
-  if (!drag.out && !pointerOver(ev, $('#pal-panel'))) {
-    drag.out = true;
-    if (!panelPrefs.palPinned) $('#pal-panel').classList.add('away'); // dropPlace で戻す
-  }
-  // 画面設計の上では、放した時に置く位置と大きさに影を表示する（配置補助線の吸着も同じ）。画面設計の外では、マウスに付いて動かす
-  const spot = drag.out ? placeSpot(ev, drag) : null;
+  // 押した位置から離れたら、重ねた一覧があった所にも置けるように、放すまで一覧を隠す（固定した一覧は隠さない）
+  const ready = placeReady(drag, ev);
+  if (ready && !panelPrefs.palPinned) $('#pal-panel').classList.add('away'); // dropPlace で戻す
+  // 画面設計の上では、放した時に置く位置と大きさに影を表示する（配置補助線の吸着も同じ）。画面設計の外と、押した位置の近くでは、マウスに付いて動かす
+  const spot = ready ? placeSpot(ev, drag) : null;
   const z = ui.zoom;
   const box = spot ? { left: spot.scr.left + spot.rect.x * z, top: spot.scr.top + spot.rect.y * z, width: spot.rect.w * z, height: spot.rect.h * z }
     : { left: ev.clientX - PLACE_GRAB, top: ev.clientY - PLACE_GRAB, width: t.w * z, height: t.h * z };
@@ -22964,7 +23047,7 @@ function dropPlace(done, ev) {
   const hit = document.elementFromPoint ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
   const zone = $('#co-zone');
   $('#pal-panel').classList.remove('away'); // 放した所（hit）を調べた後に、アイテム一覧を戻す
-  if (!done.out) return; // アイテム一覧の上だけで動かして放した時は、取りやめる
+  if (!placeReady(done, ev)) return; // 押した位置の近くで放した時は、取りやめる
   if (done.type === 'callout') {
     if (!scr || !hit || !zone || !zone.contains(hit)) return;
     const r = scr.getBoundingClientRect();
@@ -23245,6 +23328,9 @@ function openFlowNode(key) {
 
 function onDragMove(ev) {
   if (!drag) return;
+  // ボタンを押していない動きが来たら、放した操作がアプリに伝わらなかった（別のアプリの上で放した・放す瞬間に切り替わったなど）ので、取り消して元に戻す。
+  // どこで放したかが分からないため、保存はしない（v2.2.0 の監査の指摘）
+  if (ev.buttons === 0) { cancelDrag(); return; }
   drag.last = ev; // Alt を押した時・放した時に、同じ位置で計算し直す（onAlignAlt）
   if (ev.altKey) altInDrag = true;
   if (drag.kind === 'map') { dragMap(ev); return; }
@@ -23295,7 +23381,7 @@ function onDragEnd(ev) {
   const done = drag;
   drag = null;
   hideAlignLines();
-  document.body.classList.remove('resizing', 'moving', 'sorting', 'linking', 'copying', 'screen-sorting', 'side-sizing');
+  document.body.classList.remove(...DRAG_CLASSES);
   if (done.kind === 'map') { endMapDrag(done); return; }
   if (done.kind === 'side-width') { setSideWidth(done.w); return; }
   if (done.kind === 'add') {
@@ -23389,18 +23475,20 @@ function pastePart() {
   setSelection(out);
 }
 
-// 右クリックした位置（ウィンドウの座標 x・y）を、貼り付けるもの全体の枠の左上にする。8 刻みに合わせ、ヘッダーの下と画面設計の端の内側に収める（お互いの間隔は変えない）。
-// 次の Ctrl+V の位置は変えない
+// 右クリックした位置（ウィンドウの座標 x・y）を、貼り付けるアイテム全体の枠の左上にする。8 刻みに合わせ、ヘッダーの下と画面設計の端の内側に収める（お互いの間隔は変えない）。
+// 吹き出しは、アイテムと同じだけ動かし、置ける範囲からはみ出す時は吹き出しだけを寄せる（右の外の吹き出しのために、アイテムが途中で止まらないように）。
+// 吹き出しだけの時は、吹き出しの枠の左上を合わせる。次の Ctrl+V の位置は変えない
 function pastePartHere({ x, y }) {
   const scr = $('#stage .screen');
   if (!ui.clipboard || !scr) return;
   const s = currentScreen();
   const { parts, callouts } = ui.clipboard;
-  const rects = [...parts.map((e) => ({ k: 'p', ...rectFields(e.part) })), ...callouts.map((c) => ({ k: 'c', ...rectFields(c) }))];
+  const coRects = callouts.map((c) => ({ k: 'c', ...rectFields(c) }));
+  const rects = parts.length ? parts.map((e) => ({ k: 'p', ...rectFields(e.part) })) : coRects;
   const [frame, r] = [boundsOf(rects), scr.getBoundingClientRect()];
   const top = snapGrid((y - r.top) / ui.zoom);
   const [dx, dy] = clampGroupMove(s, rects, snapGrid((x - r.left) / ui.zoom) - frame.x, (parts.length ? Math.max(bandHeight(currentDesign(), s), top) : top) - frame.y);
-  const out = actions.insertCopies(ui.designId, s.id, ui.clipboard, dx, dy);
+  const out = actions.insertCopies(ui.designId, s.id, ui.clipboard, dx, dy, coRects.length ? clampGroupMove(s, coRects, dx, dy) : undefined);
   if (out.length) setSelection(out);
 }
 const rectFields = ({ x, y, w, h }) => ({ x, y, w, h });
@@ -30071,8 +30159,8 @@ function onKeyDown(e) {
     return;
   }
   // 画面設計の上に重ねたアイテム一覧を閉じる（アイテムを選んでいる時は、選ぶのをやめるのが先。一覧の中にフォーカスがある時は一覧が先）
-  if (e.key === 'Escape' && ui.view === 'editor' && palShown() && !panelPrefs.palPinned && !drag && !ui.screenMenu
-    && (!ui.sel.length || (e.target && e.target.closest && e.target.closest('#pal-panel, #ed-rail'))) && !(e.target && e.target.closest && e.target.closest('#side-panel'))) {
+  if (e.key === 'Escape' && ui.view === 'editor' && (palShown() || palFolded()) && !panelPrefs.palPinned && !drag && !ui.screenMenu
+    && (!ui.sel.length || (palShown() && e.target && e.target.closest && e.target.closest('#pal-panel, #ed-rail'))) && !(e.target && e.target.closest && e.target.closest('#side-panel'))) {
     const inside = $('#pal-panel').contains(document.activeElement);
     closePalOverlay();
     if (inside) $('#ed-rail [data-rail="palette"]').focus();
@@ -31087,7 +31175,9 @@ async function aiWrite(ctx, opts, run) {
   aiCheckWritable();
   await aiWaitIdle();
   aiCheckWritable(); // 待っている間に、確かめの窓が開いたかもしれない
+  const editor = keepSwimEditor(); // 図の上の文字の欄は、確定すると閉じるため、開き直して入力を続けられるようにする（v2.2.0 段階 4）
   flushSideField(); // 右の欄の打ちかけの文字は、人の 1 回の変更として先に確定する（8-5）
+  editor();
   const S = store.state;
   const d = opts.design === undefined ? null : aiResolveDesign(S, opts.design, { write: true });
   const y = opts.system === undefined ? null : aiResolveSystem(S, opts.system, { write: true });
@@ -36416,7 +36506,7 @@ function bindGlobalEvents() {
     // 真ん中を送ったときは、設計ノートの進み具合のメニューだけを閉じる（錨のボタンが真ん中にあるため。左の「＋ 画面設計を入れる ▾」のメニューは閉じない）
     if (e.target && e.target.id === 'sys-view' && str(ui.sysMenu).startsWith('stage:')) closeSysMenu();
   }, true);
-  window.addEventListener('blur', () => { altInDrag = false; flushSideField(); closeCtxMenu(); });
+  window.addEventListener('blur', () => { altInDrag = false; cancelHeldDrag(); flushSideField(); closeCtxMenu(); });
   // 閉じる前に、打ちかけの文字を保存する。単体で開いた HTML で保存していない変更があれば、閉じるのを止める（ブラウザの確かめが出る）
   window.addEventListener('beforeunload', (e) => {
     flushSideField();

@@ -8,7 +8,7 @@ const boxOf = async (page, sel) => (await page.$(sel)).boundingBox();
 
 const listState = (page) => page.evaluate(() => {
   const list = document.querySelector('#pal-panel');
-  return { parts: window.__test__.currentScreen().parts.length, list: !!list && list.getClientRects().length > 0,
+  return { parts: window.__test__.currentScreen().parts.length, list: !!list && list.getClientRects().length > 0, edge: document.querySelector('#pal-edge').getClientRects().length > 0,
     ghost: !!document.querySelector('.place-ghost'), guides: !!document.querySelector('#align-guides i'), zoom: window.__test__.ui.zoom };
 });
 const openList = async (page) => { if (!(await listState(page)).list) await page.click('[data-action="toggle-item-list"]'); };
@@ -21,7 +21,7 @@ async function dragFromList(page, type, points) {
   for (const at of points([x, y])) await page.mouse.move(at[0], at[1], { steps: 5 });
 }
 
-// マウスが一覧の外へ 1 回出るまでは置かない。固定した一覧へ戻して放した時と、画面設計の外で放した時も置かない
+// 押した位置から 24 ドット以内で放した時は置かない。離れてから近くへ戻した時・固定した一覧へ戻して放した時・画面設計の外で放した時も置かない
 async function checkPlaceCancel(page, shot, check) {
   await openList(page);
   let before = (await listState(page)).parts;
@@ -29,15 +29,15 @@ async function checkPlaceCancel(page, shot, check) {
   const same = (s) => { const ok = s.parts === before && s.list && !s.ghost && !s.guides; before = s.parts; return ok; };
   await dragFromList(page, 'number', ([x, y]) => [[x + 6, y]]);
   const mid = await listState(page);
-  check(mid.list && !mid.guides, '一覧の上で動かしている間は、一覧を隠さず、配置補助線も表示しない', mid);
+  check(mid.list && !mid.guides, '押した位置の近くで動かしている間は、一覧を隠さず、配置補助線も表示しない', mid);
   await page.mouse.up();
   const s1 = await listState(page);
   check(same(s1), '押した時に 6 ドットずれて放しても、アイテムを追加しない', s1);
-  await dragFromList(page, 'number', ([x, y]) => [[x, y + 60], [x + 20, y - 20]]);
-  await shot(page, '287_枠_一覧の上でドラッグしている途中');
+  await dragFromList(page, 'number', ([x, y]) => [[x, y + 60], [x + 16, y - 12]]);
+  await shot(page, '287_枠_押した位置の近くへ戻している途中');
   await page.mouse.up();
   const s2 = await listState(page);
-  check(same(s2), '一覧の上だけで動かして放しても、アイテムを追加しない', s2);
+  check(same(s2), '押した位置の近くへ戻して放しても、アイテムを追加しない', s2);
   const rail = await boxOf(page, '#ed-rail');
   await dragFromList(page, 'number', ([x, y]) => [[x + 300, y], [rail.x + 20, y + 200]]);
   await page.mouse.up();
@@ -51,7 +51,7 @@ async function checkPlaceCancel(page, shot, check) {
   await page.click('#pal-pin');
 }
 
-// 置いたアイテムが一覧と重なる時は一覧を閉じ、重ならない時は開いたままにする
+// 置いたアイテムが一覧と重なる時は一覧を細い帯に縮め、重ならない時は開いたままにする
 async function checkPlacedVisible(page, shot, check) {
   const drop = async (at) => {
     await openList(page);
@@ -64,14 +64,14 @@ async function checkPlacedVisible(page, shot, check) {
   const right = await drop([scr.x + scr.width - 240, scr.y + scr.height - 150]);
   check(right.parts === n + 1 && right.list, '一覧と重ならない所に置いた時は、続けて置けるように一覧を開いておく', right);
   const left = await drop([scr.x + 30, scr.y + scr.height - 80]);
-  check(left.parts === n + 2 && !left.list, '置いたアイテムが一覧と重なる時は、一覧を閉じる', left);
+  check(left.parts === n + 2 && !left.list && left.edge, '置いたアイテムが一覧と重なる時は、一覧を細い帯に縮める', left);
   await shot(page, '288_枠_左の列に置いた直後');
   await openList(page);
   const callouts = () => page.evaluate(() => window.__test__.currentScreen().callouts.length);
   const c0 = await callouts();
   await dragFromList(page, 'callout', ([x, y]) => [[x + 400, y], [scr.x + 60, scr.y + scr.height - 200]]);
   await page.mouse.up();
-  check((await callouts()) === c0 + 1 && !(await listState(page)).list, '置いた吹き出しが一覧と重なる時も、一覧を閉じる', { before: c0, after: await callouts() });
+  check((await callouts()) === c0 + 1 && (await listState(page)).edge, '置いた吹き出しが一覧と重なる時も、一覧を細い帯に縮める', { before: c0, after: await callouts() });
 }
 
 // 人が倍率を変えた後は、一覧の固定と右のパネルの幅で合わせ直さない。［全体］を押すと、自動で合わせる状態に戻す
