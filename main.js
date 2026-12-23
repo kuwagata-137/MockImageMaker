@@ -32,7 +32,7 @@ const { defaultDataDir, samePath } = require('./data-location');
 const { prepareDataLocation, createAsker } = require('./data-location-startup');
 const { initDataLocation } = require('./data-location-main');
 
-const APP_HTML = 'mock_v2.2.0.html';
+const APP_HTML = 'mock_v2.2.1.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';

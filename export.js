@@ -34,6 +34,17 @@ function safeName(name, fallback) {
 }
 const errText = (err) => String((err && err.message) || err);
 
+// 撮る時の表示の大きさ。戻り値 { width, height, scale（deviceScaleFactor）, zoom（中身にかける倍率。null は、かけない） }
+// 表示の幅を約 80 万ドット以上にして撮ると、Electron が異常終了することがある（終了コード 3。2026-12-23 に、110 画面・線 約 2,900 本の画面遷移図〔幅 約 151 万ドット〕で起きた。
+// 30 万ドットまでは 12 回とも撮れた）。長い辺が PNG_WIDE を超える時は、表示の大きさを画像の大きさにし、中身を CSS で縮める
+const PNG_WIDE = 100000;
+function pngFrame(w, h, scale, maxSide) {
+  const k = Math.min(scale, maxSide / Math.max(w, h));
+  if (Math.max(w, h) <= PNG_WIDE) return { width: w, height: h, scale: k, zoom: null };
+  const px = (n) => Math.max(1, Math.ceil(n * k - 1e-6)); // 端数の誤差で、maxSide より 1 ドット大きくしない
+  return { width: px(w), height: px(h), scale: 1, zoom: k };
+}
+
 // 印刷用の HTML を PDF・PNG にする（出力の窓と、AI の出力・画面の画像〔automation-main.js。第 7 段階〕の両方で使う）
 function createPageRenderer(app) {
   // HTML を一時ファイルに書き、窓を出さない窓で開いて fn(win) を呼ぶ。終わったら窓と一時ファイルを片付ける
@@ -77,15 +88,19 @@ function createPageRenderer(app) {
   function renderPng({ html, width, height, scale = PNG_SCALE, maxSide = PNG_MAX_SIDE }) {
     const w = Math.max(1, Math.ceil(Number(width) || 1));
     const h = Math.max(1, Math.ceil(Number(height) || 1));
-    const k = Math.min(scale, maxSide / Math.max(w, h));
+    const f = pngFrame(w, h, scale, maxSide);
     return withPageWindow(String(html), { width: 800, height: 600, webPreferences: { offscreen: true } }, async (win) => {
+      if (f.zoom) {
+        await win.webContents.executeJavaScript(`Object.assign(document.documentElement.style, { overflow: 'hidden' });
+          Object.assign(document.body.style, { transformOrigin: '0 0', transform: 'scale(${f.zoom})' }); true`, true);
+      }
       const dbg = win.webContents.debugger;
       dbg.attach('1.3');
       try {
-        await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: k, mobile: false });
+        await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width: f.width, height: f.height, deviceScaleFactor: f.scale, mobile: false });
         await dbg.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: { r: 255, g: 255, b: 255, a: 1 } });
         const shot = await Promise.race([
-          dbg.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } }),
+          dbg.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: f.width, height: f.height, scale: 1 } }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('画面を撮るのに時間がかかりすぎました')), PAINT_TIMEOUT)),
         ]);
         const buf = Buffer.from(shot.data, 'base64');
@@ -201,4 +216,4 @@ function initExport(app, ipcMain, { headless = false, renderer = createPageRende
   return { askSavePath }; // 資料の置き場の「MPD に出力」（bdm-materials-main.js）も同じ保存の窓を使う（前のフォルダを覚える・確かめの起動では MIM_EXPORT_DIR）
 }
 
-module.exports = { initExport, createPageRenderer, safeName };
+module.exports = { initExport, createPageRenderer, safeName, pngFrame };
