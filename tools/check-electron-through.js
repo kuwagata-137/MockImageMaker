@@ -43,7 +43,7 @@ function launch(extraArgs = [], userData = USER_DATA, extraEnv = {}) {
 }
 
 async function connect() {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 240; i++) {
     try {
       return await puppeteer.connect({ browserURL: `http://127.0.0.1:${PORT}`, defaultViewport: null });
     } catch (_) {
@@ -54,7 +54,7 @@ async function connect() {
 }
 
 async function appPage(browser) {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 240; i++) {
     const page = (await browser.pages()).find((p) => /mock_v.*\.html$/.test(p.url()));
     if (page) {
       await page.waitForSelector('#home-cards');
@@ -134,11 +134,11 @@ async function reloadRun({ before, sysId, tripId }) {
   const cards = await page.$$eval('.card-name', (els) => els.map((e) => e.textContent));
   await page.click(`[data-action="open-system"][data-id="${sysId}"]`);
   await page.waitForSelector('#sys-view', { visible: true });
-  await page.click('#sys-list .db-entry[data-panel="swimlane"]');
+  await page.click('#sys-rail button[data-panel="swimlane"]');
   const nodes = await page.$$eval('#sys-swim .mnode[data-node^="w:"]', (n) => n.length);
-  await page.click('#sys-list .db-entry[data-panel="materials"]');
+  await page.click('#sys-rail button[data-panel="materials"]');
   const rows = await page.$$eval('#sys-view .mat-tbl tbody tr', (t) => t.length);
-  await page.click('#sys-list .db-entry[data-panel="notes"]');
+  await page.click('#sys-rail button[data-panel="notes"]');
   await page.click('#sys-view .nt-tab[data-stage="read"]');
   const findings = await page.$eval('#sys-view [data-sy="note-findings"]', (e) => e.value);
   const files = listFiles(path.join(USER_DATA, 'data', 'files', sysId));
@@ -147,7 +147,8 @@ async function reloadRun({ before, sysId, tripId }) {
     '起動し直した画面: 最初の画面のカード・スイムレーン図の作業の箱・資料の行と置き場のファイル・設計ノートの読み取ったこと',
     `カード ${cards.join('・')} ／ 作業の箱 ${nodes} ／ 資料 ${rows} 行・ファイル ${files.length} ／ 読み取ったこと ${findings.length} 字`);
   await page.click(`.sys-dcard[data-id="${tripId}"]`);
-  await page.click('#toolbar [data-action="open-revisions"]');
+  await page.click('#tb-rev-arrow');
+  await page.click('#rev-menu-root [data-action="open-revisions"]');
   await page.waitForSelector('.modal .rv-list');
   const revs = await page.$$eval('.modal .rv-list tbody tr', (trs) => trs.map((tr) => tr.children[2].textContent.trim()));
   report(revs.length === 2 && revs.some((r) => /最初の版/.test(r)) && revs.some((r) => /取り込む前の状態/.test(r)),

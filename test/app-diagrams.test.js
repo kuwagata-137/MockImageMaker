@@ -119,7 +119,7 @@ for (const vertical of [true, false]) {
 test('アプリ画面遷移図のドラッグ: 動かした位置を枠ごとの座標でアプリに覚え（更新日時は変えない）、元に戻すで戻る。枠が広がると右の枠がずれ、枠は重ならない。「ボックスを自動で並べ直す」で消す', async (t) => {
   const { app, api, sys, sysId, id } = await bootAppSample(t);
   api.openSystem(sysId);
-  click(app.document.querySelector('#sys-list .db-entry[data-panel="appflow"]'));
+  click(app.document.querySelector('#sys-rail button[data-panel="appflow"]'));
   assert.equal(api.ui.sysPanel, 'appflow');
   const before = sys().updatedAt;
   const d = api.store.state.designs.find((x) => x.id === id('顧客'));
@@ -210,7 +210,7 @@ test('アプリ関連図: アプリの画面設計と、関連する画面設計
   assert.deepEqual(plain(names), ['ナレッジ', '作業指示', '問い合わせ', '商談', '担当者マスタ', '顧客'].sort(), 'ごみ箱の旧顧客と、関連のない画面設計は描かない');
   assert.equal(m.edges.length, 4);
   api.openSystem(sysId);
-  click(app.document.querySelector('#sys-list .db-entry[data-panel="appmap"]'));
+  click(app.document.querySelector('#sys-rail button[data-panel="appmap"]'));
   const inner = app.document.querySelector('#sys-map .map-inner');
   assert.deepEqual([inner.dataset.view, inner.dataset.focus], ['appmap', sysId]);
   const node = (k) => app.document.querySelector(`#sys-map .mnode[data-node="${k}"]`);
@@ -235,14 +235,14 @@ test('アプリ関連図: アプリの画面設計と、関連する画面設計
   assert.deepEqual([api.ui.view, api.ui.designId], ['editor', id('ナレッジ')]);
 });
 
-test('アプリの画面の左の一覧: スイムレーン図の下に［画面遷移図］（画面 N 個）と［関連図］（画面設計 N つ）。図を開くと、ツールバーの選択・手のひらツール・拡大・縮小・全体を表示が使える', async (t) => {
+test('アプリの画面の左のアイコンの列: スイムレーン図の下に［画面遷移図］（画面 N 個）と［関連図］（画面設計 N つ）。図を開くと、ツールバーの選択・手のひらツール・拡大・縮小・全体を表示が使える', async (t) => {
   const { app, api, sysId } = await bootAppSample(t);
   api.openSystem(sysId);
   const $ = (s) => app.document.querySelector(s);
-  const entries = [...app.document.querySelectorAll('#sys-list .db-entry')].map((b) => [b.dataset.panel, b.querySelector('b').textContent, b.querySelector('small').textContent]);
+  const entries = [...app.document.querySelectorAll('#sys-rail button')].map((b) => [b.dataset.panel, ...b.title.split('\n')[0].split('　')]);
   assert.deepEqual(plain(entries.slice(2, 5)), [['swimlane', 'スイムレーン図', '工程なし'], ['appflow', '画面遷移図', '画面 9 個'], ['appmap', '関連図', '画面設計 4 つ']]);
   assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'appflow', 'appmap', 'materials', 'notes', 'history']);
-  click($('#sys-list .db-entry[data-panel="appflow"]'));
+  click($('#sys-rail button[data-panel="appflow"]'));
   assert.ok(api.isAppDiagramPanel());
   assert.match($('#sys-view h3').textContent, /^画面遷移図（顧客管理）/);
   assert.equal($('#sys-mode-select').disabled, false);
@@ -269,7 +269,7 @@ test('アプリの画面の左の一覧: スイムレーン図の下に［画面
   // 右の欄の案内
   assert.match($('#sys-side').textContent, /灰色の点線のボックスは、このアプリに入っていない画面設計の画面です/);
   // スイムレーン図へ戻ると、スイムレーン図の組に戻る（役割がないので押せない）
-  click($('#sys-list .db-entry[data-panel="swimlane"]'));
+  click($('#sys-rail button[data-panel="swimlane"]'));
   assert.equal($('#sys-mode-hand').disabled, true);
 });
 
@@ -282,7 +282,7 @@ test('画面設計のないアプリ: 2 つの図は案内の文だけ。アプ�
   const can = api.systemDocCan(sys, api.store.state);
   assert.deepEqual([can.appFlow, can.appMap], [false, false]);
   api.openSystem(y);
-  click(app.document.querySelector('#sys-list .db-entry[data-panel="appflow"]'));
+  click(app.document.querySelector('#sys-rail button[data-panel="appflow"]'));
   assert.match(app.document.querySelector('#sys-view').textContent, /まだ画面設計が入っていません/);
 });
 

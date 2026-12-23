@@ -136,10 +136,15 @@ async function boot(t, { state = sampleState(), materials = fakeMaterials(), sto
     cancel: () => click($('#dialog-root [data-dlg="cancel"]')),
   };
 }
-// MPD から業務フロー図を作る（最初の画面の「＋ MPD から業務フロー図を追加する」を押す）。戻り値は作った業務フロー図の id
+// 最初の画面の［追加・取り込み ▾］を開き、「MPD から業務フロー図を追加する」を返す（ない時は null。v2.2.0 で左の一覧の下から移した）
+const bizAddBtn = (b) => {
+  if (!b.$('.home-add-pop')) click(b.$('.ui-top [data-action="home-add-menu"]'));
+  return b.$('.home-add-pop [data-action="add-biz"]');
+};
+// MPD から業務フロー図を作る（最初の画面の「MPD から業務フロー図を追加する」を押す）。戻り値は作った業務フロー図の id
 async function addFlow(b, state = MPD_V1, name = '出張申請の流れ.html') {
   b.materials.queue.push({ name, state });
-  click(b.$('.sys-list [data-action="add-biz"]'));
+  click(bizAddBtn(b));
   await waitFor(() => b.api.ui.view === 'system' && b.api.isBizFlowId(b.api.ui.systemId), { label: '業務フロー図の画面' });
   return b.api.ui.systemId;
 }
@@ -154,9 +159,9 @@ function pickRef(b, stepId, sw, value) {
 // ── 最初の画面と MPD からの作成 ──
 test('最初の画面: 「＋ MPD から業務フロー図を追加する」は資料の窓口があるときだけ。押すと MPD を選び、工程・役割・矢印・src を取り込んだ業務フロー図を作って開く', async (t) => {
   const plainBoot = await boot(t, { materials: null });
-  assert.equal(plainBoot.$('.sys-list [data-action="add-biz"]'), null, 'ブラウザで開いたとき（資料の窓口なし）は出さない');
+  assert.equal(bizAddBtn(plainBoot), null, 'ブラウザで開いたとき（資料の窓口なし）は出さない');
   const b = await boot(t);
-  assert.equal(b.$('.sys-list [data-action="add-biz"]').textContent, '＋ MPD から業務フロー図を追加する');
+  assert.equal(bizAddBtn(b).querySelector('b').textContent, 'MPD から業務フロー図を追加する');
   assert.equal(b.$('.sys-list .sys-sec-box.biz'), null, '業務フロー図がないときは段を出さない');
   const id = await addFlow(b);
   assert.match(id, /^bf-/);
@@ -177,10 +182,9 @@ test('最初の画面: 「＋ MPD から業務フロー図を追加する」は�
   // 業務フロー図の画面（たたき台 3）
   assert.equal(b.$('#sys-title').textContent, '出張申請の流れ（業務フロー図）');
   assert.equal(b.api.ui.sysPanel, 'swimlane');
-  assert.deepEqual(b.$$('#sys-list .sys-entry b').map((e) => e.textContent), ['概要', '役割', '業務フロー図', '元にした MPD', '履歴']);
-  assert.match(b.list(), /業務フロー図工程8つ🔷元にしたMPD出張申請の流れ\.html/);
+  assert.deepEqual(b.$$('#sys-rail button').map((e) => e.title.split('\n')[0]), ['概要　名前と説明', '役割　3 つ', '業務フロー図　工程 8 つ', '元にした MPD　出張申請の流れ.html', '履歴　まだありません']);
   assert.match(b.list(), /リンク先まだリンク先がありません/);
-  assert.deepEqual(b.$$('#toolbar .rgroup .glabel').map((e) => e.textContent).slice(0, 2), ['ファイル', 'MPD']);
+  assert.deepEqual(b.$$('#toolbar > [role="group"]').map((e) => e.getAttribute('aria-label')).slice(-2), ['表示', 'MPD']);
   assert.equal(b.$('#sys-biz-reimport').disabled, false);
   assert.equal(b.$('#sys-biz-export').disabled, false);
   assert.equal(b.$('#toolbar [data-action="export"]'), null, 'アプリを出力するボタンは出さない');
@@ -200,13 +204,13 @@ test('最初の画面: 「＋ MPD から業務フロー図を追加する」は�
 test('MPD でないファイル・工程のない図は、業務フロー図を作らない。取りやめたときは何もしない', async (t) => {
   const b = await boot(t);
   b.materials.queue.push({ name: '出張規程.pdf', kind: 'pdf' });
-  click(b.$('.sys-list [data-action="add-biz"]'));
+  click(bizAddBtn(b));
   await waitFor(() => b.toast(), { label: 'お知らせ' });
   assert.match(b.toast(), /MPD ではありません/);
   b.materials.queue.push({ name: '空の図.html', state: { ...TRIP, nodes: [], edges: [] } });
-  click(b.$('.sys-list [data-action="add-biz"]'));
+  click(bizAddBtn(b));
   await waitFor(() => /工程がありません/.test(b.toast()), { label: '工程がない' });
-  click(b.$('.sys-list [data-action="add-biz"]'));
+  click(bizAddBtn(b));
   await ticks();
   assert.deepEqual(b.flows(), [], '業務フロー図は作らない');
   assert.equal(b.S().bizFlows, undefined, 'state に欄も付けない');
@@ -263,7 +267,7 @@ test('［リンク先を開く］: 画面設計（選んだ画面）を開き、
   click(b.$('#sys-side [data-action="sys-ref-open"]'));
   assert.equal(b.api.ui.view, 'editor');
   assert.deepEqual([b.api.ui.designId, b.api.ui.screenId], ['d-trip', 's-in']);
-  assert.equal(b.$('#tb-home').textContent.replace(/\s+/g, ''), '←業務フロー図へ戻る');
+  assert.equal(b.$('#tb-home').textContent.replace(/\s+/g, ''), '業務フロー図へ戻る');
   assert.equal(b.$('#tb-home').title, '出張申請の流れの画面へ戻ります');
   b.api.runCommand('backToSystem');
   assert.deepEqual([b.api.ui.view, b.api.ui.systemId], ['system', id]);
@@ -358,7 +362,7 @@ test('取り込み直し: 工程の追加・削除・名前の変更・並べ替
   assert.match(b.toast(), /照合 7・追加 1・削除 1・残した工程 1/);
   b.api.openSystemPanel('history');
   assert.match(b.$('#sys-view').textContent, /MPD を取り込み直す前の状態/);
-  assert.match(b.list(), /履歴1件/);
+  assert.match(b.$('#sys-rail button[data-panel="history"]').title, /^履歴　1 件\n/);
   // 元に戻す（Ctrl+Z）1 回で、中身と元にした MPD が戻る
   b.api.runCommand('undo');
   assert.deepEqual(b.flow(id), before);

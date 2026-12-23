@@ -101,7 +101,10 @@ async function shot(page, name, clip = null) {
 const check = (ok, label, info = '') => { if (!ok) fails.push(label); console.log(`${ok ? 'OK' : 'NG'} ${label} ${info}`); };
 const T = (page, fn, ...args) => page.evaluate(fn, ...args);
 async function openEditor(page, designId, screenId, partId = null) {
-  await T(page, (d, s, p) => { const t = window.__test__; t.openDesign(d); t.openScreen(s); if (p) t.selectPart(p); }, designId, screenId, partId);
+  await T(page, (d, s, p) => { const t = window.__test__; t.openDesign(d); t.openScreen(s); if (p) t.selectPart(p);
+    // 閉じている区分（v2.2.0 の設定の折りたたみ）を全部開いてから、撮る・測る
+    for (let f; (f = document.querySelector('#side-settings details[data-fold-key]:not([open])'));) f.querySelector('summary').click();
+  }, designId, screenId, partId);
   await W.sleep(200);
 }
 // 右のパネルの欄 sel（の見出し head を含む区切り）を見える所へ送り、その欄のまわりを撮る

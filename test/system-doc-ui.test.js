@@ -52,8 +52,9 @@ async function openDocDialog(api, $) {
 test('説明書の窓: システムの画面のツールバーの「出力」の小さなメニューから開く。題・ボタンの並び（「出力…」が左）・印 8 つは最初は全部。出力すると <名前>_アプリ設計書.pdf', async (t) => {
   const { app, api, $, $$, xapi, toast } = await boot(t);
   const btn = $('#toolbar [data-action="export"]');
-  assert.ok(btn, 'ツールバーの「ファイル」の組に「出力」');
-  assert.match(btn.closest('.rgroup').querySelector('.glabel').textContent, /ファイル/);
+  assert.ok(btn, 'ツールバーに「出力」');
+  assert.equal(btn.textContent, '出力');
+  assert.equal(btn, $$('#toolbar button').at(-1), 'ツールバーの右端（編集の画面の「出力」と同じ側）');
   click(btn);
   assert.deepEqual($$('.sys-pop [role="menuitem"]').map((b) => b.querySelector('b').textContent), ['アプリ設計書（PDF）を出力…', 'スイムレーン図を MPD に出力…']);
   click($('.sys-pop [data-action="sys-export-doc"]'));
@@ -99,7 +100,7 @@ test('説明書の窓: アプリのメニューの命令 exportDialog でも、�
   assert.equal(api.ui.sysMenu, null, 'Esc で閉じる');
   assert.equal(app.document.activeElement, btn, 'Esc で閉じると「出力」へフォーカスを戻す');
   api.runCommand('exportDialog');
-  click($('#sys-list .db-entry[data-panel="roles"]'));
+  click($('#sys-rail button[data-panel="roles"]'));
   assert.equal(api.ui.sysMenu, null, 'メニューの外を押すと閉じる');
   await openDocDialog(api, $);
   assert.equal($('.modal h2').textContent, '「出張申請システム」のアプリ設計書を出力する');
@@ -203,7 +204,7 @@ test('説明書の窓: 選んだ設定はアプリを閉じるまで覚える（
 test('説明書の窓: 打ちかけの文字を、窓を開く前に保存する。出力を待つ間の 2 回目の命令は窓を開かずに無視し、待ちが終わるとまた開ける', async (t) => {
   const xapi = fakeExportAPI({}, { hold: true });
   const { app, api, $, y, toast } = await boot(t, { exportAPI: xapi });
-  click($('#sys-list .db-entry[data-panel="overview"]'));
+  click($('#sys-rail button[data-panel="overview"]'));
   const desc = $('#sys-view [data-sy="desc"]');
   desc.focus();
   desc.value = '打ちかけの説明';
@@ -282,6 +283,6 @@ test('説明書の窓: 保存の窓でキャンセルしたときは知らせな
 
 test('設計ノートの右のパネル: 説明書（PDF）の最後のページに、決めたことと理由と、まだ決まっていないこと（答えのある行も）が入ると書く（q80 案C）', async (t) => {
   const { $ } = await boot(t);
-  click($('#sys-list .db-entry[data-panel="notes"]'));
+  click($('#sys-rail button[data-panel="notes"]'));
   assert.match($('#sys-side').textContent, /決めたことと理由と、まだ決まっていないこと（答えのある行も）は、アプリ設計書（PDF）の最後のページに入ります（⑤ の行は入りません）。/);
 });

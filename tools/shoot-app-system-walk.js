@@ -44,7 +44,7 @@ async function expectInCard(page) {
 async function openWalkPanel(page, target) {
   await page.evaluate((t) => window.__test__.openSystem(window.__test__.relationId(t)), target);
   await page.waitForFunction(() => window.__test__.ui.view === 'system');
-  await page.click('#sys-list .sys-entry[data-panel="walk"]');
+  await page.click('#sys-rail button[data-panel="walk"]');
   await W.sleep(150);
 }
 // 始めた時の画面は、ホーム画面（.wkh）か、Salesforce のアプリの最初の画面（画面設計の一覧の画面。v2.1.0 の受入修正）
@@ -86,7 +86,7 @@ async function shootKintone(page) {
   await W.sleep(150);
   await page.click('.sys-list .sys-sec[data-target="kintone"] button.nm'); // 最初の画面の左の一覧の、システムの見出し名
   await page.waitForFunction(() => window.__test__.ui.view === 'system');
-  await page.click('#sys-list .sys-entry[data-panel="walk"]');
+  await page.click('#sys-rail button[data-panel="walk"]');
   await W.sleep(150);
   await expectInCard(page);
   await shot(page, '01_システムの画面（kintone）の入口［操作確認］');

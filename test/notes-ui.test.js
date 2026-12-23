@@ -78,8 +78,9 @@ async function boot(t, { state = sampleState(), materials = false, sysId = 'y-tr
     app, api, $, $$, field,
     sys: (id = 'y-trip') => plain(api.store.state.systems.find((y) => y.id === id) || null),
     // 左の入口 [絵, 名前, 小さな字]
-    entries: () => $$('#sys-list .db-entry').map((b) => [b.querySelector('.ic').textContent, b.querySelector('b').textContent, b.querySelector('small').textContent]),
-    entry: (p) => $(`#sys-list .db-entry[data-panel="${p}"]`),
+    // 左のアイコンの列の入口 [アイコンの数, 名前, 吹き出しの件数の文]（v2.2.0 で左の一覧から移した）
+    entries: () => $$('#sys-rail button').map((b) => [b.querySelectorAll('svg').length, b.querySelector('span').textContent, b.title.split('\n')[0].split('　')[1]]),
+    entry: (p) => $(`#sys-rail button[data-panel="${p}"]`),
     // 札 [段階, 印, 進み具合の class, 選んでいるか]
     tabs: () => $$('#sys-view .nt-tab').map((b) => [b.dataset.stage, b.querySelector('i').textContent, ['done', 'review', 'doing', 'todo', 'skipped'].find((c) => b.classList.contains(c)), b.classList.contains('on')]),
     tab: (k) => $(`#sys-view .nt-tab[data-stage="${k}"]`),
@@ -100,12 +101,12 @@ async function boot(t, { state = sampleState(), materials = false, sysId = 'y-tr
 const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r.error)); return r.result; };
 
 // ── 入口 ──
-test('入口: 資料の窓口があれば 6 つ（資料と履歴の間に「設計ノート」）。札は 📓・「設計ノート」・今の段階、title は開くものの説明', async (t) => {
+test('入口: 資料の窓口があれば 6 つ（資料と履歴の間に「設計ノート」）。入口はアイコン・「設計ノート」、title は名前・今の段階・開くものの説明', async (t) => {
   const { api, $, entries, entry } = await boot(t, { materials: true, panel: 'swimlane' });
   assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'appflow', 'appmap', 'materials', 'notes', 'history']);
   assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '資料', '設計ノート', '履歴']);
-  assert.deepEqual(entries()[6], ['📓', '設計ノート', '③ 確認待ち']); // 画面遷移図・関連図（v2.0.0 #v2-3）の後
-  assert.equal(entry('notes').title, '段階ごとの進捗・決めたことと理由・まだ決まっていないことを開きます');
+  assert.deepEqual(entries()[6], [1, '設計ノート', '③ 確認待ち']); // 画面遷移図・関連図（v2.0.0 #v2-3）の後
+  assert.equal(entry('notes').title, '設計ノート　③ 確認待ち\n段階ごとの進捗・決めたことと理由・まだ決まっていないことを開きます');
   assert.equal(entry('notes').classList.contains('active'), false);
   click(entry('notes'));
   assert.equal(api.ui.sysPanel, 'notes');
@@ -127,7 +128,7 @@ test('入口: 資料の窓口がないとき（ブラウザで開いたとき）
   assert.equal(api.ui.sysPanel, 'notes', '最後に開いた入口として覚える');
 });
 
-test('入口の小さな字: 確認待ち・作業中の段階があれば最初のもの、全部まだなら「まだ始めていません」、全部済みなら「⑤ まで済み」、ほかはまだの段階の最初', async (t) => {
+test('入口の吹き出しの、今の段階の文: 確認待ち・作業中の段階があれば最初のもの、全部まだなら「まだ始めていません」、全部済みなら「⑤ まで済み」、ほかはまだの段階の最初', async (t) => {
   const { api, entries } = await boot(t);
   const note = () => entries()[5][2];
   assert.equal(note(), '③ 確認待ち');
@@ -215,8 +216,8 @@ test('真ん中の見出しと案内の文、右のパネル「設計ノート�
     'AI が資料からこのアプリを作るときに、段階ごとに読み取ったこと・決めたことと理由・まだ決まっていないことを書きます。人も変更できます（欄を離れると保存します）。');
   assert.equal($('#sys-side .panel-title').textContent, '設計ノートについて');
   assert.deepEqual($$('#sys-side .hint').map((p) => p.textContent), [
-    'AI は段階の終わりに、案をチャットに出して止まり、段階のタブを「確認待ち」（オレンジ）にします。チャットで「よい」と答えると、AI が「確認済み」（緑）にして次の段階へ進みます。',
-    'タブの色: 緑＝確認済み・オレンジ＝確認待ち・青＝作業中・灰色＝未着手・点線の枠＝確認を飛ばした。',
+    'AI は段階の終わりに、案をチャットに出して止まり、段階のタブを「確認待ち」（● オレンジ）にします。チャットで「よい」と答えると、AI が「確認済み」（✓ 緑）にして次の段階へ進みます。',
+    'タブの印と色: ✓ 緑＝確認済み・● オレンジ＝確認待ち・▶ 青＝作業中・– 灰色＝未着手・⤼ 点線の枠＝確認を飛ばした。',
     '① のタブを押すと、① で資料から読み取ったこと（業務の要約・登場人物・今の手順・様式の欄）が出ます。',
     'AI と連携していないときは、「この段階の進捗」のボタンを押して、進捗を変えられます。',
     'まだ決まっていないことに答えを書くと「決まった」になり、表の下へ移ります。',

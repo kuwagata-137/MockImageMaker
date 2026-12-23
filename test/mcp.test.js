@@ -69,8 +69,8 @@ async function startApp(t, dir, onRequest, opts = {}) {
   return { srv, calls };
 }
 
-test('道具は 43 個（第 9 段階の前半でシステムの 7 個、後半で資料の 3 個、第 10 段階の前半で設計ノートの 3 個、後半で説明書の 1 個、第 11 段階で MPD への出力の 1 個、第 13 段階で kintone のアプリの形の 1 個、v2.0.0 #v2-4 でアプリ相関図の 2 個、#v2-5 で業務フロー図の 3 個、v2.1.0 段階 D で操作確認用 HTML の 1 個、段階 5 で check_walkthrough の 1 個を追加した）で、説明は日本語。入口の道具は、read_guide のほかはページの AI_TOOLS とぴったり同じ', () => {
-  assert.equal(TOOLS.length, 43);
+test('道具は 45 個（第 9 段階の前半でシステムの 7 個、後半で資料の 3 個、第 10 段階の前半で設計ノートの 3 個、後半で説明書の 1 個、第 11 段階で MPD への出力の 1 個、第 13 段階で kintone のアプリの形の 1 個、v2.0.0 #v2-4 でアプリ相関図の 2 個、#v2-5 で業務フロー図の 3 個、v2.1.0 段階 D で操作確認用 HTML の 1 個、段階 5 で check_walkthrough の 1 個、v2.2.0 段階 6 で register_memory の 1 個、段階 4 で check_design の 1 個を追加した）で、説明は日本語。入口の道具は、read_guide と register_memory のほかはページの AI_TOOLS とぴったり同じ', () => {
+  assert.equal(TOOLS.length, 45);
   for (const t of TOOLS) {
     assert.match(t.name, /^[a-z_]+$/, t.name);
     assert.ok(isJa(t.description) && isJa(t.title), `${t.name} の説明が日本語でない`);
@@ -78,8 +78,10 @@ test('道具は 43 個（第 9 段階の前半でシステムの 7 個、後半�
   const html = fs.readFileSync(path.join(REPO, HTML_NAME), 'utf8');
   const block = html.match(/const AI_TOOLS = \{([\s\S]*?)\n\};/)[1];
   const page = [...block.matchAll(/^\s+([a-z_]+): \{ write/mg)].map((m) => m[1]);
-  // 入口だけにあるのは read_guide（入口の中で返す）だけ
-  assert.deepEqual(TOOLS.map((t) => t.name).filter((n) => n !== 'read_guide').sort(), [...page].sort());
+  // ページにないのは、read_guide（入口の中で返す）と register_memory（main が行う。v2.2.0）だけ
+  assert.deepEqual(TOOLS.filter((t) => t.local).map((t) => t.name), ['read_guide']);
+  assert.deepEqual(TOOLS.filter((t) => t.inMain).map((t) => t.name), ['register_memory']);
+  assert.deepEqual(TOOLS.filter((t) => !t.local && !t.inMain).map((t) => t.name).sort(), [...page].sort());
   // 読むだけの道具（readOnlyHint）は、ページで write: false の道具と同じ。ただし export_design・export_system_doc・export_bdm・export_walkthrough はファイルを書くので読むだけにしない
   const readOnly = [...block.matchAll(/^\s+([a-z_]+): \{ write: false/mg)].map((m) => m[1]).filter((n) => !['export_design', 'export_system_doc', 'export_bdm', 'export_walkthrough'].includes(n)).sort();
   assert.deepEqual(TOOLS.filter((t) => t.readOnly && !t.local).map((t) => t.name).sort(), readOnly);
@@ -119,12 +121,12 @@ test('アプリがなくても、道具の一覧・read_guide・resources は返
   const app = JSON.stringify([process.execPath, '-e', `require('fs').appendFileSync(${JSON.stringify(marker)}, 'x')`, '--']);
   const client = await openEntry(t, dir, { MIM_APP_CMD: app, MIM_TIMEOUT_MS: '1500' });
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 43);
+  assert.equal(tools.length, 45);
   assert.ok(tools.every((x) => x.inputSchema && x.inputSchema.type === 'object'));
   const g = await call(client, 'read_guide', { topic: 'overview' });
   assert.match(textOf(g), /^# モックイメージメーカーの使い方/);
   const { resources } = await client.listResources();
-  assert.deepEqual(resources.map((r) => r.uri).sort(), ['mim://guide/catalog', 'mim://guide/crm', 'mim://guide/kintone', 'mim://guide/layout', 'mim://guide/overview', 'mim://guide/rules', 'mim://guide/stages', 'mim://guide/writing']);
+  assert.deepEqual(resources.map((r) => r.uri).sort(), ['mim://guide/catalog', 'mim://guide/crm', 'mim://guide/kintone', 'mim://guide/layout', 'mim://guide/memory', 'mim://guide/overview', 'mim://guide/rules', 'mim://guide/stages', 'mim://guide/writing']);
   const kg = await call(client, 'read_guide', { topic: 'kintone' });
   assert.match(textOf(kg), /^# kintone のアプリにするとき/);
   const rr = await client.readResource({ uri: 'mim://guide/rules' });

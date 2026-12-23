@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const puppeteer = require('puppeteer');
+const { homeAddMenu } = require('./check-electron-through-ui');
 const { bdmPlan } = require('../bdm-swimlane');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -129,7 +130,7 @@ const selectStepByText = (page, text) => page.evaluate((t) => {
   const browser = await puppeteer.launch({
     headless: true,
     ...(process.env.MIM_CHROME_PATH ? { executablePath: process.env.MIM_CHROME_PATH } : { channel: 'chrome' }),
-    userDataDir: path.join(ROOT, '.devdata', 'chrome-profile'),
+    userDataDir: process.env.MIM_CHROME_PROFILE || path.join(ROOT, '.devdata', 'chrome-profile'), // 2 つ同時に動かす時は、別のフォルダを環境変数で渡す
     args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
   });
   try {
@@ -137,7 +138,7 @@ const selectStepByText = (page, text) => page.evaluate((t) => {
     const call = await buildApps(page);
     // 業務フロー図を作る（「＋ MPD から業務フロー図を追加する」）
     await page.evaluate(() => { window.__mpdQueue.push('出張の申請から精算まで.html'); });
-    await page.click('.sys-list [data-action="add-biz"]');
+    await homeAddMenu(page, 'add-biz');
     await page.waitForFunction(() => window.__test__.ui.view === 'system');
     const flowId = await page.evaluate(() => window.__test__.ui.systemId);
     await linkSteps(call, flowId);
@@ -167,13 +168,13 @@ const selectStepByText = (page, text) => page.evaluate((t) => {
     await page.click('#sys-zoom-fit');
     await shot(page, '05_業務フロー図の画面_取り込み直しの後', { toast: true });
     // 06: 元にした MPD
-    await page.click('#sys-list .sys-entry[data-panel="source"]');
+    await page.click('#sys-rail button[data-panel="source"]');
     await shot(page, '06_元にしたMPD');
     // 07: 履歴（MPD を取り込み直す前の状態）
-    await page.click('#sys-list .sys-entry[data-panel="history"]');
+    await page.click('#sys-rail button[data-panel="history"]');
     await shot(page, '07_履歴');
     // 08: 画面設計の側の一覧（編集の画面の右のパネルの「業務フロー図の工程」）
-    await page.click('#sys-list .sys-entry[data-panel="swimlane"]');
+    await page.click('#sys-rail button[data-panel="swimlane"]');
     await selectStepByText(page, '出張の申請書を書く');
     await page.click('#sys-side [data-action="sys-ref-open"]');
     await page.waitForFunction(() => window.__test__.ui.view === 'editor');

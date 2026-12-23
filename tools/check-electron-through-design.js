@@ -80,7 +80,7 @@ async function addRevision(page, note) {
 
 // 左の一覧の「ステータスの移り方」「画面の移り方」を押し、真ん中に出た図の箱の数を返す
 async function openDiagram(page, action, view) {
-  await page.click(`#screen-list .db-entry[data-action="${action}"]`);
+  await page.click(`#ed-rail [data-action="${action}"]`);
   await page.waitForSelector(`#db-view .map-inner[data-view="${view}"]`, { visible: true });
   return page.$$eval(`#db-view .map-inner[data-view="${view}"] .mnode`, (n) => n.length);
 }

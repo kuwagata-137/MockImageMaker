@@ -10,7 +10,7 @@
 const { ListToolsRequestSchema, CallToolRequestSchema, McpError, ErrorCode } = require('@modelcontextprotocol/sdk/types.js');
 const { GUIDES } = require('./mcp-guide');
 const { readToolset, sameToolset, validateToolArgs } = require('./mcp-toolset');
-const { readWritingRules, writingRulesSection } = require('./mcp-writing-rules');
+const { writingSection, memorySection, SIDEBAR_MEMORY_NOTE } = require('./ai-memory-text');
 
 // own: 自分のツールセット。current: 今 AI に見せているツールセット。fromApp: current がモックイメージメーカーから受け取ったものか。
 // accepted: 最後につないだ時に、ツールセットを受け取れたか（受け取れない時だけ、版が違えば注意文を付ける）。
@@ -32,11 +32,15 @@ function applyHello(state, msg) {
   return changed;
 }
 
-// 手引きの本文。"writing"（説明文の書き方）だけは、人がアプリで追加したルール（追加ルール）を最後に追加する。
-// 追加ルールはファイルから直接読む（アプリを起動しない。v1.05 段階 E・質問 q179）
-function guideText(topic, userData, guides = GUIDES) {
+// 手引きの本文。"memory"（利用者の決まり）と "writing"（説明文の書き方）は、AI メモリの決まりを最後に追加する（"writing" は適用範囲「説明文」、
+// "memory" はほかの適用範囲。v2.2.0）。決まりはファイルから直接読む（アプリを起動しない。v1.05 段階 E・質問 q179）。
+// sidebar: AI サイドバーから起動した時は、指示文に決まりを添えてあるので、手引きには並べない
+function guideText(topic, userData, guides = GUIDES, { sidebar = false } = {}) {
   const text = guides[topic] ? guides[topic].text : '';
-  return topic === 'writing' ? text + writingRulesSection(readWritingRules(userData)) : text;
+  if (!text) return text;
+  if (topic === 'writing') return sidebar ? text : text + writingSection(userData);
+  if (topic === 'memory') return text + (sidebar ? SIDEBAR_MEMORY_NOTE : memorySection(userData));
+  return text;
 }
 
 const toolDef = (t) => ({
@@ -56,7 +60,7 @@ async function checkArgs(state, t, args) {
     : { ok: false, message: `Input validation error: Invalid arguments for tool ${t.name}: topic は ${topics.map((x) => `"${x}"`).join('・')} のどれかにしてください。` };
 }
 
-// ツールの一覧と呼び出しの受け口を付ける。ctx: { state, userData, run(t, args), notice() }。
+// ツールの一覧と呼び出しの受け口を付ける。ctx: { state, userData, sidebar, run(t, args), notice() }。
 // run はモックイメージメーカーに送る処理（mcp-server.js）、notice は返事の先頭に付ける注意文（空なら付けない）。
 // tools/list を受けたら、読み直し待ちの印（listStale）を消す。tools/call は、届いた時に印があれば、返事の先頭に LIST_STALE_NOTICE を付ける
 // （届いた時に見るのは、list_changed を送るきっかけになった依頼〔つないだ時の hello〕に付けないため）
@@ -76,7 +80,7 @@ function registerToolHandlers(server, ctx) {
     } else {
       const checked = await checkArgs(state, t, req.params.arguments);
       if (!checked.ok) result = invalidParams(checked.message);
-      else if (t.local) result = { content: [{ type: 'text', text: guideText(checked.args.topic, ctx.userData, state.current.guides) }] };
+      else if (t.local) result = { content: [{ type: 'text', text: guideText(checked.args.topic, ctx.userData, state.current.guides, ctx) }] };
       else result = await ctx.run(t, checked.args);
     }
     const notice = [staleList ? LIST_STALE_NOTICE : '', ctx.notice()].filter(Boolean).join('\n');
@@ -101,7 +105,7 @@ function syncGuideResources(server, ctx, registered) {
     }
     const uri = `mim://guide/${topic}`;
     registered.set(topic, server.registerResource(`guide-${topic}`, uri, meta,
-      async () => ({ contents: [{ uri, mimeType: 'text/markdown', text: guideText(topic, ctx.userData, ctx.state.current.guides) }] })));
+      async () => ({ contents: [{ uri, mimeType: 'text/markdown', text: guideText(topic, ctx.userData, ctx.state.current.guides, ctx) }] })));
   }
 }
 

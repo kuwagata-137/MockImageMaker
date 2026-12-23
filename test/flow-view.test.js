@@ -17,7 +17,7 @@ function setValue(el, value) {
   el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
 }
 function mouseAt(app, target, type, x, y) {
-  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, clientX: x, clientY: y }));
 }
 // 箱を (dx, dy) だけドラッグする。0, 0 なら動かさずに放す（押しただけ）
 function dragNode(app, el, dx, dy) {
@@ -47,22 +47,23 @@ async function boot(t) {
     return id;
   };
   api.openDesign(A);
-  const entry = (action) => $(app, `#screen-list .db-entry[data-action="${action}"]`);
+  const entry = (action) => $(app, `#ed-rail [data-action="${action}"]`);
   const node = (key) => $(app, `#db-view .mnode[data-node="${key}"]`);
   const status = () => d(A).items.find((x) => x.type === 'status');
   return { app, api, A, B, a1, a2, b1, d, put, entry, node, status };
 }
 
-test('左の一覧の「ステータスの流れ」「画面遷移図」: 操作の数と移動先の数を書き、押すと真ん中に図を出す', async (t) => {
+test('左のアイコンの列の「ステータスの流れ」「画面遷移図」: 操作の数と移動先の数を吹き出しに書き、押すと真ん中に図を出す', async (t) => {
   const { app, api, A, B, a1, a2, b1, put, entry } = await boot(t);
-  assert.match(entry('open-process').textContent, /ステータスの流れ\s*ステータスなし/);
-  assert.match(entry('open-flow').textContent, /画面遷移図\s*移動先なし/);
+  assert.deepEqual(['open-process', 'open-flow'].map((a) => entry(a).textContent), ['ステータスの流れ', '画面遷移図']);
+  assert.match(entry('open-process').title, /ステータスなし/);
+  assert.match(entry('open-flow').title, /移動先なし/);
   put(A, a2, 'status');
   put(A, a1, 'button', { to: 'screen', screenId: a2 }, '詳細を見る');
   put(A, a2, 'link', { to: 'screen', designId: B, screenId: b1 }, '精算する');
   put(A, a2, 'button', { to: 'screen', screenId: 's-nai' }, 'ない画面へ'); // ない画面を指す移る先は数えない
-  assert.match(entry('open-process').textContent, /操作 4 つ/);
-  assert.match(entry('open-flow').textContent, /移動先 2 つ/);
+  assert.match(entry('open-process').title, /操作 4 つ/);
+  assert.match(entry('open-flow').title, /移動先 2 つ/);
   // ステータスの移り方
   click(entry('open-process'));
   assert.equal(api.ui.panel, 'process');
@@ -70,6 +71,7 @@ test('左の一覧の「ステータスの流れ」「画面遷移図」: 操作
   assert.equal($(app, '#canvas-wrap').hidden, true);
   assert.equal($(app, '#db-view').hidden, false);
   assert.match($(app, '#db-view h3').textContent, /ステータスの流れ（出張申請）/);
+  assert.equal($(app, '#db-view .view-count').textContent, '操作 4 つ', '件数は、開いた図の見出しにも書く');
   assert.match($(app, '#db-view .map-head').textContent, /先へ進む操作.*前へ戻る操作/);
   assert.equal($$(app, '#db-view .map-inner[data-view="process"] .mnode').length, 4);
   assert.ok($(app, '#db-view .itable').classList.contains('wide'), '図の画面では表の幅の上限を外す');
@@ -195,9 +197,9 @@ test('前の版を見ている間: 2 つの図は見られるが、箱は動か�
 });
 
 // ── 見直し（第 8 段階）で見つけた不具合 ──
-test('左の一覧の「画面遷移図」の数: 自分の画面を指す移動先は数えない（図にも描かず、出力の窓でも「移動先がない」と同じ）', async (t) => {
+test('左のアイコンの列の「画面遷移図」の数: 自分の画面を指す移動先は数えない（図にも描かず、出力の窓でも「移動先がない」と同じ）', async (t) => {
   const { a1, A, put, entry, api, d } = await boot(t);
   put(A, a1, 'button', { to: 'screen', screenId: a1 }, '自分へ');
-  assert.match(entry('open-flow').textContent, /移動先なし/);
+  assert.match(entry('open-flow').title, /移動先なし/);
   assert.equal(api.hasFlowPage(d(A), api.store.state), false);
 });

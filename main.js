@@ -11,6 +11,7 @@
 //    AI がつながっている間の窓の × は、終わらずに窓を隠す。タスクトレイのアイコン（automation-tray.js）とアプリのメニューの「ヘルプ > AI とつなぐ…」
 //  - 使い方の窓（「ヘルプ > 使い方」。manual/manual.html を別の窓で開く。中身は manual/作成ツール/build.js が作る）
 //  - 編集の画面の「AI に指示する」欄（AI サイドバー。v2.0.0 #v2-6）が、使う人の Claude Code を起動する（ai-sidebar-main.js）
+//  - AI メモリ（利用者の決まりと語の置き換え。v2.2.0 段階 6）を、データの保存先に 1 件 1 ファイルで保存する（ai-memory-main.js）
 //  - データの保存先（2026-12-21）。起動した時に保存先に接続できるか・ほかのパソコンが使っていないかを確かめてから窓を作る
 //    （data-location-startup.js）。「ファイル > データの保存先…」の受け口は data-location-main.js
 // CheckListMaker の録画・ガジェット・Word・Excel の出力は写していない。
@@ -25,10 +26,13 @@ const { initMaterials, createReadingParts } = require('./materials-main');
 const { initAutomation } = require('./automation-main');
 const { initTray } = require('./automation-tray');
 const { initAiSidebar } = require('./ai-sidebar-main');
+const { createMemory, initAiMemory } = require('./ai-memory-main');
+const { createRuns } = require('./ai-memory-runs');
+const { defaultDataDir, samePath } = require('./data-location');
 const { prepareDataLocation, createAsker } = require('./data-location-startup');
 const { initDataLocation } = require('./data-location-main');
 
-const APP_HTML = 'mock_v2.1.0.html';
+const APP_HTML = 'mock_v2.2.0.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';
@@ -113,6 +117,8 @@ function buildAppMenu() {
         commandItem('アイテムと吹き出しをすべて選ぶ', 'selectAll'),
         { type: 'separator' },
         commandItem('番号を振り直す', 'renumber'),
+        { type: 'separator' },
+        commandItem('全体検索…', 'globalSearch', 'CmdOrCtrl+K'), // v2.2.0 段階 4
       ],
     },
     {
@@ -170,6 +176,7 @@ function buildAppMenu() {
         // 「操作確認」は、システムの画面で選ぶと、そのシステムのホーム画面から始める（v2.1.0）
         commandItem('移動先を表示する', 'toggleMoveTargets'),
         commandItem('操作確認', 'startWalkthrough'),
+        commandItem('画面設計点検', 'designCheck'), // 点検結果を、右のパネルに表示する・閉じる（v2.2.0 段階 4）
         { type: 'separator' },
         { role: 'togglefullscreen', label: '全画面表示' },
         // 再読み込みと開発者ツールは、開発中（npm start）だけ出す
@@ -313,14 +320,30 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
       return;
     }
     storage = initStorage(app, ipcMain, { dataDir: place.dir, startNotice: place.notice, onRecovered: () => mainWin && mainWin.webContents.send('storage:recovered') });
-    dataLocation = initDataLocation({ app, ipcMain, storage, holder: place.holder, headless: HEADLESS, restart: restartApp });
+    // AI メモリ（v2.2.0 段階 6）。画面名と項目名は、保存の終わりを待ってから designs.json で読む
+    const memory = createMemory({
+      dataDir: place.dir,
+      mustExist: !samePath(place.dir, defaultDataDir(userData)),
+      beforeNames: () => storage.whenIdle(5000),
+      onChange: (kind) => mainWin && !mainWin.isDestroyed() && mainWin.webContents.send('aiMemory:changed', { kind }),
+    });
+    initAiMemory({ ipcMain, memory });
+    const runs = createRuns(); // AI サイドバーの送信の記録（依頼がどの送信からかを、automation-main.js が確かめる）
+    // データの保存先を変えている間は、AI メモリの書き込みも止める（コピーの照らし合わせに含まれるため）
+    const freezable = {
+      ...storage,
+      freeze: () => { storage.freeze(); memory.freeze(); },
+      unfreeze: () => { storage.unfreeze(); memory.unfreeze(); },
+      whenIdle: () => Promise.all([storage.whenIdle(), memory.whenIdle()]),
+    };
+    dataLocation = initDataLocation({ app, ipcMain, storage: freezable, holder: place.holder, headless: HEADLESS, restart: restartApp });
     const renderer = createPageRenderer(app); // PDF・PNG を作る（出力の窓と AI の出力で同じものを使う）
     const exporter = initExport(app, ipcMain, { headless: HEADLESS, renderer });
     // 資料を読む部品と MPD を読む・出力する部品をつなぐ（読む部品は最初の頼みで読み込む）。MPD に出力するときは、出力の窓と同じ保存の窓を使う
     materials = initMaterials({ app, ipcMain, storage, headless: HEADLESS, askSavePath: exporter.askSavePath, ...createReadingParts() });
-    automation = initAutomation({ app, ipcMain, getWindow: () => mainWin, background: BACKGROUND, headless: HEADLESS, appVersion: APP_VERSION, renderer, materials });
+    automation = initAutomation({ app, ipcMain, getWindow: () => mainWin, background: BACKGROUND, headless: HEADLESS, appVersion: APP_VERSION, renderer, materials, runs, memory });
     // 編集の画面の「AI に指示する」欄（v2.0.0 #v2-6）。使う人の Claude Code を起動して、このアプリの MCP の入口だけを使わせる
-    initAiSidebar({ app, ipcMain, headless: HEADLESS, where: { packaged: app.isPackaged, execPath: process.execPath, resourcesPath: process.resourcesPath, root: __dirname } });
+    initAiSidebar({ app, ipcMain, headless: HEADLESS, where: { packaged: app.isPackaged, execPath: process.execPath, resourcesPath: process.resourcesPath, root: __dirname }, runs, memory });
     ipcMain.handle('manual:open', () => {
       openManualWindow();
       return true;
@@ -332,6 +355,7 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
+    memory.ensureImported(); // 説明文ルールの追加ルールを、AI メモリに取り込む（1 回だけ。失敗した時は、AI メモリを次に使う時にやり直す）
     place.cleanup().catch((err) => console.warn('移す前のデータのフォルダを削除できませんでした:', err)); // データを移した後の元のフォルダ（裏で削除する）
   }).catch(async (err) => {
     // 起動の処理の予期しない失敗。ウィンドウを作る前なら、知らせてから終了する（窓を作らず終わりもしないまま、裏に残らないように。検査の指摘 N1）

@@ -207,7 +207,7 @@ const partOps = z.discriminatedUnion('op', [
   op('move', { part: S.part, ...rect }, 'アイテムの位置と大きさを数で変更する（8 ドットのマス目にそろう）'),
   op('move_by', { parts: z.array(S.part).min(1), dx: opt(z.number()), dy: opt(z.number()) }, 'アイテムをまとめてずらす'),
   op('delete', { part: S.part }, 'アイテムを消す（項目は項目一覧に残る）'),
-  op('renumber', {}, '赤い番号を上から下・左から右の順に振り直す'),
+  op('renumber', {}, '赤い番号を上から下・左から右の順に振り直す（人に頼まれた時だけ。項目を追加しただけの時は使わない）'),
   op('align', { parts: z.array(S.part).min(2), how: z.enum(ALIGN_HOW).describe('配置のしかた（最初に書いたアイテムに合わせる）') }, 'アイテムを配置する（左揃え・上揃えなど）・幅や高さを揃える'),
   op('table_kind', { part: S.part, kind: z.enum(TABLE_KINDS) }, '表の中身を変える'),
   op('number', { parts: z.array(S.part).min(1), on: z.boolean() }, '赤い番号をまとめて付ける・外す'),
@@ -401,6 +401,16 @@ const noteInputs = {
   },
 };
 
+// AI メモリに登録する（register_memory。v2.2.0）。字数・適用範囲・根拠・上限は main（ai-memory-runs.js）が確かめ、断る理由を日本語で返す
+const memoryInputs = {
+  kind: z.string().describe('"rule"（決まり）か "word"（語の置き換え）'),
+  evidence: z.string().describe('根拠にした指示文。今回送られた指示文から、根拠になる部分をそのまま写す（言い換えない。4 字以上）。kind が "rule" の時は、この部分を含む一文の全体（200 字まで。読点では区切らない）を、決まりとして保存する。例「今後は、金額を税込にして」'),
+  scope: opt(z.string().describe('kind が "rule" の時の適用範囲: "common"（共通）・"screen"（画面）・"item"（データベースの項目）・"diagram"（図）・"text"（説明文）')),
+  conflictsWith: opt(z.array(z.string()).describe('kind が "rule" の時に、内容が矛盾する今の決まりの id（指示文に添えた「利用者の決まり」の id）の並び。適用範囲が同じか「共通」の有効な決まりだけを、3 件まで。利用者が残す方を選ぶまで、新しい決まりを適用する')),
+  from: opt(z.string().describe('kind が "word" の時の、直す前の語（指示文にある誤表記。60 字まで）')),
+  to: opt(z.string().describe('kind が "word" の時の、直した後の語（開いている画面設計にある画面名か項目名で、この指示で変更したもの。60 字まで）')),
+};
+
 // prompts（mcp-server.js の registerPrompt）の引数の形。args は mcp-guide.js の PROMPTS の { 名前: { required, description } }。引数は文字だけ
 const promptArgs = (args) => Object.fromEntries(Object.entries(args).map(([k, a]) => [k, (a.required ? z.string() : z.string().optional()).describe(a.description)]));
 
@@ -410,6 +420,6 @@ module.exports = {
   swimEdges: z.array(swimEdge).describe('矢印の並び（今の矢印を全部置き換える。省くと、今の矢印のうち両端の工程が残っているものを残す。[] で全部消す）'),
   swimOrient,
   flowOrient,
-  materialInputs, noteInputs, bizInputs, promptArgs, DEVICES, LOOKS, ITEM_VIEWS, TABLE_KINDS, FRAME_COLORS, CALLOUT_COLORS, CALLOUT_TIPS, ALIGN_HOW, MAX_SCREEN_HEIGHT, SWIM_KINDS, SWIM_ORIENTS, NOTE_STAGES, NOTE_STATES,
+  materialInputs, noteInputs, bizInputs, memoryInputs, promptArgs, DEVICES, LOOKS, ITEM_VIEWS, TABLE_KINDS, FRAME_COLORS, CALLOUT_COLORS, CALLOUT_TIPS, ALIGN_HOW, MAX_SCREEN_HEIGHT, SWIM_KINDS, SWIM_ORIENTS, NOTE_STAGES, NOTE_STATES,
   WINDOW_POS, HEADER_KINDS,
 };

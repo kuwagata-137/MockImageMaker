@@ -183,13 +183,14 @@ test('walkScope: アプリはアプリ相関図のレーンの順（覚えてい
 });
 
 // ── システムの画面の入口 ──
-test('システムの画面の入口［操作確認］: 左の一覧の入口・ホーム画面の縮小表示・範囲の数の文・［▶ 操作確認を始める］と［操作確認用 HTML を出力する］。画面設計がないシステムは出力のボタンを押せない', async (t) => {
+test('システムの画面の入口［操作確認］: 左のアイコンの列の入口・ホーム画面の縮小表示・範囲の数の文・［▶ 操作確認を始める］と［操作確認用 HTML を出力する］。画面設計がないシステムは出力のボタンを押せない', async (t) => {
   const { app: a, api, calls } = await boot(t);
   api.openSystem('rel:kintone', { panel: 'walk' });
   assert.equal(api.ui.sysPanel, 'walk');
-  assert.deepEqual($$(a, '#sys-list .sys-entry').map((b) => b.dataset.panel), ['overview', 'swimlane', 'walk', 'history']);
-  const entry = $(a, '#sys-list .sys-entry[data-panel="walk"]');
-  assert.equal(entry.textContent.replace(/\s+/g, ''), '▶操作確認ホーム画面から');
+  assert.deepEqual($$(a, '#sys-rail button').map((b) => b.dataset.panel), ['overview', 'swimlane', 'walk', 'history']);
+  const entry = $(a, '#sys-rail button[data-panel="walk"]');
+  assert.equal(entry.textContent, '操作確認');
+  assert.match(entry.title, /^操作確認　ホーム画面から\n/);
   assert.ok(entry.classList.contains('active'));
   assert.equal($(a, '#sys-view h3').textContent, '操作確認（kintone）');
   const thumb = $(a, '#sys-view .rel-walk-thumb');

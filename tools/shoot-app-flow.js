@@ -98,11 +98,6 @@ module.exports = async function shootFlow(browser, env) {
       const d = T.currentDesign();
       T.openScreen(d.screens.find((s) => s.name === '詳細').id);
       T.selectPart(T.currentScreen().parts.find((p) => (t ? p.type === t : p.label === l)).id);
-      for (let i = 0; i < 12; i++) {
-        const b = document.querySelector('#side-box .pal-head[aria-expanded="true"]');
-        if (!b) break;
-        b.click();
-      }
     }, label, type);
     await sleep(150);
   };

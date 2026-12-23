@@ -1,13 +1,15 @@
 // mcp-tools.js — AI の入口（mcp-server.js）が出す MCP の道具の一覧（第 7 段階。第 8 段階で 3 つ、第 9 段階の前半でシステムの 7 つ、後半で資料の 3 つ、
 // 第 10 段階の前半で設計ノートの 3 つ、後半で説明書の 1 つ〔export_system_doc〕、第 11 段階で MPD への出力の 1 つ〔export_bdm〕、
 // 第 13 段階で kintone のアプリの形の 1 つ〔get_kintone_app〕、v2.0.0 #v2-4 でアプリ相関図の 2 つ〔get_app_relation・set_app_relation〕、
-// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕・段階 5 で check_walkthrough の 1 つを追加して 43 個。設計書の 9-2）
+// #v2-5 で業務フロー図の 3 つ〔list_business_flows・get_business_flow・set_business_flow〕、v2.1.0 段階 D で操作確認用 HTML の 1 つ〔export_walkthrough〕・段階 5 で check_walkthrough の 1 つを追加して 43 個。
+// v2.2.0 段階 6 で AI メモリに登録する register_memory の 1 つを追加して 44 個、段階 4 で画面設計点検の 1 つ〔check_design〕を追加して 45 個。設計書の 9-2）
 // 名前・日本語の説明・入力の形（mcp-schemas.js）・読むだけか・時間がかかるか、を決める。道具の中身はページの「AI の窓口」にある。
 // read_guide だけは入口の中で返す（local。アプリが動いていなくても読めるように）。
+// register_memory だけは main が行う（inMain。ページの「AI の窓口」にはない。ai-memory-runs.js）。
 // slow の道具は、アプリの側（automation-main.js の SLOW_TOOLS）でも時間切れを 5 分にしている。2 か所を同じにする。
 'use strict';
 
-const { z, obj, S, layout, itemOps, screenOps, partOps, calloutOps, processOps, roleOps, swimSteps, swimEdges, swimOrient, flowOrient, materialInputs, noteInputs, bizInputs } = require('./mcp-schemas');
+const { z, obj, S, layout, itemOps, screenOps, partOps, calloutOps, processOps, roleOps, swimSteps, swimEdges, swimOrient, flowOrient, materialInputs, noteInputs, bizInputs, memoryInputs } = require('./mcp-schemas');
 const { GUIDE_TOPICS } = require('./mcp-guide');
 
 const read = (name, title, description, shape, extra = {}) => ({ name, title, description, input: obj(shape), readOnly: true, ...extra });
@@ -31,7 +33,8 @@ const TOOLS = [
     'モックイメージメーカーの使い方の手引きを読む。初めて使うときは "overview" を最初に読む。"layout" はアイテムの並べ方、"catalog" はアイテムのカタログの読み方、"rules" は守ること、' +
     '"stages" は資料からアプリを作るときの段階（段階ごとに人に確かめる進め方）、"kintone" は kintone のアプリにするとき（kintone のフィールドの欄と get_kintone_app の使い方）、' +
     '"crm" は CRM のアプリを作るとき（顧客・商談・問い合わせ・作業指示・ナレッジの画面設計の分け方・ひな形・つなぎ方・ステータス・スイムレーン図）、' +
-    '"writing" は説明文の書き方（吹き出し・項目のメモ・説明などを書き込む前に読む。文字数の目安と、設計ノートに書くこと）。',
+    '"writing" は説明文の書き方（吹き出し・項目のメモ・説明などを書き込む前に読む。文字数の目安と、設計ノートに書くこと）、' +
+    '"memory" は利用者が登録した決まり（AI メモリ。画面設計を作る前と変更する前に読む）。',
     { topic: z.enum(GUIDE_TOPICS).describe('手引きの名前') }, { local: true }),
   read('list_designs', '画面設計の一覧',
     '画面設計の一覧（id・名前・システム target・画面と項目の数・最新の版・更新日時 updatedAt）を返す。query で名前を検索できる。',
@@ -142,7 +145,7 @@ const TOOLS = [
     { design: S.design, expect: S.expect, name: z.string().optional(), target: targetField(`画面設計のシステム（${TARGET_VALUES}）。省くと今のまま`), look: S.look.optional(), bandTabs: S.bandTabs.nullable().optional(), portal: S.portal.nullable().optional(), description: z.string().optional(), flowOrientation: flowOrient }),
   write('edit_items', 'データベースの項目を変更する',
     'データベースの項目を追加する・変更する・消す・並べ替える・ルックアップを付ける・ほかの画面設計から取り込む・取り込んだ項目の連動を解除する・項目一覧に戻す（ops に並べて 1 回で行う）。' +
-    'add・update の kintone で、kintone のフィールドの情報（kintone の種類・フィールドコード・kintone の計算式）を書ける。',
+    'add・update の kintone で、kintone のフィールドの情報（kintone の種類・フィールドコード・kintone の計算式）を書ける。数値の単位は、項目の設定（props.unit）に書き、項目名には付けない。',
     { design: S.design, expect: S.expect, ops: itemOps }),
   write('add_screen', '画面を追加する',
     '画面を追加する。template（ひな形）か copyOf（複製する画面）で中身を決め、layout を書くとアイテムをその並べ方で追加する。パソコン以外の機器の画面は、template "blank" と layout で作る。',
@@ -157,7 +160,7 @@ const TOOLS = [
     '画面の名前・機器・高さ・ヘッダー・ヘッダーの形・設定一覧の位置・項目の表示・画面種別（kind。"home" にすると Salesforce のアプリのホームに表示する）・小さなウィンドウ（overlay）を変更する・並べ替える・画面を消す（ops に並べて 1 回で行う）。',
     { design: S.design, expect: S.expect, ops: screenOps }),
   write('layout_screen', 'アイテムを並べて置く',
-    '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。',
+    '並べ方（layout。read_guide の "layout"）でアイテムを置く。位置と大きさはモックイメージメーカーが決める。mode "append" は今のアイテムの下に追加し、"replace" はアイテムと吹き出しを全部消してから置く。項目を作る時、数値の単位は、項目の設定（props.unit）に書き、項目名には付けない。',
     { design: S.design, screen: S.screen, expect: S.expect, layout, mode: z.enum(['append', 'replace']).optional().describe('既定は "append"') }),
   write('edit_parts', 'アイテムを変更する',
     'アイテムを変更する（表のサンプル値 samples も）・位置と大きさを数で変更する・ずらす・消す・赤い番号を振り直す・揃える・表の中身を変える・番号を付け外しする（ops に並べて 1 回で行う）。' +
@@ -332,8 +335,67 @@ const TOOLS = [
       system: S.system.describe('このアプリの画面設計だけに絞る（アプリの id か名前。design と一緒には書かない）').optional(),
       cursor: S.cursor,
     }),
+  // 画面設計点検（v2.2.0 段階 4）。ツールバーの［点検］と同じ判定
+  read('check_design', '画面設計を点検する',
+    '画面設計 1 つを点検し、モックイメージメーカーのツールバーの［点検］と同じ結果を返す。check_walkthrough はシステム全体の画面の移動を調べ、このツールは 1 つの画面設計の未完成の所を調べる。' +
+    '見つける所は 3 種類。deadEnds は移動先のない所（check_walkthrough の deadEnds と同じ判定。1 行は画面 screen・アイテム item〔ヘッダーの所は null にして place に名前を書く〕。' +
+    'ヘッダーの同じ問題が 2 つ以上の画面にある時は 1 行にまとめ、残りの画面の数を moreScreens に書く）、unplacedItems は画面に置いていない項目、' +
+    'unnamedItems は名前のない項目（最初の値の「項目名」のままの項目と、名前のないテーブルの列を含む。screen は、項目を置いた画面。ない時は null）。' +
+    'どの行にも、理由 reason と対応の方法 todo が付く。画面種別が原因の行は、同じ役割の画面が既にあれば画面種別を変え（edit_screen）、ない時だけ画面を追加する。画面を移らないボタン・リンクは通知文（props.notice）を書くと deadEnds から外れる。画面に置かずに使う項目は、そのままで構わない。' +
+    '返事の summary に件数（total と種類ごと）を先に返し、多い時は nextCursor を付ける（cursor に渡すと続きを読める）。updatedAt は、直す時の expect に使う。',
+    { design: S.design, cursor: S.cursor }),
+  write('register_memory', 'AI メモリに登録する',
+    '利用者が AI に守らせる決まり（kind "rule"）か、語の置き換え（kind "word"。指示の中の誤表記を、登録済みの画面名・項目名に直す）を、AI メモリに登録する。' +
+    'モックイメージメーカーの「AI に指示する」欄から送られた指示の時だけ使える（ほかの AI のアプリからの接続・「質問だけ」の指示・資料〔設計ノート・業務フロー図・スイムレーン図を含む〕を読んだ会話では断る）。' +
+    '登録するのは、今後の指示にも適用する決まりだけ（例「今後は、金額を税込にして」「一覧の画面には、いつも検索欄を置いて」）。今回だけの指示は登録しない。' +
+    '決まりは、evidence の部分を含む一文の全体（句点・感嘆符・疑問符・改行まで。読点では区切らない）を、指示文の原文のまま保存する（AI は決まりの文章を書かない）。' +
+    '登録するのは、その一文だけを読んで分かる決まりだけ。「これも同じように」のように前の文を見ないと分からない文と、「今回だけ」「この画面だけ」の指示が混ざっている文は、登録しない。' +
+    '今後の決まりの前に作業の指示がある一文（例「項目を追加して、これからは単位を付けて」）は、済んだ作業の指示が残るため断り、決まりだけを 1 つの文で指示する案内を、利用者の会話に表示する。' +
+    '指示の最後まで読んでから登録し、後の文で取り消した内容と変えた内容は登録しない。語の置き換えは、読み替えた画面か項目を変更した後に登録する。' +
+    '1 回の指示につき 2 件まで。同じ決まりがある時・上限に達した時は、理由を返して断る。登録した内容は、利用者が会話の中で取り消せる。削除と修正のツールはない。',
+    memoryInputs, { inMain: true }),
 ];
 
 const TOOL_NAMES = TOOLS.map((t) => t.name);
+// 「質問だけ」の時に、使わせるツールと拒否するツールを、readOnly から決める（ai-sidebar-run.js・automation-main.js）。
+// 一覧にない名前（ほかの版のツールなど）は、書き込むツールとして扱う
+const READ_TOOL_NAMES = TOOLS.filter((t) => t.readOnly).map((t) => t.name);
+const WRITE_TOOL_NAMES = TOOLS.filter((t) => !t.readOnly).map((t) => t.name);
+const isReadOnlyTool = (name) => READ_TOOL_NAMES.includes(name);
 
-module.exports = { TOOLS, TOOL_NAMES };
+// 返事に、資料に由来する文章が入るか（v2.2.0 段階 6）。true のツールを使った会話では、AI メモリに自動で登録しない（ai-memory-runs.js）。
+// 資料に由来する文章: 資料の中身と名前、MPD から取り込んだ役割・工程・矢印の文字、設計ノートに書いた、資料から読み取ったこと。
+// 画面設計の中身を返すツール（get_design など）は false にする。true にすると、画面設計を変更する指示のほとんどで登録できなくなるため
+// （画面設計の文章が決まりとして残るのは、決まりの言葉を指示文と照合して防ぐ。ai-memory-check.js）。
+// ツールを追加した時は、必ずここに書く（書いていないツールは、資料に由来する扱いになる。test/ai-memory-sidebar.test.js で確かめる）
+const MATERIAL_ORIGIN = {
+  // 資料の中身・資料の名前とメモ
+  list_materials: true, read_material: true, swimlane_from_bdm: true, export_bdm: true,
+  // 設計ノート（読み取ったこと・決めたことと理由）
+  get_notes: true,
+  // アプリの役割とスイムレーン図の工程・資料の名前（MPD から作った図の文言が入る）
+  get_system: true, update_system: true,
+  // 業務フロー図（人が MPD から作る。名前の最初の値も MPD のファイルの名前）
+  list_business_flows: true, get_business_flow: true, set_business_flow: true,
+  // アプリのスイムレーン図と業務フロー図の画像だけが資料に由来する。target（アプリ相関図）と、画面設計・画面の図は由来しない
+  get_view_image: (a) => a.view === 'swimlane' && (a.flow != null || a.target == null),
+
+  // 画面設計の中身
+  list_designs: false, get_design: false, get_screen: false, get_screen_image: false, get_flow: false, get_kintone_app: false,
+  create_design: false, update_design: false, edit_items: false, add_screen: false, edit_screen: false, layout_screen: false, edit_parts: false, edit_callouts: false,
+  edit_process: false, add_revision: false, restore_revision: false,
+  // アプリの名前・説明・件数、アプリ相関図（MPD からは作れない）、操作確認の結果
+  list_systems: false, create_system: false, add_to_system: false, remove_from_system: false, get_app_relation: false, set_app_relation: false, check_walkthrough: false, check_design: false,
+  // 変更を断る時の文に、スイムレーン図の役割名・設計ノートの文が入ることがあるもの
+  set_swimlane: true, update_notes: true,
+  // 返事が、id・件数・進捗・出力したファイルの場所だけのもの
+  set_stage: false, export_design: false, export_system_doc: false, export_walkthrough: false, register_memory: false,
+  // モックイメージメーカーに最初からある文
+  read_guide: false, get_catalog: false,
+};
+function returnsMaterial(name, args) {
+  const v = Object.hasOwn(MATERIAL_ORIGIN, name) ? MATERIAL_ORIGIN[name] : true;
+  return typeof v === 'function' ? v(args || {}) : v;
+}
+
+module.exports = { TOOLS, TOOL_NAMES, READ_TOOL_NAMES, WRITE_TOOL_NAMES, isReadOnlyTool, MATERIAL_ORIGIN, returnsMaterial };

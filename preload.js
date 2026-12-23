@@ -49,13 +49,14 @@ contextBridge.exposeInMainWorld('exportAPI', {
 
 // AI の窓口（第 7 段階。automation-main.js）。AI の頼みをページの aiDispatch に渡し、返事を main へ返す
 contextBridge.exposeInMainWorld('aiAPI', {
-  // cb({ tool, args, session, client }) は返事 { ok, result?, error? } か、その Promise を返す
+  // cb({ tool, args, session, client, runId }) は返事 { ok, result?, error? } か、その Promise を返す。
+  // runId は、AI サイドバーの送信（aiSidebarAPI.send の runId）からの依頼の時だけ。別に接続した AI の時は null（v2.2.0）
   onRequest: (cb) => {
     ipcRenderer.removeAllListeners('ai:request');
-    ipcRenderer.on('ai:request', async (_e, { rid, tool, args, session, client }) => {
+    ipcRenderer.on('ai:request', async (_e, { rid, tool, args, session, client, runId = null }) => {
       let res;
       try {
-        res = await cb({ tool, args, session, client });
+        res = await cb({ tool, args, session, client, runId });
       } catch (err) {
         res = { ok: false, error: { code: 'internal', message: `モックイメージメーカーの中で失敗しました（${(err && err.message) || err}）。` } };
       }
@@ -73,9 +74,35 @@ contextBridge.exposeInMainWorld('aiAPI', {
   connectInfo: () => ipcRenderer.invoke('ai:connect-info'),
   // 文をクリップボードに写す。戻り値は true
   copyText: (text) => ipcRenderer.invoke('ai:copy', text),
-  // 説明文ルールの追加ルール（「AI と連携」のウィンドウ）。writingRules は文字の配列、saveWritingRules は { ok, rules } か { ok: false, error }
-  writingRules: () => ipcRenderer.invoke('ai:writing-rules'),
-  saveWritingRules: (text) => ipcRenderer.invoke('ai:save-writing-rules', text),
+});
+
+// AI メモリ（利用者の決まりと語の置き換え。v2.2.0 段階 6。ai-memory-main.js）。どれも Promise。戻り値は { ok: true, … } か { ok: false, error: { code, message } }。
+// 今までの説明文ルールの追加ルール（writing-rules.json）は、適用範囲「説明文」の決まりとして取り込む
+contextBridge.exposeInMainWorld('aiMemoryAPI', {
+  // 決まりの一覧。戻り値は { ok, rules: [{ id, scope, scopeLabel, text, origin, createdAt, lastUsedAt, enabled, author, evidence, rev, status, suspendedBy }],
+  // text は、自動で登録した決まりでは指示文の原文。evidence は、text を含む一文（200 字まで。手入力の決まりは空の文字）。
+  // brokenFiles: [{ id, file, removable }]（読めない決まりのファイル。removable が true の時は removeBroken で削除できる）, brokenWritingFile: 読めない追加ルールのファイルの名前か null,
+  // conflicts: [{ newer: { id, scope, scopeLabel, text }, older }], broken: 読めないファイルの数, notice, limits: { rules, ruleChars }, scopes: [{ id, label }] }
+  list: () => ipcRenderer.invoke('aiMemory:list', {}),
+  // 決まりを手入力で追加する { scope, text }。修正する { id, rev, scope?, text? }。有効か無効にする { id, rev?, enabled }。削除する { id, rev? }
+  add: (req) => ipcRenderer.invoke('aiMemory:add', req),
+  update: (req) => ipcRenderer.invoke('aiMemory:update', req),
+  setEnabled: (req) => ipcRenderer.invoke('aiMemory:setEnabled', req),
+  remove: (req) => ipcRenderer.invoke('aiMemory:remove', req),
+  removeBroken: (id) => ipcRenderer.invoke('aiMemory:removeBroken', { id }), // 読めない決まりのファイルを削除する。読める決まりは削除しない
+  // 会話の「学習した内容」の［取消］。自動で登録した決まりか語の置き換えの id を渡す
+  undo: (id) => ipcRenderer.invoke('aiMemory:undo', { id }),
+  // 矛盾する決まりの、残す方を選ぶ { id: 新しい方, otherId: 古い方, keep: 'new' | 'old' | 'both' }。残さない方は無効にする
+  resolve: (req) => ipcRenderer.invoke('aiMemory:resolve', req),
+  // 語の置き換えの辞書（画面設計ごと）。words は { ok, words: [{ id, from, to, origin, createdAt, author }], limits: { words, wordChars } }
+  words: (designId) => ipcRenderer.invoke('aiMemory:words', { designId }),
+  addWord: (req) => ipcRenderer.invoke('aiMemory:addWord', req), // { designId, from, to }
+  removeWord: (id) => ipcRenderer.invoke('aiMemory:removeWord', { id }),
+  // 内容が変わった時の通知 { kind: 'rules' | 'words' } を受け取る（AI が登録した時など）
+  onChanged: (cb) => {
+    ipcRenderer.removeAllListeners('aiMemory:changed');
+    ipcRenderer.on('aiMemory:changed', (_e, info) => cb(info));
+  },
 });
 
 // AI サイドバー（編集の画面の「AI に指示する」欄。v2.0.0 #v2-6。ai-sidebar-main.js）。使う人の Claude Code を起動して指示を渡す。
@@ -83,11 +110,12 @@ contextBridge.exposeInMainWorld('aiAPI', {
 contextBridge.exposeInMainWorld('aiSidebarAPI', {
   // Claude Code があるか。戻り値は { found: true, version } か { found: false }。refresh: true で探し直す
   status: (req) => ipcRenderer.invoke('aiSidebar:status', { refresh: !!(req && req.refresh) }),
-  // 指示を送る。req は { runId, text, design: { id, name }, screen: { id, name } | null, sessionId }。戻り値は { ok } か { ok: false, error }
+  // 指示を送る。req は { runId, text, design: { id, name }, screen: { id, name } | null, parts: [{ id, name }]（選んだアイテム。省ける）,
+  // mode: 'auto' | 'ask'（「質問だけ」は 'ask'。省くと 'auto'）, sessionId }。戻り値は { ok } か { ok: false, error }
   send: (req) => ipcRenderer.invoke('aiSidebar:send', req),
   // 動いている Claude Code を止める
   stop: (runId) => ipcRenderer.invoke('aiSidebar:stop', { runId }),
-  // 進み具合と終わりの知らせ { runId, type: 'progress'|'done'|'stopped'|'error', … } を受け取る
+  // 会話の番号・進み具合・終了時の通知 { runId, type: 'session'|'progress'|'done'|'stopped'|'error', … } を受け取る（形は ai-sidebar-main.js の冒頭）
   onEvent: (cb) => {
     ipcRenderer.removeAllListeners('aiSidebar:event');
     ipcRenderer.on('aiSidebar:event', (_e, ev) => cb(ev));

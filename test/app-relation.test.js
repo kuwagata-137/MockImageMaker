@@ -83,7 +83,9 @@ test('最初の画面: システムの見出し名を押すと、システムの
   assert.equal(api.ui.systemId, REL);
   assert.equal(api.ui.sysPanel, 'swimlane', '最初はアプリ相関図');
   assert.equal($('#sys-title').textContent, 'kintone（システム）');
-  assert.equal(list(), '✎概要名前と説明⇶アプリ相関図工程なし▶操作確認ホーム画面から◷履歴まだありませんアプリ3つ出張申請アプリ画面設計1つ承認アプリ画面設計1つ出張台帳アプリ画面設計1つ＋アプリを追加する');
+  assert.deepEqual($$('#sys-rail button').map((b) => [b.querySelector('span').textContent, b.title.split('\n')[0]]),
+    [['概要', '概要　名前と説明'], ['アプリ相関図', 'アプリ相関図　工程なし'], ['操作確認', '操作確認　ホーム画面から'], ['履歴', '履歴　まだありません']]);
+  assert.equal(list(), 'アプリ3つ出張申請アプリ画面設計1つ承認アプリ画面設計1つ出張台帳アプリ画面設計1つ＋アプリを追加する');
   assert.equal($('#sys-view h3').textContent, 'アプリ相関図（kintone）');
   assert.equal($('#toolbar [data-action="export"]'), null, 'システムの画面には出力のボタンがない');
   // アプリの行を押すと、そのアプリの画面を開く
@@ -106,7 +108,7 @@ test('システムの画面の入口: 概要（名前は変更できない・説
   assert.equal(api.ui.sysPanel, 'swimlane');
   api.openSystemPanel('history');
   assert.match($('#sys-view').textContent, /まだ履歴はありません/);
-  assert.deepEqual($$('#sys-list .sys-entry').map((b) => b.dataset.panel), ['overview', 'swimlane', 'walk', 'history']); // 操作確認は v2.1.0
+  assert.deepEqual($$('#sys-rail button').map((b) => b.dataset.panel), ['overview', 'swimlane', 'walk', 'history']); // 操作確認は v2.1.0
 });
 
 // ── レーンとアプリ ──
@@ -170,7 +172,8 @@ test('工程を追加する・接続する操作は、アプリのスイムレ�
   assert.deepEqual(rel().swimlane.edges.map((x) => [x.from, x.to, x.label]), [[w1, w2, '申請番号']]);
   assert.equal($$('#sys-swim .mnode.sw').length, 2);
   assert.match($('#sys-swim').textContent, /申請番号/);
-  assert.equal($('#sys-list .sys-entry[data-panel="swimlane"] small').textContent, '工程 2 つ');
+  assert.match($('#sys-rail button[data-panel="swimlane"]').title, /^アプリ相関図　工程 2 つ\n/);
+  assert.equal($('#sys-view .view-count').textContent, '工程 2 つ', '見出しの横にも書く');
   api.runCommand('undo');
   assert.equal(rel().swimlane.edges.length, 0, '矢印の追加を戻す');
   api.runCommand('redo');
@@ -424,6 +427,6 @@ test('システムの画面の「＋ アプリを追加する」: 新しいア�
   click($('.modal [data-dlg="ok"]'));
   await waitFor(() => lanes().includes('精算アプリ'), { label: 'レーン' });
   assert.equal(api.ui.view, 'system');
-  assert.equal($('#toast').textContent, '「精算アプリ」を作りました。アプリ相関図に、このアプリのレーンを追加しました。左の一覧のアプリの行を押すと、アプリの画面で画面設計を追加できます。');
+  assert.equal($('#toast').textContent, '「精算アプリ」を作りました。アプリ相関図に、このアプリのレーンを追加しました。下の一覧のアプリの名前を押すと、アプリの画面で画面設計を追加できます。');
   assert.doesNotMatch($('#toast').textContent, /＋ 画面設計を追加する/);
 });

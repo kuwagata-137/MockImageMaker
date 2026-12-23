@@ -117,8 +117,9 @@ async function boot(t, { state = sampleState(), materials = fakeMaterialsAPI(), 
   return {
     app, api, $, $$, materials, calls: materials ? materials.calls : null,
     sys: (id = 'y-trip') => plain(api.store.state.systems.find((y) => y.id === id) || null),
-    entries: () => $$('#sys-list .db-entry').map((b) => [b.querySelector('.ic').textContent, b.querySelector('b').textContent, b.querySelector('small').textContent]),
-    entry: (p) => $(`#sys-list .db-entry[data-panel="${p}"]`),
+    // 左のアイコンの列の入口 [アイコンの数, 名前, 吹き出しの件数の文]（v2.2.0 で左の一覧から移した）
+    entries: () => $$('#sys-rail button').map((b) => [b.querySelectorAll('svg').length, b.querySelector('span').textContent, b.title.split('\n')[0].split('　')[1]]),
+    entry: (p) => $(`#sys-rail button[data-panel="${p}"]`),
     // 表の行（名前・札・種類・大きさ・入れた日・メモ・操作のボタン〔押せないものは（×）〕）
     rows: () => $$('#sys-view .mat-tbl tbody tr').map((tr) => ({
       name: tr.querySelector('.mat-name b').textContent,
@@ -140,7 +141,7 @@ test('入口: 窓口がないとき（ブラウザ・単体で開いた HTML）�
   const { api, $, entries } = await boot(t, { materials: null });
   assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '設計ノート', '履歴']);
   assert.equal(api.ui.sysPanel, 'swimlane', '開くときに資料を選んでも、スイムレーン図');
-  assert.equal($('#sys-list [data-panel="materials"]'), null);
+  assert.equal($('#sys-rail [data-panel="materials"]'), null);
   api.openSystemPanel('roles');
   api.openSystemPanel('materials');
   assert.equal(api.ui.sysPanel, 'swimlane', '入口の切り替えで資料を選んでも、スイムレーン図');
@@ -151,14 +152,14 @@ test('入口: 窓口がないとき（ブラウザ・単体で開いた HTML）�
   assert.deepEqual(plain(api.SYS_PANELS), ['overview', 'roles', 'swimlane', 'appflow', 'appmap', 'materials', 'notes', 'history']);
 });
 
-test('入口: 窓口があれば 6 つ（概要・役割・スイムレーン図・資料・設計ノート・履歴）。資料の札は 📎・「資料」・「ファイル N つ」か「まだありません」', async (t) => {
+test('入口: 窓口があれば 6 つ（概要・役割・スイムレーン図・資料・設計ノート・履歴）。資料の入口はアイコン・「資料」と、吹き出しに「ファイル N つ」か「まだありません」', async (t) => {
   const { api, entries, entry } = await boot(t);
   assert.deepEqual(entries().map((e) => e[1]), ['概要', '役割', 'スイムレーン図', '画面遷移図', '関連図', '資料', '設計ノート', '履歴']);
-  assert.deepEqual(entries()[5], ['📎', '資料', 'ファイル 5 つ']); // 画面遷移図・関連図（v2.0.0 #v2-3）の後
+  assert.deepEqual(entries()[5], [1, '資料', 'ファイル 5 つ']); // 画面遷移図・関連図（v2.0.0 #v2-3）の後
   assert.equal(entry('materials').classList.contains('active'), true);
   assert.equal(api.ui.sysPanel, 'materials');
   api.openSystem('y-eq', { panel: 'materials' });
-  assert.deepEqual(entries()[5], ['📎', '資料', 'まだありません']);
+  assert.deepEqual(entries()[5], [1, '資料', 'まだありません']);
   click(entry('roles'));
   click(entry('materials'));
   assert.equal(api.ui.sysPanel, 'materials');
@@ -331,9 +332,9 @@ test('落とす: 最初の画面の HTML の取り込みは今までどおり（
   const id = api.actions.createDesign('備品の貸し出し', 'kintone');
   const html = api.buildStandaloneHtml(S().designs.find((x) => x.id === id), S());
   api.actions.deleteDesignForever(id);
-  const dt = fileEvent(app, $('.home-head'), 'dragover');
+  const dt = fileEvent(app, $('.ui-top'), 'dragover');
   assert.equal(dt.dropEffect, 'copy');
-  fileEvent(app, $('.home-head'), 'drop', [{ name: 'a.html', size: html.length, text: async () => html }]);
+  fileEvent(app, $('.ui-top'), 'drop', [{ name: 'a.html', size: html.length, text: async () => html }]);
   await waitFor(() => S().designs.some((x) => x.id === id), { label: '取り込み' });
   assert.deepEqual(calls.addDropped, []);
 });

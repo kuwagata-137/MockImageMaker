@@ -65,12 +65,12 @@ const backBtn = (app) => $(app, '#walk-root [data-walk="back"]');
 const pressPart = (app, id) => click($(app, `#wk-stage .part[data-part-id="${id}"]`));
 const message = (app) => ($(app, '#wk-msg').hidden ? '' : $(app, '#wk-msg').textContent);
 
-test('ツールバー: 「表示」の組に［▶ 操作確認］。画面を開いている時だけ押せる。アプリのメニューの「表示」に「移動先を表示する」と「操作確認」', async (t) => {
+test('ツールバー: 右の端に［操作確認］。画面を開いている時だけ押せる。アプリのメニューの「表示」に「移動先を表示する」と「操作確認」', async (t) => {
   const { app, api, A } = await boot(t);
   api.openDesign(A);
   const btn = $(app, '#tb-walk');
-  assert.equal(btn.closest('.rgroup').querySelector('.glabel').textContent, '表示');
-  assert.equal(btn.textContent.replace(/\s+/g, ''), '▶操作確認');
+  assert.equal($(app, '#toolbar').lastElementChild.lastElementChild, btn, 'ツールバーの右の端');
+  assert.equal(btn.textContent, '操作確認');
   assert.equal(btn.dataset.action, 'walkthrough');
   assert.equal(btn.disabled, false);
   api.openItemsPanel();

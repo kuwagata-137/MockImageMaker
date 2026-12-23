@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { dialogOk, stateOf, report } = require('./check-electron-through-ui');
+const { dialogOk, homeAddMenu, stateOf, report } = require('./check-electron-through-ui');
 const { pdfPageTexts } = require('./check-export-doc');
 const { planFromHtml } = require('../bdm-swimlane');
 
@@ -98,8 +98,7 @@ async function importEdited(page, html, importFile, design) {
   await page.click('#tb-home'); // 編集の画面の「←システムへ」→ システムの画面の「←一覧へ」
   await page.waitForSelector('#sys-view', { visible: true });
   await page.click('#toolbar [data-action="home"]');
-  await page.waitForSelector('[data-action="import-html"]', { visible: true });
-  await page.click('[data-action="import-html"]');
+  await homeAddMenu(page, 'import-html');
   await page.waitForSelector('.modal .imp-cmp', { timeout: 15000 });
   await dialogOk(page);
   await page.waitForFunction(() => /置き換えました/.test(document.querySelector('#toast').textContent), { timeout: 15000 });

@@ -3,6 +3,8 @@
 // 使い方（リポジトリのルートで）:
 //   node manual/作成ツール/capture.js            … 全部の章を撮る（manual/images/ へ出す）
 //   node manual/作成ツール/capture.js home edit  … 章を絞って撮る（_manifest.json は今あるものに足す）
+//   Chrome のプロファイルは、起動のたびに別の一時フォルダを使う。場所を決める時は、環境変数 MIM_CHROME_PROFILE にフォルダを書く（章を分けて同時に動かす時は、別々のフォルダにする）
+//   画像を確かめるだけの時は、環境変数 MIM_MANUAL_OUT に別のフォルダを書くと、画像と _manifest.json をそこへ出す（manual/images は変えない）
 //   その後 node manual/作成ツール/build.js で、アプリの中の使い方（manual/manual.html）と Word の別冊を作る
 //
 // ブラウザ: puppeteer（devDependencies）があればそれを、なければ playwright の Chromium を使う
@@ -22,7 +24,7 @@ const { pathToFileURL } = require('url');
 const ROOT = path.resolve(__dirname, '..', '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const HTML_NAME = PKG.build.files.find((f) => /^mock_v.*\.html$/.test(f));
-const OUT = path.join(ROOT, 'manual', 'images');
+const OUT = process.env.MIM_MANUAL_OUT ? path.resolve(process.env.MIM_MANUAL_OUT) : path.join(ROOT, 'manual', 'images');
 const MANIFEST = path.join(OUT, '_manifest.json');
 // 窓の大きさ。アプリを初めて開いたときの窓（1280 × 800）に合わせる。画像は 2 倍の細かさで撮る
 const VW = 1280, VH = 800, DSF = 2;
@@ -57,6 +59,7 @@ async function launch() {
   if (pp) {
     const opts = { headless: true, args: ['--no-sandbox'] };
     if (process.env.MIM_CHROME_PATH) opts.executablePath = process.env.MIM_CHROME_PATH;
+    if (process.env.MIM_CHROME_PROFILE) opts.userDataDir = path.resolve(process.env.MIM_CHROME_PROFILE);
     const browser = await pp.launch(opts);
     return {
       browser, kind: 'puppeteer',
@@ -222,7 +225,7 @@ function pageHelpers() {
 //  撮影の共通の処理
 // ============================================================
 let B, page;
-const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
+const manifest = {}; // この起動で撮った画像の記録（終わりに _manifest.json へ足す）
 const ev = (fn, arg) => B.eval(fn, arg);
 const pt = (p) => ev((q) => window.__mnl.pt(q), p);
 
@@ -245,20 +248,22 @@ function seedPage(o) {
   window.aiAPI = {
     onRequest: () => {}, onStatus: (fn) => { window.__aiStatus = fn; }, ready: () => {},
     connectInfo: async () => o.connectInfo, copyText: async () => true,
-    // 説明文ルールの追加ルール（8.7）
-    writingRules: async () => ['金額は税込で書く', 'ボタン名は［ ］で囲む'],
-    saveWritingRules: async (text) => ({ ok: true, rules: String(text).split('\n').map((x) => x.trim()).filter(Boolean) }),
   };
-  // AI サイドバーの窓口（8.8。v2.0.0 #v2-6）。o.aiSide があるときだけ置く（ほかの章の図は、AI サイドバーと［✦ AI に指示する］を写さない）。
+  // AI サイドバーの窓口（9.8）。デスクトップ版にはいつもあるので、どの章の図にも、右のパネルの［AI に指示する］が写る（v2.2.0）。
   // 本物の Claude Code は起動しない。送った指示は window.__aisReq に控え、main からの知らせ（進み具合・返事）は window.__aisEmit で送る
-  if (o.aiSide) {
-    window.aiSidebarAPI = {
-      status: async () => ({ found: true, version: '2.1.263' }),
-      send: async (req) => { window.__aisReq = req; return { ok: true }; },
-      stop: async () => ({ ok: true }),
-      onEvent: (cb) => { window.__aisEmit = cb; },
-    };
-  }
+  window.aiSidebarAPI = {
+    status: async () => ({ found: true, version: '2.1.263' }),
+    send: async (req) => { window.__aisReq = req; return { ok: true }; },
+    stop: async () => ({ ok: true }),
+    onEvent: (cb) => { window.__aisEmit = cb; },
+  };
+  // AI メモリの窓口（9.7。v2.2.0）。決まり（o.memory.rules）と語の置き換え（o.memory.words）を返すだけで、保存はしない
+  const done = async () => ({ ok: true });
+  window.aiMemoryAPI = {
+    list: async () => ({ ok: true, rules: o.memory.rules, conflicts: [], broken: 0, brokenFiles: [], brokenWritingFile: null, notice: '', limits: { rules: 100, ruleChars: 200 }, scopes: o.memory.scopes }),
+    words: async () => ({ ok: true, words: o.memory.words, limits: { words: 300, wordChars: 60 }, notice: '', broken: 0, brokenFiles: [] }),
+    onChanged() {}, add: done, update: done, setEnabled: done, remove: done, removeBroken: done, undo: done, resolve: done, addWord: done, removeWord: done,
+  };
   // 資料の窓口（資料の入口を出すため。ファイルは読まない）
   const canceled = async () => ({ ok: false, canceled: true });
   window.materialsAPI = {
@@ -283,6 +288,9 @@ function seedPage(o) {
   }
 }
 
+// AI メモリの適用範囲（ai-memory-model.js の SCOPES と同じ並び）
+const MEMORY_SCOPES = [{ id: 'common', label: '共通' }, { id: 'screen', label: '画面' }, { id: 'item', label: 'データベースの項目' }, { id: 'diagram', label: '図' }, { id: 'text', label: '説明文' }];
+
 // 新しいページでアプリを開き直す（章ごとに開き直し、前の章の操作と、前に置いた読み込み前の処理が残らないようにする）
 async function open(opts = {}) {
   if (page) await page.close();
@@ -295,7 +303,7 @@ async function open(opts = {}) {
   const { connectInfo } = require(path.join(ROOT, 'automation-connect.js'));
   const where = 'C:\\Users\\user\\AppData\\Local\\Programs\\MockImageMaker';
   const info = connectInfo({ packaged: true, execPath: where + '\\MockImageMaker.exe', resourcesPath: where + '\\resources', root: ROOT });
-  await B.initScript(seedPage, { schemaVersion, desk: opts.desk !== false, connectInfo: info, aiSide: !!opts.aiSide, bizPlans: opts.bizPlans || null });
+  await B.initScript(seedPage, { schemaVersion, desk: opts.desk !== false, connectInfo: info, memory: { scopes: MEMORY_SCOPES, rules: [], words: [], ...opts.memory }, bizPlans: opts.bizPlans || null });
   await page.goto(pathToFileURL(path.join(ROOT, HTML_NAME)).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__test__ && window.__test__.ready);
   await ev(pageHelpers);
@@ -546,12 +554,19 @@ async function scrollCanvasTo(sel, gap = 16) {
   }, [sel, gap]);
   await sleep(150);
 }
+// 左のアイコンの列のボタン（編集の画面は #ed-rail、アプリ・システム・業務フロー図の画面は #sys-rail）
+const edRail = (action) => `#ed-rail [data-action="${action}"]`;
+const sysRail = (panel) => `#sys-rail button[data-panel="${panel}"]`;
+// ツールバーのメニュー（［編集 ▾］など）を開く。開いたメニューは FOLD_POP
+const FOLD_POP = '.rgroup.open > .fold-pop';
+const openFold = async (key) => { await click(`#toolbar .fold-btn[data-fold="${key}"]`); await sleep(200); };
 // 要素を、それを含む欄（中で送れる箱）の中だけで送り、上から gap の所に出す（ページ全体は送らない）
 async function scrollInBox(sel, text, gap = 4) {
   await T(([q, tx, g]) => {
-    let els = [...document.querySelectorAll(q)];
-    if (tx) els = els.filter((x) => x.textContent.includes(tx));
-    const el = els[0];
+    const find = () => [...document.querySelectorAll(q)].filter((x) => !tx || x.textContent.includes(tx))[0];
+    const fold = find().closest('details[data-fold-key]:not([open])'); // 閉じている設定の区分（v2.2.0）は、開いてから撮る
+    if (fold) fold.querySelector('summary').click();
+    const el = find();
     let c = el.parentElement;
     while (c && !(c.scrollHeight > c.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(c).overflowY))) c = c.parentElement;
     if (c) c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - g;
@@ -568,21 +583,18 @@ async function scrollCanvasToAll(sels, gap = 16) {
   }, [sels, gap]);
   await sleep(150);
 }
-// 窓を高くして撮る（右の欄が窓の高さで切れないように）。撮ったら元の高さに戻す
-// （右の欄の上の部品の箱は、設定の欄に 340 ドットだけを残して伸びるので、撮る間だけ隠す）
+// 窓を高くして撮る（右のパネルが窓の高さで切れないように）。撮ったら元の高さに戻す
 async function shotTall(name, opts, h = 1500) {
   await B.setSize(VW, h);
-  await T(() => { const b = document.querySelector('#side-box'); if (b) b.style.display = 'none'; });
   await sleep(250);
   await shot(name, opts);
-  await T(() => { const b = document.querySelector('#side-box'); if (b) b.style.display = ''; });
   await B.setSize(VW, VH);
   await sleep(200);
 }
 // マウスを窓の右下の端へ置き、フォーカスを外す（カードの「…」やボタンの色が、マウスを置いた形で写らないように）
 const rest = async () => { await page.mouse.move(VW - 2, VH - 2); await T(() => { if (document.activeElement) document.activeElement.blur(); }); await sleep(100); };
-// 左の画面の一覧と、ページ全体を上へ戻す
-const listTop = () => T(() => { const l = document.querySelector('#screen-list'); if (l) l.scrollTop = 0; document.documentElement.scrollTop = 0; });
+// ページ全体を上へ戻す
+const pageTop = () => T(() => { document.documentElement.scrollTop = 0; });
 const run = (cmd) => T((c) => window.__test__.runCommand(c), cmd);
 // 窓（showDialog）を開く。窓が閉じるまで待たない
 const openDlg = async (fnName, arg) => { await T(([f, a]) => { window.__test__[f](a); }, [fnName, arg]); await sleep(300); };
@@ -600,10 +612,17 @@ async function dropAiRows() {
   });
   await sleep(150);
 }
+// 撮影のために一時フォルダへ書く HTML。同時に動かしても重ならないように、名前にプロセスの番号を入れ、終わりに削除する
+const tempHtmls = new Set();
+function tempHtml(name) {
+  const file = path.join(os.tmpdir(), `mim-manual-${name}-${process.pid}.html`);
+  tempHtmls.add(file);
+  return file;
+}
 // 単体で開いて編集できる HTML を、デスクトップ版の窓口を置かない新しいページで開く（ベンダーがブラウザで開いた形）
 async function openStandalone(design) {
   const html = await T((n) => { const t = window.__test__; const d = t.store.state.designs.find((x) => x.name === n); return t.buildStandaloneHtml(d, t.store.state); }, design);
-  const file = path.join(os.tmpdir(), 'mim-manual-standalone.html');
+  const file = tempHtml('standalone');
   fs.writeFileSync(file, html);
   await page.close();
   page = await B.newPage();
@@ -616,7 +635,7 @@ async function openStandalone(design) {
 
 // 印刷用の文書（PDF の中身）のページを、別のページで開いて撮る。pages は撮るページの番号（0 から。負の数は後ろから）と名前の組
 async function shootDocPages(html, list) {
-  const file = path.join(os.tmpdir(), 'mim-manual-doc.html');
+  const file = tempHtml('doc');
   fs.writeFileSync(file, html);
   const ctx = page.context ? page.context() : null;
   const p2 = ctx ? await ctx.newPage() : await B.browser.newPage();
@@ -664,28 +683,28 @@ async function appDiagrams(yid) {
   await T((id) => window.__test__.openSystem(id, { panel: 'overview' }), yid);
   await sleep(300);
   // アプリ画面遷移図（最初の縦向き）。入口を押すと、図の幅に合わせた倍率（50% より小さくしない）で開くので、図全体が写るように「全体を表示」を押す
-  await click('#sys-list .db-entry[data-panel="appflow"]');
+  await click(sysRail('appflow'));
   await sleep(500);
   await run('zoomFit');
   await sleep(300);
   await rest();
   const [apply, travel] = [await designId('出張申請'), await designId('旅費精算')];
   await shot('sys_appflow', { anno: [
-    { box: '#sys-list .db-entry[data-panel="appflow"]', n: 1, pad: 2, at: 'tr', bdx: -10 },
+    { box: sysRail('appflow'), n: 1, pad: 0, at: 'tr' },
     { box: `#sys-map .af-frame[data-design="${apply}"]`, n: 2, pad: 2, at: 'bl' }, // 左上に置くと枠の見出しの字に、左の辺の真ん中に置くと新規申請のボックスに重なる
     // 線は枠で囲むと、枠が線の文字と承認・精算の入力の字に重なるので、番号だけを線の下の区間の真ん中に置く
     { badge: 3, at: { sel: `#sys-map .mw-line[data-wire^="s:${apply}/"][data-wire*="|s:${travel}/"]`, at: 'b' } },
     { box: '#sys-map .mnode.ext', n: 4, pad: 3, at: 'tr' },
-    { box: '#sys-view .map-head .mz-group', n: 5, pad: 2 },
-    { box: '#toolbar .rgroup:has(#sys-mode-select)', n: 6, pad: -2, at: 'tr', bdx: -12, bdy: 12 },
-    { box: '#toolbar .rgroup:has(#sys-zoom-fit)', n: 7, pad: -2, at: 'r', bdx: 14 }, // 右上に置くと「全体を表示」の字に重なる
+    { box: { sel: '#sys-view .mz-group button', text: '向き' }, n: 5, pad: 2 },
+    { box: ['#sys-mode-select', '#sys-mode-hand'], n: 6, pad: 1, at: 'b', bdy: 8 },
+    { box: ['#toolbar [data-action="zoom-out"]', '#sys-zoom-fit'], n: 7, pad: 1, at: 'b', bdy: 8 },
   ] });
   // アプリ関連図
-  await click('#sys-list .db-entry[data-panel="appmap"]');
+  await click(sysRail('appmap'));
   await sleep(500);
   await rest();
   await shot('sys_appmap', { anno: [
-    { box: '#sys-list .db-entry[data-panel="appmap"]', n: 1, pad: 2, at: 'tr', bdx: -10 },
+    { box: sysRail('appmap'), n: 1, pad: 0, at: 'tr' },
     { box: { sel: '#sys-map .mnode', text: 'このアプリに入っていない画面設計' }, n: 2, pad: 3, at: 'tr' },
   ] });
 }
@@ -741,7 +760,7 @@ function bizPlans() {
   return { 'm-1.html': bdmPlan(v1), 'm-2.html': bdmPlan(v2) };
 }
 // 業務フロー図の見本: 見本（sampleAll）に、Salesforce のアプリ「経費管理」（画面設計「支払」）を追加し、
-// 最初の画面の「＋ MPD から業務フロー図を追加する」で業務フロー図を作り、工程のリンク先を AI のツールで付ける（人が右のパネルで選ぶのと同じ中身）。
+// 最初の画面の［追加・取り込み ▾］の「MPD から業務フロー図を追加する」で業務フロー図を作り、工程のリンク先を AI のツールで付ける（人が右のパネルで選ぶのと同じ中身）。
 // kintone の出張管理と Salesforce の経費管理にまたがる業務の流れにする。ほかの章の画像を変えないよう、見本ではなく、この場面だけで足す
 async function bizSample() {
   await sampleAll({ notes: false, materials: false });
@@ -753,7 +772,8 @@ async function bizSample() {
   ] } });
   await clearAiMarks();
   await T(() => { window.__mpdQueue.push('出張の申請から精算まで.html'); });
-  await click('.sys-list [data-action="add-biz"]');
+  await click('[data-action="home-add-menu"]');
+  await click('.home-add-pop [data-action="add-biz"]');
   await page.waitForFunction(() => window.__test__.ui.view === 'system');
   const flow = await T(() => window.__test__.ui.systemId);
   await call('set_business_flow', { flow, links: [
@@ -791,25 +811,33 @@ const CHAPTERS = {
     await sampleAll();
     await clearAiMarks();
     await rest();
+    // 番号は、上の帯のボタンの字と、行の数の字に重ならない所に置く
     await shot('home_overview', { anno: [
-      { box: '.home-head h1', n: 1 },
-      { box: '.home-tools', n: 2 },
-      { box: '.sys-list', n: 3 },
-      { box: '.sys-block .sys-head', n: 4 },
-      { box: { sel: '.sys-block .card', i: 0 }, n: 5 },
+      { box: '#save-state', n: 1, pad: 3, at: 'r', bdx: 12 },
+      { box: '.brandbar label.search', n: 2, pad: 1, at: 'b', bdy: 8 },
+      { box: '.home-seg', n: 3, pad: 1, at: 'b', bdy: 8 },
+      { box: '[data-action="home-add-menu"]', n: 4, pad: 1, at: 'b', bdy: 8 },
+      { box: '.brandbar [data-action="new"]', n: 5, pad: 1, at: 'b', bdy: 8 },
+      { box: ['.sys-list', '#app .ui-search:not(.brandbar *)'], n: 6, pad: -4, at: 'br', bdx: -20, bdy: -60 },
+      { box: '.sys-block .sys-head', n: 7, at: 'tl' },
+      { box: { sel: '.sys-block .card', i: 0 }, n: 8, at: 'b' },
+      { box: '#home-trash', n: 9, pad: 0, at: 'r', bdx: -20 },
     ] });
-    // 2.2 左の一覧: システムの見出し・システムの名前（押すとシステムの画面。v2.0.0 #v2-4）・アプリの行・（アプリ未登録）の行・一覧の下の 2 つのボタンと、
-    // ［＋ MPD から業務フロー図を追加する］（v2.0.0 #v2-5。業務フロー図の段は、業務フロー図がないので出ない。段は第 8 章の bf_home で撮る）。
-    // 番号は行の右の外に置く（行の数の字に重ねない）。システムの名前の番号は、名前の右（「アプリ 1 件」の字との間の空き）に置く
-    await shot('home_list', { clip: '.sys-list', pad: 8, anno: [
-      { box: { sel: '.sys-list .sys-sec', i: 0 }, n: 1, pad: 0, at: 'r', bdx: 18 },
-      { box: { sel: '.sys-list .sys-sec button.nm', i: 0 }, n: 2, pad: 2, at: 'r', bdx: 14 },
-      { box: { sel: '.sys-list .sys-item:not(.lone)', i: 0 }, n: 3, pad: 0, at: 'r', bdx: 18 },
-      { box: { sel: '.sys-list .sys-item.lone', i: 0 }, n: 4, pad: 0, at: 'r', bdx: 18 },
-      // 5 と 6 のボタンは隙間なく並ぶので、枠が重ならないよう内側に寄せる
-      { box: ['.sys-list [data-action="new-target"]', '.sys-list [data-action="new-system"]'], n: 5, pad: -2, at: 'r', bdx: 18 },
-      { box: '.sys-list [data-action="add-biz"]', n: 6, pad: -2, at: 'r', bdx: 18 },
+    // 2.2 左の一覧: 全体検索・システムの見出し・システムの名前（押すとシステムの画面）・アプリの行・（アプリ未登録）の行。
+    // 業務フロー図の段は、業務フロー図がないので出ない（段は第 8 章の bf_home で撮る）。番号は行の右の外に置く（行の数の字に重ねない）
+    await shot('home_list', { clip: ['#app .ui-search:not(.brandbar *)', { sel: '.sys-list .sys-item.lone', i: 1 }], pad: 14, anno: [
+      { box: '#app .ui-search:not(.brandbar *)', n: 1, pad: 1, at: 'r', bdx: 16 },
+      { box: { sel: '.sys-list .sys-sec', i: 0 }, n: 2, pad: 0, at: 'r', bdx: 16 },
+      { box: { sel: '.sys-list .sys-sec button.nm', i: 0 }, n: 3, pad: 2, at: 'r', bdx: 14 },
+      { box: { sel: '.sys-list .sys-item:not(.lone)', i: 0 }, n: 4, pad: 0, at: 'r', bdx: 16 },
+      { box: { sel: '.sys-list .sys-item.lone', i: 0 }, n: 5, pad: 0, at: 'r', bdx: 16 },
     ] });
+    // 2.1 ［追加・取り込み ▾］のメニュー
+    await click('[data-action="home-add-menu"]');
+    await T(() => { if (document.activeElement) document.activeElement.blur(); });
+    await shot('home_add', { clip: ['[data-action="home-add-menu"]', '.home-add-pop'], pad: 10 });
+    await page.keyboard.press('Escape');
+    await rest();
     await shot('home_card', { clip: { sel: '.sys-block .card', i: 0 }, anno: [{ box: { sel: '.sys-block .card .card-more', i: 0 }, n: 1, at: 'tr', pad: 2 }] });
     // カードの「…」のメニュー
     await click({ sel: '.sys-block .card .card-more', i: 0 });
@@ -842,18 +870,32 @@ const CHAPTERS = {
     // 関連図
     await T(() => { window.__test__.goHome(); window.scrollTo(0, 0); document.querySelectorAll('*').forEach((el) => { if (el.scrollTop) el.scrollTop = 0; }); });
     await sleep(150);
-    await click({ sel: '.home-tools .btn', text: '関連図' });
+    await click('[data-action="home-map"]');
     await sleep(400);
+    await rest();
     await shot('home_map');
+    await click('[data-action="home-cards"]');
+    // 2.8 全体検索（「申請」を検索したところ）
+    await run('globalSearch');
+    await sleep(300);
+    await page.keyboard.type('申請');
+    await sleep(200);
+    await shot('home_search', { clip: '.modal', pad: 12, anno: [
+      { box: '#gs-input', n: 1, pad: 4, at: 'tr', bdx: -16 },
+      { box: { sel: '#gs-list .gs-row', i: 0 }, n: 2, pad: 0, at: 'b' },
+      { box: { sel: '#gs-list .gs-kind', i: 1 }, n: 3, pad: 2, at: 'l', bdx: -12 },
+    ] });
+    await closeDlg();
   },
   // 2.2 新しい画面設計を作る
   async newdesign() {
     await open();
     await sampleAll({ notes: false, materials: false });
     await clearAiMarks();
-    await shot('new_step1', { clip: [{ sel: '.home-tools .btn', text: 'HTML を取り込む' }, { sel: '.home-tools .btn', text: '新しいシステム' }], pad: 14,
-      anno: [{ box: { sel: '.home-tools .btn', text: '新しい画面設計' }, n: 1, at: 'l', pad: 3 }] });
-    await click({ sel: '.home-tools .btn', text: '新しい画面設計' });
+    await rest();
+    await shot('new_step1', { clip: ['.home-seg', '.brandbar [data-action="new"]'], pad: 8,
+      anno: [{ box: '.brandbar [data-action="new"]', n: 1, at: 'b', pad: 2, bdy: 12 }] });
+    await click('.brandbar [data-action="new"]');
     await sleep(200);
     await page.keyboard.type('備品貸出');
     await shot('new_step2', { clip: '.modal', pad: 12, anno: [
@@ -871,65 +913,115 @@ const CHAPTERS = {
     await sampleAll({ notes: false, materials: false });
     await clearAiMarks();
     await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await scrollCanvasToAll(['#stage .screen', '#stage .callout'], 20);
     await shot('ed_overview', { anno: [
-      { box: '#toolbar', n: 1, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
-      { box: '#screen-list', n: 2, pad: -4, bdx: 16, bdy: 16 },
-      { box: '#stage .screen', n: 3 },
-      { box: '#stage .callout', n: 4 },
-      { box: '#side-box', n: 5, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
-      { box: '#side-settings', n: 6, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+      { box: '.brandbar', n: 1, pad: -3, at: 'l', bdx: 440 },
+      { box: '#toolbar', n: 2, pad: -3, at: 'l', bdx: 912 },
+      { box: '#ed-rail', n: 3, pad: -3, at: 'b', bdy: -30 },
+      { box: '#stage .screen', n: 4 },
+      { box: '#stage .callout', n: 5 },
+      { box: '#side-panel', n: 6, pad: -3, at: 'l' },
+      { box: ['#screen-list', '#tb-next'], n: 7, pad: 0, at: 't' },
+    ] });
+    // 3.1 上の帯
+    await shot('ed_topbar', { clip: '.brandbar', pad: 6, anno: [
+      { box: '#save-state', n: 1, pad: 3, at: 'r', bdx: 12 },
+      { box: '.brandbar [data-action="global-search"]', n: 2, pad: 1, at: 'l', bdx: -12 },
+      { box: '#ais-toggle', n: 3, pad: 1, at: 'l', bdx: -12 },
     ] });
     // 部品の設定の一覧表
     await setZoom(0.8);
     await scrollCanvasTo('#stage .ptable', 24);
     await shot('ed_ptable', { clip: '#stage .ptable', pad: 8 });
 
-    // 3.2 部品を置く: 部品の箱の「テキスト（1行）」を画面へドラッグする
-    await setZoom(0.5);
-    await scrollCanvasTo('#stage .screen', 16);
+    // 3.2 アイテムを置く: 左の［アイテム］でアイテム一覧を開き、「テキスト（1行）」を画面へドラッグする
+    await run('zoomFit');
+    await sleep(200);
+    await click(edRail('toggle-item-list'));
+    await sleep(250);
     await scrollInBox('#side-box .pal-group', '基本', 4);
     // 置く先: 右の列の「概算の金額」の行（空いている所）
     const travel = await partId('出張申請', '新規申請', '帰着日');
-    const target = { sel: `#stage .part[data-part-id="${travel}"]`, at: 'l', dx: 12, dy: 53 };
+    const target = { sel: `#stage .part[data-part-id="${travel}"]`, at: 'l', dx: 12, dy: 64 };
     await shot('ed_place1', { anno: [
-      { box: '.pal-btn[data-type="text1"]', n: 1, pad: 2 },
-      { arrow: [{ sel: '.pal-btn[data-type="text1"]', at: 'l' }, target] },
+      { box: edRail('toggle-item-list'), n: 1, pad: 0, at: 'tr' },
+      { box: '.pal-btn[data-type="text1"]', n: 2, pad: 2 },
+      { arrow: [{ sel: '.pal-btn[data-type="text1"]', at: 'r' }, target] },
       { cursor: target },
     ] });
     const [fx, fy] = await move('.pal-btn[data-type="text1"]');
     const [tx, ty] = await pt(target);
     await page.mouse.down();
-    await page.mouse.move(fx - 20, fy, { steps: 4 });
+    await page.mouse.move(fx + 20, fy, { steps: 4 });
     await page.mouse.move(tx, ty, { steps: 12 });
     await page.mouse.up();
     await sleep(300);
-    await shot('ed_place2', { anno: [{ box: '#stage .part.sel', n: 1 }, { box: '#side-settings', n: 2, pad: -4, at: 'tr', bdx: -16, bdy: 16 }] });
+    await rest();
+    await shot('ed_place2', { anno: [{ box: '#stage .part.sel', n: 1 }, { box: '#side-settings', n: 2, pad: -4, at: 'l' }] });
     await run('undo');
     await sleep(200);
+    // 3.2 アイテム検索（「日付」を入力したところ）。アイテム一覧が閉じていれば開く
+    if (await T(() => document.querySelector('#pal-panel').hidden)) await click(edRail('toggle-item-list'));
+    await click('#pal-search');
+    await page.keyboard.type('日付');
+    await sleep(200);
+    await shot('ed_itemsearch', { clip: ['#pal-panel label:has(#pal-search)', '#pal-pin', { sel: '#side-box .pal-btn', i: 0 }], pad: 14, anno: [
+      { box: '#pal-panel label:has(#pal-search)', n: 1, pad: 1, at: 'b' },
+      { box: '#pal-pin', n: 2, pad: 1, at: 'l', bdx: -12 },
+      { box: { sel: '#side-box .pal-btn', i: 0 }, n: 3, pad: 2, at: 'r', bdx: 12 },
+    ] });
+    await page.keyboard.press('Escape');
+    await click(edRail('toggle-item-list'));
+    await sleep(200);
 
-    // 3.3 選ぶ・動かす・揃える: 3 つを Ctrl を押しながら選び、「揃える」の組を出す
+    // 3.3 配置補助線: 「概算の金額」を、「帰着日」の左端とそろう位置までドラッグしたところ（放さずに撮る）
+    const [money0, back0] = [`#stage .part[data-part-id="${await partId('出張申請', '新規申請', '概算の金額')}"]`, `#stage .part[data-part-id="${travel}"]`];
+    const [mb, bb] = [await box(money0), await box(back0)];
+    const [gx, gy] = await move({ sel: money0, at: 'c' });
+    await page.mouse.down();
+    await page.mouse.move(gx + 40, gy + 6, { steps: 4 });
+    await page.mouse.move(gx + (bb.x - mb.x) + 2, gy + 22, { steps: 12 });
+    await sleep(150);
+    await shot('ed_guides', { clip: [back0, money0, { c: [bb.x - 40, bb.y - 20, bb.w + 220, bb.h + 130] }], pad: 24, anno: [
+      { badge: 1, at: { sel: money0, at: 'bl', dy: 30 } }, // 補助線の上（線と同じ赤い枠では囲まない）
+      { box: money0, n: 2, pad: 6, at: 'r' },
+    ] });
+    await page.mouse.up();
+    await run('undo');
     await run('deselectPart');
+    await sleep(200);
+
+    // 3.3 右クリックメニュー
     const ids = [];
     for (const l of ['行き先', '出発日', '概算の金額']) ids.push(await partId('出張申請', '新規申請', l));
+    const [rx, ry] = await move({ sel: `#stage .part[data-part-id="${ids[0]}"]`, at: 'c' });
+    await page.mouse.click(rx, ry, { button: 'right' });
+    await sleep(200);
+    await shot('ed_context', { clip: [`#stage .part[data-part-id="${ids[0]}"]`, '#ctx-menu-root .ctx-menu'], pad: 14 });
+    await page.keyboard.press('Escape');
+    await run('deselectPart');
+
+    // 3.3 選ぶ・揃える: 3 つを Ctrl を押しながら選び、［配置 ▾］のメニューを開く
     await click({ sel: `#stage .part[data-part-id="${ids[0]}"]`, at: 'c' });
     await page.keyboard.down('Control');
     await click({ sel: `#stage .part[data-part-id="${ids[1]}"]`, at: 'c' });
     await click({ sel: `#stage .part[data-part-id="${ids[2]}"]`, at: 'c' });
     await page.keyboard.up('Control');
-    await click('.fold-btn[data-fold="align"]');
-    await sleep(200);
+    await openFold('align');
     await shot('ed_align', { anno: [
-      { box: '.fold-btn[data-fold="align"]', n: 1, pad: 2, at: 'l' },
-      { box: '.rgroup.open > .fold-pop', n: 2, pad: 2, at: 'bl' },
+      { box: '.fold-btn[data-fold="align"]', n: 1, pad: 1, at: 't' },
+      { box: FOLD_POP, n: 2, pad: 2, at: 'bl' },
     ] });
     await page.keyboard.press('Escape');
-    // 3.3 の「編集」の組（q122）: 組のボタンを押して、縦に 1 列に並んだ編集のボタンを出す（ツールバーの左から「項目」の組までを切り抜く）
-    await click('.fold-btn[data-fold="edit"]');
-    await sleep(200);
-    await shot('ed_edit', { clip: [{ sel: '#toolbar .rgroup', text: 'ファイル' }, '#toolbar .rgroup[data-fold="items"]', '.rgroup.open > .fold-pop'], pad: 8, anno: [
-      { box: '.fold-btn[data-fold="edit"]', n: 1, pad: 2, at: 'l' },
-      { box: '.rgroup.open > .fold-pop', n: 2, pad: 2, at: 'r' },
+    // 3.4 設定一括変更: 選んだ 3 つの右のパネル（必須の値が違うので「複数の値」と出る）
+    await shotTall('ed_bulk', { clip: '#side-settings [data-fold-key="multiSettings"]', pad: 4, anno: [
+      { box: { sel: '#side-settings [data-bulk-note]', i: 0 }, n: 1, pad: 2, at: 'r', bdx: -12 },
+    ] });
+    // 3.3 の［編集 ▾］のメニュー（ツールバーの左から［項目 ▾］までを切り抜く）
+    await openFold('edit');
+    await shot('ed_edit', { clip: ['#tb-home', '.fold-btn[data-fold="items"]', FOLD_POP], pad: 8, anno: [
+      { box: '.fold-btn[data-fold="edit"]', n: 1, pad: 1, at: 't' },
+      { box: FOLD_POP, n: 2, pad: 2, at: 'r' },
     ] });
     await page.keyboard.press('Escape');
     await T(() => { if (document.activeElement) document.activeElement.blur(); });
@@ -939,15 +1031,22 @@ const CHAPTERS = {
     await T((id) => window.__test__.selectPart(id), ids[0]);
     await sleep(200);
     await shotTall('ed_settings', { clip: '#side-settings > *', pad: 12 });
+    // 3.4 設定の折りたたみ: 閉じた区分と開いた区分の見出し
+    const fold = (key) => `#side-settings [data-fold-key^="${key}"]`; // 種類の欄の名前は「type:種類」
+    await shotTall('ed_fold', { clip: [fold('valueMove'), fold('type'), fold('kintone')], pad: 14, anno: [
+      { box: `${fold('type')} > summary`, n: 1, pad: 1, at: 'l', bdx: -14 },
+      { box: `${fold('kintone')} > summary`, n: 2, pad: 1, at: 'l', bdx: -14 },
+      { box: `${fold('kintone')} > summary .fv`, n: 3, pad: 2, at: 'b', bdy: 6 },
+    ] });
     await run('deselectPart');
 
     // 3.5 データベースの項目の一覧表
     await run('openItems');
     await sleep(300);
     await shot('ed_items', { anno: [
-      { box: { sel: '#screen-list .db-entry', i: 0 }, n: 1, pad: 2 },
-      { box: { sel: '#db-view button', text: '項目を追加する' }, n: 2, pad: 2, at: 'l' },
-      { box: { sel: '#db-view button', text: 'ほかの画面設計から項目を取り込む' }, n: 3, pad: 2, at: 'r' },
+      { box: edRail('open-items'), n: 1, pad: 0, at: 'tr' },
+      { box: { sel: '#db-view button', text: '項目を追加する' }, n: 2, pad: 2, at: 'l', bdx: -12 },
+      { box: { sel: '#db-view button', text: 'ほかの画面設計から項目を取り込む' }, n: 3, pad: 2, at: 'r', bdx: 12 },
     ] });
     // 3.6 ルックアップ: 項目の一覧表で「社員番号」を選んだときの右の欄
     await T(() => { const t = window.__test__; const d = t.currentDesign(); t.selectItem(d.items.find((i) => i.name === '社員番号').id); });
@@ -970,7 +1069,7 @@ const CHAPTERS = {
     await closeDlg();
 
     // 3.7 表: 一覧の画面のレコード一覧を選んだときの右の欄
-    await openDesignAt('出張申請', '一覧', { zoom: 0.5 });
+    await openDesignAt('出張申請', '一覧');
     await T(async () => {
       const t = window.__test__; const sc = t.currentScreen();
       t.selectPart(sc.parts.find((p) => p.type === 'table').id);
@@ -993,12 +1092,11 @@ const CHAPTERS = {
     await sampleAll({ notes: false, materials: false });
     await clearAiMarks();
     await call('update_design', { design: '出張申請', look: 'salesforce', bandTabs: ['ホーム', '出張申請', '旅費精算', 'レポート'] });
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('出張申請', '新規申請');
     await scrollInBox('#side-settings .field', '見た目', 8);
     await shot('look_panel', { anno: [
-      { box: { sel: '#side-settings .field', text: '見た目' }, n: 1, pad: 2 },
-      { box: { sel: '#side-settings .field', text: 'ヘッダーのタブ' }, n: 2, pad: 2 },
+      { box: { sel: '#side-settings .field', text: '見た目' }, n: 1, pad: 2, at: 'tr' },
+      { box: { sel: '#side-settings .field', text: 'ヘッダーのタブ' }, n: 2, pad: 2, at: 'tr' },
       { box: '#stage .screen-band', n: 3 },
     ] });
     await call('update_design', { design: '出張申請', look: 'kintone' });
@@ -1008,11 +1106,10 @@ const CHAPTERS = {
     // 表示の形: Salesforce の見た目の詳細の画面
     await call('update_design', { design: '出張申請', look: 'salesforce' });
     await call('edit_screen', { design: '出張申請', ops: [{ op: 'update', screen: '詳細', itemView: 'show' }] });
-    await openDesignAt('出張申請', '詳細', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('出張申請', '詳細');
     await scrollInBox('#side-settings .field', '項目の表示', 8);
     await shot('look_show', { anno: [
-      { box: { sel: '#side-settings .field', text: '項目の表示' }, n: 1, pad: 2 },
+      { box: { sel: '#side-settings .field', text: '項目の表示' }, n: 1, pad: 2, at: 'tr' },
       { box: '#stage .screen', n: 2 },
     ] });
   },
@@ -1036,16 +1133,15 @@ const CHAPTERS = {
     });
     await call('edit_parts', { design: '出張申請', screen: '承認', ops: [{ op: 'update', part: steps, current: '却下' }] });
     await clearAiMarks();
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('出張申請', '新規申請');
     const who = await partId('出張申請', '新規申請', '申請者');
     await T((id) => window.__test__.selectPart(id), who);
     await sleep(250);
     await scrollInBox('#side-settings .pf-sep', 'kintone のフィールド', 32);
     await shot('ed_kintone', { anno: [
       { box: `#stage .part[data-part-id="${who}"]`, n: 1, pad: 2 },
-      { box: { sel: '#side-settings .field', text: 'kintone の種類' }, n: 2, pad: 2 },
-      { box: { sel: '#side-settings .field', text: 'フィールドコード' }, n: 3, pad: 2 },
+      { box: { sel: '#side-settings .field', text: 'kintone の種類' }, n: 2, pad: 2, at: 'tr' },
+      { box: { sel: '#side-settings .field', text: 'フィールドコード' }, n: 3, pad: 2, at: 'tr' },
     ] });
     await run('deselectPart');
     await openDesignAt('出張申請', '承認', { zoom: 0.8 });
@@ -1068,8 +1164,7 @@ const CHAPTERS = {
       return { head: of('顧客の詳細', 'recordHead'), frame: of('顧客の詳細', 'frame'), act: of('顧客の詳細', 'activity'), tiles: of('顧客の詳細', 'table'), tree: of('契約書の一覧', 'tree') };
     });
     const part = (id) => `#stage .part[data-part-id="${id}"]`;
-    await openDesignAt('顧客管理', '顧客の詳細', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('顧客管理', '顧客の詳細');
     await shot('rec_page', { anno: [
       { box: part(ids.head), n: 1 },
       { box: part(ids.frame), n: 2 },
@@ -1114,8 +1209,7 @@ const CHAPTERS = {
         month: month.id, week: week.id, mail: parts('メール')[0].id };
     });
     const part = (id) => `#stage .part[data-part-id="${id}"]`;
-    await openDesignAt('営業管理', '商談のかんばん', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('営業管理', '商談のかんばん');
     await shot('dash_kanban', { anno: [
       { box: { sel: `${part(ids.kanban)} .pkb-h`, i: 0 }, n: 1 },
       { box: { sel: `${part(ids.kanban)} .pkb-card`, i: 0 }, n: 2, at: 'r' },
@@ -1124,8 +1218,7 @@ const CHAPTERS = {
     await sleep(250);
     await shotTall('dash_kanban_set', { clip: [{ sel: '#side-settings .field', text: '表示のしかた' }, { sel: '#side-settings .field', text: '列ごとに合計する項目' }], pad: 12 });
     await run('deselectPart');
-    await openDesignAt('営業管理', 'ホーム', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('営業管理', 'ホーム');
     await shot('dash_home', { anno: [
       { box: part(ids.metric), n: 1 },
       { box: part(ids.gauge), n: 2 },
@@ -1163,8 +1256,7 @@ const CHAPTERS = {
     });
     const part = (id) => `#stage .part[data-part-id="${id}"]`;
     // 小さなウィンドウ（承認申請。真ん中）と、右のパネルの「下に重ねる画面」
-    await openDesignAt('問い合わせ管理', '承認申請', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('問い合わせ管理', '承認申請');
     await scrollInBox('#side-settings .field', '下に重ねる画面', 8);
     await shot('win_page', { anno: [
       { box: '#stage .sc-under', n: 1 },
@@ -1175,8 +1267,7 @@ const CHAPTERS = {
       { box: { sel: '#side-settings .field', text: 'ウィンドウの位置真ん中' }, n: 5, pad: 2, at: 'tr' },
     ] });
     // お客さまポータルのトップと、右のパネルの「ヘッダーの形」
-    await openDesignAt('サポートサイト', 'ホーム', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('サポートサイト', 'ホーム');
     await shot('portal_page', { anno: [
       { box: '#stage .screen-band', n: 1 },
       { box: part(ids.hero), n: 2, at: 'tr' },
@@ -1186,62 +1277,64 @@ const CHAPTERS = {
     // 「見た目」の欄の説明にも「ヘッダーの形」が入るので、選択肢の文字まで続けて探す
     await shotTall('portal_set', { clip: [{ sel: '#side-settings .field', text: 'ヘッダーの形アプリ' }, { sel: '#side-settings .field', text: '右上のボタン' }], pad: 12 });
     // AI のチャットのウィンドウ（右下）
-    await openDesignAt('サポートサイト', 'AI のアシスタント', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
+    await openDesignAt('サポートサイト', 'AI のアシスタント');
     await shot('portal_chat', { clip: '#stage .screen', pad: 4 });
   },
   async screens() {
     await open();
     await sampleAll({ notes: false, materials: false });
     await clearAiMarks();
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
+    await openDesignAt('出張申請', '新規申請');
     // 画面を足す窓
-    await click('#screen-list .sl-add');
+    await click('.sl-add');
     await sleep(300);
     await shotTall('sc_add', { clip: '.modal', pad: 12 }, 1100); // ひな形が 9 つになり、窓の高さ 800 には入らなかった（第 14 段階）。第 15 段階で 11 個になり、小さな絵を縮めた。第 16 段階で 14 個になり、ウィンドウを広げて 5 つずつ並べた
     await closeDlg();
     // 画面の一覧の「…」のメニュー
     await move({ sel: '#screen-list .sl-item', i: 1 });
     await click({ sel: '#screen-list .sl-more', i: 1 });
+    await T(() => { if (document.activeElement) document.activeElement.blur(); });
     await sleep(200);
-    await shot('sc_menu', { clip: ['#screen-list', '.screen-menu'], pad: 4 });
+    await shot('sc_menu', { clip: [{ sel: '#screen-list .sl-item', i: 0 }, { sel: '#screen-list .sl-item', i: 2 }, '.screen-menu'], pad: 10 });
     await page.keyboard.press('Escape');
     await T(() => { if (document.activeElement) document.activeElement.blur(); });
     await page.mouse.move(VW - 4, VH - 4);
-    // 4.2 の「画面の移動」（v1.04 の q165）: ツールバーの「履歴」と「画面の移動」の組を切り抜く
-    await T(() => { document.querySelectorAll('*').forEach((el) => { if (el.scrollTop && !el.closest('#canvas-wrap, #screen-list, #side-panel')) el.scrollTop = 0; }); window.scrollTo(0, 0); });
-    await shot('sc_pager', { clip: [{ sel: '#toolbar .rgroup', text: '元に戻す' }, '#toolbar .rgroup[data-fold="edit"]'], pad: 14, anno: [
-      { box: '#tb-page', n: 1, pad: 2, at: 'bl', bdx: -14, bdy: 14 },
-      { box: '#tb-pager .pager-step', n: 2, pad: 2, at: 'r', bdx: 18 },
+    // 4.2 の下の横並びと、右端の画面の移動
+    await pageTop();
+    await shot('sc_pager', { clip: ['#screen-list', '#tb-next'], pad: 14, anno: [
+      { box: { sel: '#screen-list .sl-item', i: 1 }, n: 1, pad: 1, at: 't' },
+      { box: '.sl-add', n: 2, pad: 2, at: 't' },
+      { box: '#tb-page', n: 3, pad: 2, at: 't', bdy: -8 },
+      { box: '#tb-next', n: 4, pad: 0, at: 'b', bdy: 8 },
     ] });
     // ステータスの移り方
     await run('openProcess');
     await sleep(400);
-    await listTop();
+    await pageTop();
     await shot('sc_process', { anno: [
-      { box: { sel: '#screen-list .db-entry', text: 'ステータスの流れ' }, n: 1, pad: 2 },
+      { box: edRail('open-process'), n: 1, pad: 0, at: 'tr' },
       { box: '#db-view', n: 2, pad: -4, bdx: 16, bdy: 16 },
       { box: '#side-settings', n: 3, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
     ] });
     // 画面の移り方
     await run('openFlow');
     await sleep(400);
-    // つながっていない画面（承認）は、図の右に 1 列で並ぶ（v1.05・q189）。図全体が写るように「全体を表示」を押し、図の見出しと凡例が写るように真ん中の欄をいちばん上へ戻す
+    // つながっていない画面（承認）は、図の右に 1 列で並ぶ（v1.05・q189）。図全体が写るように［全体］を押し、図の見出しと凡例が写るように真ん中の欄をいちばん上へ戻す
     await run('zoomFit');
     await T(() => { const v = document.querySelector('#db-view'); if (v) v.scrollTop = 0; });
     await sleep(300);
-    await listTop();
-    await shot('sc_flow', { anno: [{ box: { sel: '#screen-list .db-entry', text: '画面遷移図' }, n: 1, pad: 2 }] });
+    await pageTop();
+    await shot('sc_flow', { anno: [{ box: edRail('open-flow'), n: 1, pad: 0, at: 'tr' }] });
     // 画面遷移図の縦向き（v1.05 段階 B・q185）。倍率を 100% に戻してから撮り、撮った後は図の向きを横向きに戻す
     await run('zoomReset');
     await sleep(200);
     await click('[data-action="flow-vertical"]');
     await sleep(400);
-    await listTop();
-    await shot('sc_flow_vertical', { anno: [{ box: '.map-head .mz-group', n: 1, pad: 2 }] });
+    await pageTop();
+    await shot('sc_flow_vertical', { anno: [{ box: ['[data-action="flow-horizontal"]', '[data-action="flow-vertical"]'], n: 1, pad: 2 }] });
     await click('[data-action="flow-horizontal"]');
     await sleep(200);
-    // 4.5 移動先表示（v2.0.0 の #v2-1）: ボタンの左上の札と、ツールバーの［移動先を表示する］
+    // 4.5 移動先表示（v2.0.0 の #v2-1）: ボタンの左上の札と、ツールバーの［移動先］
     // 倍率 100% で、2 つの札（この画面設計の画面・ほかの画面設計の画面）が真ん中の欄の左上に来るように送る
     await openDesignAt('出張申請', '一覧', { zoom: 1 });
     await scrollCanvasTo('#stage .mv-badge', 120);
@@ -1251,19 +1344,40 @@ const CHAPTERS = {
       { box: { sel: '#stage .mv-badge', i: 1 }, n: 3, pad: 2, at: 'r', bdx: 40 },
     ] });
     // 4.6 操作確認モード（v2.0.0 の #v2-1）: 画面「一覧」で始め、［＋ 新規申請］を押して画面「新規申請」に切り替わる
-    await openDesignAt('出張申請', '一覧', { zoom: 0.5 });
+    await openDesignAt('出張申請', '一覧');
     await click('#tb-walk');
     await sleep(400);
     await shot('sc_walk', { anno: [
-      { box: '#wk-band .wk-mark', n: 1, pad: 2 },
+      { box: '#wk-band .wk-mark', n: 1, pad: 2, at: 'b', bdy: 8 },
       { box: { sel: '#wk-stage .part', text: '＋ 新規申請' }, n: 2, pad: 2, at: 'tr' },
-      { box: '#wk-band .wk-end', n: 3, pad: 2 },
+      { box: '#wk-band .wk-end', n: 3, pad: 2, at: 'b', bdy: 8 },
     ] });
     await click({ sel: '#wk-stage .part', text: '＋ 新規申請' });
     await sleep(400);
-    await shot('sc_walk_next', { anno: [{ box: '#wk-band [data-walk="back"]', n: 1, pad: 2 }] });
+    await shot('sc_walk_next', { anno: [{ box: '#wk-band [data-walk="back"]', n: 1, pad: 2, at: 'b', bdy: 8 }] });
     await page.keyboard.press('Escape');
     await sleep(300);
+    // 4.7 画面設計点検（v2.2.0）: 画面に置いていない項目「日当」を追加してから点検し、1 行目を押してその場所を開く
+    await call('edit_items', { design: '出張申請', ops: [{ op: 'add', name: '日当', type: 'number', props: { unit: '円' } }] });
+    await clearAiMarks();
+    await openDesignAt('出張申請', '新規申請');
+    await click('#tb-check');
+    await sleep(300);
+    await rest();
+    await shot('sc_check', { anno: [
+      { box: '#tb-check', n: 1, pad: 1, at: 'l', bdx: -12 },
+      { box: { sel: '#side-check .ck-row', i: 0 }, n: 2, pad: 1, at: 'l' },
+      { box: { sel: '#side-check .ck-group h4', i: 1 }, n: 3, pad: 2, at: 'r', bdx: -14 },
+      { box: '#side-check .ck-x', n: 4, pad: 1, at: 'l', bdx: -12 },
+    ] });
+    await click({ sel: '#side-check .ck-row', i: 0 });
+    await sleep(300);
+    await rest();
+    await shot('sc_check_back', { anno: [
+      { box: '#stage .part.sel', n: 1, at: 'l', bdx: -26 },
+      { box: '#ck-back', n: 2, pad: 1, at: 'l' },
+      { box: '#ck-next', n: 3, pad: 1, at: 'b', bdy: 8 },
+    ] });
   },
 
   // 5 章 改訂履歴
@@ -1273,11 +1387,11 @@ const CHAPTERS = {
     await clearAiMarks();
     await dropAiRows();
     const did = await designId('出張申請');
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
-    // メニューバーの「改訂履歴」の ▼ のメニュー
+    await openDesignAt('出張申請', '新規申請');
+    // ツールバーの［改訂履歴 ▾］のメニュー
     await click('#tb-rev-arrow');
     await sleep(200);
-    await shot('rv_menu', { clip: [{ sel: '#toolbar .rgroup', text: '改訂' }, '#rev-menu-root > *'], pad: 10 });
+    await shot('rv_menu', { clip: ['#tb-check', '#tb-walk', '#rev-menu-root > *'], pad: 10 });
     await page.keyboard.press('Escape');
     await T(() => { if (document.activeElement) document.activeElement.blur(); });
     // 第 1 版を残し、項目を 1 つ足して変える
@@ -1286,7 +1400,7 @@ const CHAPTERS = {
     await call('layout_screen', { design: '出張申請', screen: '新規申請', mode: 'append', layout: { columns: 2, rows: [[{ item: '日当' }]] } });
     await clearAiMarks();
     await dropAiRows();
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
+    await openDesignAt('出張申請', '新規申請');
     // 改訂する窓
     await openDlg('openAddRevisionDialog');
     await page.keyboard.type('日当の欄を追加した。');
@@ -1304,6 +1418,7 @@ const CHAPTERS = {
     // 前の版を見る（黄色い帯）
     await T((id) => window.__test__.startViewRevision(id), rev1);
     await sleep(300);
+    await hideToast();
     await shot('rv_view', { anno: [{ box: '#rv-band', n: 1, pad: 0, at: 'b', bdx: -120, bdy: 4 }] });
     await T(() => window.__test__.leaveViewing());
     await sleep(200);
@@ -1323,8 +1438,8 @@ const CHAPTERS = {
     await clearAiMarks();
     await dropAiRows();
     const did = await designId('出張申請');
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
-    await shot('ex_button', { clip: { sel: '#toolbar .rgroup', text: 'ファイル' }, pad: 6, anno: [{ box: { sel: '#toolbar .bigbtn', text: '画面設計を出力する' }, n: 1, pad: 2 }] });
+    await openDesignAt('出張申請', '新規申請');
+    await shot('ex_button', { clip: ['#tb-check', '#tb-walk'], pad: 12, anno: [{ box: '#toolbar [data-action="export"]', n: 1, pad: 1, at: 'b', bdy: 12 }] });
     await run('exportDialog');
     await sleep(300);
     await shot('ex_pdf', { clip: '.modal', pad: 12 });
@@ -1376,11 +1491,11 @@ const CHAPTERS = {
     await T((id) => window.__test__.openSystem(id, { panel: 'overview' }), yid);
     await sleep(400);
     await shot('sys_overview', { anno: [
-      { box: '#toolbar', n: 1, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
-      { box: { sel: '#sys-list .sys-entry', text: '概要' }, n: 2, pad: 2, at: 'tr', bdx: -10 },
-      { box: '#sys-list .sys-dhead', n: 3, pad: 4, at: 'tr', bdx: -10 },
-      { box: '#sys-view .itable', n: 4, pad: 2 },
-      { box: '#sys-side', n: 5, pad: -4, at: 'bl', bdx: 16, bdy: -16 },
+      { box: '#toolbar', n: 1, pad: -3, at: 'r', bdx: -200 },
+      { box: '#sys-rail', n: 2, pad: -3, at: 'b', bdy: -30 },
+      { box: '#sys-view .itable', n: 3, pad: 2 },
+      { box: '#sys-list', n: 4, pad: -2, at: 'tr', bdx: -30 },
+      { box: '#side-panel, #sys-side', n: 5, pad: -4, at: 'l' },
     ] });
     // 「＋ 画面設計を入れる ▾」のメニュー
     await click('#sys-list [data-action="sys-add-menu"]');
@@ -1388,7 +1503,6 @@ const CHAPTERS = {
     await T(() => { if (document.activeElement) document.activeElement.blur(); });
     await shot('sys_insert', { clip: ['#sys-list [data-action="sys-add-menu"]', '.sys-pop'], pad: 10 });
     await page.keyboard.press('Escape');
-    await T(() => { const l = document.querySelector('#sys-list'); if (l) l.scrollTop = 0; });
     await rest();
     // 役割
     await T(() => window.__test__.openSystemPanel('roles'));
@@ -1403,7 +1517,7 @@ const CHAPTERS = {
     await T((id) => window.__test__.selectStep(id), sid);
     await sleep(300);
     await shot('sys_swim', { anno: [
-      { box: '#toolbar', n: 1, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+      { box: '#toolbar', n: 1, pad: -3, at: 'r', bdx: -200 },
       { box: '#sys-swim', n: 2, pad: 2 },
       { box: '#sys-box', n: 3, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
       { box: '#sys-side', n: 4, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
@@ -1421,12 +1535,12 @@ const CHAPTERS = {
     await T(() => window.__test__.openSystemPanel('history'));
     await sleep(300);
     await shot('sys_history', { clip: '#sys-view > *', pad: 12 });
-    // メニューバーの「出力」の小さなメニュー
+    // ツールバーの［出力 ▾］のメニュー
     await T(() => window.__test__.openSystemPanel('swimlane'));
     await sleep(300);
     await click('#toolbar [data-action="export"]');
     await sleep(200);
-    await shot('sys_exportmenu', { clip: [{ sel: '#toolbar .rgroup', text: 'ファイル' }, '.sys-pop'], pad: 10 });
+    await shot('sys_exportmenu', { clip: ['#toolbar [data-action="export"]', '.sys-pop'], pad: 10 });
     // アプリ設計書（PDF）のウィンドウ
     await click({ sel: '.sys-pop [role="menuitem"]', text: 'アプリ設計書' });
     await sleep(300);
@@ -1453,26 +1567,26 @@ const CHAPTERS = {
     await click('.sys-list .sys-sec[data-target="kintone"] button.nm');
     await sleep(400);
     // 概要
-    await click('#sys-list .sys-entry[data-panel="overview"]');
+    await click(sysRail('overview'));
     await sleep(300);
     await hideToast();
     await rest();
     await shot('rel_overview', { anno: [
-      { box: ['#sys-list .sys-entry[data-panel="overview"]', '#sys-list .sys-entry[data-panel="history"]'], n: 1, pad: 2, at: 'tr', bdx: -10 },
-      { box: ['#sys-list .sys-dhead', '#sys-list .rel-app'], n: 2, pad: 4, at: 'tr', bdx: -10 },
-      { box: '#sys-list .sys-add', n: 3, pad: 3, at: 'r', bdx: 14 },
+      { box: [sysRail('overview'), sysRail('history')], n: 1, pad: 0, at: 'br' },
+      { box: '#sys-list .rel-app', n: 2, pad: 3, at: 't' },
+      { box: '#sys-list .sys-add', n: 3, pad: 3, at: 't' },
       { box: '#sys-view .itable', n: 4, pad: 2 },
     ] });
     // アプリ相関図（図全体が写るように「全体を表示」を押す）
-    await click('#sys-list .sys-entry[data-panel="swimlane"]');
+    await click(sysRail('swimlane'));
     await sleep(400);
     await run('zoomFit');
     await sleep(300);
     await hideToast();
     await rest();
     await shot('rel_diagram', { anno: [
-      { box: '#toolbar', n: 1, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
-      { box: '#sys-list .sys-entry[data-panel="swimlane"]', n: 2, pad: 2, at: 'tr', bdx: -10 },
+      { box: '#toolbar', n: 1, pad: -3, at: 'r', bdx: -200 },
+      { box: sysRail('swimlane'), n: 2, pad: 0, at: 'tr' },
       { box: '#sys-swim .swim-lab', n: 3, pad: 2, at: 'tl' }, // レーンの見出し（アプリの名前）を全部囲む
       { box: '#sys-box', n: 4, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
       { box: '#sys-side', n: 5, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
@@ -1494,17 +1608,16 @@ const CHAPTERS = {
     await sleep(500);
     await hideToast();
     await rest();
-    // 番号は枠の中の左上の空いた所に置く（枠の角に置くと、切り抜きにウィンドウの題名の字が半分だけ入り、下の辺に置くと「戻る」の字に重なる）
-    await shot('rel_back', { clip: { sel: '#toolbar .rgroup', text: 'システムへ戻る' }, pad: 6, anno: [{ box: '#tb-home', n: 1, pad: 2, at: 'tl', bdx: 14, bdy: 14 }] });
-    // 7.15 システム全体の操作確認（v2.1.0）: システムの画面に戻り、左の一覧の「操作確認」
+    await shot('rel_back', { clip: ['#tb-home', '.fold-btn[data-fold="items"]'], pad: 8, anno: [{ box: '#tb-home', n: 1, pad: 1, at: 'b', bdy: 10 }] });
+    // 7.15 システム全体の操作確認（v2.1.0）: システムの画面に戻り、左のアイコンの列の［操作確認］
     await click('#tb-home');
     await sleep(400);
-    await click('#sys-list .sys-entry[data-panel="walk"]');
+    await click(sysRail('walk'));
     await sleep(400);
     await hideToast();
     await rest();
     await shot('rel_walk', { anno: [
-      { box: '#sys-list .sys-entry[data-panel="walk"]', n: 1, pad: 2, at: 'tr', bdx: -10 },
+      { box: sysRail('walk'), n: 1, pad: 0, at: 'tr' },
       { box: '#sys-view [data-action="sys-walk-start"]', n: 2, pad: 3, at: 'tl' },
       { box: '#sys-view [data-action="sys-walk-export"]', n: 3, pad: 3, at: 'tr' },
       { box: '#sys-view .rel-walk-thumb', n: 4, pad: 2, at: 'tl' },
@@ -1515,7 +1628,7 @@ const CHAPTERS = {
     await hideToast();
     await rest();
     await shot('walk_portal', { anno: [
-      { box: '#wk-band [data-walk="home"]', n: 1, pad: 2 },
+      { box: '#wk-band [data-walk="home"]', n: 1, pad: 2, at: 'b', bdy: 8 },
       { box: '#wk-stage .wkk-c-space', n: 2, pad: 2, at: 'tl' }, // 右の列: スペース
       { box: '#wk-stage .wkk-c-app', n: 3, pad: 2, at: 'tl' }, // 右の列: アプリ
     ] });
@@ -1527,7 +1640,7 @@ const CHAPTERS = {
     await hideToast();
     await rest();
     await shot('walk_list', { anno: [
-      { box: '#wk-band [data-walk="list"]', n: 1, pad: 2 },
+      { box: '#wk-band [data-walk="list"]', n: 1, pad: 2, at: 'b', bdy: 8 },
       { box: '#wk-list .wl-head', n: 2, pad: 2, at: 'l', bdx: -30 },
       { box: { sel: '#wk-list .wl-screen', i: 0 }, n: 3, pad: 1, at: 'l', bdx: -30 },
     ] });
@@ -1539,17 +1652,16 @@ const CHAPTERS = {
   async bizflow() {
     await open({ bizPlans: bizPlans() });
     await bizSample();
-    // 8.1 最初の画面の左の一覧の「業務」の段と［＋ MPD から業務フロー図を追加する］
+    // 8.1 最初の画面の左の一覧の「業務」の段
     await T(() => window.__test__.goHome());
     await sleep(300);
     await hideToast();
     await rest();
-    await shot('bf_home', { clip: '.sys-list', pad: 8, anno: [
-      { box: '.sys-list .sys-sec-box.biz .sys-sec', n: 1, pad: 0, at: 'r', bdx: 18 },
-      { box: '.sys-list .sys-item.biz', n: 2, pad: 0, at: 'r', bdx: 18 },
-      { box: '.sys-list [data-action="add-biz"]', n: 3, pad: 2, at: 'r', bdx: 18 },
+    await shot('bf_home', { clip: ['#app .ui-search:not(.brandbar *)', '.sys-list .sys-sec-box.biz'], pad: 14, anno: [
+      { box: '.sys-list .sys-sec-box.biz .sys-sec', n: 1, pad: 0, at: 'r', bdx: 16 },
+      { box: '.sys-list .sys-item.biz', n: 2, pad: 0, at: 'r', bdx: 16 },
     ] });
-    // 8.2 業務フロー図の画面（図全体が写るように「全体を表示」を押す）
+    // 8.2 業務フロー図の画面（図の幅が収まるように［全体］を押す）
     await click('.sys-list .sys-item.biz');
     await page.waitForFunction(() => window.__test__.ui.view === 'system');
     await sleep(400);
@@ -1558,9 +1670,9 @@ const CHAPTERS = {
     await hideToast();
     await rest();
     await shot('bf_overview', { anno: [
-      { box: '#toolbar .rgroup:has(#sys-biz-reimport)', n: 1, pad: -2, at: 'tr', bdx: -10, bdy: 10 },
-      { box: ['#sys-list .sys-entry[data-panel="overview"]', '#sys-list .sys-entry[data-panel="history"]'], n: 2, pad: 2, at: 'tr', bdx: -10 },
-      { box: ['#sys-list .sys-dhead', '#sys-list .biz-link'], n: 3, pad: 4, at: 'tr', bdx: -10 },
+      { box: ['#sys-biz-reimport', '#sys-biz-export'], n: 1, pad: 1, at: 'l', bdx: -10 },
+      { box: [sysRail('overview'), sysRail('history')], n: 2, pad: 0, at: 'br' },
+      { box: '#sys-list .biz-link', n: 3, pad: 3, at: 't' },
       { box: '#sys-swim', n: 4, pad: 2 },
       { box: '#sys-side', n: 5, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
     ] });
@@ -1585,13 +1697,12 @@ const CHAPTERS = {
     await click('#sys-side [data-action="sys-ref-open"]');
     await page.waitForFunction(() => window.__test__.ui.view === 'editor');
     await sleep(500);
-    await scrollCanvasToAll(['#stage .screen', '#stage .callout'], 16);
     await T(() => { const el = document.querySelector('#side-settings .biz-uses'); el.scrollIntoView({ block: 'end' }); document.querySelector('#side-settings').scrollTop += 16; document.documentElement.scrollTop = 0; });
     await sleep(200);
     await hideToast();
     await rest();
     await shot('bf_uses', { anno: [
-      { box: '#tb-home', n: 1, pad: 2, at: 'tr', bdx: -8, bdy: 8 },
+      { box: '#tb-home', n: 1, pad: 1, at: 'b', bdy: 10 },
       { box: '#side-settings .biz-uses', n: 2, pad: 2, at: 'tl', bdx: -4 },
     ] });
     // 8.5 元にした MPD（業務フロー図へ戻ってから開く）
@@ -1599,7 +1710,7 @@ const CHAPTERS = {
     await page.waitForFunction(() => window.__test__.ui.view === 'system');
     await sleep(300);
     await T(() => window.__test__.selectStep(null));
-    await click('#sys-list .sys-entry[data-panel="source"]');
+    await click(sysRail('source'));
     await sleep(300);
     await hideToast();
     await rest();
@@ -1613,7 +1724,7 @@ const CHAPTERS = {
     await shot('bf_reimport', { clip: '.modal', pad: 12 });
   },
 
-  // 8 章 AI とつなぐ
+  // 9 章 AI と連携
   async ai() {
     await open();
     await sampleAll({ notes: false, materials: false });
@@ -1623,7 +1734,10 @@ const CHAPTERS = {
     await shot('ai_cards', { clip: { sel: '.sys-block', i: 0 }, pad: 8 });
     await clearAiMarks();
     // AI がつながっている（紫の札）
-    await T(() => window.__aiStatus({ clients: [{ session: 's1', client: 'claude-code' }] }));
+    // 入口の版と場所も渡す（渡さないと、「AI と連携」のウィンドウに「古い版」「不明」と出る）。場所は、登録の文と同じ架空の場所
+    const { env, command, args } = await T(async () => JSON.parse((await window.aiAPI.connectInfo()).json).mcpServers.mockimagemaker);
+    if (!env || !command) throw new Error('登録の文から、入口の場所を読めません');
+    await T((script) => window.__aiStatus({ clients: [{ session: 's1', client: 'claude-code', version: window.__test__.APP_VERSION, versionState: 'same', script }] }), args[0]);
     await sleep(200);
     await shot('ai_chip', { clip: '.brandbar', pad: 0 });
     // AI とつなぐ窓
@@ -1631,21 +1745,32 @@ const CHAPTERS = {
     await run('aiConnect');
     await sleep(500);
     await shot('ai_connect', { clip: '.modal', pad: 12 });
-    await shot('ai_rules', { clip: '.aic-rules', pad: 12 });
     await B.setSize(VW, VH);
     await closeDlg();
     // 開いている画面設計を AI が直したとき（紫の帯と、光る枠）
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
+    await openDesignAt('出張申請', '新規申請');
     await T(() => window.__test__.aiDispatch('edit_items', { design: '出張申請', ops: [{ op: 'update', item: '行き先', props: { maxLen: '100' } }] }, { session: 's1', client: 'claude-code' }));
     await sleep(500);
     await shot('ai_band', { anno: [{ box: '#ai-bands', n: 1, pad: 0, at: 'b', bdx: -120, bdy: 4 }] });
   },
 
-  // 8.8 AI サイドバー（v2.0.0 #v2-6）。窓口 aiSidebarAPI の身代わりを置いて撮る（本物の Claude Code は起動しない。台本は tools/shoot-app-ai-sidebar.js と同じ形）。
+  // 9.7 AI メモリ・9.8 AI サイドバー（v2.2.0）。窓口 aiSidebarAPI・aiMemoryAPI の身代わりで撮る（本物の Claude Code は起動しない。台本は tools/shoot-app-ai-memory.js と同じ形）。
   // Claude Code の変更はテスト用の窓口の aiDispatch で送り、main からの知らせ（進み具合・返事）は身代わりの window.__aisEmit で送る
   async aiside() {
-    const ASK = 'この画面に、項目「宿泊先」（テキスト（1行））を追加して、いちばん下に置いて';
+    const ASK = '項目「宿泊先」（テキスト（1行））を追加して、いちばん下に置いて。これからは、数値の項目には単位を付けて';
     const SID = '11111111-2222-3333-4444-555555555555';
+    const rule = (id, scope, text, more = {}) => ({
+      id, scope, scopeLabel: MEMORY_SCOPES.find((s) => s.id === scope).label, text, origin: 'auto', createdAt: '2026-10-02T01:10:00.000Z', lastUsedAt: '2026-10-05T02:30:00.000Z',
+      enabled: true, author: '設計 太郎', evidence: text, rev: 1, status: 'active', suspendedBy: null, ...more,
+    });
+    const rules = [
+      rule('m1', 'item', 'これからは、数値の項目には単位を付けて'), // 自動の登録では、決まりのある一文の全体を、指示の原文のまま保存する
+      rule('m2', 'screen', '登録する画面の入力欄は、2 列に並べる', { origin: 'manual', evidence: '', createdAt: '2026-10-01T05:00:00.000Z' }),
+      rule('m3', 'text', '金額は税込で書く', { origin: 'manual', evidence: '', createdAt: '2026-10-01T05:00:00.000Z', author: '設計 花子' }),
+      rule('m4', 'diagram', '画面遷移図は、左から右へ並べる', { enabled: false, status: 'disabled', createdAt: '2026-10-01T05:00:00.000Z', lastUsedAt: null }),
+    ];
+    const words = [{ id: 'w1', from: '行先', to: '行き先', origin: 'auto', createdAt: '2026-10-02T01:10:00.000Z', author: '設計 太郎', evidence: '' }];
+    const ref = (m) => ({ id: m.id, scope: m.scope, scopeLabel: m.scopeLabel, text: m.text });
     const typeAsk = (v) => T((s) => {
       const area = document.querySelector('#ais-text');
       area.value = s;
@@ -1654,64 +1779,102 @@ const CHAPTERS = {
     const send = async () => { await T(() => document.querySelector('#ais-send').click()); await sleep(100); };
     const emit = (e) => T((x) => window.__aisEmit({ runId: window.__aisReq.runId, ...x }), e);
     const sideAi = async (tool, args) => {
-      const r = await T((a) => window.__test__.aiDispatch(a[0], a[1], { session: 'side-1', client: 'claude-code' }), [tool, args]);
+      const r = await T((a) => window.__test__.aiDispatch(a[0], a[1], { session: 'side-1', client: 'claude-code', runId: window.__aisReq.runId }), [tool, args]);
       if (!r.ok) throw new Error(`${tool}: ${JSON.stringify(r.error)}`);
     };
-    await open({ aiSide: true });
+    const logTo = (sel) => T((q) => { const el = document.querySelector('#ais-log'); el.scrollTop = q ? el.scrollTop + document.querySelector(q).getBoundingClientRect().top - el.getBoundingClientRect().top - 12 : 0; }, sel);
+    await open({ memory: { rules, words } });
     await sampleAll({ notes: false, materials: false });
     await clearAiMarks();
     await dropAiRows();
-    await openDesignAt('出張申請', '新規申請', { zoom: 0.5 });
-    await scrollCanvasTo('#stage .screen', 16);
-    // 送る前（指示を入力したところ）
-    await typeAsk(ASK);
+    await openDesignAt('出張申請', '新規申請');
+    await click('#ais-toggle');
+    await sleep(300);
+    // 開いた直後（会話の始まり）
     await rest();
     await shot('ai_side', { anno: [
-      { box: '#ais-toggle', n: 1, pad: 3, at: 'l', bdx: -6 },
-      { box: '#ai-side .ais-x', n: 2, pad: 2, at: 'l', bdx: -6 },
-      { box: '#ais-state', n: 3, pad: -4, at: 'tr', bdx: -14, bdy: 14 },
-      { box: '#ais-target', n: 4, pad: 2, at: 'r', bdx: -14 },
-      { box: '#ais-text', n: 5, pad: 2, at: 'tr', bdx: -14, bdy: 14 },
-      { box: '#ais-send', n: 6, pad: 3, at: 'l', bdx: -6 },
+      { box: '#ais-toggle', n: 1, pad: 1, at: 'l', bdx: -10 },
+      { box: ['#side-tab-settings', '#side-tab-ai'], n: 2, pad: -2, at: 'l' },
+      { box: ['.ais-target-cap', '#ais-target-btn'], n: 3, pad: 2, at: 'l', bdx: -10 },
+      { box: '.ais-target-ops', n: 4, pad: 2, at: 'b', bdy: 8 },
+      { box: '#ais-log', n: 5, pad: -3, at: 'l' },
+      { box: '#ais-text', n: 6, pad: 2, at: 'r' },
+      { box: '#ais-mode', n: 7, pad: 2, at: 'b' },
+      { box: '#ais-send', n: 8, pad: 2, at: 'l', bdx: -14 },
     ] });
+    // 対象の選び直し（アイテム「行き先」を選んだところ）
+    await T((id) => window.__test__.selectPart(id), await partId('出張申請', '新規申請', '行き先'));
+    await sleep(200);
+    await click('#ais-target-btn');
+    await sleep(200);
+    await rest();
+    await shot('ai_side_target', { clip: ['#side-panel .side-tabs', '#ais-target-row'], pad: 6, anno: [{ box: '#ais-target-btn', n: 1, pad: 2, at: 't', bdy: -8 }] });
+    await page.keyboard.press('Escape');
+    await run('deselectPart');
     // 作業中（進み具合と［作業を中止する］）
+    await typeAsk(ASK);
     await send();
     await T(() => window.__aiStatus({ clients: [{ session: 'side-1', client: 'claude-code' }] }));
-    await emit({ type: 'progress', text: '画面設計を読みます。' });
     await emit({ type: 'progress', text: '画面設計を読んでいます（get_design）' });
     await emit({ type: 'progress', text: '項目を変更しています（edit_items）' });
     await T(() => { window.__test__.aiSide.run.startedAt = Date.now() - 14000; });
     await sleep(1100);
     await rest();
-    await shot('ai_side_run', { clip: '#ai-side', pad: 0, anno: [
+    await shot('ai_side_run', { clip: '#side-panel', pad: 0, anno: [
       { box: '#ais-log .ais-run-head', n: 1, pad: 3, at: 'r', bdx: -14 },
       { box: '#ais-log .ais-steps', n: 2, pad: 3, at: 'br', bdx: -14 }, // 右の辺の真ん中に置くと、行の終わりの字に重なる
-      { box: '#ais-log .ais-stop', n: 3, pad: 3, at: 'r', bdx: 14 },
+      { box: '#ais-stop', n: 3, pad: 2, at: 'l' },
     ] });
-    // 送った後（AI の返事・完了の印・変更したアイテムの紫の強調）
+    // 作業の後（変更結果・指示への対応・紫の強調）
     await emit({ type: 'progress', text: 'アイテムを並べています（layout_screen）' });
     await sideAi('edit_items', { design: '出張申請', ops: [{ op: 'add', name: '宿泊先', type: 'text1' }] });
     await sideAi('layout_screen', { design: '出張申請', screen: '新規申請', mode: 'append', layout: { columns: 2, rows: [[{ item: '宿泊先' }]] } });
-    await emit({ type: 'done', ok: true, text: '画面「新規申請」に、項目「宿泊先」（テキスト（1行））を追加し、いちばん下に置きました。', sessionId: SID });
+    await emit({ type: 'done', ok: true, text: '画面「新規申請」に、項目「宿泊先」（テキスト（1行））を追加し、いちばん下に置きました。', sessionId: SID,
+      results: [
+        { instruction: '項目「宿泊先」（テキスト（1行））を追加する', status: 'done', statusLabel: '対応済み', note: '' },
+        { instruction: 'いちばん下に置く', status: 'done', statusLabel: '対応済み', note: '' },
+      ],
+      memory: { used: [ref(rules[1])], learned: [{ kind: 'rule', ...ref(rules[0]), evidence: 'これからは、数値の項目には単位を付けて', conflicts: [] }], notLearned: [] } });
     await T(() => window.__aiStatus({ clients: [] }));
     await hideToast();
+    await sleep(700);
+    await logTo('#ais-log .ais-card');
     await rest();
     await sleep(450); // 紫の枠がいちばん強く光るころ
     const added = await partId('出張申請', '新規申請', '宿泊先');
     await shot('ai_side_done', { anno: [
       { box: '#ai-bands', n: 1, pad: 0, at: 'b', bdx: -120, bdy: 4 },
       { box: `#stage .part[data-part-id="${added}"]`, n: 2, pad: 10, at: 'tr' }, // 紫の枠が見えるよう、赤い枠を離す
-      { box: { sel: '#ais-log .ais-label, #ais-log .ais-msg' }, n: 3, pad: 3, at: 'tr', bdx: -14 }, // 指示と返事（下の空いた所は囲まない）
-      { box: '#ais-log .ais-done', n: 4, pad: 3, at: 'r', bdx: -14 }, // 右の外に置くと、ウィンドウの端で切れる
+      { box: '#ais-log .ais-changes', n: 3, pad: 3, at: 'l' },
+      { box: '#ais-log [data-action="ais-undo"]', n: 4, pad: 2, at: 'l', bdx: -12 },
+      { box: '#ais-log [data-action="ais-fix"]', n: 5, pad: 2, at: 'r', bdx: 14 },
     ] });
+    // 学習した内容と使ったメモリ
+    await T(() => { const el = document.querySelector('#ais-log'); el.scrollTop = el.scrollHeight; });
+    await sleep(200);
+    await shot('ai_side_learned', { clip: '#ais-log', pad: 0 });
+    // AI メモリのウィンドウ（決まり・語の置き換え）
+    await run('openAiMemory');
+    await page.waitForFunction(() => window.__test__.aiMem.data);
+    await sleep(300);
+    await shotTall('ai_memory', { clip: '.modal', pad: 12, anno: [
+      { box: ['.modal [data-mem="tab"][data-tab="rules"]', '.modal [data-mem="tab"][data-tab="words"]'], n: 1, pad: 2, at: 't' },
+      { box: '.modal [data-mem="add"]', n: 2, pad: 3, at: 'l' },
+      { box: { sel: '#aim-list [role="switch"], #aim-list [data-mem="toggle"], #aim-list input[type="checkbox"]', i: 0 }, n: 3, pad: 4, at: 'l' },
+    ] }, 1000);
+    await click('.modal [data-mem="tab"][data-tab="words"]');
+    await sleep(200);
+    await rest();
+    await shot('ai_memory_words', { clip: '.modal', pad: 12 });
+    await closeDlg();
     // ログインの期限が切れた時（英文の前に、ログインし直す手順を表示する）。会話は画面設計ごとなので、別の画面設計で撮る
-    await openDesignAt('社員マスタ', '一覧', { zoom: 0.5 });
+    await openDesignAt('社員マスタ', '一覧');
     await typeAsk('この画面の表に、列「役職」を追加して');
     await send();
     await emit({ type: 'done', ok: false, text: 'Failed to authenticate: OAuth session expired and could not be refreshed', sessionId: null });
     await sleep(150);
     await rest();
-    await shot('ai_side_login', { clip: ['#ai-side .ais-head', '#ais-log'], pad: 0, anno: [
+    await shot('ai_side_login', { clip: ['#side-panel .side-tabs', '#ais-log'], pad: 0, anno: [
       { box: '#ais-log .ais-login', n: 1, pad: 2, at: 'br', bdx: -16, bdy: -12 }, // 最後の行の右の空いた所に置く
     ] });
     // Claude Code が見つからない時（窓口の返事を「見つからない」に変えて、［Claude Code を再確認する］と同じ命令で確かめ直す）
@@ -1719,13 +1882,13 @@ const CHAPTERS = {
     await run('aiSideRecheck');
     await sleep(300);
     await rest();
-    await shot('ai_side_none', { clip: ['#ai-side .ais-head', '#ais-state'], pad: 0, anno: [
+    await shot('ai_side_none', { clip: ['#side-panel .side-tabs', '#ais-state'], pad: 0, anno: [
       { box: ['#ais-state .ais-chip', '#ais-state .ais-desc'], n: 1, pad: 2, at: 'tr', bdx: -14, bdy: 14 },
       { box: '#ais-state [data-action="ai-side-recheck"]', n: 2, pad: 3, at: 'r', bdx: 14 },
     ] });
   },
 
-  // 9 章 ベンダーの方へ
+  // 10 章 ベンダーの方へ
   async vendor() {
     await open();
     await sampleAll({ notes: false, materials: false });
@@ -1742,18 +1905,11 @@ const CHAPTERS = {
     await shootDocPages(doc, [[0, 'vd_pdf_cover'], ['screen', 'vd_pdf_screen']]);
     // 単体で開いた HTML（ブラウザ）
     await openStandalone('出張申請');
-    // 50% にして、画面の全体が見えるようにする（縮小のボタンを押す。テスト用の窓口はないので、倍率の札の文字で確かめる）
-    for (let i = 0; i < 10; i++) {
-      const z = await T(() => { const b = [...document.querySelectorAll('#toolbar .zoom-label')].find((x) => x.offsetParent); return b ? b.textContent.trim() : ''; });
-      if (z === '50%') break;
-      await click({ sel: '#toolbar [data-action="zoom-out"]' });
-    }
-    await scrollCanvasTo('#stage .screen', 16);
     await rest();
     await shot('vd_html', { anno: [
       { box: '#sa-bar', n: 1, pad: 0, at: 'b', bdx: -200, bdy: 4 },
       { box: { sel: '#sa-bar button', text: 'HTML を保存する' }, n: 2, pad: 3, at: 'l' },
-      { box: '#tb-pdf', n: 3, pad: 2, at: 'r' }, // 下の辺に置くと、ボタンの文字「出力する」に重なる
+      { box: '#tb-pdf', n: 3, pad: 2, at: 'b', bdy: 12 }, // ボタンの文字「出力する」に重ならないように、下へ離す
     ] });
     // 単体で開いた HTML の PDF だけの出力のウィンドウ（2026-11-16 の q186 案A。9.2）
     await click('#tb-pdf');
@@ -1773,6 +1929,15 @@ async function start() {
   return B;
 }
 
+// 記録を書く直前に今の _manifest.json を読み直して足す（章を分けて同時に動かした時に、もう 1 本の記録を消さないため）。
+// 画像のファイルがない記録は外す（使わなくなった画像を削除した後に、記録だけが残らないように）
+function saveManifest() {
+  const saved = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
+  const all = { ...saved, ...manifest };
+  const names = Object.keys(all).sort().filter((k) => fs.existsSync(path.join(OUT, all[k].file)));
+  fs.writeFileSync(MANIFEST, JSON.stringify(Object.fromEntries(names.map((k) => [k, all[k]])), null, 1) + '\n');
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -1786,9 +1951,9 @@ async function main() {
       await CHAPTERS[n]();
     }
   } finally {
-    const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, manifest[k]]));
-    fs.writeFileSync(MANIFEST, JSON.stringify(sorted, null, 1) + '\n');
+    saveManifest();
     await B.browser.close();
+    tempHtmls.forEach((f) => fs.rmSync(f, { force: true }));
   }
 }
 

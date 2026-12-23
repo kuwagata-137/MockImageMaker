@@ -156,11 +156,13 @@ module.exports = async function shootCrm(browser, env) {
   await openEditor(ids.detail, 3);
   await page.evaluate(() => {
     window.__test__.selectPart(null);
+    if (document.querySelector('#pal-panel').hidden) window.__test__.togglePalette(); // 左の［アイテム］（v2.2.0）
     const box2 = document.querySelector('#side-box');
     const head = [...box2.querySelectorAll('.pal-head')].find((h) => h.textContent.includes('詳細画面用'));
     box2.scrollTop += head.getBoundingClientRect().top - box2.getBoundingClientRect().top - 8;
   });
   await shot(page, '208_crm_アイテム一覧の詳細画面用の組');
+  await page.evaluate(() => window.__test__.togglePalette());
 
   // 209: 「画面を追加する」のウィンドウ（ひな形 14 個。CRM のひな形 2 つは進捗の後ろ、第 15・16 段階のひな形はその後ろ）
   await page.evaluate(() => window.__test__.runCommand('addScreen'));

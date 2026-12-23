@@ -11,7 +11,7 @@ const KEY = 'mockimagemaker.v1';
 const OLD = '2026-10-01T00:00:00.000Z';
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const click = (el) => el.dispatchEvent(new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true }));
-const mouse = (el, type, init = {}) => el.dispatchEvent(new (el.ownerDocument || el).defaultView.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }));
+const mouse = (el, type, init = {}) => el.dispatchEvent(new (el.ownerDocument || el).defaultView.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, ...init }));
 function setValue(el, value, type = 'change') {
   el.value = value;
   el.dispatchEvent(new el.ownerDocument.defaultView.Event(type, { bubbles: true }));
@@ -87,9 +87,9 @@ async function boot(t, state = sampleState(), sysId = 'y-trip') {
   return {
     app, api, $, $$, S,
     sys: (id = 'y-trip') => plain(S().systems.find((y) => y.id === id) || null),
-    // 左の入口 [名前, 小さな字, 押しているか]
-    entries: () => $$('#sys-list .db-entry').map((b) => [b.querySelector('b').textContent, b.querySelector('small').textContent, b.classList.contains('active')]),
-    entry: (panel) => $(`#sys-list .db-entry[data-panel="${panel}"]`),
+    // 左のアイコンの列の入口 [名前, 吹き出しの件数の文, 押しているか]（v2.2.0 で左の一覧から移した）
+    entries: () => $$('#sys-rail button').map((b) => [b.querySelector('span').textContent, b.title.split('\n')[0].split('　')[1], b.classList.contains('active')]),
+    entry: (panel) => $(`#sys-rail button[data-panel="${panel}"]`),
     cards: () => $$('#sys-list .sys-dcard').map((c) => c.querySelector('b').textContent),
     toast: () => $('#toast').textContent,
     dialogButtons: () => $$('.modal-actions button').filter((b) => !b.hidden).map((b) => b.textContent),
@@ -103,11 +103,15 @@ test('配置: いちばん上の帯（システムの名前と小さく「（ア
   assert.equal($('.brandbar .brand').textContent, 'モックイメージメーカー');
   assert.equal($('#sys-title').textContent, '出張申請システム（アプリ）');
   assert.equal($('#sys-title small').textContent, '（アプリ）');
-  // メニューバーは編集の画面と同じ見た目（組と、組の名前）
-  assert.deepEqual($$('#toolbar > .rgroup > .glabel').map((e) => e.textContent), ['ファイル', '履歴', 'モード', '編集', '図の向き', '配置', 'スペース', 'グループ', '表示']);
+  // ツールバーは編集の画面と同じ見た目（組と、組の名前。画像 q218）
+  assert.deepEqual($$('#toolbar > [role="group"], #toolbar > .ui-group > [role="group"]').map((e) => e.getAttribute('aria-label')), ['ファイル', '履歴', '編集', '向き', 'スペース', 'グループ', 'モード', '表示']);
   assert.match($('#toolbar [data-action="home"]').textContent, /一覧へ/);
   assert.equal($('#toolbar [data-action="home"]').title, 'システム・アプリ・画面設計の一覧へ戻ります');
-  assert.deepEqual($$('#toolbar .tbtn').map((b) => b.textContent), ['↶ 元に戻す', '↷ やり直す', '⧉ 選んだ工程をコピーする', '📋 コピーした工程を貼り付ける', '✕ 選んだものを削除する', ' スペース挿入', ' スペース調整', '⧉ グループ化', '⧈ グループ解除', ' グループ枠', '＋ 拡大', '－ 縮小', '⊡ 全体を表示', '100%']);
+  // 文字のないボタンは、読み上げ用の名前（aria-label）で確かめる。メニューの中のボタンも、いつもツールバーの中にある
+  assert.deepEqual($$('#toolbar button').map((b) => (b.textContent.trim() || b.getAttribute('aria-label')).replace(/\s+/g, '')), ['一覧へ戻る', '元に戻す', 'やり直す',
+    '編集', '選んだ工程をコピーするCtrl+C', 'コピーした工程を貼り付けるCtrl+V', '選んだものを削除するDelete', '向き', '横向き', '縦向き', '整列',
+    'スペース', 'スペース挿入', 'スペース調整', '挿入・調整する向き:横切り替え', 'グループ', 'グループ化Ctrl+G', 'グループ解除Ctrl+Shift+G', 'グループ枠',
+    '選択', '接続', '手のひら', '縮小する', '100%', '拡大する', '全体']);
   assert.equal($('#toolbar [data-action="undo"]').disabled, true);
   assert.equal($('#toolbar [data-action="redo"]').disabled, true);
   // 左の入口（数）。履歴は「AI が直す前の状態」の行の数
@@ -115,12 +119,12 @@ test('配置: いちばん上の帯（システムの名前と小さく「（ア
   assert.deepEqual(entries(), [['概要', '名前と説明', false], ['役割', '3 つ', false], ['スイムレーン図', '工程 8 つ', true], ['画面遷移図', '画面 2 個', false], ['関連図', '画面設計 2 つ', false],
     ['設計ノート', 'まだ始めていません', false], ['履歴', 'AI が変更する前の状態 1', false]]);
   assert.equal(api.ui.sysPanel, 'swimlane');
-  assert.equal($('#sys-list').classList.contains('screen-list'), true, '左の欄は編集の画面と同じ幅（192）');
-  assert.ok($('#sys-side-panel.side-panel'), '右のパネルは編集の画面と同じ幅');
+  assert.ok($('#sys-rail.ui-rail') && $('.ui-strip > #sys-list.ui-shots'), '左のアイコンの列と下の横並びは、編集の画面と同じ枠');
+  assert.ok($('#sys-side-panel.side-panel.ui-side'), '右のパネルも編集の画面と同じ枠');
   assert.ok($('#ai-bands'));
 });
 
-test('左の入口の小さな字: 役割・作業・履歴の行がないとき', async (t) => {
+test('左の入口の吹き出しの件数の文: 役割・作業・履歴の行がないとき', async (t) => {
   const { api, entries } = await boot(t, sampleState(), 'y-exp');
   assert.deepEqual(entries(), [['概要', '名前と説明', false], ['役割', 'まだありません', false], ['スイムレーン図', '工程なし', true], ['画面遷移図', '画面 2 個', false], ['関連図', '画面設計 2 つ', false],
     ['設計ノート', 'まだ始めていません', false], ['履歴', 'まだありません', false]]);
@@ -190,7 +194,7 @@ test('カードを押すと、その画面設計の編集の画面を開く。�
   assert.deepEqual([api.ui.view, api.ui.designId], ['editor', 'd-emp']);
   const back = $('#tb-home');
   assert.equal(back.dataset.action, 'back-system');
-  assert.equal(back.textContent, '←アプリへ戻る');
+  assert.equal(back.textContent, 'アプリへ戻る');
   assert.equal(back.title, '出張申請システムの画面へ戻ります');
   click(back);
   assert.deepEqual([api.ui.view, api.ui.systemId, api.ui.sysPanel], ['system', 'y-trip', 'roles'], '開いていた入口のまま');
@@ -201,14 +205,14 @@ test('カードを押すと、その画面設計の編集の画面を開く。�
   // 編集の画面から、ほかの画面設計を開いても、戻る先はシステムのまま
   click($$('#sys-list .sys-dcard')[0]);
   api.openDesign('d-cli');
-  assert.equal($('#tb-home').textContent, '←アプリへ戻る');
+  assert.equal($('#tb-home').textContent, 'アプリへ戻る');
   click($('#tb-home'));
   assert.equal(api.ui.view, 'system');
   // 最初の画面から開いたとき
   api.goHome();
   api.openDesign('d-emp');
   assert.equal($('#tb-home').dataset.action, 'home');
-  assert.equal($('#tb-home').textContent, '←一覧へ戻る');
+  assert.equal($('#tb-home').textContent, '一覧へ戻る');
   assert.equal($('#tb-home').title, '画面設計の一覧へ戻ります');
   api.runCommand('backToSystem');
   assert.equal(api.ui.view, 'home', '戻るシステムがなければ最初の画面へ');
@@ -221,7 +225,7 @@ test('アプリのメニューの「一覧へ戻る」（命令 goHome）は、�
   assert.equal(api.ui.view, 'editor');
   api.runCommand('goHome');
   assert.deepEqual([api.ui.view, api.ui.systemId], ['home', null]);
-  assert.ok($('.home-head'));
+  assert.ok($('#home-side') && $('#home-cards'));
 });
 
 test('「← システムへ」: 戻る先のシステムがごみ箱に入った・消えたときは、最初の画面へ戻る', async (t) => {
@@ -240,13 +244,13 @@ test('「← システムへ」: 戻る先のシステムがごみ箱に入っ�
   assert.equal(api.ui.view, 'home');
 });
 
-test('カードの「…」: 開く・上へ動かす・下へ動かす・このシステムから外す（端では上へ・下へを押せない）。Esc で閉じる', async (t) => {
+test('カードの「…」: 開く・前へ移動する・後ろへ移動する・このアプリから外す（端では前へ・後ろへを押せない）。Esc で閉じる', async (t) => {
   const { app, api, $, $$, sys, cards, toast } = await boot(t);
   const more = (i) => $$('#sys-list .sl-more')[i];
   click(more(0));
   assert.equal(api.ui.sysDesignMenu, 'd-trip');
   const items = () => $$('#sys-menu-root [role="menuitem"]');
-  assert.deepEqual(items().map((b) => b.textContent), ['この画面設計を開く', 'この画面設計を上へ移動する', 'この画面設計を下へ移動する', '画面設計をこのアプリから外す']);
+  assert.deepEqual(items().map((b) => b.textContent), ['この画面設計を開く', 'この画面設計を前へ移動する', 'この画面設計を後ろへ移動する', '画面設計をこのアプリから外す']);
   assert.deepEqual(items().map((b) => b.disabled), [false, true, false, false]);
   assert.equal(more(0).getAttribute('aria-expanded'), 'true');
   click(items()[2]);
@@ -281,18 +285,20 @@ test('カードの「…」: 開く・上へ動かす・下へ動かす・この
   assert.deepEqual([api.ui.view, api.ui.designId], ['editor', 'd-emp']);
 });
 
-test('カードのドラッグで並べ替える（放したカードの上半分なら前、下半分なら後ろ。「＋ 画面設計を入れる」の上ならいちばん下）。少し動かすまでは並べ替えない', async (t) => {
+test('カードのドラッグで並べ替える（放したカードの左半分なら前、右半分なら後ろ。「＋ 画面設計を追加する」の上ならいちばん後ろ）。少し動かすまでは並べ替えない', async (t) => {
   const { app, api, $, $$, cards } = await boot(t);
   api.actions.addDesignToSystem('y-trip', 'd-cli');
   assert.deepEqual(cards(), ['出張申請', '社員マスタ', '取引先マスタ']);
   const card = (i) => $$('#sys-list .sys-dcard')[i];
   const wrap = (i) => $$('#sys-list .sys-dwrap')[i];
-  // 取引先マスタを、出張申請の上半分へ（jsdom では位置が 0 なので、clientY が 0 より上なら上半分）
-  mouse(card(2), 'mousedown', { clientX: 50, clientY: 300 });
-  mouse(wrap(0).querySelector('.sys-dcard'), 'mousemove', { clientX: 50, clientY: -10 });
+  // 取引先マスタを、出張申請の左半分へ（jsdom では位置が 0 なので、clientX が 0 より左なら左半分）
+  mouse(card(2), 'mousedown', { clientX: 300, clientY: 50 });
+  mouse(wrap(1).querySelector('.sys-dcard'), 'mousemove', { clientX: 10, clientY: 50 });
+  assert.ok(wrap(1).classList.contains('drop-after'), '右半分なら後ろ');
+  mouse(wrap(0).querySelector('.sys-dcard'), 'mousemove', { clientX: -10, clientY: 50 });
   assert.ok(wrap(0).classList.contains('drop-before'));
   assert.ok(app.document.body.classList.contains('screen-sorting'));
-  mouse(app.document, 'mouseup', { clientX: 50, clientY: -10 });
+  mouse(app.document, 'mouseup', { clientX: -10, clientY: 50 });
   assert.deepEqual(cards(), ['取引先マスタ', '出張申請', '社員マスタ']);
   assert.equal(app.document.body.classList.contains('screen-sorting'), false);
   // 押した直後の click では開かない
@@ -320,9 +326,9 @@ test('真ん中の欄に打ちかけのまま左のカードを並べ替えて�
   desc.focus();
   desc.value = '出張の申請から精算までを扱う';
   const card = (i) => $$('#sys-list .sys-dcard')[i];
-  mouse(card(1), 'mousedown', { clientX: 50, clientY: 300 });
-  mouse(card(0), 'mousemove', { clientX: 50, clientY: -10 });
-  mouse(app.document, 'mouseup', { clientX: 50, clientY: -10 });
+  mouse(card(1), 'mousedown', { clientX: 300, clientY: 50 });
+  mouse(card(0), 'mousemove', { clientX: -10, clientY: 50 });
+  mouse(app.document, 'mouseup', { clientX: -10, clientY: 50 });
   assert.deepEqual(cards(), ['社員マスタ', '出張申請'], '並べ替えはできる');
   const y = api.store.state.systems.find((x) => x.id === 'y-trip');
   assert.equal(y.description, '出張の申請から精算までを扱う', '打ちかけの文字を保存する');
@@ -353,7 +359,7 @@ test('「＋ 画面設計を追加する ▾」: 最初の画面と同じ 3 つ�
   setValue($('.modal [name=name]'), '旅費の精算', 'input');
   click($('[data-dlg="ok"]'));
   await waitFor(() => api.ui.view === 'editor', { label: '編集の画面' });
-  assert.equal($('#tb-home').textContent, '←アプリへ戻る');
+  assert.equal($('#tb-home').textContent, 'アプリへ戻る');
 });
 
 // ── 概要 ──
@@ -695,7 +701,7 @@ test('命令: 編集の画面だけの命令は、この画面で来ても何も
   click($('#toolbar [data-action="redo"]'));
   assert.equal(sys().description, '1 回目');
   // 入力欄の中の Ctrl+Z は、ブラウザの文字の取り消しに任せる
-  click($('#sys-list .db-entry[data-panel="overview"]'));
+  click($('#sys-rail button[data-panel="overview"]'));
   key(app, $('#sys-view [data-sy="desc"]'), { key: 'z', ctrlKey: true });
   assert.equal(sys().description, '1 回目');
   // 「← 一覧へ」

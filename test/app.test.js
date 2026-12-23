@@ -210,24 +210,27 @@ test('画面の高さ: 8 ドットずつ・機器の 1 画面分より低くな�
   const handle = $(app, '[data-drag="resize"]');
   const M = app.window.MouseEvent;
   handle.dispatchEvent(new M('mousedown', { bubbles: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 600 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 600 }));
   assert.match($(app, '.screen-size').textContent, /1280 × 904/, 'ドラッグ中も高さが見える');
   assert.equal(api.store.state.designs[0].screens[0].height, 800, 'ドラッグ中はまだ保存しない');
   app.document.dispatchEvent(new M('mouseup', { bubbles: true }));
   assert.equal(api.store.state.designs[0].screens[0].height, 904);
   assert.equal(saved(app).designs[0].screens[0].height, 904);
   handle.ownerDocument.querySelector('[data-drag="resize"]').dispatchEvent(new M('mousedown', { bubbles: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 100 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 100 }));
   app.document.dispatchEvent(new M('mouseup', { bubbles: true }));
   assert.equal(api.store.state.designs[0].screens[0].height, 800, '1 画面分より低くはならない');
 });
 
-test('画面設計を開いたときの倍率: 画面が真ん中の欄に収まるいちばん大きい段（100% まで。q93・q95）', async (t) => {
+test('画面設計を開いたときの倍率: 画面が真ん中の欄に収まるいちばん大きい 5% 刻みの倍率（100% まで。q93・q95。v2.2.0 で余白 12・5% 刻みにした）', async (t) => {
   const { app, api } = await boot();
   t.after(() => app.close());
   const f = api.fitScreenZoom;
-  assert.equal(f(1280, 800, 800, 626), 0.5, 'PC の画面・窓 1280 の欄（まわり 24 ずつ残す）');
-  assert.equal(f(375, 667, 800, 626), 0.8, 'スマホの画面は高さで決まる');
+  assert.equal(f(1280, 800, 861, 568), 0.65, 'PC の画面・窓 1280 の欄（まわり 12 ずつ残す）');
+  assert.equal(f(1280, 800, 1181, 728), 0.85, 'PC の画面・窓 1600 の欄');
+  assert.equal(f(1280, 800, 856, 626), 0.65, 'ちょうど収まる段は、その段にする');
+  assert.equal(f(1280, 800, 855, 626), 0.6);
+  assert.equal(f(375, 667, 800, 626), 0.9, 'スマホの画面は高さで決まる');
   assert.equal(f(300, 200, 1600, 900), 1, '小さい画面でも 100% より大きくしない');
   assert.equal(f(20000, 20000, 800, 600), 0.1, 'いちばん小さい段で止まる');
   assert.equal(f(1280, 800, 0, 0), 1, '欄の大きさが分からないときは 100%');
@@ -239,11 +242,18 @@ test('画面設計を開いたときの倍率: 画面が真ん中の欄に収ま
   t.after(() => { delete W.clientWidth; delete W.clientHeight; });
   const id = api.actions.createDesign('顧客管理アプリ', 'kintone');
   api.openDesign(id);
-  assert.equal(api.ui.zoom, 0.5);
-  assert.equal($(app, '#zoom-label').textContent, '50%');
+  assert.equal(api.ui.zoom, 0.6);
+  assert.equal($(app, '#zoom-label').textContent, '60%');
   api.runCommand('zoomIn');
   api.openScreen(api.store.state.designs[0].screens[0].id);
-  assert.equal(api.ui.zoom, 0.6, '画面を切り替えても、倍率はそのまま');
+  assert.equal(api.ui.zoom, 0.7, '画面を切り替えても、倍率はそのまま');
+  // 5% 刻みの倍率からも、［＋］［－］は 10% 刻みの段へ移る
+  Object.assign(api.ui, { zoom: 0.65 });
+  api.runCommand('zoomIn');
+  assert.equal(api.ui.zoom, 0.7);
+  Object.assign(api.ui, { zoom: 0.65 });
+  api.runCommand('zoomOut');
+  assert.equal(api.ui.zoom, 0.6);
 });
 
 test('拡大縮小とモード: ボタン・キー・100% に戻す', async (t) => {
@@ -469,7 +479,7 @@ test('右のパネルで打ちかけの文字は、高さのドラッグ・一�
   desc.value = '顧客の連絡先を管理する';
   const M = app.window.MouseEvent;
   $(app, '[data-drag="resize"]').dispatchEvent(new M('mousedown', { bubbles: true, button: 0, clientY: 500 }));
-  app.document.dispatchEvent(new M('mousemove', { bubbles: true, clientY: 600 }));
+  app.document.dispatchEvent(new M('mousemove', { bubbles: true, buttons: 1, clientY: 600 }));
   app.document.dispatchEvent(new M('mouseup', { bubbles: true }));
   const d = () => api.store.state.designs[0];
   assert.equal(d().description, '顧客の連絡先を管理する');

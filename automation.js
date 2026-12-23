@@ -88,8 +88,8 @@ function createAutomationServer({
   let server = null;
   let info = null; // { pipe, token }
   let starting = null;
-  const conns = new Set(); // { socket, ready, closing, session, client, timer, entry, versionState, adapts, notice }
-  let queue = []; // 待っている頼み { conn, id, tool, args, session, client, queuedAt }
+  const conns = new Set(); // { socket, ready, closing, session, client, timer, entry, versionState, adapts, notice, runKey, readOnly }
+  let queue = []; // 待っている頼み { conn, id, tool, args, session, client, queuedAt }（runKey と readOnly は conn のもの）
   let running = null; // 実行中の頼み
 
   const readyConns = () => [...conns].filter((c) => c.ready);
@@ -151,7 +151,7 @@ function createAutomationServer({
       job.cancel = () => resolve(STOPPED);
     });
     const work = Promise.resolve()
-      .then(() => onRequest({ tool: job.tool, args: job.args, session: job.session, client: job.client, validate: job.validate }))
+      .then(() => onRequest({ tool: job.tool, args: job.args, session: job.session, client: job.client, validate: job.validate, runKey: job.conn.runKey, readOnly: job.conn.readOnly }))
       .then((value) => ({ value }), (error) => ({ error }));
     const outcome = await Promise.race([work, limit]);
     clearTimeout(timer);
@@ -188,6 +188,9 @@ function createAutomationServer({
     conn.ready = true;
     conn.session = msg.session === undefined ? null : msg.session;
     conn.client = msg.client === undefined ? null : msg.client;
+    // AI サイドバーから起動した入口が名乗る、送信ごとの番号と、「質問だけ」（読み取り専用）の印（v2.2.0）。番号の照合は onRequest の側で行う
+    conn.runKey = typeof msg.runKey === 'string' && P.RUN_KEY_RE.test(msg.runKey) ? msg.runKey : null;
+    conn.readOnly = msg.readOnly === true;
     conn.entry = V.entryFromHello(msg);
     conn.versionState = V.entryVersionState(conn.entry.version, appVersion);
     const set = conn.entry.toolset ? toolsetFor() : null;
@@ -251,7 +254,7 @@ function createAutomationServer({
 
   function onConnection(socket) {
     if (!server) return socket.destroy(); // 止めている途中に届いたつながり
-    const conn = { socket, ready: false, closing: false, session: null, client: null, timer: null, entry: V.entryFromHello(null), versionState: 'same', adapts: false, notice: '' };
+    const conn = { socket, ready: false, closing: false, session: null, client: null, timer: null, entry: V.entryFromHello(null), versionState: 'same', adapts: false, notice: '', runKey: null, readOnly: false };
     conns.add(conn);
     socket.on('error', (err) => log('接続の失敗', errText(err)));
     socket.on('close', () => onClose(conn));

@@ -25,6 +25,7 @@ const { spawn, spawnSync } = require('child_process');
 const puppeteer = require('puppeteer');
 const electronPath = require('electron');
 const { addDocSample, checkSystemDoc } = require('./check-export-doc');
+const { homeAddMenu } = require('./check-electron-through-ui');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASE = path.join(ROOT, '.devdata', 'check-export');
@@ -246,12 +247,11 @@ const pngSize = (file) => { const b = fs.readFileSync(file); return { w: b.readU
     check('HTML に画面設計が入っている', /<script type="application\/json" id="mim-embedded">/.test(html) && html.includes('顧客管理'));
     fs.copyFileSync(htmlFile, IMPORT_FILE);
     await page.click('#toolbar [data-action="home"]');
-    await page.waitForSelector('[data-action="import-html"]');
-    await page.click('[data-action="import-html"]');
+    await homeAddMenu(page, 'import-html');
     await page.waitForFunction(() => /同じ中身なので/.test(document.querySelector('#toast').textContent), { timeout: 15000 });
     check('出力したままの HTML は「同じ中身」で取り込まない', true);
     fs.writeFileSync(IMPORT_FILE, html.replace('取引先と顧客の連絡先を管理する。', 'ベンダーが直した説明。'));
-    await page.click('[data-action="import-html"]');
+    await homeAddMenu(page, 'import-html');
     await page.waitForSelector('.modal .imp-cmp', { timeout: 15000 });
     await page.click('.modal [data-dlg="ok"]');
     await page.waitForFunction(() => /置き換えました/.test(document.querySelector('#toast').textContent), { timeout: 15000 });
@@ -266,7 +266,7 @@ const pngSize = (file) => { const b = fs.readFileSync(file); return { w: b.readU
   } finally {
     await page.evaluate(() => window.close()).catch(() => {});
     browser.disconnect();
-    await Promise.race([child.exited, sleep(15000)]);
+    await Promise.race([child.exited, sleep(60000)]);
     if (child.exitCode === null) child.kill();
   }
   const ok = results.length > 0 && results.every(Boolean);

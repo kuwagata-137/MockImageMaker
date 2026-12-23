@@ -155,15 +155,18 @@ function check(el, on) {
 
 const rowNames = (app) => $$(app, '#db-view tbody tr').map((r) => r.children[1].textContent.trim());
 
-test('項目一覧: 左の一覧のいちばん上から開き、項目・種類・設定・置いている画面を並べる', async (t) => {
+test('項目一覧: 左のアイコンの列から開き、項目・種類・設定・置いている画面を並べる', async (t) => {
   const { app, api, design, items, add } = await bootEditor(t);
   const pid = add('text1');
   api.actions.updatePart(design().id, design().screens[0].id, pid, { label: '顧客名', required: true, props: { maxLen: '50' } });
   api.actions.addItem(design().id, 'number');
-  assert.match($(app, '.db-entry').textContent, /データベースの項目\s*2 個/);
+  const rail = $(app, '#ed-rail [data-action="open-items"]');
+  assert.equal(rail.textContent, 'データベースの項目');
+  assert.match(rail.title, /2 個/, '件数は吹き出しに書く');
   click($(app, '[data-action="open-items"]'));
   assert.equal(api.ui.panel, 'items');
-  assert.ok($(app, '.db-entry').classList.contains('active'));
+  assert.ok(rail.classList.contains('active'));
+  assert.equal($(app, '#db-view .view-count').textContent, '2 個', '見出しの横にも書く');
   assert.equal($(app, '.sl-item.active'), null, '画面の縮小画像は選んでいない形にする');
   assert.equal($(app, '#canvas-wrap').hidden, true);
   assert.equal($(app, '#side-box').hidden, true, 'アイテム一覧は出さない');
@@ -536,7 +539,7 @@ test('ルックアップのある項目を取り込むと、写す先は名前�
 // ── データベースどうしのつながりの図（画像 q23）──
 
 function mouseAt(app, target, type, x, y) {
-  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }));
+  target.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousemove' ? 1 : 0, clientX: x, clientY: y }));
 }
 // 箱を (dx, dy) だけドラッグする。0, 0 なら動かさずに放す（押しただけ）
 function dragNode(app, el, dx, dy) {
@@ -710,11 +713,12 @@ test('関連図（v1.05 段階 B）: 最初の画面と編集の画面の関連�
   assert.deepEqual(plain(api.wireOverlaps(routes('#design-map'))), []);
 });
 
-test('最初の画面の関連図（v1.05 段階 B・q171 案A）: 上の行の［ボックスを自動で並べ直す］の左に、選択・手のひらツール・拡大・縮小・全体を表示・倍率を置く。倍率は編集の画面の図と別', async (t) => {
+test('最初の画面の関連図（v1.05 段階 B・q171 案A）: 上の行の［ボックスを自動で並べ直す］の左に、編集の画面のツールバーと同じ名前・並び・線画のアイコンで、モードと倍率を置く。倍率は編集の画面の図と別', async (t) => {
   const { app, api, dailyId, node } = await bootMap(t);
   api.goHome();
   click($(app, '[data-action="home-map"]'));
-  assert.deepEqual($$(app, '.map-head button').map((b) => b.textContent), ['➤ 選択', '✋ 手のひらツール', '＋ 拡大', '－ 縮小', '⊡ 全体を表示', '100%', 'ボックスを自動で並べ直す']);
+  assert.deepEqual($$(app, '.map-head button').map((b) => b.textContent || b.getAttribute('aria-label')), ['選択', '手のひら', '縮小する', '100%', '拡大する', '全体', 'ボックスを自動で並べ直す']);
+  assert.equal($$(app, '.map-head .mz-group svg.ui-ic').length, 5, '倍率のほかは線画のアイコンを付ける');
   assert.ok($(app, '#home-mode-select').classList.contains('on'));
   const inner = () => $(app, '#home-map .map-inner');
   // 拡大・縮小・100%
@@ -773,16 +777,17 @@ test('最初の画面の関連図（q184 案B）: アプリを起動してから
   assert.equal(api.ui.homeZoom, 1);
 });
 
-test('編集の画面: 左の一覧の「関連図」で、この画面設計と直接つながる画面設計だけの図を出し、位置は画面設計ごとに覚える', async (t) => {
+test('編集の画面: 左のアイコンの列の「関連図」で、この画面設計と直接つながる画面設計だけの図を出し、位置は画面設計ごとに覚える', async (t) => {
   const { app, api, masterId, custId, orderId, node, cust } = await bootMap(t);
   api.openDesign(custId);
-  assert.match($(app, '[data-action="open-map"]').textContent, /関連図\s*2 つと関連している/);
+  assert.match($(app, '[data-action="open-map"]').title, /2 つと関連している/);
   click($(app, '[data-action="open-map"]'));
   assert.equal(api.ui.panel, 'map');
   assert.ok($(app, '[data-action="open-map"]').classList.contains('active'));
   assert.equal($(app, '#db-view').hidden, false);
   assert.equal($(app, '#canvas-wrap').hidden, true);
   assert.equal($(app, '#side-panel').hidden, true, '右のパネルは隠して、図を広く見せる');
+  assert.equal($(app, '#db-view .view-count').textContent, '2 つと関連している');
   assert.match($(app, '#db-view .map-note').textContent, /「顧客管理」と、直接関連する画面設計を描きます/);
   assert.equal($$(app, '#design-map .mnode').length, 3);
   assert.ok(node('d:' + custId).classList.contains('cur'));
@@ -805,7 +810,7 @@ test('編集の画面: 左の一覧の「関連図」で、この画面設計と
   dragNode(app, node('d:' + orderId), 0, 0);
   assert.equal(api.ui.designId, orderId);
   assert.equal($(app, '#side-panel').hidden, false, '開いた画面設計は画面を出すので、右のパネルも出す');
-  assert.match($(app, '[data-action="open-map"]').textContent, /2 つと関連している/, '受注管理は、顧客管理と会計システムにつながる');
+  assert.match($(app, '[data-action="open-map"]').title, /2 つと関連している/, '受注管理は、顧客管理と会計システムにつながる');
 });
 
 test('関連図の位置: 読み込むときに、形の合わない位置は捨てる。画面設計がないときは案内を出す', async (t) => {

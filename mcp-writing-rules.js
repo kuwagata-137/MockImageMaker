@@ -54,11 +54,11 @@ function saveWritingRules(userData, text) {
   }
 }
 
-// 手引き "writing" の最後に追加する節（追加ルールがないときは空文字列）
-function writingRulesSection(rules) {
+// 手引き "writing" の最後に追加する節（追加ルールがないときは空文字列）。notice は、節の先頭に書く注意
+function writingRulesSection(rules, notice = '') {
   if (!rules || !rules.length) return '';
   return '\n\n## 追加ルール（モックイメージメーカーの利用者が追加したルール）\n'
-    + '上のルールに加えて、次のルールも守ってください。上のルールと食い違うときは、追加ルールを優先します。\n'
+    + `${notice}上のルールに加えて、次のルールも守ってください。上のルールと食い違うときは、追加ルールを優先します。\n`
     + rules.map((r) => `- ${r}`).join('\n');
 }
 

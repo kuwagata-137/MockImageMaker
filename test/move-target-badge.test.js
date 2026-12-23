@@ -145,14 +145,15 @@ test('札の位置: 「新」「変」の札の左に並べた札が画面の左
   assert.doesNotMatch(html, /style="left:-/);
 });
 
-test('編集の画面: 札が出る。ツールバーの「表示」の［移動先を表示する］を押すと札を隠し、もう一度押すと出す。保存しない・元に戻すの履歴に積まない', async (t) => {
+test('編集の画面: 札が出る。ツールバーの「表示」の［移動先］を押すと札を隠し、もう一度押すと出す。保存しない・元に戻すの履歴に積まない', async (t) => {
   const { app, api, A } = await boot(t);
   api.openDesign(A);
   const stage = () => $(app, '#stage');
   assert.deepEqual(badgeTexts(stage()), EXPECTED);
   const btn = $(app, '#tb-move-targets');
-  assert.ok(btn.closest('.rgroup').querySelector('.glabel').textContent === '表示', '「表示」の組にある');
-  assert.equal(btn.textContent.replace(/\s+/g, ''), '→移動先を表示する');
+  assert.equal(btn.closest('.ui-group').getAttribute('aria-label'), '表示', '「表示」の組にある');
+  assert.equal(btn.textContent, '移動先');
+  assert.match(btn.title, /移動先を表示します/);
   assert.equal(btn.getAttribute('aria-pressed'), 'true');
   assert.ok(btn.classList.contains('on'));
   const before = JSON.stringify(api.store.state);
@@ -161,7 +162,7 @@ test('編集の画面: 札が出る。ツールバーの「表示」の［移動
   assert.equal(stage().querySelectorAll('.mv-badge').length, 0);
   assert.equal($(app, '#tb-move-targets').getAttribute('aria-pressed'), 'false');
   assert.equal($(app, '#tb-move-targets').classList.contains('on'), false);
-  assert.equal($(app, '#tb-move-targets').textContent.replace(/\s+/g, ''), '→移動先を表示する', '文字は変えない');
+  assert.equal($(app, '#tb-move-targets').textContent, '移動先', '文字は変えない');
   assert.equal(api.ui.moveHidden, true);
   assert.equal(JSON.stringify(api.store.state), before, '保存データは変わらない');
   assert.equal(api.store.canUndo(), undo);

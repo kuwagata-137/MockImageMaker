@@ -1,0 +1,5548 @@
+{
+ "rel": {
+  "schemaVersion": 4,
+  "settings": {
+   "customTargets": [],
+   "mapPos": {},
+   "targets": {
+    "kintone": {
+     "description": "出張の申請から旅費の支払までを、3 つのアプリで行う。社員名簿の社員番号で出張を申請し、精算の金額を支払管理へ渡す。",
+     "lanes": [
+      {
+       "id": "y-a82f17a4-631e-4718-89c1-3a40a6a700fa"
+      },
+      {
+       "id": "y-06bfa194-5088-4ac2-ad8b-3d702ff1c712"
+      },
+      {
+       "id": "y-c4f357eb-5225-4eb0-a99a-b73df3f59c43"
+      }
+     ],
+     "swimlane": {
+      "steps": [
+       {
+        "id": "w-3f2e94a6-69f1-4e93-bd85-3950eba646cf",
+        "roleId": "y-a82f17a4-631e-4718-89c1-3a40a6a700fa",
+        "col": 0,
+        "kind": "input",
+        "text": "社員を登録する",
+        "memo": "",
+        "ref": {
+         "designId": "d-ce504546-e927-4b56-b10b-8ece5d90f0c7",
+         "screenId": "s-d190e8ee-45eb-434e-a2f3-54e4756948f9",
+         "stateId": null
+        },
+        "src": null
+       },
+       {
+        "id": "w-9573e852-414e-4467-989a-cc0307e8e37f",
+        "roleId": "y-06bfa194-5088-4ac2-ad8b-3d702ff1c712",
+        "col": 1,
+        "kind": "input",
+        "text": "出張を申請する",
+        "memo": "",
+        "ref": {
+         "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+         "screenId": "s-53b73fe6-ec86-4ae4-a42d-cf7c3eaf79c9",
+         "stateId": null
+        },
+        "src": null
+       },
+       {
+        "id": "w-d137ced4-0d22-45ca-ad5f-ffb2ebdfcace",
+        "roleId": "y-06bfa194-5088-4ac2-ad8b-3d702ff1c712",
+        "col": 2,
+        "kind": "decision",
+        "text": "申請を承認する",
+        "memo": "",
+        "ref": {
+         "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+         "screenId": "s-3b474412-319d-428b-a55e-cde9892ec901",
+         "stateId": "t-5c8d604f8b25b3c1"
+        },
+        "src": null
+       },
+       {
+        "id": "w-6d12654e-6e9e-460f-9c1b-5f8f08efff78",
+        "roleId": "y-06bfa194-5088-4ac2-ad8b-3d702ff1c712",
+        "col": 3,
+        "kind": "input",
+        "text": "旅費を精算する",
+        "memo": "",
+        "ref": {
+         "designId": "d-6a3da97c-ee7b-4c91-a694-87fd5c360715",
+         "screenId": "s-6a062534-288a-49b1-b5ed-5420a3728dec",
+         "stateId": null
+        },
+        "src": null
+       },
+       {
+        "id": "w-7214a133-11f8-4785-825d-184fcad95942",
+        "roleId": "y-c4f357eb-5225-4eb0-a99a-b73df3f59c43",
+        "col": 4,
+        "kind": "input",
+        "text": "支払を登録する",
+        "memo": "",
+        "ref": {
+         "designId": "d-f98ca2d8-5197-4cdf-95a6-85576a20fd40",
+         "screenId": "s-b3d4c5ff-614b-4387-a380-f1c9d0e7b8c3",
+         "stateId": null
+        },
+        "src": null
+       },
+       {
+        "id": "w-57da9797-1431-4716-a07c-43bbba7d8b61",
+        "roleId": "y-c4f357eb-5225-4eb0-a99a-b73df3f59c43",
+        "col": 5,
+        "kind": "end",
+        "text": "振り込む",
+        "memo": "",
+        "ref": {
+         "designId": null,
+         "screenId": null,
+         "stateId": null
+        },
+        "src": null
+       }
+      ],
+      "edges": [
+       {
+        "id": "e-2917dd13-57d5-4f13-a8c4-d8fd02dfe282",
+        "from": "w-3f2e94a6-69f1-4e93-bd85-3950eba646cf",
+        "to": "w-9573e852-414e-4467-989a-cc0307e8e37f",
+        "label": "社員番号"
+       },
+       {
+        "id": "e-9d4c275c-a25f-4484-aac6-15101a2543e3",
+        "from": "w-9573e852-414e-4467-989a-cc0307e8e37f",
+        "to": "w-d137ced4-0d22-45ca-ad5f-ffb2ebdfcace",
+        "label": ""
+       },
+       {
+        "id": "e-16ad4f2f-45fb-40b9-985e-89045a90cc83",
+        "from": "w-d137ced4-0d22-45ca-ad5f-ffb2ebdfcace",
+        "to": "w-9573e852-414e-4467-989a-cc0307e8e37f",
+        "label": "差し戻し"
+       },
+       {
+        "id": "e-c95635c7-b54d-4f5b-a599-df9efcab83e3",
+        "from": "w-d137ced4-0d22-45ca-ad5f-ffb2ebdfcace",
+        "to": "w-6d12654e-6e9e-460f-9c1b-5f8f08efff78",
+        "label": "承認"
+       },
+       {
+        "id": "e-ffcf2e0f-bbe6-408e-93bd-d71926da6c25",
+        "from": "w-6d12654e-6e9e-460f-9c1b-5f8f08efff78",
+        "to": "w-7214a133-11f8-4785-825d-184fcad95942",
+        "label": "精算の金額"
+       },
+       {
+        "id": "e-e862e024-d2b1-457a-84fa-c24a64021e46",
+        "from": "w-7214a133-11f8-4785-825d-184fcad95942",
+        "to": "w-57da9797-1431-4716-a07c-43bbba7d8b61",
+        "label": ""
+       }
+      ]
+     },
+     "updatedAt": "2026-12-22T01:35:52.609Z",
+     "revisions": [
+      {
+       "id": "r-25d3c854-bda3-4f7c-b757-978f2d4ccce4",
+       "kind": "ai",
+       "date": "2026-12-22T01:35:52.609Z",
+       "note": "Claude Code が変更する前の状態",
+       "snapshot": {
+        "description": "",
+        "lanes": [],
+        "swimlane": {
+         "steps": [],
+         "edges": []
+        }
+       },
+       "aiSession": "m"
+      }
+     ]
+    }
+   }
+  },
+  "systems": [
+   {
+    "id": "y-a82f17a4-631e-4718-89c1-3a40a6a700fa",
+    "name": "社員名簿",
+    "description": "社員の番号・氏名・所属を登録するアプリ。",
+    "target": "kintone",
+    "createdAt": "2026-12-22T01:35:52.341Z",
+    "updatedAt": "2026-12-22T01:35:52.558Z",
+    "trashedAt": null,
+    "designIds": [
+     "d-ce504546-e927-4b56-b10b-8ece5d90f0c7"
+    ],
+    "roles": [],
+    "swimlane": {
+     "steps": [],
+     "edges": []
+    },
+    "materials": [],
+    "notes": {
+     "stages": {
+      "read": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "flow": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "items": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "screens": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "docs": {
+       "state": "todo",
+       "confirmedAt": null
+      }
+     },
+     "findings": "",
+     "decisions": [],
+     "questions": [],
+     "memo": ""
+    },
+    "revisions": [
+     {
+      "id": "r-4c87b9fb-1e8a-4f0b-ac16-014509b4cc96",
+      "kind": "ai",
+      "date": "2026-12-22T01:35:52.558Z",
+      "note": "Claude Code が変更する前の状態",
+      "snapshot": {
+       "description": "社員の番号・氏名・所属を登録するアプリ。",
+       "designIds": [],
+       "name": "社員名簿",
+       "roles": [],
+       "swimlane": {
+        "edges": [],
+        "steps": []
+       },
+       "target": "kintone"
+      },
+      "aiSession": "m"
+     }
+    ],
+    "flowPos": {},
+    "mapPos": {}
+   },
+   {
+    "id": "y-06bfa194-5088-4ac2-ad8b-3d702ff1c712",
+    "name": "出張管理",
+    "description": "出張の事前申請と、上長の承認、旅費の精算までをまとめるアプリ。紙の申請書と押印をやめ、申請から精算までの進捗を、誰でも見られるようにする。",
+    "target": "kintone",
+    "createdAt": "2026-12-22T01:35:52.363Z",
+    "updatedAt": "2026-12-22T01:35:52.554Z",
+    "trashedAt": null,
+    "designIds": [
+     "d-ce504546-e927-4b56-b10b-8ece5d90f0c7",
+     "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+     "d-6a3da97c-ee7b-4c91-a694-87fd5c360715"
+    ],
+    "roles": [
+     {
+      "id": "l-4e15ce02-c983-490e-9240-d438f9b1f295",
+      "name": "申請者",
+      "memo": "出張する社員"
+     },
+     {
+      "id": "l-7a3169ed-0ad5-4aab-b057-76746a207065",
+      "name": "上長",
+      "memo": "申請者の課の課長"
+     },
+     {
+      "id": "l-5ad5bc63-b238-45b5-b32a-a6e00f51d54b",
+      "name": "経理",
+      "memo": "経理課の担当者"
+     }
+    ],
+    "swimlane": {
+     "steps": [
+      {
+       "id": "w-eb461395-2e73-49a4-a39f-69ae403be474",
+       "roleId": "l-4e15ce02-c983-490e-9240-d438f9b1f295",
+       "col": 0,
+       "kind": "start",
+       "text": "出張が決まる",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-601ab338-2e03-45cb-ae4e-f7aa06ea654c",
+       "roleId": "l-4e15ce02-c983-490e-9240-d438f9b1f295",
+       "col": 1,
+       "kind": "input",
+       "text": "出張申請を入力する",
+       "memo": "",
+       "ref": {
+        "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+        "screenId": "s-53b73fe6-ec86-4ae4-a42d-cf7c3eaf79c9",
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-309b16ed-0c61-4f86-9c3a-9cfac86e31df",
+       "roleId": "l-7a3169ed-0ad5-4aab-b057-76746a207065",
+       "col": 2,
+       "kind": "decision",
+       "text": "申請を確かめる",
+       "memo": "",
+       "ref": {
+        "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+        "screenId": "s-3b474412-319d-428b-a55e-cde9892ec901",
+        "stateId": "t-5c8d604f8b25b3c1"
+       },
+       "src": null
+      },
+      {
+       "id": "w-63249bc9-90cb-41fd-8bbe-0bc7ab24166d",
+       "roleId": "l-4e15ce02-c983-490e-9240-d438f9b1f295",
+       "col": 3,
+       "kind": "task",
+       "text": "出張に行く",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-9549f69d-1789-461c-a2e9-24c85696b813",
+       "roleId": "l-4e15ce02-c983-490e-9240-d438f9b1f295",
+       "col": 4,
+       "kind": "input",
+       "text": "旅費の精算を入力する",
+       "memo": "",
+       "ref": {
+        "designId": "d-6a3da97c-ee7b-4c91-a694-87fd5c360715",
+        "screenId": "s-6a062534-288a-49b1-b5ed-5420a3728dec",
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-986aee78-b01b-4e03-9748-a91e517f64a2",
+       "roleId": "l-5ad5bc63-b238-45b5-b32a-a6e00f51d54b",
+       "col": 5,
+       "kind": "task",
+       "text": "精算を確かめて支払う",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-9507d4e6-40da-4753-a530-8c1f8285beab",
+       "roleId": "l-5ad5bc63-b238-45b5-b32a-a6e00f51d54b",
+       "col": 6,
+       "kind": "end",
+       "text": "終わり",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      }
+     ],
+     "edges": [
+      {
+       "id": "e-fac4b0ea-3207-4af3-b356-7bf464bde430",
+       "from": "w-eb461395-2e73-49a4-a39f-69ae403be474",
+       "to": "w-601ab338-2e03-45cb-ae4e-f7aa06ea654c",
+       "label": ""
+      },
+      {
+       "id": "e-3d4ec56a-b83b-4405-8e32-48371eb4282a",
+       "from": "w-601ab338-2e03-45cb-ae4e-f7aa06ea654c",
+       "to": "w-309b16ed-0c61-4f86-9c3a-9cfac86e31df",
+       "label": ""
+      },
+      {
+       "id": "e-5d20163f-6991-41ed-979a-20f6fd9b3c43",
+       "from": "w-309b16ed-0c61-4f86-9c3a-9cfac86e31df",
+       "to": "w-601ab338-2e03-45cb-ae4e-f7aa06ea654c",
+       "label": "差し戻し"
+      },
+      {
+       "id": "e-0b164518-d2de-4461-9731-6a1c7de5f704",
+       "from": "w-309b16ed-0c61-4f86-9c3a-9cfac86e31df",
+       "to": "w-63249bc9-90cb-41fd-8bbe-0bc7ab24166d",
+       "label": "承認"
+      },
+      {
+       "id": "e-762d5dcf-544f-4a0f-b176-430213034679",
+       "from": "w-63249bc9-90cb-41fd-8bbe-0bc7ab24166d",
+       "to": "w-9549f69d-1789-461c-a2e9-24c85696b813",
+       "label": ""
+      },
+      {
+       "id": "e-51f99f72-56eb-4d46-aabb-9124fd1220cc",
+       "from": "w-9549f69d-1789-461c-a2e9-24c85696b813",
+       "to": "w-986aee78-b01b-4e03-9748-a91e517f64a2",
+       "label": ""
+      },
+      {
+       "id": "e-a64f6f8b-e892-49c5-a386-93091a196320",
+       "from": "w-986aee78-b01b-4e03-9748-a91e517f64a2",
+       "to": "w-9507d4e6-40da-4753-a530-8c1f8285beab",
+       "label": ""
+      }
+     ]
+    },
+    "materials": [
+     {
+      "id": "m-1",
+      "name": "出張申請書（今の様式）.xlsx",
+      "kind": "excel",
+      "size": 49152,
+      "addedAt": "2026-12-22T01:35:52.545Z",
+      "memo": "今の紙の様式",
+      "file": "m-1.xlsx"
+     },
+     {
+      "id": "m-2",
+      "name": "旅費規程.pdf",
+      "kind": "pdf",
+      "size": 1258291,
+      "addedAt": "2026-12-22T01:35:52.545Z",
+      "memo": "日当の決まりは第 5 条",
+      "file": "m-2.pdf"
+     },
+     {
+      "id": "m-3",
+      "name": "今の出張申請の流れ.html",
+      "kind": "bdm",
+      "size": 231424,
+      "addedAt": "2026-12-22T01:35:52.545Z",
+      "memo": "総務が描いた今の流れ",
+      "file": "m-3.html"
+     }
+    ],
+    "notes": {
+     "stages": {
+      "read": {
+       "state": "done",
+       "confirmedAt": "2026-12-22T01:35:52.534Z"
+      },
+      "flow": {
+       "state": "done",
+       "confirmedAt": "2026-12-22T01:35:52.537Z"
+      },
+      "items": {
+       "state": "review",
+       "confirmedAt": null
+      },
+      "screens": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "docs": {
+       "state": "todo",
+       "confirmedAt": null
+      }
+     },
+     "findings": "・今は紙の出張申請書に書き、上長の押印をもらってから出張している。\n・出張から戻ったら、旅費精算書に領収書を貼って経理へ出す。\n・申請書の欄: 申請者・社員番号・所属・行き先・交通手段・出発日・帰着日・概算の金額・目的。",
+     "decisions": [
+      {
+       "id": "nd-d88ca312-bd2a-42e6-86d9-a8cf35f4ff13",
+       "date": "2026-12-22",
+       "stage": "read",
+       "text": "紙の出張申請書の欄を、そのままデータベースの項目にする",
+       "reason": "申請者が今の様式と同じ順で書けるため"
+      },
+      {
+       "id": "nd-ec411bf1-f772-44ac-a1ed-9ac105da4729",
+       "date": "2026-12-22",
+       "stage": "flow",
+       "text": "概算の金額が 10 万円を超える出張は、部長の承認も要る",
+       "reason": "旅費規程の第 5 条のため"
+      },
+      {
+       "id": "nd-329f720a-30c9-467d-a6a0-77350ca5cbd0",
+       "date": "2026-12-22",
+       "stage": "items",
+       "text": "氏名と所属は、社員番号から社員マスタをルックアップして入れる",
+       "reason": "申請者が毎回書かなくてよいため"
+      }
+     ],
+     "questions": [
+      {
+       "id": "nq-32286e51-d171-4b60-a07a-b53d5e7ebcf2",
+       "date": "2026-12-22",
+       "stage": "flow",
+       "text": "差し戻した申請を、申請者が取り下げられるか",
+       "answer": "取り下げられる（ステータスを「取り下げ」にする）",
+       "resolvedAt": "2026-12-22T01:35:52.529Z"
+      },
+      {
+       "id": "nq-61ae7e92-34b5-445f-ba5d-26a988f317a8",
+       "date": "2026-12-22",
+       "stage": "items",
+       "text": "日当を、申請のときに書くか、精算のときに書くか",
+       "answer": "",
+       "resolvedAt": null
+      }
+     ],
+     "memo": ""
+    },
+    "revisions": [
+     {
+      "id": "r-e7bd6a06-ce37-40d1-bc80-3e731ab2e8d8",
+      "kind": "ai",
+      "date": "2026-12-22T01:35:52.367Z",
+      "note": "Claude Code が変更する前の状態",
+      "snapshot": {
+       "description": "出張の事前申請と、上長の承認、旅費の精算までをまとめるアプリ。紙の申請書と押印をやめ、申請から精算までの進捗を、誰でも見られるようにする。",
+       "designIds": [],
+       "name": "出張管理",
+       "roles": [],
+       "swimlane": {
+        "edges": [],
+        "steps": []
+       },
+       "target": "kintone"
+      },
+      "aiSession": "m"
+     }
+    ],
+    "flowPos": {},
+    "mapPos": {}
+   },
+   {
+    "id": "y-c4f357eb-5225-4eb0-a99a-b73df3f59c43",
+    "name": "支払管理",
+    "description": "経理が、社員への支払を登録するアプリ。",
+    "target": "kintone",
+    "createdAt": "2026-12-22T01:35:52.584Z",
+    "updatedAt": "2026-12-22T01:35:52.593Z",
+    "trashedAt": null,
+    "designIds": [
+     "d-f98ca2d8-5197-4cdf-95a6-85576a20fd40"
+    ],
+    "roles": [],
+    "swimlane": {
+     "steps": [],
+     "edges": []
+    },
+    "materials": [],
+    "notes": {
+     "stages": {
+      "read": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "flow": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "items": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "screens": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "docs": {
+       "state": "todo",
+       "confirmedAt": null
+      }
+     },
+     "findings": "",
+     "decisions": [],
+     "questions": [],
+     "memo": ""
+    },
+    "revisions": [
+     {
+      "id": "r-31029f5a-f20e-4de2-9216-84132afc5aa7",
+      "kind": "ai",
+      "date": "2026-12-22T01:35:52.593Z",
+      "note": "Claude Code が変更する前の状態",
+      "snapshot": {
+       "description": "経理が、社員への支払を登録するアプリ。",
+       "designIds": [],
+       "name": "支払管理",
+       "roles": [],
+       "swimlane": {
+        "edges": [],
+        "steps": []
+       },
+       "target": "kintone"
+      },
+      "aiSession": "m"
+     }
+    ],
+    "flowPos": {},
+    "mapPos": {}
+   }
+  ],
+  "designs": [
+   {
+    "id": "d-ce504546-e927-4b56-b10b-8ece5d90f0c7",
+    "name": "社員マスタ",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "社員の番号・氏名・所属",
+    "createdAt": "2026-12-22T01:35:52.371Z",
+    "updatedAt": "2026-12-22T01:35:52.393Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-d901c16c-cb4c-44f6-a9bd-2750cfd68bb9",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:52.376Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-ce504546-e927-4b56-b10b-8ece5d90f0c7",
+       "name": "社員マスタ",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "社員の番号・氏名・所属",
+       "createdAt": "2026-12-22T01:35:52.371Z",
+       "updatedAt": "2026-12-22T01:35:52.371Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-977ab2b4-1289-44f1-9273-c329564cca20",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-cd0e9755-fa5d-4b5d-9bab-322fd82b2e66",
+      "name": "社員番号",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-0d0151d7-4255-4c0b-ac30-adefc961e440",
+      "name": "氏名",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-77ad9249-5029-4161-a91e-72d6e6f3211b",
+      "name": "所属",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-718a2ee3-99be-4455-a917-29a65c3587e1",
+      "name": "役職",
+      "type": "dropdown",
+      "required": false,
+      "memo": "",
+      "props": {
+       "options": [
+        "一般",
+        "主任",
+        "課長",
+        "部長"
+       ],
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-1632473c-4844-48b6-9dbc-cda9f4f1064a",
+      "name": "一覧",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-5eee7a5b-1be0-42e1-8e4e-cc1d7b8af28f",
+        "type": "search",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "items": [],
+         "button": true
+        }
+       },
+       {
+        "id": "p-104f88b1-023a-441a-998c-07a280e2e800",
+        "type": "filter",
+        "x": 400,
+        "y": 112,
+        "w": 480,
+        "h": 40,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "items": [],
+         "values": []
+        }
+       },
+       {
+        "id": "p-fbee8abb-34e1-4d0a-b02c-43bd7be83216",
+        "type": "button",
+        "x": 1120,
+        "y": 112,
+        "w": 128,
+        "h": 40,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "＋ 新規登録",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-321e44ce-5638-44b5-ade5-fa69a6317c56",
+        "type": "table",
+        "x": 32,
+        "y": 176,
+        "w": 1216,
+        "h": 336,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "tableKind": "records",
+        "view": {
+         "rows": 8,
+         "samples": {},
+         "widths": {}
+        },
+        "label": "一覧",
+        "required": false,
+        "memo": "",
+        "props": {
+         "columns": [
+          {
+           "id": "c-8e62b573-9422-4017-8043-a2bc28d94323",
+           "ref": {
+            "itemId": "i-cd0e9755-fa5d-4b5d-9bab-322fd82b2e66",
+            "name": "社員番号"
+           }
+          },
+          {
+           "id": "c-3c8d917f-a040-46ab-90f4-fe55c4c6196e",
+           "ref": {
+            "itemId": "i-0d0151d7-4255-4c0b-ac30-adefc961e440",
+            "name": "氏名"
+           }
+          },
+          {
+           "id": "c-962d6171-1a8e-48e8-bd3f-8f532a5d5039",
+           "ref": {
+            "itemId": "i-77ad9249-5029-4161-a91e-72d6e6f3211b",
+            "name": "所属"
+           }
+          },
+          {
+           "id": "c-1459524c-ea76-4050-836c-2de845b25c8c",
+           "ref": {
+            "itemId": "i-718a2ee3-99be-4455-a917-29a65c3587e1",
+            "name": "役職"
+           }
+          }
+         ],
+         "sort": "",
+         "perPage": "20",
+         "limit": "5",
+         "db": {
+          "designId": null,
+          "name": "",
+          "free": false
+         },
+         "cond": {
+          "from": {
+           "itemId": null,
+           "name": ""
+          },
+          "to": {
+           "itemId": null,
+           "name": ""
+          }
+         }
+        }
+       },
+       {
+        "id": "p-39fd0ab9-23ee-4795-9c18-3170cf94a5f4",
+        "type": "pager",
+        "x": 888,
+        "y": 528,
+        "w": 360,
+        "h": 32,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "perPage": "20",
+         "total": "200",
+         "showCount": true
+        }
+       }
+      ],
+      "callouts": [],
+      "kind": "list"
+     },
+     {
+      "id": "s-d190e8ee-45eb-434e-a2f3-54e4756948f9",
+      "name": "詳細",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-889900c2-dff0-427a-8bb5-773b268fa8ea",
+        "type": "button",
+        "x": 1024,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "編集",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-be33fc3f-3026-498c-b57c-cfb64744b7b9",
+        "type": "button",
+        "x": 1152,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "削除",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-ffa623e8-8978-4e3b-b78c-3f9bdfae0307",
+        "type": "text1",
+        "x": 32,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-cd0e9755-fa5d-4b5d-9bab-322fd82b2e66"
+       },
+       {
+        "id": "p-8cdeca11-253c-4096-be1e-460148346e7c",
+        "type": "text1",
+        "x": 480,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-0d0151d7-4255-4c0b-ac30-adefc961e440"
+       },
+       {
+        "id": "p-b723d7af-cb16-4ee3-903e-e2f38dcb5576",
+        "type": "text1",
+        "x": 32,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-77ad9249-5029-4161-a91e-72d6e6f3211b"
+       },
+       {
+        "id": "p-52a012b7-7f91-461d-bb46-754b387c42f2",
+        "type": "dropdown",
+        "x": 480,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-718a2ee3-99be-4455-a917-29a65c3587e1"
+       }
+      ],
+      "callouts": [],
+      "kind": "detail"
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+    "name": "出張申請",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "出張の事前申請と、上長の承認",
+    "createdAt": "2026-12-22T01:35:52.396Z",
+    "updatedAt": "2026-12-22T01:35:52.480Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-80a7931a-9c75-41ad-97c7-13dd6719134c",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:52.399Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+       "name": "出張申請",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "出張の事前申請と、上長の承認",
+       "createdAt": "2026-12-22T01:35:52.396Z",
+       "updatedAt": "2026-12-22T01:35:52.396Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-cc5bbc97-6cbd-4fd0-9ed2-32a6c09d40e2",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-df24239e-956e-4123-88be-744f40c2a623",
+      "name": "申請者",
+      "type": "user",
+      "required": true,
+      "memo": "",
+      "props": {
+       "scope": "",
+       "multiple": false,
+       "initial": "none"
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-037a69de-360c-4b25-9879-76daf6d231d3",
+      "name": "社員番号",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": {
+       "db": {
+        "designId": "d-ce504546-e927-4b56-b10b-8ece5d90f0c7",
+        "name": "社員マスタ",
+        "free": false
+       },
+       "key": {
+        "itemId": "i-cd0e9755-fa5d-4b5d-9bab-322fd82b2e66",
+        "name": "社員番号"
+       },
+       "copies": [
+        {
+         "from": {
+          "itemId": "i-0d0151d7-4255-4c0b-ac30-adefc961e440",
+          "name": "氏名"
+         },
+         "to": {
+          "itemId": "i-80275812-417e-47ce-83a0-8789e4de3156",
+          "name": "氏名"
+         }
+        },
+        {
+         "from": {
+          "itemId": "i-77ad9249-5029-4161-a91e-72d6e6f3211b",
+          "name": "所属"
+         },
+         "to": {
+          "itemId": "i-e2219087-8fbd-4a7c-b9f6-95b842cacc19",
+          "name": "所属"
+         }
+        }
+       ]
+      },
+      "link": null
+     },
+     {
+      "id": "i-80275812-417e-47ce-83a0-8789e4de3156",
+      "name": "氏名",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-e2219087-8fbd-4a7c-b9f6-95b842cacc19",
+      "name": "所属",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-2516c228-7737-4b37-8cf3-10d495479c45",
+      "name": "行き先",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "50",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-6b19a9d8-b91e-4fb7-8f1a-f660e19c3948",
+      "name": "交通手段",
+      "type": "radio",
+      "required": false,
+      "memo": "",
+      "props": {
+       "options": [
+        "電車",
+        "飛行機",
+        "車"
+       ],
+       "initial": "電車",
+       "dir": "h"
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-34d2cf4f-6410-4859-a856-d2b4a097b6b5",
+      "name": "出発日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-f80e577e-2efb-45c9-a6d4-31b40b4b25a5",
+      "name": "帰着日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-08217f94-2c15-41ee-b4cf-4053a51a70a7",
+      "name": "概算の金額",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "円",
+       "min": "0",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-019856d6-4958-4271-8952-6262d806263a",
+      "name": "目的",
+      "type": "text2",
+      "required": false,
+      "memo": "訪問先と用件を書く",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-00ebff19-9042-4875-9e84-4c649083dfcd",
+      "name": "ステータス",
+      "type": "status",
+      "required": false,
+      "memo": "",
+      "props": {
+       "states": [
+        {
+         "name": "申請",
+         "id": "t-57f3faab6e3aae3e"
+        },
+        {
+         "name": "承認待ち",
+         "id": "t-5c8d604f8b25b3c1"
+        },
+        {
+         "name": "承認済み",
+         "id": "t-d7c62c944d6cb880"
+        },
+        {
+         "id": "t-ecc6c4bb-cecb-49a6-8c79-7a5c97d2aa51",
+         "name": "精算済み"
+        }
+       ],
+       "actions": [
+        {
+         "id": "a-6881a789-e387-4164-bef8-f2c336d1291f",
+         "name": "申請する",
+         "from": "t-57f3faab6e3aae3e",
+         "to": "t-5c8d604f8b25b3c1",
+         "role": "申請者",
+         "cond": ""
+        },
+        {
+         "id": "a-477e98ae-270e-422a-9382-7f2fff87ccbd",
+         "name": "承認する",
+         "from": "t-5c8d604f8b25b3c1",
+         "to": "t-d7c62c944d6cb880",
+         "role": "上長",
+         "cond": "概算の金額が 10 万円まで"
+        },
+        {
+         "id": "a-0a49f5e3-9b3a-4ffd-bf65-6d04adc373e4",
+         "name": "差し戻す",
+         "from": "t-5c8d604f8b25b3c1",
+         "to": "t-57f3faab6e3aae3e",
+         "role": "上長",
+         "cond": ""
+        },
+        {
+         "id": "a-8fd3981c-8de6-4b4d-9e50-da349344042c",
+         "name": "精算を済ませる",
+         "from": "t-d7c62c944d6cb880",
+         "to": "t-ecc6c4bb-cecb-49a6-8c79-7a5c97d2aa51",
+         "role": "経理",
+         "cond": ""
+        }
+       ]
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-cc5bbc97-6cbd-4fd0-9ed2-32a6c09d40e2",
+      "name": "一覧",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-c3976737-6764-46ae-b028-c6ef85294a7c",
+        "type": "search",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "items": [],
+         "button": true
+        }
+       },
+       {
+        "id": "p-505124f9-88ad-4f1c-a3c6-d5aa5ab73fa2",
+        "type": "table",
+        "x": 32,
+        "y": 176,
+        "w": 848,
+        "h": 272,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "tableKind": "records",
+        "view": {
+         "rows": 6,
+         "samples": {},
+         "widths": {}
+        },
+        "label": "出張申請の一覧",
+        "required": false,
+        "memo": "",
+        "props": {
+         "columns": [
+          {
+           "id": "c-ad0874da-b836-4f61-9821-13694e95bf6a",
+           "ref": {
+            "itemId": "i-df24239e-956e-4123-88be-744f40c2a623",
+            "name": "申請者"
+           }
+          },
+          {
+           "id": "c-3c234e38-759c-4b97-a6c0-9700f2ba452c",
+           "ref": {
+            "itemId": "i-2516c228-7737-4b37-8cf3-10d495479c45",
+            "name": "行き先"
+           }
+          },
+          {
+           "id": "c-91978cf1-f23d-4f7b-ac02-0d83feaa2803",
+           "ref": {
+            "itemId": "i-34d2cf4f-6410-4859-a856-d2b4a097b6b5",
+            "name": "出発日"
+           }
+          },
+          {
+           "id": "c-448f1022-d81c-48e6-89a8-48774a24ff44",
+           "ref": {
+            "itemId": "i-08217f94-2c15-41ee-b4cf-4053a51a70a7",
+            "name": "概算の金額"
+           }
+          },
+          {
+           "id": "c-0c09c729-a18e-4965-a875-194f98cde020",
+           "ref": {
+            "itemId": "i-00ebff19-9042-4875-9e84-4c649083dfcd",
+            "name": "ステータス"
+           }
+          }
+         ],
+         "sort": "",
+         "perPage": "20",
+         "limit": "5",
+         "db": {
+          "designId": null,
+          "name": "",
+          "free": false
+         },
+         "cond": {
+          "from": {
+           "itemId": null,
+           "name": ""
+          },
+          "to": {
+           "itemId": null,
+           "name": ""
+          }
+         }
+        }
+       },
+       {
+        "id": "p-68f92a18-0a6f-45ab-b9a8-6c9a607f1d89",
+        "type": "pager",
+        "x": 888,
+        "y": 480,
+        "w": 360,
+        "h": 32,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "perPage": "20",
+         "total": "200",
+         "showCount": true
+        }
+       },
+       {
+        "id": "p-00a5d506-d2f5-450b-9033-9e01b5ae31ae",
+        "type": "button",
+        "x": 32,
+        "y": 544,
+        "w": 120,
+        "h": 40,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "＋ 新規申請",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "screen",
+         "designId": "",
+         "screenId": "s-53b73fe6-ec86-4ae4-a42d-cf7c3eaf79c9",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-31e62891-1c0f-425e-a530-a89c83b08617",
+        "type": "link",
+        "x": 184,
+        "y": 544,
+        "w": 200,
+        "h": 24,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "旅費精算へ",
+        "required": false,
+        "memo": "",
+        "props": {
+         "to": "screen",
+         "designId": "d-6a3da97c-ee7b-4c91-a694-87fd5c360715",
+         "screenId": "s-6a062534-288a-49b1-b5ed-5420a3728dec",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": []
+     },
+     {
+      "id": "s-53b73fe6-ec86-4ae4-a42d-cf7c3eaf79c9",
+      "name": "新規申請",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-8fb39229-d59f-419d-8da1-cfd68fa65860",
+        "type": "user",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-df24239e-956e-4123-88be-744f40c2a623"
+       },
+       {
+        "id": "p-8ccff754-4f5f-40f3-8cf8-0c65ee994ee1",
+        "type": "text1",
+        "x": 480,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-037a69de-360c-4b25-9879-76daf6d231d3"
+       },
+       {
+        "id": "p-227b241e-45f3-4a55-a389-921ea73e0425",
+        "type": "text1",
+        "x": 32,
+        "y": 200,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-80275812-417e-47ce-83a0-8789e4de3156"
+       },
+       {
+        "id": "p-4082f0ac-e88c-4016-b4a1-a9612995d453",
+        "type": "text1",
+        "x": 480,
+        "y": 200,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e2219087-8fbd-4a7c-b9f6-95b842cacc19"
+       },
+       {
+        "id": "p-84a9ac40-37c3-402f-a230-92c099f4e3e2",
+        "type": "text1",
+        "x": 32,
+        "y": 288,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "大阪支店",
+        "placeholder": "",
+        "itemId": "i-2516c228-7737-4b37-8cf3-10d495479c45"
+       },
+       {
+        "id": "p-2a0fa281-c1cc-4b11-931d-7cbd03befea3",
+        "type": "radio",
+        "x": 480,
+        "y": 288,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-6b19a9d8-b91e-4fb7-8f1a-f660e19c3948"
+       },
+       {
+        "id": "p-36cc4291-b4cf-46ca-b6a1-78f75b94f875",
+        "type": "date",
+        "x": 32,
+        "y": 376,
+        "w": 200,
+        "h": 64,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-34d2cf4f-6410-4859-a856-d2b4a097b6b5"
+       },
+       {
+        "id": "p-f149386e-75bb-4e39-8c7d-f1f47f45c131",
+        "type": "date",
+        "x": 480,
+        "y": 376,
+        "w": 200,
+        "h": 64,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f80e577e-2efb-45c9-a6d4-31b40b4b25a5"
+       },
+       {
+        "id": "p-ae197466-81e7-4060-9755-be05a88e49b8",
+        "type": "number",
+        "x": 32,
+        "y": 464,
+        "w": 200,
+        "h": 64,
+        "no": 9,
+        "labelPos": "top",
+        "sample": "32,000",
+        "placeholder": "",
+        "itemId": "i-08217f94-2c15-41ee-b4cf-4053a51a70a7"
+       },
+       {
+        "id": "p-12472ece-8bb1-4172-b54c-90fec3c9ee13",
+        "type": "text2",
+        "x": 32,
+        "y": 552,
+        "w": 848,
+        "h": 120,
+        "no": 10,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-019856d6-4958-4271-8952-6262d806263a"
+       },
+       {
+        "id": "p-86930705-4234-44a5-97aa-de76d785efdc",
+        "type": "button",
+        "x": 1008,
+        "y": 704,
+        "w": 96,
+        "h": 40,
+        "no": 11,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "申請する",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "screen",
+         "designId": "",
+         "screenId": "s-f6bc5a71-2e8f-4c07-b01c-50b7ff43b7b5",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-58bcfedd-ef1f-4817-ac76-8f5519cb6d22",
+        "type": "button",
+        "x": 1136,
+        "y": 704,
+        "w": 112,
+        "h": 40,
+        "no": 12,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "キャンセル",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "screen",
+         "designId": "",
+         "screenId": "s-cc5bbc97-6cbd-4fd0-9ed2-32a6c09d40e2",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": [
+       {
+        "id": "k-273dcd36-a16e-4548-9c19-96c4d587ac48",
+        "x": -224,
+        "y": 464,
+        "w": 200,
+        "h": 80,
+        "text": "10 万円を超えるときは、部長の承認も要る",
+        "target": "p-ae197466-81e7-4060-9755-be05a88e49b8",
+        "color": "yellow",
+        "tip": "dot"
+       }
+      ]
+     },
+     {
+      "id": "s-f6bc5a71-2e8f-4c07-b01c-50b7ff43b7b5",
+      "name": "詳細",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-82fa6de5-bc5f-4b80-aa03-61578133e6a0",
+        "type": "button",
+        "x": 1024,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "編集",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-82c51482-3ed9-4cd4-8506-852a59f06c26",
+        "type": "button",
+        "x": 1152,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "削除",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-8f6e5e59-47cc-495f-ae61-e58713bb17f9",
+        "type": "user",
+        "x": 32,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-df24239e-956e-4123-88be-744f40c2a623"
+       },
+       {
+        "id": "p-57e72f67-a673-4b44-9d15-a572e69e7662",
+        "type": "text1",
+        "x": 480,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-037a69de-360c-4b25-9879-76daf6d231d3"
+       },
+       {
+        "id": "p-c18f327e-d1dc-4e5e-8857-b2edc739bb8c",
+        "type": "text1",
+        "x": 32,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-80275812-417e-47ce-83a0-8789e4de3156"
+       },
+       {
+        "id": "p-c9e2e81e-f966-4eb4-a4c5-827c6c331776",
+        "type": "text1",
+        "x": 480,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e2219087-8fbd-4a7c-b9f6-95b842cacc19"
+       },
+       {
+        "id": "p-1737f7a0-5bd8-4299-9a11-cdfd4a58de23",
+        "type": "text1",
+        "x": 32,
+        "y": 336,
+        "w": 320,
+        "h": 64,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-2516c228-7737-4b37-8cf3-10d495479c45"
+       },
+       {
+        "id": "p-90079f95-54f2-4c6a-ab04-57deb082b1d6",
+        "type": "radio",
+        "x": 480,
+        "y": 336,
+        "w": 320,
+        "h": 64,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-6b19a9d8-b91e-4fb7-8f1a-f660e19c3948"
+       },
+       {
+        "id": "p-10533a90-4288-4a08-89ff-154121a495d7",
+        "type": "date",
+        "x": 32,
+        "y": 424,
+        "w": 200,
+        "h": 64,
+        "no": 9,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-34d2cf4f-6410-4859-a856-d2b4a097b6b5"
+       },
+       {
+        "id": "p-2d6326a7-2016-43d5-b7d1-167548def555",
+        "type": "date",
+        "x": 480,
+        "y": 424,
+        "w": 200,
+        "h": 64,
+        "no": 10,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f80e577e-2efb-45c9-a6d4-31b40b4b25a5"
+       },
+       {
+        "id": "p-4e204837-2c40-4e1e-bbc1-cacb9f4637c6",
+        "type": "number",
+        "x": 32,
+        "y": 512,
+        "w": 200,
+        "h": 64,
+        "no": 11,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-08217f94-2c15-41ee-b4cf-4053a51a70a7"
+       },
+       {
+        "id": "p-b76dc47f-741a-483c-8e68-a2d9c4b63af8",
+        "type": "text2",
+        "x": 480,
+        "y": 512,
+        "w": 400,
+        "h": 120,
+        "no": 12,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-019856d6-4958-4271-8952-6262d806263a"
+       }
+      ],
+      "callouts": [],
+      "kind": "detail"
+     },
+     {
+      "id": "s-3b474412-319d-428b-a55e-cde9892ec901",
+      "name": "承認",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-fef26953-51c5-4bdf-9fde-254c6bb775b8",
+        "type": "steps",
+        "x": 32,
+        "y": 112,
+        "w": 560,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "view": {
+         "current": "t-5c8d604f8b25b3c1",
+         "showWord": true
+        },
+        "itemId": "i-00ebff19-9042-4875-9e84-4c649083dfcd"
+       },
+       {
+        "id": "p-a0c4840e-8e6f-4515-8201-a09875a70ed3",
+        "type": "status",
+        "x": 1088,
+        "y": 112,
+        "w": 160,
+        "h": 32,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "view": {
+         "current": "t-5c8d604f8b25b3c1",
+         "showWord": true
+        },
+        "itemId": "i-00ebff19-9042-4875-9e84-4c649083dfcd"
+       },
+       {
+        "id": "p-1532def2-3225-4643-a0df-a75ffee57487",
+        "type": "user",
+        "x": 32,
+        "y": 184,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-df24239e-956e-4123-88be-744f40c2a623"
+       },
+       {
+        "id": "p-e9ff4a13-a4dc-4189-a34e-1ad3dfadaefe",
+        "type": "text1",
+        "x": 480,
+        "y": 184,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-037a69de-360c-4b25-9879-76daf6d231d3"
+       },
+       {
+        "id": "p-40b7cb75-7bd7-4b89-82f9-221e5eda283a",
+        "type": "text1",
+        "x": 32,
+        "y": 272,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-80275812-417e-47ce-83a0-8789e4de3156"
+       },
+       {
+        "id": "p-2acda20f-ca2d-4944-a243-4d9166781bc2",
+        "type": "text1",
+        "x": 480,
+        "y": 272,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e2219087-8fbd-4a7c-b9f6-95b842cacc19"
+       },
+       {
+        "id": "p-3d7ff7d6-7678-4beb-aba8-926c9f3dce6a",
+        "type": "text1",
+        "x": 32,
+        "y": 360,
+        "w": 320,
+        "h": 64,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-2516c228-7737-4b37-8cf3-10d495479c45"
+       },
+       {
+        "id": "p-35161673-e899-44c6-a90a-d202dd69513b",
+        "type": "radio",
+        "x": 480,
+        "y": 360,
+        "w": 320,
+        "h": 64,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-6b19a9d8-b91e-4fb7-8f1a-f660e19c3948"
+       },
+       {
+        "id": "p-b136508b-2be7-4f74-b36e-d6bdb2b8f8c3",
+        "type": "date",
+        "x": 32,
+        "y": 448,
+        "w": 200,
+        "h": 64,
+        "no": 9,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-34d2cf4f-6410-4859-a856-d2b4a097b6b5"
+       },
+       {
+        "id": "p-8529d452-a1ec-4bfb-a58a-f69d548c16c8",
+        "type": "date",
+        "x": 480,
+        "y": 448,
+        "w": 200,
+        "h": 64,
+        "no": 10,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f80e577e-2efb-45c9-a6d4-31b40b4b25a5"
+       },
+       {
+        "id": "p-c2c2c835-1c6e-4b7a-b8da-3ff308dc3245",
+        "type": "number",
+        "x": 32,
+        "y": 536,
+        "w": 200,
+        "h": 64,
+        "no": 11,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-08217f94-2c15-41ee-b4cf-4053a51a70a7"
+       },
+       {
+        "id": "p-a25d90a8-c526-4920-a477-d9e93be878d8",
+        "type": "text2",
+        "x": 480,
+        "y": 536,
+        "w": 400,
+        "h": 120,
+        "no": 12,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-019856d6-4958-4271-8952-6262d806263a"
+       },
+       {
+        "id": "p-92d274d5-4526-4897-8739-50e779ec86c0",
+        "type": "button",
+        "x": 32,
+        "y": 688,
+        "w": 96,
+        "h": 40,
+        "no": 13,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "承認する",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-40b152cd-b5f3-487c-b9ca-d9655d06f7fe",
+        "type": "button",
+        "x": 160,
+        "y": 688,
+        "w": 96,
+        "h": 40,
+        "no": 14,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "差し戻す",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-6a3da97c-ee7b-4c91-a694-87fd5c360715",
+    "name": "旅費精算",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "出張から戻った後の旅費の精算",
+    "createdAt": "2026-12-22T01:35:52.447Z",
+    "updatedAt": "2026-12-22T01:35:52.463Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-a43362e3-d29a-4d98-af58-fe37930aaef4",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:52.452Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-6a3da97c-ee7b-4c91-a694-87fd5c360715",
+       "name": "旅費精算",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "出張から戻った後の旅費の精算",
+       "createdAt": "2026-12-22T01:35:52.447Z",
+       "updatedAt": "2026-12-22T01:35:52.447Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-6a062534-288a-49b1-b5ed-5420a3728dec",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "name": "行き先",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "50",
+       "initial": ""
+      },
+      "lookup": null,
+      "id": "i-38154116-eea7-4116-9b37-39fbba8fc5f0",
+      "link": {
+       "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+       "itemId": "i-2516c228-7737-4b37-8cf3-10d495479c45",
+       "designName": "出張申請",
+       "lost": false
+      }
+     },
+     {
+      "name": "出発日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "id": "i-e788a5fd-7447-40dc-b0cc-882d57f50207",
+      "link": {
+       "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+       "itemId": "i-34d2cf4f-6410-4859-a856-d2b4a097b6b5",
+       "designName": "出張申請",
+       "lost": false
+      }
+     },
+     {
+      "name": "帰着日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "id": "i-77f35439-f550-4b99-91f9-9035b9f19052",
+      "link": {
+       "designId": "d-fc6fa1a5-5fb3-47e2-887e-91ec66cb99c5",
+       "itemId": "i-f80e577e-2efb-45c9-a6d4-31b40b4b25a5",
+       "designName": "出張申請",
+       "lost": false
+      }
+     },
+     {
+      "id": "i-99cc05cb-3ca6-4dc6-9f49-8fdb3bad2a7e",
+      "name": "交通費",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "円",
+       "min": "",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-b6a7c172-e3ac-45d4-8fae-6691f5d66fe7",
+      "name": "宿泊費",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "円",
+       "min": "",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-08511277-4e47-4315-bc42-553323480c84",
+      "name": "合計",
+      "type": "calc",
+      "required": false,
+      "memo": "",
+      "props": {
+       "formula": "交通費 + 宿泊費",
+       "unit": "円"
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-576706e5-954e-4feb-b41d-d616ef8b0adc",
+      "name": "領収書",
+      "type": "file",
+      "required": false,
+      "memo": "",
+      "props": {
+       "accept": "",
+       "maxCount": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-6a062534-288a-49b1-b5ed-5420a3728dec",
+      "name": "精算の入力",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-aa87334a-c1ba-4465-b6d7-18d15edd8f7e",
+        "type": "text1",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-38154116-eea7-4116-9b37-39fbba8fc5f0"
+       },
+       {
+        "id": "p-a89d1525-be98-4896-bccc-08faf3345420",
+        "type": "date",
+        "x": 32,
+        "y": 200,
+        "w": 200,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e788a5fd-7447-40dc-b0cc-882d57f50207"
+       },
+       {
+        "id": "p-5ed288bb-0ece-46fc-9144-52baea113243",
+        "type": "date",
+        "x": 480,
+        "y": 200,
+        "w": 200,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-77f35439-f550-4b99-91f9-9035b9f19052"
+       },
+       {
+        "id": "p-5cc6313e-74bb-4b8d-b9d5-a1f8fd62390b",
+        "type": "number",
+        "x": 32,
+        "y": 288,
+        "w": 200,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-99cc05cb-3ca6-4dc6-9f49-8fdb3bad2a7e"
+       },
+       {
+        "id": "p-bacebc3f-f2dc-47dc-96ff-48570c61cf1e",
+        "type": "number",
+        "x": 480,
+        "y": 288,
+        "w": 200,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-b6a7c172-e3ac-45d4-8fae-6691f5d66fe7"
+       },
+       {
+        "id": "p-19744b9c-89fa-4f5d-aa49-e2cdc82b344a",
+        "type": "calc",
+        "x": 32,
+        "y": 376,
+        "w": 200,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-08511277-4e47-4315-bc42-553323480c84"
+       },
+       {
+        "id": "p-1dbabde2-c737-427a-b60d-e52933e45a0f",
+        "type": "file",
+        "x": 32,
+        "y": 464,
+        "w": 848,
+        "h": 96,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-576706e5-954e-4feb-b41d-d616ef8b0adc"
+       },
+       {
+        "id": "p-05b2542d-2cfc-45ed-bde3-e2c5a3fce30a",
+        "type": "button",
+        "x": 1152,
+        "y": 592,
+        "w": 96,
+        "h": 40,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "精算する",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-cfe1cc26-5d58-4c64-82ed-b234043ae235",
+    "name": "取引先マスタ",
+    "target": "salesforce",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "取引先の会社名と担当者",
+    "createdAt": "2026-12-22T01:35:52.485Z",
+    "updatedAt": "2026-12-22T01:35:52.501Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-62328b32-e375-4ce4-8ad5-8783b84bbc90",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:52.500Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-cfe1cc26-5d58-4c64-82ed-b234043ae235",
+       "name": "取引先マスタ",
+       "target": "salesforce",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "取引先の会社名と担当者",
+       "createdAt": "2026-12-22T01:35:52.485Z",
+       "updatedAt": "2026-12-22T01:35:52.486Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-56ee005c-850a-4b75-8ee8-5a7dc492dbe8",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-c6b13ca9-0ad7-427f-a936-02ff538eba80",
+      "name": "会社名",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-5b415b35-b759-491a-a3dd-ad56c6e4f172",
+      "name": "担当者",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-ff2ecb80-8e40-4996-9fa3-b755da3e3132",
+      "name": "電話番号",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-56ee005c-850a-4b75-8ee8-5a7dc492dbe8",
+      "name": "画面 1",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-83ba036f-6ecb-44ba-9b2b-f3b8bf87f332",
+        "type": "text1",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-c6b13ca9-0ad7-427f-a936-02ff538eba80"
+       },
+       {
+        "id": "p-ccd87832-b4da-42cb-a435-9141b6e3c8a1",
+        "type": "text1",
+        "x": 480,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-5b415b35-b759-491a-a3dd-ad56c6e4f172"
+       },
+       {
+        "id": "p-265d5b49-4832-48d3-b6b3-4f58aaf1aa60",
+        "type": "text1",
+        "x": 32,
+        "y": 200,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-ff2ecb80-8e40-4996-9fa3-b755da3e3132"
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-2c354ff6-44f4-48ec-be7c-2a5e8dc30285",
+    "name": "日報",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "毎日の作業の記録",
+    "createdAt": "2026-12-22T01:35:52.505Z",
+    "updatedAt": "2026-12-22T01:35:52.510Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-12b58e64-9448-4807-a1a5-e2a4225b1d85",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:52.509Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-2c354ff6-44f4-48ec-be7c-2a5e8dc30285",
+       "name": "日報",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "毎日の作業の記録",
+       "createdAt": "2026-12-22T01:35:52.505Z",
+       "updatedAt": "2026-12-22T01:35:52.505Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-002655c3-3f66-4715-967c-c4bb2038e877",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-dfea7638-9d83-4f6c-ae49-cd16d83b3dc3",
+      "name": "日付",
+      "type": "date",
+      "required": false,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-f4e83098-f66b-4471-894a-6ab4b6ecce0d",
+      "name": "作業の内容",
+      "type": "text2",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-002655c3-3f66-4715-967c-c4bb2038e877",
+      "name": "画面 1",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-0d8f1d03-7379-4f19-95d3-003254b9122a",
+        "type": "date",
+        "x": 32,
+        "y": 112,
+        "w": 200,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-dfea7638-9d83-4f6c-ae49-cd16d83b3dc3"
+       },
+       {
+        "id": "p-24b27671-63cb-4ac5-b1bd-71879965b545",
+        "type": "text2",
+        "x": 32,
+        "y": 200,
+        "w": 400,
+        "h": 120,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f4e83098-f66b-4471-894a-6ab4b6ecce0d"
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-f98ca2d8-5197-4cdf-95a6-85576a20fd40",
+    "name": "支払",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "社員への支払",
+    "createdAt": "2026-12-22T01:35:52.593Z",
+    "updatedAt": "2026-12-22T01:35:52.602Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-b84de1eb-0b7b-42c5-a40f-37f17337b126",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:52.602Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-f98ca2d8-5197-4cdf-95a6-85576a20fd40",
+       "name": "支払",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "社員への支払",
+       "createdAt": "2026-12-22T01:35:52.593Z",
+       "updatedAt": "2026-12-22T01:35:52.593Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-b3d4c5ff-614b-4387-a380-f1c9d0e7b8c3",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [],
+    "screens": [
+     {
+      "id": "s-b3d4c5ff-614b-4387-a380-f1c9d0e7b8c3",
+      "name": "一覧",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   }
+  ]
+ },
+ "biz": {
+  "schemaVersion": 4,
+  "settings": {
+   "customTargets": [],
+   "mapPos": {}
+  },
+  "systems": [
+   {
+    "id": "y-d1a08b11-badb-4b63-b26f-2e175a3c017f",
+    "name": "出張管理",
+    "description": "出張の事前申請と、上長の承認、旅費の精算までをまとめるアプリ。紙の申請書と押印をやめ、申請から精算までの進捗を、誰でも見られるようにする。",
+    "target": "kintone",
+    "createdAt": "2026-12-22T01:35:53.146Z",
+    "updatedAt": "2026-12-22T01:35:53.460Z",
+    "trashedAt": null,
+    "designIds": [
+     "d-7c6ab29e-08a4-4fe7-a956-0f3edac79aaf",
+     "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+     "d-f67cef37-8ca5-4321-8621-6c781d6fdb69"
+    ],
+    "roles": [
+     {
+      "id": "l-645e4b6f-861a-4b3d-a44b-0aae9b6f8567",
+      "name": "申請者",
+      "memo": "出張する社員"
+     },
+     {
+      "id": "l-2a23fbfd-d8c0-4b34-b49a-62e6fc78feb1",
+      "name": "上長",
+      "memo": "申請者の課の課長"
+     },
+     {
+      "id": "l-2caab556-7730-466b-ad47-5a649b980540",
+      "name": "経理",
+      "memo": "経理課の担当者"
+     }
+    ],
+    "swimlane": {
+     "steps": [
+      {
+       "id": "w-9b7bbf23-b1b8-49d1-9960-7e31e3bf41df",
+       "roleId": "l-645e4b6f-861a-4b3d-a44b-0aae9b6f8567",
+       "col": 0,
+       "kind": "start",
+       "text": "出張が決まる",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-fb6e87f9-dcfe-42b8-ab7c-aecc78c8686a",
+       "roleId": "l-645e4b6f-861a-4b3d-a44b-0aae9b6f8567",
+       "col": 1,
+       "kind": "input",
+       "text": "出張申請を入力する",
+       "memo": "",
+       "ref": {
+        "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+        "screenId": "s-7c90af92-65cd-4b1c-b056-5fea2135d2d9",
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-53f87347-c0a9-48b3-afac-247ad45abff8",
+       "roleId": "l-2a23fbfd-d8c0-4b34-b49a-62e6fc78feb1",
+       "col": 2,
+       "kind": "decision",
+       "text": "申請を確かめる",
+       "memo": "",
+       "ref": {
+        "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+        "screenId": "s-a5239c73-8176-44de-91d9-86741f9a97cf",
+        "stateId": "t-5c8d604f8b25b3c1"
+       },
+       "src": null
+      },
+      {
+       "id": "w-73de713f-5120-4070-9ad8-07ba4eb73502",
+       "roleId": "l-645e4b6f-861a-4b3d-a44b-0aae9b6f8567",
+       "col": 3,
+       "kind": "task",
+       "text": "出張に行く",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-4db8efb3-2e9a-4705-9a54-5164404b1b84",
+       "roleId": "l-645e4b6f-861a-4b3d-a44b-0aae9b6f8567",
+       "col": 4,
+       "kind": "input",
+       "text": "旅費の精算を入力する",
+       "memo": "",
+       "ref": {
+        "designId": "d-f67cef37-8ca5-4321-8621-6c781d6fdb69",
+        "screenId": "s-7f11dcaa-e719-4993-8d8e-ef72f64ad2d1",
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-d4783146-468d-42b2-8d6d-30f0eb720a6f",
+       "roleId": "l-2caab556-7730-466b-ad47-5a649b980540",
+       "col": 5,
+       "kind": "task",
+       "text": "精算を確かめて支払う",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      },
+      {
+       "id": "w-19aa083d-78b7-4246-ac40-31c412c275ec",
+       "roleId": "l-2caab556-7730-466b-ad47-5a649b980540",
+       "col": 6,
+       "kind": "end",
+       "text": "終わり",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": null
+      }
+     ],
+     "edges": [
+      {
+       "id": "e-e33edcff-4c69-433a-81a9-8450b8c42dee",
+       "from": "w-9b7bbf23-b1b8-49d1-9960-7e31e3bf41df",
+       "to": "w-fb6e87f9-dcfe-42b8-ab7c-aecc78c8686a",
+       "label": ""
+      },
+      {
+       "id": "e-15b2b1b5-cff5-4073-be9d-954b3085baad",
+       "from": "w-fb6e87f9-dcfe-42b8-ab7c-aecc78c8686a",
+       "to": "w-53f87347-c0a9-48b3-afac-247ad45abff8",
+       "label": ""
+      },
+      {
+       "id": "e-80cfa5b7-866f-4770-9860-8e3524cd4251",
+       "from": "w-53f87347-c0a9-48b3-afac-247ad45abff8",
+       "to": "w-fb6e87f9-dcfe-42b8-ab7c-aecc78c8686a",
+       "label": "差し戻し"
+      },
+      {
+       "id": "e-9a089692-5354-4806-ac04-2b1453ccdf6b",
+       "from": "w-53f87347-c0a9-48b3-afac-247ad45abff8",
+       "to": "w-73de713f-5120-4070-9ad8-07ba4eb73502",
+       "label": "承認"
+      },
+      {
+       "id": "e-2a97460f-c412-4b8f-b8e1-e9633a64c893",
+       "from": "w-73de713f-5120-4070-9ad8-07ba4eb73502",
+       "to": "w-4db8efb3-2e9a-4705-9a54-5164404b1b84",
+       "label": ""
+      },
+      {
+       "id": "e-fb3a37b6-9576-4816-90d7-8a81d6d40dbc",
+       "from": "w-4db8efb3-2e9a-4705-9a54-5164404b1b84",
+       "to": "w-d4783146-468d-42b2-8d6d-30f0eb720a6f",
+       "label": ""
+      },
+      {
+       "id": "e-585a01f1-3ef4-4b40-8db1-be6c356cf6f2",
+       "from": "w-d4783146-468d-42b2-8d6d-30f0eb720a6f",
+       "to": "w-19aa083d-78b7-4246-ac40-31c412c275ec",
+       "label": ""
+      }
+     ]
+    },
+    "materials": [],
+    "notes": {
+     "stages": {
+      "read": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "flow": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "items": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "screens": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "docs": {
+       "state": "todo",
+       "confirmedAt": null
+      }
+     },
+     "findings": "",
+     "decisions": [],
+     "questions": [],
+     "memo": ""
+    },
+    "revisions": [
+     {
+      "id": "r-2e585f74-c62b-4409-b935-094d291448e8",
+      "kind": "ai",
+      "date": "2026-12-22T01:35:53.176Z",
+      "note": "Claude Code が変更する前の状態",
+      "snapshot": {
+       "description": "出張の事前申請と、上長の承認、旅費の精算までをまとめるアプリ。紙の申請書と押印をやめ、申請から精算までの進捗を、誰でも見られるようにする。",
+       "designIds": [],
+       "name": "出張管理",
+       "roles": [],
+       "swimlane": {
+        "edges": [],
+        "steps": []
+       },
+       "target": "kintone"
+      },
+      "aiSession": "m"
+     }
+    ],
+    "flowPos": {},
+    "mapPos": {}
+   },
+   {
+    "id": "y-a1eb424e-bb68-4244-a2f2-520df90ea4a7",
+    "name": "経費管理",
+    "description": "経理が、社員への支払を登録するアプリ。",
+    "target": "salesforce",
+    "createdAt": "2026-12-22T01:35:53.471Z",
+    "updatedAt": "2026-12-22T01:35:53.479Z",
+    "trashedAt": null,
+    "designIds": [
+     "d-72a9700b-0597-4a81-b63f-7dff8115f3f8"
+    ],
+    "roles": [],
+    "swimlane": {
+     "steps": [],
+     "edges": []
+    },
+    "materials": [],
+    "notes": {
+     "stages": {
+      "read": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "flow": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "items": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "screens": {
+       "state": "todo",
+       "confirmedAt": null
+      },
+      "docs": {
+       "state": "todo",
+       "confirmedAt": null
+      }
+     },
+     "findings": "",
+     "decisions": [],
+     "questions": [],
+     "memo": ""
+    },
+    "revisions": [
+     {
+      "id": "r-a1ee409d-8ba5-4baa-b098-f00a8b78ffa9",
+      "kind": "ai",
+      "date": "2026-12-22T01:35:53.480Z",
+      "note": "Claude Code が変更する前の状態",
+      "snapshot": {
+       "description": "経理が、社員への支払を登録するアプリ。",
+       "designIds": [],
+       "name": "経費管理",
+       "roles": [],
+       "swimlane": {
+        "edges": [],
+        "steps": []
+       },
+       "target": "salesforce"
+      },
+      "aiSession": "m"
+     }
+    ],
+    "flowPos": {},
+    "mapPos": {}
+   }
+  ],
+  "designs": [
+   {
+    "id": "d-7c6ab29e-08a4-4fe7-a956-0f3edac79aaf",
+    "name": "社員マスタ",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "社員の番号・氏名・所属",
+    "createdAt": "2026-12-22T01:35:53.181Z",
+    "updatedAt": "2026-12-22T01:35:53.210Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-22fba2f1-a125-4db1-a681-9061d288bccf",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:53.193Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-7c6ab29e-08a4-4fe7-a956-0f3edac79aaf",
+       "name": "社員マスタ",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "社員の番号・氏名・所属",
+       "createdAt": "2026-12-22T01:35:53.181Z",
+       "updatedAt": "2026-12-22T01:35:53.181Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-8104c232-5d2b-4423-85c8-0db9e6be86a6",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-4d8b79b2-42da-4cb0-8d4b-22aff179b5d5",
+      "name": "社員番号",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-bc3aee45-682b-4207-8356-7c150907978c",
+      "name": "氏名",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-4d6f8040-1fbb-4b3f-bdb7-888869b95d69",
+      "name": "所属",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-e2779fce-e3a6-451c-a227-1aff0694e041",
+      "name": "役職",
+      "type": "dropdown",
+      "required": false,
+      "memo": "",
+      "props": {
+       "options": [
+        "一般",
+        "主任",
+        "課長",
+        "部長"
+       ],
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-6791dc40-79b5-4cec-91ed-328758a960bf",
+      "name": "一覧",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-9d385d4b-bab7-4542-8684-f8118296de25",
+        "type": "search",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "items": [],
+         "button": true
+        }
+       },
+       {
+        "id": "p-6ea15e59-75a0-4662-8dcc-378c872a160b",
+        "type": "filter",
+        "x": 400,
+        "y": 112,
+        "w": 480,
+        "h": 40,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "items": [],
+         "values": []
+        }
+       },
+       {
+        "id": "p-62ea156c-0aff-42c0-8f4a-fd003b0d788b",
+        "type": "button",
+        "x": 1120,
+        "y": 112,
+        "w": 128,
+        "h": 40,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "＋ 新規登録",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-5185dc32-2df1-484b-a702-89f75b4850c0",
+        "type": "table",
+        "x": 32,
+        "y": 176,
+        "w": 1216,
+        "h": 336,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "tableKind": "records",
+        "view": {
+         "rows": 8,
+         "samples": {},
+         "widths": {}
+        },
+        "label": "一覧",
+        "required": false,
+        "memo": "",
+        "props": {
+         "columns": [
+          {
+           "id": "c-fffb778b-a084-4a00-8c6e-b1532b547702",
+           "ref": {
+            "itemId": "i-4d8b79b2-42da-4cb0-8d4b-22aff179b5d5",
+            "name": "社員番号"
+           }
+          },
+          {
+           "id": "c-d8558008-f05c-4122-b35d-6bce5ed63a90",
+           "ref": {
+            "itemId": "i-bc3aee45-682b-4207-8356-7c150907978c",
+            "name": "氏名"
+           }
+          },
+          {
+           "id": "c-c7f5ee17-c246-4522-8046-18d5617ea258",
+           "ref": {
+            "itemId": "i-4d6f8040-1fbb-4b3f-bdb7-888869b95d69",
+            "name": "所属"
+           }
+          },
+          {
+           "id": "c-9cf61508-634d-44c2-b152-949300c0f634",
+           "ref": {
+            "itemId": "i-e2779fce-e3a6-451c-a227-1aff0694e041",
+            "name": "役職"
+           }
+          }
+         ],
+         "sort": "",
+         "perPage": "20",
+         "limit": "5",
+         "db": {
+          "designId": null,
+          "name": "",
+          "free": false
+         },
+         "cond": {
+          "from": {
+           "itemId": null,
+           "name": ""
+          },
+          "to": {
+           "itemId": null,
+           "name": ""
+          }
+         }
+        }
+       },
+       {
+        "id": "p-4435fdfc-3ec8-4315-b250-cde0cdc7dabc",
+        "type": "pager",
+        "x": 888,
+        "y": 528,
+        "w": 360,
+        "h": 32,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "perPage": "20",
+         "total": "200",
+         "showCount": true
+        }
+       }
+      ],
+      "callouts": [],
+      "kind": "list"
+     },
+     {
+      "id": "s-61a04fb2-7df7-414c-bd39-563249bcc94e",
+      "name": "詳細",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-681186d1-dcfe-4c21-a777-7178c2dcdacb",
+        "type": "button",
+        "x": 1024,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "編集",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-00894625-619d-45ff-a62b-9b41ba543ab2",
+        "type": "button",
+        "x": 1152,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "削除",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-59e824ac-884f-4c56-927b-ab84269876e8",
+        "type": "text1",
+        "x": 32,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4d8b79b2-42da-4cb0-8d4b-22aff179b5d5"
+       },
+       {
+        "id": "p-7c60ff06-4ab0-4ddd-8908-8a136d0bec06",
+        "type": "text1",
+        "x": 480,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-bc3aee45-682b-4207-8356-7c150907978c"
+       },
+       {
+        "id": "p-38113be6-8b2c-4bf3-b0fd-b8f4ebcff6e9",
+        "type": "text1",
+        "x": 32,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4d6f8040-1fbb-4b3f-bdb7-888869b95d69"
+       },
+       {
+        "id": "p-593f2253-940b-455f-bfbd-9a9f500417ef",
+        "type": "dropdown",
+        "x": 480,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e2779fce-e3a6-451c-a227-1aff0694e041"
+       }
+      ],
+      "callouts": [],
+      "kind": "detail"
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+    "name": "出張申請",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "出張の事前申請と、上長の承認",
+    "createdAt": "2026-12-22T01:35:53.233Z",
+    "updatedAt": "2026-12-22T01:35:53.378Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-45eb24a8-902b-4ea3-b419-7ec49cb7ab9a",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:53.241Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+       "name": "出張申請",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "出張の事前申請と、上長の承認",
+       "createdAt": "2026-12-22T01:35:53.233Z",
+       "updatedAt": "2026-12-22T01:35:53.233Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-fe436778-da83-453b-b91d-5142767c3451",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-8e9bf62c-c17b-41f1-8c6e-c3e4239a125a",
+      "name": "申請者",
+      "type": "user",
+      "required": true,
+      "memo": "",
+      "props": {
+       "scope": "",
+       "multiple": false,
+       "initial": "none"
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-e6050dcf-d3cb-42e8-95c2-bb771662c506",
+      "name": "社員番号",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": {
+       "db": {
+        "designId": "d-7c6ab29e-08a4-4fe7-a956-0f3edac79aaf",
+        "name": "社員マスタ",
+        "free": false
+       },
+       "key": {
+        "itemId": "i-4d8b79b2-42da-4cb0-8d4b-22aff179b5d5",
+        "name": "社員番号"
+       },
+       "copies": [
+        {
+         "from": {
+          "itemId": "i-bc3aee45-682b-4207-8356-7c150907978c",
+          "name": "氏名"
+         },
+         "to": {
+          "itemId": "i-1f4dbcd8-1a13-4246-bbcf-9eb3e16183f8",
+          "name": "氏名"
+         }
+        },
+        {
+         "from": {
+          "itemId": "i-4d6f8040-1fbb-4b3f-bdb7-888869b95d69",
+          "name": "所属"
+         },
+         "to": {
+          "itemId": "i-793d05fb-c956-4dab-9a74-6685a90589cf",
+          "name": "所属"
+         }
+        }
+       ]
+      },
+      "link": null
+     },
+     {
+      "id": "i-1f4dbcd8-1a13-4246-bbcf-9eb3e16183f8",
+      "name": "氏名",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-793d05fb-c956-4dab-9a74-6685a90589cf",
+      "name": "所属",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-938807ba-e77a-4b85-91ff-5a6a21c228e1",
+      "name": "行き先",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "50",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-4ebfc268-fdb5-4838-bd1e-9b68e3e24027",
+      "name": "交通手段",
+      "type": "radio",
+      "required": false,
+      "memo": "",
+      "props": {
+       "options": [
+        "電車",
+        "飛行機",
+        "車"
+       ],
+       "initial": "電車",
+       "dir": "h"
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-96f67de0-0d01-44a8-9355-4eabe4fba466",
+      "name": "出発日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-554ab2a0-caa5-4c33-ab3f-202bda38a25b",
+      "name": "帰着日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-b520dec1-1b36-42ab-be09-47342e87d16b",
+      "name": "概算の金額",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "円",
+       "min": "0",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-f532b8eb-3818-4244-a110-3b2c6cacabf1",
+      "name": "目的",
+      "type": "text2",
+      "required": false,
+      "memo": "訪問先と用件を書く",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-ee0c50d0-c998-4cab-ae9a-a6d92bcfb259",
+      "name": "ステータス",
+      "type": "status",
+      "required": false,
+      "memo": "",
+      "props": {
+       "states": [
+        {
+         "name": "申請",
+         "id": "t-57f3faab6e3aae3e"
+        },
+        {
+         "name": "承認待ち",
+         "id": "t-5c8d604f8b25b3c1"
+        },
+        {
+         "name": "承認済み",
+         "id": "t-d7c62c944d6cb880"
+        },
+        {
+         "id": "t-5c2c0cac-3b85-4a68-93a8-f43137f44449",
+         "name": "精算済み"
+        }
+       ],
+       "actions": [
+        {
+         "id": "a-e72c1ffd-4d10-4734-a136-c24414f7d9a9",
+         "name": "申請する",
+         "from": "t-57f3faab6e3aae3e",
+         "to": "t-5c8d604f8b25b3c1",
+         "role": "申請者",
+         "cond": ""
+        },
+        {
+         "id": "a-c6f46eee-0a11-4845-80e7-8aa8a699f2cb",
+         "name": "承認する",
+         "from": "t-5c8d604f8b25b3c1",
+         "to": "t-d7c62c944d6cb880",
+         "role": "上長",
+         "cond": "概算の金額が 10 万円まで"
+        },
+        {
+         "id": "a-7b2cf477-378a-4fee-b972-26d0763526e1",
+         "name": "差し戻す",
+         "from": "t-5c8d604f8b25b3c1",
+         "to": "t-57f3faab6e3aae3e",
+         "role": "上長",
+         "cond": ""
+        },
+        {
+         "id": "a-fa7fad2f-a078-46e3-9a26-7b9bbc87ce59",
+         "name": "精算を済ませる",
+         "from": "t-d7c62c944d6cb880",
+         "to": "t-5c2c0cac-3b85-4a68-93a8-f43137f44449",
+         "role": "経理",
+         "cond": ""
+        }
+       ]
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-fe436778-da83-453b-b91d-5142767c3451",
+      "name": "一覧",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-0173e5e1-b96f-4161-80a3-f9fb97d74c46",
+        "type": "search",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "items": [],
+         "button": true
+        }
+       },
+       {
+        "id": "p-f373a5d5-9efb-414a-a614-94d456b0e62a",
+        "type": "table",
+        "x": 32,
+        "y": 176,
+        "w": 848,
+        "h": 272,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "tableKind": "records",
+        "view": {
+         "rows": 6,
+         "samples": {},
+         "widths": {}
+        },
+        "label": "出張申請の一覧",
+        "required": false,
+        "memo": "",
+        "props": {
+         "columns": [
+          {
+           "id": "c-3e905b37-d9d2-46f5-8043-91132adb884d",
+           "ref": {
+            "itemId": "i-8e9bf62c-c17b-41f1-8c6e-c3e4239a125a",
+            "name": "申請者"
+           }
+          },
+          {
+           "id": "c-075bdb78-22ab-41f2-8dfd-999a261f7ee0",
+           "ref": {
+            "itemId": "i-938807ba-e77a-4b85-91ff-5a6a21c228e1",
+            "name": "行き先"
+           }
+          },
+          {
+           "id": "c-7f4f725b-0ad5-4c34-8487-efa651bd8fe9",
+           "ref": {
+            "itemId": "i-96f67de0-0d01-44a8-9355-4eabe4fba466",
+            "name": "出発日"
+           }
+          },
+          {
+           "id": "c-95489af1-38a9-40c8-a8fc-09226cd5ec1d",
+           "ref": {
+            "itemId": "i-b520dec1-1b36-42ab-be09-47342e87d16b",
+            "name": "概算の金額"
+           }
+          },
+          {
+           "id": "c-1489487a-a79d-4db1-816d-b073639d053b",
+           "ref": {
+            "itemId": "i-ee0c50d0-c998-4cab-ae9a-a6d92bcfb259",
+            "name": "ステータス"
+           }
+          }
+         ],
+         "sort": "",
+         "perPage": "20",
+         "limit": "5",
+         "db": {
+          "designId": null,
+          "name": "",
+          "free": false
+         },
+         "cond": {
+          "from": {
+           "itemId": null,
+           "name": ""
+          },
+          "to": {
+           "itemId": null,
+           "name": ""
+          }
+         }
+        }
+       },
+       {
+        "id": "p-e0ddf252-d45c-4faf-8040-8b6664f03032",
+        "type": "pager",
+        "x": 888,
+        "y": 480,
+        "w": 360,
+        "h": 32,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "",
+        "required": false,
+        "memo": "",
+        "props": {
+         "perPage": "20",
+         "total": "200",
+         "showCount": true
+        }
+       },
+       {
+        "id": "p-ba783fa6-a743-4cdc-9d8c-50163a2e8e83",
+        "type": "button",
+        "x": 32,
+        "y": 544,
+        "w": 120,
+        "h": 40,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "＋ 新規申請",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "screen",
+         "designId": "",
+         "screenId": "s-7c90af92-65cd-4b1c-b056-5fea2135d2d9",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-fa551b7e-9e5b-4751-9301-58c03b8ea88c",
+        "type": "link",
+        "x": 184,
+        "y": 544,
+        "w": 200,
+        "h": 24,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "旅費精算へ",
+        "required": false,
+        "memo": "",
+        "props": {
+         "to": "screen",
+         "designId": "d-f67cef37-8ca5-4321-8621-6c781d6fdb69",
+         "screenId": "s-7f11dcaa-e719-4993-8d8e-ef72f64ad2d1",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": []
+     },
+     {
+      "id": "s-7c90af92-65cd-4b1c-b056-5fea2135d2d9",
+      "name": "新規申請",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-5648bd5a-5152-411a-ba89-db830bb3682d",
+        "type": "user",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-8e9bf62c-c17b-41f1-8c6e-c3e4239a125a"
+       },
+       {
+        "id": "p-0c1a9af9-9fce-4f66-9f98-1172393bc51a",
+        "type": "text1",
+        "x": 480,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e6050dcf-d3cb-42e8-95c2-bb771662c506"
+       },
+       {
+        "id": "p-e7de3cb6-89d2-463c-8544-2e8f275d9020",
+        "type": "text1",
+        "x": 32,
+        "y": 200,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-1f4dbcd8-1a13-4246-bbcf-9eb3e16183f8"
+       },
+       {
+        "id": "p-4f128c0f-bf77-4ae1-a05c-61ffa290da65",
+        "type": "text1",
+        "x": 480,
+        "y": 200,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-793d05fb-c956-4dab-9a74-6685a90589cf"
+       },
+       {
+        "id": "p-4b0dd0b5-1273-41f7-acae-f5d7323f10da",
+        "type": "text1",
+        "x": 32,
+        "y": 288,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "大阪支店",
+        "placeholder": "",
+        "itemId": "i-938807ba-e77a-4b85-91ff-5a6a21c228e1"
+       },
+       {
+        "id": "p-b511e4ff-55ad-4344-b5a8-9d2908370926",
+        "type": "radio",
+        "x": 480,
+        "y": 288,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4ebfc268-fdb5-4838-bd1e-9b68e3e24027"
+       },
+       {
+        "id": "p-4d79e0a7-347a-40ba-bfa4-1dfe23e5b3d8",
+        "type": "date",
+        "x": 32,
+        "y": 376,
+        "w": 200,
+        "h": 64,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-96f67de0-0d01-44a8-9355-4eabe4fba466"
+       },
+       {
+        "id": "p-37979be8-763a-4399-b3c2-0290a2d4d3ea",
+        "type": "date",
+        "x": 480,
+        "y": 376,
+        "w": 200,
+        "h": 64,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-554ab2a0-caa5-4c33-ab3f-202bda38a25b"
+       },
+       {
+        "id": "p-29643ff9-3512-42dc-b3fb-c9e5b11b80d4",
+        "type": "number",
+        "x": 32,
+        "y": 464,
+        "w": 200,
+        "h": 64,
+        "no": 9,
+        "labelPos": "top",
+        "sample": "32,000",
+        "placeholder": "",
+        "itemId": "i-b520dec1-1b36-42ab-be09-47342e87d16b"
+       },
+       {
+        "id": "p-1dee1e23-1948-45b7-a00c-e4ac09379d07",
+        "type": "text2",
+        "x": 32,
+        "y": 552,
+        "w": 848,
+        "h": 120,
+        "no": 10,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f532b8eb-3818-4244-a110-3b2c6cacabf1"
+       },
+       {
+        "id": "p-31ac70f6-9d84-4683-9c1a-577e14329552",
+        "type": "button",
+        "x": 1008,
+        "y": 704,
+        "w": 96,
+        "h": 40,
+        "no": 11,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "申請する",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "screen",
+         "designId": "",
+         "screenId": "s-995fa7d2-32d1-477a-af57-f7d6bfcb415d",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-a04e3ac7-106c-4ffa-9562-3fbbfe0239f4",
+        "type": "button",
+        "x": 1136,
+        "y": 704,
+        "w": 112,
+        "h": 40,
+        "no": 12,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "キャンセル",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "screen",
+         "designId": "",
+         "screenId": "s-fe436778-da83-453b-b91d-5142767c3451",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": [
+       {
+        "id": "k-dfd907d1-766d-4a5a-983e-76abbb6fb11c",
+        "x": -224,
+        "y": 464,
+        "w": 200,
+        "h": 80,
+        "text": "10 万円を超えるときは、部長の承認も要る",
+        "target": "p-29643ff9-3512-42dc-b3fb-c9e5b11b80d4",
+        "color": "yellow",
+        "tip": "dot"
+       }
+      ]
+     },
+     {
+      "id": "s-995fa7d2-32d1-477a-af57-f7d6bfcb415d",
+      "name": "詳細",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-a47cb274-a386-4dab-8b0f-b451d4793a3c",
+        "type": "button",
+        "x": 1024,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "編集",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-3f8b77a5-2bb4-4c7c-9da6-b4c7af720291",
+        "type": "button",
+        "x": 1152,
+        "y": 104,
+        "w": 96,
+        "h": 40,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "削除",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-3bf00547-5274-4db7-bf63-4ade51e731a2",
+        "type": "user",
+        "x": 32,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-8e9bf62c-c17b-41f1-8c6e-c3e4239a125a"
+       },
+       {
+        "id": "p-cdb2f981-57dc-4497-b17a-d58ba43b16b8",
+        "type": "text1",
+        "x": 480,
+        "y": 160,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e6050dcf-d3cb-42e8-95c2-bb771662c506"
+       },
+       {
+        "id": "p-1bd9d801-a4ed-425a-a089-692b61b5b786",
+        "type": "text1",
+        "x": 32,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-1f4dbcd8-1a13-4246-bbcf-9eb3e16183f8"
+       },
+       {
+        "id": "p-a60b9d54-eabb-4506-bdc7-e1a681986cae",
+        "type": "text1",
+        "x": 480,
+        "y": 248,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-793d05fb-c956-4dab-9a74-6685a90589cf"
+       },
+       {
+        "id": "p-faed5b02-d8b0-4d6c-ba7f-3a1e9dcac9f4",
+        "type": "text1",
+        "x": 32,
+        "y": 336,
+        "w": 320,
+        "h": 64,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-938807ba-e77a-4b85-91ff-5a6a21c228e1"
+       },
+       {
+        "id": "p-fd005022-e58b-4f92-b0c3-17f4744245b7",
+        "type": "radio",
+        "x": 480,
+        "y": 336,
+        "w": 320,
+        "h": 64,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4ebfc268-fdb5-4838-bd1e-9b68e3e24027"
+       },
+       {
+        "id": "p-e9f292fb-3495-4419-8376-be87b2fbd68e",
+        "type": "date",
+        "x": 32,
+        "y": 424,
+        "w": 200,
+        "h": 64,
+        "no": 9,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-96f67de0-0d01-44a8-9355-4eabe4fba466"
+       },
+       {
+        "id": "p-feaa8d9a-605d-4392-ae7d-fb0c10da3b7f",
+        "type": "date",
+        "x": 480,
+        "y": 424,
+        "w": 200,
+        "h": 64,
+        "no": 10,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-554ab2a0-caa5-4c33-ab3f-202bda38a25b"
+       },
+       {
+        "id": "p-2a3e2aa6-b6b0-4399-b3cb-c0de7610c977",
+        "type": "number",
+        "x": 32,
+        "y": 512,
+        "w": 200,
+        "h": 64,
+        "no": 11,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-b520dec1-1b36-42ab-be09-47342e87d16b"
+       },
+       {
+        "id": "p-aaccab06-75f8-4879-bc81-01a0271cbbed",
+        "type": "text2",
+        "x": 480,
+        "y": 512,
+        "w": 400,
+        "h": 120,
+        "no": 12,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f532b8eb-3818-4244-a110-3b2c6cacabf1"
+       }
+      ],
+      "callouts": [],
+      "kind": "detail"
+     },
+     {
+      "id": "s-a5239c73-8176-44de-91d9-86741f9a97cf",
+      "name": "承認",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-de5ed1aa-8eac-4d57-bee6-de67a6fe2606",
+        "type": "steps",
+        "x": 32,
+        "y": 112,
+        "w": 560,
+        "h": 40,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "view": {
+         "current": "t-5c8d604f8b25b3c1",
+         "showWord": true
+        },
+        "itemId": "i-ee0c50d0-c998-4cab-ae9a-a6d92bcfb259"
+       },
+       {
+        "id": "p-7feb9b67-15b5-4d5f-bf0d-9edccfe632b9",
+        "type": "status",
+        "x": 1088,
+        "y": 112,
+        "w": 160,
+        "h": 32,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "view": {
+         "current": "t-5c8d604f8b25b3c1",
+         "showWord": true
+        },
+        "itemId": "i-ee0c50d0-c998-4cab-ae9a-a6d92bcfb259"
+       },
+       {
+        "id": "p-3ab41826-e03d-435d-8127-ae2db7a2079b",
+        "type": "user",
+        "x": 32,
+        "y": 184,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-8e9bf62c-c17b-41f1-8c6e-c3e4239a125a"
+       },
+       {
+        "id": "p-f211678e-cd2b-447a-a529-53b5fb5ef3fa",
+        "type": "text1",
+        "x": 480,
+        "y": 184,
+        "w": 320,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-e6050dcf-d3cb-42e8-95c2-bb771662c506"
+       },
+       {
+        "id": "p-582feee5-8d17-4e0c-bf7f-b50b3db89710",
+        "type": "text1",
+        "x": 32,
+        "y": 272,
+        "w": 320,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-1f4dbcd8-1a13-4246-bbcf-9eb3e16183f8"
+       },
+       {
+        "id": "p-d34950e5-93e2-4979-835e-cb8bf84d1307",
+        "type": "text1",
+        "x": 480,
+        "y": 272,
+        "w": 320,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-793d05fb-c956-4dab-9a74-6685a90589cf"
+       },
+       {
+        "id": "p-0b8cd746-be1d-4aa6-b925-b114a9d5f864",
+        "type": "text1",
+        "x": 32,
+        "y": 360,
+        "w": 320,
+        "h": 64,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-938807ba-e77a-4b85-91ff-5a6a21c228e1"
+       },
+       {
+        "id": "p-f23801b5-6772-43c0-bf2f-054979ab2207",
+        "type": "radio",
+        "x": 480,
+        "y": 360,
+        "w": 320,
+        "h": 64,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4ebfc268-fdb5-4838-bd1e-9b68e3e24027"
+       },
+       {
+        "id": "p-2718bed5-fc8b-4a88-a111-0b04482a5466",
+        "type": "date",
+        "x": 32,
+        "y": 448,
+        "w": 200,
+        "h": 64,
+        "no": 9,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-96f67de0-0d01-44a8-9355-4eabe4fba466"
+       },
+       {
+        "id": "p-66256b45-c159-4089-b4f9-3fc4673bb0a8",
+        "type": "date",
+        "x": 480,
+        "y": 448,
+        "w": 200,
+        "h": 64,
+        "no": 10,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-554ab2a0-caa5-4c33-ab3f-202bda38a25b"
+       },
+       {
+        "id": "p-f6be9377-5438-4fef-9d28-52f065917cc6",
+        "type": "number",
+        "x": 32,
+        "y": 536,
+        "w": 200,
+        "h": 64,
+        "no": 11,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-b520dec1-1b36-42ab-be09-47342e87d16b"
+       },
+       {
+        "id": "p-458f1e58-d231-450f-81d1-38c09111f123",
+        "type": "text2",
+        "x": 480,
+        "y": 536,
+        "w": 400,
+        "h": 120,
+        "no": 12,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-f532b8eb-3818-4244-a110-3b2c6cacabf1"
+       },
+       {
+        "id": "p-b3c68985-d1bb-46e7-b2fe-8f753a6fc823",
+        "type": "button",
+        "x": 32,
+        "y": 688,
+        "w": 96,
+        "h": 40,
+        "no": 13,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "承認する",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       },
+       {
+        "id": "p-d93e7e26-7e26-45b0-aea4-d0a8ab64a320",
+        "type": "button",
+        "x": 160,
+        "y": 688,
+        "w": 96,
+        "h": 40,
+        "no": 14,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "差し戻す",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "normal",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-f67cef37-8ca5-4321-8621-6c781d6fdb69",
+    "name": "旅費精算",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "出張から戻った後の旅費の精算",
+    "createdAt": "2026-12-22T01:35:53.309Z",
+    "updatedAt": "2026-12-22T01:35:53.333Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-096c89be-e502-44b8-bc2c-f127a862d0b9",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:53.319Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-f67cef37-8ca5-4321-8621-6c781d6fdb69",
+       "name": "旅費精算",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "出張から戻った後の旅費の精算",
+       "createdAt": "2026-12-22T01:35:53.309Z",
+       "updatedAt": "2026-12-22T01:35:53.309Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-7f11dcaa-e719-4993-8d8e-ef72f64ad2d1",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "name": "行き先",
+      "type": "text1",
+      "required": true,
+      "memo": "",
+      "props": {
+       "maxLen": "50",
+       "initial": ""
+      },
+      "lookup": null,
+      "id": "i-a463ab06-ebfd-48c8-bac7-847e1de0c418",
+      "link": {
+       "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+       "itemId": "i-938807ba-e77a-4b85-91ff-5a6a21c228e1",
+       "designName": "出張申請",
+       "lost": false
+      }
+     },
+     {
+      "name": "出発日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "id": "i-661cf41a-16d2-4adf-b137-db0960cb4b51",
+      "link": {
+       "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+       "itemId": "i-96f67de0-0d01-44a8-9355-4eabe4fba466",
+       "designName": "出張申請",
+       "lost": false
+      }
+     },
+     {
+      "name": "帰着日",
+      "type": "date",
+      "required": true,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "id": "i-4d4c7fe2-cd84-4af5-8b83-da10c9627976",
+      "link": {
+       "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+       "itemId": "i-554ab2a0-caa5-4c33-ab3f-202bda38a25b",
+       "designName": "出張申請",
+       "lost": false
+      }
+     },
+     {
+      "id": "i-4699d9c2-3507-4d9a-8516-c95fefdc29c1",
+      "name": "交通費",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "円",
+       "min": "",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-509ba86e-d183-4237-9e72-22c85d7579f0",
+      "name": "宿泊費",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "円",
+       "min": "",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-ca467a74-1b31-43ff-9fea-5676eb69b0ed",
+      "name": "合計",
+      "type": "calc",
+      "required": false,
+      "memo": "",
+      "props": {
+       "formula": "交通費 + 宿泊費",
+       "unit": "円"
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-d3f83735-4d40-4d6c-92ac-e9872c74b666",
+      "name": "領収書",
+      "type": "file",
+      "required": false,
+      "memo": "",
+      "props": {
+       "accept": "",
+       "maxCount": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-7f11dcaa-e719-4993-8d8e-ef72f64ad2d1",
+      "name": "精算の入力",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-ed743a4c-e746-417d-bdd6-e44d6f770056",
+        "type": "text1",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-a463ab06-ebfd-48c8-bac7-847e1de0c418"
+       },
+       {
+        "id": "p-b00fd732-baa4-41f6-a430-f8fea1db7a10",
+        "type": "date",
+        "x": 32,
+        "y": 200,
+        "w": 200,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-661cf41a-16d2-4adf-b137-db0960cb4b51"
+       },
+       {
+        "id": "p-f25c4594-51a3-4704-a686-aeddca879611",
+        "type": "date",
+        "x": 480,
+        "y": 200,
+        "w": 200,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4d4c7fe2-cd84-4af5-8b83-da10c9627976"
+       },
+       {
+        "id": "p-f65f3cb9-754c-4c98-ab7f-c8407f36eeda",
+        "type": "number",
+        "x": 32,
+        "y": 288,
+        "w": 200,
+        "h": 64,
+        "no": 4,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4699d9c2-3507-4d9a-8516-c95fefdc29c1"
+       },
+       {
+        "id": "p-db8efe6e-1de7-4039-8c07-4a71f5398a2b",
+        "type": "number",
+        "x": 480,
+        "y": 288,
+        "w": 200,
+        "h": 64,
+        "no": 5,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-509ba86e-d183-4237-9e72-22c85d7579f0"
+       },
+       {
+        "id": "p-c88fa9fb-be47-4866-9bb7-71657382cb72",
+        "type": "calc",
+        "x": 32,
+        "y": 376,
+        "w": 200,
+        "h": 64,
+        "no": 6,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-ca467a74-1b31-43ff-9fea-5676eb69b0ed"
+       },
+       {
+        "id": "p-4270b625-3107-4556-80a6-b83afe12e792",
+        "type": "file",
+        "x": 32,
+        "y": 464,
+        "w": 848,
+        "h": 96,
+        "no": 7,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-d3f83735-4d40-4d6c-92ac-e9872c74b666"
+       },
+       {
+        "id": "p-06903d4b-ac65-4a2a-a416-04d60de5495d",
+        "type": "button",
+        "x": 1152,
+        "y": 592,
+        "w": 96,
+        "h": 40,
+        "no": 8,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "label": "精算する",
+        "required": false,
+        "memo": "",
+        "props": {
+         "style": "primary",
+         "action": "",
+         "to": "",
+         "designId": "",
+         "screenId": "",
+         "url": ""
+        }
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-c44732c4-6202-4e60-b17c-62b8a3ccda04",
+    "name": "取引先マスタ",
+    "target": "salesforce",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "取引先の会社名と担当者",
+    "createdAt": "2026-12-22T01:35:53.389Z",
+    "updatedAt": "2026-12-22T01:35:53.424Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-5296868d-92a6-4a9b-8a1c-03c0984d3247",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:53.423Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-c44732c4-6202-4e60-b17c-62b8a3ccda04",
+       "name": "取引先マスタ",
+       "target": "salesforce",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "取引先の会社名と担当者",
+       "createdAt": "2026-12-22T01:35:53.389Z",
+       "updatedAt": "2026-12-22T01:35:53.389Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-6a163b7f-feca-4766-bf21-33b489cc1baa",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-09e49cf8-42a7-4f0d-bbae-dd2184484178",
+      "name": "会社名",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-60c2f154-96f5-489e-87eb-e22b5d4e5730",
+      "name": "担当者",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-b3490607-065b-4446-85ad-6d2f54e042fd",
+      "name": "電話番号",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-6a163b7f-feca-4766-bf21-33b489cc1baa",
+      "name": "画面 1",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-45b4dca5-d79c-4d8a-8077-e46c4bb7f18d",
+        "type": "text1",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-09e49cf8-42a7-4f0d-bbae-dd2184484178"
+       },
+       {
+        "id": "p-b312394f-27af-4500-82da-eb7463fba053",
+        "type": "text1",
+        "x": 480,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-60c2f154-96f5-489e-87eb-e22b5d4e5730"
+       },
+       {
+        "id": "p-ab369d14-7d92-464b-b451-783981c7bb29",
+        "type": "text1",
+        "x": 32,
+        "y": 200,
+        "w": 320,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-b3490607-065b-4446-85ad-6d2f54e042fd"
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-0034a922-44d9-452a-9099-eec3a7f2d318",
+    "name": "日報",
+    "target": "kintone",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "毎日の作業の記録",
+    "createdAt": "2026-12-22T01:35:53.436Z",
+    "updatedAt": "2026-12-22T01:35:53.446Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-f3b8d023-5a3a-4f4c-b8b8-85b2c2679ac3",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:53.445Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-0034a922-44d9-452a-9099-eec3a7f2d318",
+       "name": "日報",
+       "target": "kintone",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "毎日の作業の記録",
+       "createdAt": "2026-12-22T01:35:53.436Z",
+       "updatedAt": "2026-12-22T01:35:53.436Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-11cda560-6afd-4a58-8ff2-33147c7e3db6",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-95ae0fc6-6f3e-4c0e-aec7-8476791d9973",
+      "name": "日付",
+      "type": "date",
+      "required": false,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-a0273b1c-0449-4095-a792-0b59d650266a",
+      "name": "作業の内容",
+      "type": "text2",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-11cda560-6afd-4a58-8ff2-33147c7e3db6",
+      "name": "画面 1",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-8a9c8802-bd24-493e-a534-f8dc03205861",
+        "type": "date",
+        "x": 32,
+        "y": 112,
+        "w": 200,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-95ae0fc6-6f3e-4c0e-aec7-8476791d9973"
+       },
+       {
+        "id": "p-6d191a2b-7f2d-4cba-ad7b-75d6ce766c4a",
+        "type": "text2",
+        "x": 32,
+        "y": 200,
+        "w": 400,
+        "h": 120,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-a0273b1c-0449-4095-a792-0b59d650266a"
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   },
+   {
+    "id": "d-72a9700b-0597-4a81-b63f-7dff8115f3f8",
+    "name": "支払",
+    "target": "salesforce",
+    "look": "kintone",
+    "bandTabs": [],
+    "description": "社員への支払",
+    "createdAt": "2026-12-22T01:35:53.479Z",
+    "updatedAt": "2026-12-22T01:35:53.505Z",
+    "trashedAt": null,
+    "revisions": [
+     {
+      "id": "r-9d2aa701-ab2b-49e6-91b3-6360a96bcc84",
+      "kind": "ai",
+      "no": null,
+      "date": "2026-12-22T01:35:53.491Z",
+      "note": "Claude Code が変更する前の状態",
+      "schemaVersion": 4,
+      "appVersion": "2.2.0",
+      "snapshot": {
+       "id": "d-72a9700b-0597-4a81-b63f-7dff8115f3f8",
+       "name": "支払",
+       "target": "salesforce",
+       "look": "kintone",
+       "bandTabs": [],
+       "description": "社員への支払",
+       "createdAt": "2026-12-22T01:35:53.479Z",
+       "updatedAt": "2026-12-22T01:35:53.479Z",
+       "trashedAt": null,
+       "items": [],
+       "screens": [
+        {
+         "id": "s-8f55d850-53d6-4b5e-a9ec-817888cb2c28",
+         "name": "画面 1",
+         "device": "pc",
+         "width": 1280,
+         "height": 800,
+         "showHeader": true,
+         "tablePos": "right",
+         "itemView": "input",
+         "parts": [],
+         "callouts": []
+        }
+       ],
+       "mapPos": {},
+       "processPos": {},
+       "flowPos": {}
+      },
+      "changes": null,
+      "baseNo": null,
+      "aiSession": "m"
+     }
+    ],
+    "items": [
+     {
+      "id": "i-71f7e440-d631-4caf-afd3-342c34099fa0",
+      "name": "支払先",
+      "type": "text1",
+      "required": false,
+      "memo": "",
+      "props": {
+       "maxLen": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-4bfdd57b-923f-4173-8e1f-7ff10918cb84",
+      "name": "金額",
+      "type": "number",
+      "required": false,
+      "memo": "",
+      "props": {
+       "unit": "",
+       "min": "",
+       "max": "",
+       "decimals": "",
+       "initial": ""
+      },
+      "lookup": null,
+      "link": null
+     },
+     {
+      "id": "i-4d93ef32-f8c8-4287-aaf8-f734aa4f7ca5",
+      "name": "支払日",
+      "type": "date",
+      "required": false,
+      "memo": "",
+      "props": {
+       "initial": "none",
+       "initialDate": ""
+      },
+      "lookup": null,
+      "link": null
+     }
+    ],
+    "screens": [
+     {
+      "id": "s-8f55d850-53d6-4b5e-a9ec-817888cb2c28",
+      "name": "支払の登録",
+      "device": "pc",
+      "width": 1280,
+      "height": 800,
+      "showHeader": true,
+      "tablePos": "right",
+      "itemView": "input",
+      "parts": [
+       {
+        "id": "p-4f01fc64-d33f-474a-b462-d82ccef8b919",
+        "type": "text1",
+        "x": 32,
+        "y": 112,
+        "w": 320,
+        "h": 64,
+        "no": 1,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-71f7e440-d631-4caf-afd3-342c34099fa0"
+       },
+       {
+        "id": "p-4bc37c68-e894-4004-a11d-fb551c643f5b",
+        "type": "number",
+        "x": 480,
+        "y": 112,
+        "w": 200,
+        "h": 64,
+        "no": 2,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4bfdd57b-923f-4173-8e1f-7ff10918cb84"
+       },
+       {
+        "id": "p-36656575-f2b5-4627-a825-4169b04347a1",
+        "type": "date",
+        "x": 32,
+        "y": 200,
+        "w": 200,
+        "h": 64,
+        "no": 3,
+        "labelPos": "top",
+        "sample": "",
+        "placeholder": "",
+        "itemId": "i-4d93ef32-f8c8-4287-aaf8-f734aa4f7ca5"
+       }
+      ],
+      "callouts": []
+     }
+    ],
+    "mapPos": {},
+    "processPos": {},
+    "flowPos": {}
+   }
+  ],
+  "bizFlows": [
+   {
+    "id": "bf-33e6e645-96df-447f-a66c-4c4b7b48818b",
+    "name": "出張の申請から精算まで",
+    "description": "",
+    "createdAt": "2026-12-22T01:35:53.540Z",
+    "updatedAt": "2026-12-22T01:35:53.632Z",
+    "trashedAt": null,
+    "roles": [
+     {
+      "id": "l-0b4cf2fe-c088-4f87-8c78-0d4c19e81988",
+      "name": "申請者",
+      "memo": ""
+     },
+     {
+      "id": "l-16d73715-760b-4afe-9fee-a8bd754a9fd3",
+      "name": "上長",
+      "memo": ""
+     },
+     {
+      "id": "l-c5f55cd7-bf51-4a76-9064-4d95c13bcfe7",
+      "name": "経理",
+      "memo": ""
+     }
+    ],
+    "swimlane": {
+     "steps": [
+      {
+       "id": "w-a6aee770-5864-40de-b87c-f45f9923a617",
+       "roleId": "l-0b4cf2fe-c088-4f87-8c78-0d4c19e81988",
+       "col": 0,
+       "kind": "start",
+       "text": "開始",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": {
+        "id": "e4",
+        "x": 55,
+        "y": 70,
+        "w": 110,
+        "h": 31,
+        "material": "m-1",
+        "text": "開始",
+        "role": "申請者"
+       }
+      },
+      {
+       "id": "w-35e42718-5e8a-4dd4-acc1-3ef9822cd203",
+       "roleId": "l-0b4cf2fe-c088-4f87-8c78-0d4c19e81988",
+       "col": 1,
+       "kind": "task",
+       "text": "出張を申請する",
+       "memo": "",
+       "ref": {
+        "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+        "screenId": "s-7c90af92-65cd-4b1c-b056-5fea2135d2d9",
+        "stateId": "t-57f3faab6e3aae3e",
+        "target": "kintone",
+        "appId": "y-d1a08b11-badb-4b63-b26f-2e175a3c017f"
+       },
+       "src": {
+        "id": "e5",
+        "x": 60,
+        "y": 140,
+        "w": 120,
+        "h": 37,
+        "material": "m-1",
+        "text": "出張を申請する",
+        "role": "申請者"
+       }
+      },
+      {
+       "id": "w-9ac7b644-1ee1-4850-bd6f-7594dfbffae3",
+       "roleId": "l-0b4cf2fe-c088-4f87-8c78-0d4c19e81988",
+       "col": 2,
+       "kind": "input",
+       "text": "出張申請システムに入力",
+       "memo": "",
+       "ref": {
+        "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+        "screenId": "s-fe436778-da83-453b-b91d-5142767c3451",
+        "stateId": null,
+        "target": "kintone",
+        "appId": "y-d1a08b11-badb-4b63-b26f-2e175a3c017f"
+       },
+       "src": {
+        "id": "e6",
+        "x": 60,
+        "y": 210,
+        "w": 120,
+        "h": 37,
+        "material": "m-1",
+        "text": "出張申請システムに入力",
+        "role": "申請者"
+       }
+      },
+      {
+       "id": "w-55d0c5e6-f863-43d7-a921-7ea39a61c003",
+       "roleId": "l-16d73715-760b-4afe-9fee-a8bd754a9fd3",
+       "col": 3,
+       "kind": "task",
+       "text": "上長が承認する",
+       "memo": "説明: 旅費規程に合う出張かを確認する",
+       "ref": {
+        "designId": "d-736fb9f6-fbe3-4a60-8e09-da5221073872",
+        "screenId": "s-a5239c73-8176-44de-91d9-86741f9a97cf",
+        "stateId": "t-5c8d604f8b25b3c1",
+        "target": "kintone",
+        "appId": "y-d1a08b11-badb-4b63-b26f-2e175a3c017f"
+       },
+       "src": {
+        "id": "e7",
+        "x": 270,
+        "y": 290,
+        "w": 140,
+        "h": 65,
+        "material": "m-1",
+        "text": "上長が承認する",
+        "role": "上長"
+       }
+      },
+      {
+       "id": "w-f591d9b9-6a8e-46d1-b49f-cbef40bcb124",
+       "roleId": "l-16d73715-760b-4afe-9fee-a8bd754a9fd3",
+       "col": 4,
+       "kind": "decision",
+       "text": "承認されたか",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": {
+        "id": "e8",
+        "x": 250,
+        "y": 390,
+        "w": 180,
+        "h": 59,
+        "material": "m-1",
+        "text": "承認されたか",
+        "role": "上長"
+       }
+      },
+      {
+       "id": "w-b4c5ba11-0684-4b09-8b7a-07244c5a0457",
+       "roleId": "l-c5f55cd7-bf51-4a76-9064-4d95c13bcfe7",
+       "col": 5,
+       "kind": "task",
+       "text": "概算払いを処理する",
+       "memo": "",
+       "ref": {
+        "designId": "d-72a9700b-0597-4a81-b63f-7dff8115f3f8",
+        "screenId": "s-8f55d850-53d6-4b5e-a9ec-817888cb2c28",
+        "stateId": null,
+        "target": "salesforce",
+        "appId": "y-a1eb424e-bb68-4244-a2f2-520df90ea4a7"
+       },
+       "src": {
+        "id": "e9",
+        "x": 500,
+        "y": 480,
+        "w": 120,
+        "h": 37,
+        "material": "m-1",
+        "text": "概算払いを処理する",
+        "role": "経理"
+       }
+      },
+      {
+       "id": "w-0943aac7-a89e-472f-a711-4eef41672f23",
+       "roleId": "l-c5f55cd7-bf51-4a76-9064-4d95c13bcfe7",
+       "col": 5,
+       "kind": "doc",
+       "text": "出張精算書",
+       "memo": "",
+       "ref": {
+        "designId": "d-f67cef37-8ca5-4321-8621-6c781d6fdb69",
+        "screenId": null,
+        "stateId": null,
+        "target": "kintone",
+        "appId": "y-d1a08b11-badb-4b63-b26f-2e175a3c017f"
+       },
+       "src": {
+        "id": "e10",
+        "x": 600,
+        "y": 490,
+        "w": 60,
+        "h": 40,
+        "material": "m-1",
+        "text": "出張精算書",
+        "role": "経理"
+       }
+      },
+      {
+       "id": "w-eea638ed-a125-4aa2-a0af-99d68ee9ad2b",
+       "roleId": "l-c5f55cd7-bf51-4a76-9064-4d95c13bcfe7",
+       "col": 6,
+       "kind": "end",
+       "text": "終了",
+       "memo": "",
+       "ref": {
+        "designId": null,
+        "screenId": null,
+        "stateId": null
+       },
+       "src": {
+        "id": "e11",
+        "x": 505,
+        "y": 570,
+        "w": 110,
+        "h": 31,
+        "material": "m-1",
+        "text": "終了",
+        "role": "経理"
+       }
+      }
+     ],
+     "edges": [
+      {
+       "id": "e-a1f1a662-3906-4d96-a617-043d532e68a2",
+       "from": "w-a6aee770-5864-40de-b87c-f45f9923a617",
+       "to": "w-35e42718-5e8a-4dd4-acc1-3ef9822cd203",
+       "label": ""
+      },
+      {
+       "id": "e-341308ef-eb4b-4102-b20f-1939db90968f",
+       "from": "w-35e42718-5e8a-4dd4-acc1-3ef9822cd203",
+       "to": "w-9ac7b644-1ee1-4850-bd6f-7594dfbffae3",
+       "label": ""
+      },
+      {
+       "id": "e-6b9f6bc1-6cd2-4407-9488-06af2bef1f7d",
+       "from": "w-9ac7b644-1ee1-4850-bd6f-7594dfbffae3",
+       "to": "w-55d0c5e6-f863-43d7-a921-7ea39a61c003",
+       "label": ""
+      },
+      {
+       "id": "e-23952883-0ca7-4e79-b8cd-3d1e8a8fad0d",
+       "from": "w-55d0c5e6-f863-43d7-a921-7ea39a61c003",
+       "to": "w-f591d9b9-6a8e-46d1-b49f-cbef40bcb124",
+       "label": ""
+      },
+      {
+       "id": "e-f51df17d-4b83-426a-ae8d-dc910cd12cff",
+       "from": "w-f591d9b9-6a8e-46d1-b49f-cbef40bcb124",
+       "to": "w-b4c5ba11-0684-4b09-8b7a-07244c5a0457",
+       "label": "承認"
+      },
+      {
+       "id": "e-7498aece-08fe-4c52-9363-5e1cd01b2296",
+       "from": "w-f591d9b9-6a8e-46d1-b49f-cbef40bcb124",
+       "to": "w-35e42718-5e8a-4dd4-acc1-3ef9822cd203",
+       "label": "差し戻し"
+      },
+      {
+       "id": "e-31ce9f78-15d9-4e73-a405-88a40170559d",
+       "from": "w-b4c5ba11-0684-4b09-8b7a-07244c5a0457",
+       "to": "w-eea638ed-a125-4aa2-a0af-99d68ee9ad2b",
+       "label": ""
+      },
+      {
+       "id": "e-173993a0-e6f1-466f-a256-ddaa89acca8e",
+       "from": "w-b4c5ba11-0684-4b09-8b7a-07244c5a0457",
+       "to": "w-0943aac7-a89e-472f-a711-4eef41672f23",
+       "label": ""
+      }
+     ],
+     "orientation": "vertical"
+    },
+    "source": {
+     "id": "m-1",
+     "name": "出張の申請から精算まで.html",
+     "kind": "bdm",
+     "size": 48213,
+     "addedAt": "2026-12-22T01:35:53.540Z",
+     "memo": "",
+     "file": "m-1.html",
+     "keys": [
+      "e4",
+      "e5",
+      "e6",
+      "e7",
+      "e8",
+      "e9",
+      "e10",
+      "e11"
+     ]
+    },
+    "revisions": []
+   }
+  ]
+ }
+}

@@ -59,9 +59,15 @@ function appTarget({ dirname = ROOT, env = process.env, execPath = process.execP
   };
 }
 
+// AI サイドバーが入口の環境変数に入れた、送信ごとの番号と「質問だけ」の印（ai-sidebar-run.js の sidebarMcpConfig）。ほかの AI のアプリから起動した時はない
+function sidebarRun(env = process.env) {
+  return { runKey: P.RUN_KEY_RE.test(env.MIM_RUN_KEY || '') ? env.MIM_RUN_KEY : null, readOnly: env.MIM_READ_ONLY === '1' };
+}
+
 // entry: 入口の版と場所 { version, execPath, script }（hello に入れる。アプリが版の違う入口を見分けて、画面に場所を表示する）。
 // onHello: つないだ時に hello の返事を渡す（入口がツールの一覧を合わせる。mcp-server.js）
-function createAppLink({ target, session, clientName = () => '', launchWaitMs = LAUNCH_WAIT_MS, env = process.env, entry = {}, onHello = null }) {
+// run: AI サイドバーから起動した入口だけにある、送信ごとの番号と「質問だけ」の印 { runKey, readOnly }（sidebarRun。hello に入れる。v2.2.0）
+function createAppLink({ target, session, clientName = () => '', launchWaitMs = LAUNCH_WAIT_MS, env = process.env, entry = {}, onHello = null, run = {} }) {
   let conn = null; // { socket, pending: Map<id, { resolve, reject }>, hello }
   let opening = null;
   let nextId = 0;
@@ -138,6 +144,7 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
         P.sendLine(socket, {
           type: 'hello', token: info.token, protocol: P.PROTOCOL, session, client: clientName() || null,
           version: entry.version || null, execPath: entry.execPath || null, script: entry.script || null, toolset: true,
+          ...(run.runKey ? { runKey: run.runKey } : {}), ...(run.readOnly ? { readOnly: true } : {}),
         });
       });
     });
@@ -238,4 +245,4 @@ function createAppLink({ target, session, clientName = () => '', launchWaitMs = 
   return { call, close, tryConnect, connected: () => !!(conn && !conn.socket.destroyed), lastHello: () => lastHello };
 }
 
-module.exports = { appTarget, createAppLink, childEnv, AppLinkError };
+module.exports = { appTarget, createAppLink, sidebarRun, childEnv, AppLinkError };

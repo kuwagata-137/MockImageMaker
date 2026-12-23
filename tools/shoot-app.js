@@ -9,12 +9,13 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const puppeteer = require('puppeteer');
+const { homeAddMenu } = require('./check-electron-through-ui');
 
 const ROOT = path.resolve(__dirname, '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const HTML_NAME = PKG.build.files.find((f) => f.endsWith('.html'));
 const VERSION = HTML_NAME.replace(/^mock_v|\.html$/g, '');
-// 引数: [出力先のフォルダ] [--only=場面の組の名前（home・editor・parts・db・parts2・callout・multi・map・flow・screens・export・revisions・ai・systems・toolbar・materials・notes・doc・looks・kintone・crm・dash・portal・sample をカンマで区切る）]
+// 引数: [出力先のフォルダ] [--only=場面の組の名前（home・editor・parts・db・parts2・callout・multi・map・flow・screens・export・revisions・ai・systems・toolbar・materials・notes・doc・looks・kintone・crm・dash・portal・sample・frame・search・focus をカンマで区切る）]
 // ai-sidebar の場面（AIサイドバー_01〜08。編集の画面の AI サイドバー。v2.0.0 #v2-6）は tools/shoot-app-ai-sidebar.js にある
 // ai の場面（94〜100）は tools/shoot-app-ai.js、systems の場面（107〜133。システムとスイムレーン図）は tools/shoot-app-systems.js にある
 // toolbar の場面（134〜137）は、編集の画面のメニューバーを窓の幅ごとに撮る（q73・q74）
@@ -33,6 +34,7 @@ const VERSION = HTML_NAME.replace(/^mock_v|\.html$/g, '');
 // parts2 の場面 236 は、ポータル画面用のアイテム（buildParts2 の「ポータル」の画面）
 // sample の場面（257〜277。「＋ 新しいシステム」のウィンドウの作り方・CRM の見本の最初の画面と関連図とシステムの画面とスイムレーン図・見本の 11 画面・
 // kintone と標準の見た目・PDF のページ。第 17 段階・画像 q132〜q135）は tools/shoot-app-sample.js にある
+// frame の場面（278〜293。編集の画面の枠。v2.2.0）は tools/shoot-app-frame.js にある
 const ARGS = process.argv.slice(2);
 const OUT = path.resolve(ARGS.find((a) => !a.startsWith('--')) || path.join(ROOT, 'screenshots'));
 const ONLY = (ARGS.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
@@ -97,6 +99,27 @@ async function openDeskApp(browser, seed) {
   await page.waitForFunction(() => window.__test__ && window.__test__.ready);
   return page;
 }
+
+// 最初の画面のカードを押して、画面設計を開く。カードはシステム・アプリごとに分かれて並ぶので（v2.0.0）、カードのあるまとまりを左の一覧から探してから押す
+async function openCard(page, id) {
+  await page.evaluate((cardId) => {
+    const has = () => document.querySelector(`.card-open[data-id="${cardId}"]`);
+    for (let i = 0; !has() && i < document.querySelectorAll('.sys-item').length; i++) document.querySelectorAll('.sys-item')[i].click();
+    if (!has()) throw new Error(`最初の画面に、画面設計「${cardId}」のカードがありません`);
+  }, id);
+  await page.click(`.card-open[data-id="${id}"]`);
+}
+// 倍率を 100% に戻してから、［－］を押して percent にする（開いた時の倍率は、画面と欄の大きさで変わるため）
+async function zoomTo(page, percent) {
+  await page.click('[data-action="zoom-reset"]');
+  for (let i = 0; i < (100 - percent) / 10; i++) await page.click('[data-action="zoom-out"]');
+}
+// ツールバーのメニュー（key は組の名前）を開いて、中のボタンを押す（v2.2.0）
+async function clickMenu(page, key, action) {
+  await page.click(`#toolbar .fold-btn[data-fold="${key}"]`);
+  await page.click(`#toolbar .rgroup[data-fold="${key}"] [data-action="${action}"]`);
+}
+const openItemList = (page) => page.click('[data-action="toggle-item-list"]'); // 左の［アイテム］（v2.2.0）
 
 // 編集の画面のメニューバーを窓の幅ごとに撮る（q73・q74）。「揃える」「項目」はいつもたたみ、それでも入りきらない幅では横に送る。
 // headless の Chrome は横のスクロールバーを描かないので、入りきるかはログの幅（scroll が client 以下か）で確かめる
@@ -168,10 +191,9 @@ async function shootHome(browser) {
 
 async function shootEditor(browser) {
   const page = await openApp(browser, SAMPLE);
-  await page.click('.card-open[data-id="d1"]');
-  await shot(page, '07_編集_パソコン_100%');
-  await page.click('[data-action="zoom-out"]');
-  for (let i = 0; i < 4; i++) await page.click('[data-action="zoom-out"]');
+  await openCard(page, 'd1');
+  await shot(page, '07_編集_パソコン_開いた時の倍率');
+  await zoomTo(page, 50);
   await shot(page, '08_編集_パソコン_50%');
   // 下の縁をドラッグして高さを伸ばす
   const box = await (await page.$('[data-drag="resize"]')).boundingBox();
@@ -189,10 +211,10 @@ async function shootEditor(browser) {
   await page.mouse.up();
   await shot(page, '10_編集_ハンドで動かした後');
   await page.click('[data-action="home"]');
-  await page.click('.card-open[data-id="d2"]');
+  await openCard(page, 'd2');
   await shot(page, '11_編集_タブレット');
   await page.click('[data-action="home"]');
-  await page.click('.card-open[data-id="d3"]');
+  await openCard(page, 'd3');
   await shot(page, '12_編集_スマホ');
   await page.close();
 }
@@ -234,9 +256,10 @@ async function dragMouse(page, from, to) {
 async function shootParts(browser) {
   const page = await openApp(browser, PARTS_SAMPLE);
   await page.click('.card-open[data-id="d1"]');
-  for (let i = 0; i < 6; i++) await page.click('[data-action="zoom-out"]');
+  await zoomTo(page, 40);
   await shot(page, '13_アイテム_仕上がりイメージの画面と一覧表_40%');
-  for (let i = 0; i < 3; i++) await page.click('[data-action="zoom-in"]');
+  await zoomTo(page, 70);
+  await openItemList(page);
   // 部品の箱から「数値」をドラッグして画面に置く
   const scr = await (await page.$('#stage .screen')).boundingBox();
   await dragMouse(page, await center(page, '.pal-btn[data-type="number"]'), { x: scr.x + scr.width * 0.83, y: scr.y + scr.height * 0.12 });
@@ -259,6 +282,7 @@ async function shootParts(browser) {
   await page.click('[data-action="zoom-out"]');
   await shot(page, '18_アイテム_一覧表を画面の下に置いた_60%');
   // 部品の箱の「基本」を閉じる
+  await openItemList(page);
   await page.click('.pal-head[data-id="basic"]');
   await shot(page, '19_アイテム_アイテム一覧の基本を閉じた');
   await page.click('[data-action="home"]');
@@ -318,8 +342,10 @@ const DB_SAMPLE = {
 async function shootDatabase(browser) {
   const page = await openApp(browser, DB_SAMPLE);
   await page.click('.card-open[data-id="d1"]');
-  for (let i = 0; i < 3; i++) await page.click('[data-action="zoom-out"]');
+  await zoomTo(page, 70);
+  await openItemList(page);
   await shot(page, '21_項目_アイテム一覧のデータベースの項目の組_70%');
+  await openItemList(page); // 閉じる
   await page.click('#stage .part[data-part-id="p2"]');
   await shot(page, '22_項目_アイテムを選んだ設定の欄（2 つの枠）');
   await page.click('#stage .part[data-part-id="p5"]');
@@ -471,7 +497,8 @@ async function shootParts2(browser) {
 async function shootCallouts(browser) {
   const page = await openApp(browser, PARTS_SAMPLE);
   await page.click('.card-open[data-id="d1"]');
-  for (let i = 0; i < 5; i++) await page.click('[data-action="zoom-out"]');
+  await zoomTo(page, 50);
+  await openItemList(page);
   // 部品の箱の「吹き出し」を、顧客名の部品の上に落とす（部品の箱の中だけをスクロールして、ボタンを見えるようにする）
   await page.evaluate(() => {
     const box = document.querySelector('#side-box');
@@ -517,7 +544,7 @@ async function shootCallouts(browser) {
 async function shootMulti(browser) {
   const page = await openApp(browser, PARTS_SAMPLE);
   await page.click('.card-open[data-id="d1"]');
-  for (let i = 0; i < 5; i++) await page.click('[data-action="zoom-out"]');
+  await zoomTo(page, 50);
   const info = () => page.evaluate(() => ({
     sel: window.__test__.ui.sel.map((x) => x.id),
     pos: Object.fromEntries(window.__test__.currentScreen().parts.map((p) => [p.id, [p.x, p.y]])),
@@ -575,13 +602,13 @@ async function shootScreens(browser) {
   await page.click('.modal [data-dlg="ok"]');
   // 残りのひな形は、札のダブルクリックで足す（足した画面のすぐ後ろに入る）
   for (const tpl of ['detail', 'list', 'graph', 'agg', 'steps']) {
-    await page.click('#toolbar [data-action="add-screen"]');
+    await clickMenu(page, 'screen', 'add-screen');
     await page.waitForSelector('.modal .tpl');
     await page.click(`.modal .tpl[data-tpl="${tpl}"]`, { count: 2 });
     await page.waitForFunction(() => !document.querySelector('.modal'));
   }
   console.log('ひな形から足した後の画面:', JSON.stringify(await names()));
-  for (let i = 0; i < 5; i++) await page.click('[data-action="zoom-out"]');
+  await zoomTo(page, 50);
   const all = await ids();
   const shotNames = ['61_画面_ひな形_入力_50%', '62_画面_ひな形_詳細_50%', '63_画面_ひな形_一覧_50%', '64_画面_ひな形_グラフ_50%', '65_画面_ひな形_集計_50%', '66_画面_ひな形_進捗_50%'];
   for (let i = 0; i < shotNames.length; i++) {
@@ -589,24 +616,24 @@ async function shootScreens(browser) {
     await shot(page, shotNames[i]);
   }
   // 「…」のメニュー（2 つ目の画面）
-  await page.evaluate(() => { document.querySelector('#screen-list').scrollTop = 0; });
+  await page.evaluate(() => { document.querySelector('#screen-list').scrollLeft = 0; });
   await page.hover(`.sl-wrap[data-id="${all[1]}"]`);
   await page.click(`.sl-more[data-id="${all[1]}"]`);
   await shot(page, '67_画面_一覧の「…」のメニュー');
   await page.keyboard.press('Escape');
-  // 3 つ目の画面の縮小画像を、いちばん上へドラッグする（途中と放した後を撮る）
+  // 3 つ目の画面の縮小画像を、いちばん前へドラッグする（途中と放した後を撮る）
   const from = await center(page, `.sl-item[data-id="${all[2]}"] .sl-thumb`);
   const box = await (await page.$(`.sl-item[data-id="${all[0]}"] .sl-thumb`)).boundingBox();
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + 8, { steps: 12 });
+  await page.mouse.move(box.x + 8, box.y + box.height / 2, { steps: 12 });
   await shot(page, '68_画面_縮小画像をドラッグしている途中');
   await page.mouse.up();
   console.log('ドラッグで並べ替えた後の画面:', JSON.stringify(await names()));
   await shot(page, '69_画面_ドラッグで並べ替えた後');
   // 画面を消す確かめの窓（いちばん上の画面）
   await page.click(`.sl-item[data-id="${all[2]}"]`);
-  await page.click('#toolbar [data-action="delete-screen"]');
+  await clickMenu(page, 'screen', 'delete-screen');
   await page.waitForSelector('.modal');
   await shot(page, '70_画面_画面を消す確かめの窓');
   await page.click('.modal [data-dlg="ok"]');
@@ -770,7 +797,7 @@ async function shootExport(browser) {
   });
   await sa.close();
   await page.evaluate((txt) => { window.__nextImport = txt; window.__test__.goHome(); }, vendor);
-  await page.click('[data-action="import-html"]');
+  await homeAddMenu(page, 'import-html');
   await page.waitForSelector('.modal .imp-cmp');
   await shot(page, '80_出力_取り込みの確かめの窓');
   await page.click('.modal [data-dlg="ok"]');
@@ -804,7 +831,8 @@ async function shootRevisions(browser) {
   await shot(page, '83_改訂_改訂する窓（変更内容の一覧）');
   await page.click('.modal [data-dlg="ok"]');
   await page.waitForFunction(() => !document.querySelector('.modal'));
-  await page.click('#toolbar [data-action="open-revisions"]');
+  await page.click('#tb-rev-arrow');
+  await page.click('#rev-menu-root [data-action="open-revisions"]');
   await page.waitForSelector('.modal .rv-list');
   await page.click('.modal [data-rv="toggle"]');
   await shot(page, '84_改訂_改訂履歴の窓（変更内容を開いた）');
@@ -812,7 +840,7 @@ async function shootRevisions(browser) {
   await page.waitForSelector('#rv-band:not([hidden])');
   await page.click('#stage .part[data-part-id="p3"]');
   await shot(page, '85_改訂_前の版を見る（アイテムを選んだ）');
-  await page.click('#screen-list [data-action="open-items"]');
+  await page.click('#ed-rail [data-action="open-items"]');
   await shot(page, '86_改訂_前の版を見る（データベースの項目）');
   await page.click('#rv-band [data-action="rev-restore-viewing"]');
   await page.waitForSelector('.modal .imp-cmp');
@@ -887,9 +915,16 @@ async function shootRevisions(browser) {
   const browser = await puppeteer.launch({
     headless: true,
     ...(process.env.MIM_CHROME_PATH ? { executablePath: process.env.MIM_CHROME_PATH } : { channel: 'chrome' }),
-    userDataDir: path.join(ROOT, '.devdata', 'chrome-profile'),
+    userDataDir: process.env.MIM_CHROME_PROFILE || path.join(ROOT, '.devdata', 'chrome-profile'), // 2 つ同時に動かす時は、別のフォルダを環境変数で渡す
     args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
   });
+  // Windows の「コントラスト テーマ」を使っているパソコンでも、アプリの色のまま撮る
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async () => {
+    const page = await newPage();
+    await (await page.createCDPSession()).send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'none' }] });
+    return page;
+  };
   try {
     if (wants('home')) await shootHome(browser);
     if (wants('editor')) await shootEditor(browser);
@@ -916,6 +951,12 @@ async function shootRevisions(browser) {
     if (wants('dash')) await require('./shoot-app-dash')(browser, { ROOT, HTML_NAME, shot, OUT, VERSION });
     if (wants('portal')) await require('./shoot-app-portal')(browser, { ROOT, HTML_NAME, shot, OUT, VERSION });
     if (wants('sample')) await require('./shoot-app-sample')(browser, { ROOT, HTML_NAME, shot, OUT, VERSION });
+    if (wants('frame')) await require('./shoot-app-frame')(browser, { ROOT, HTML_NAME, shot, sample: PARTS_SAMPLE }); // 編集の画面の枠（v2.2.0）
+    if (wants('search')) await require('./shoot-app-search')(browser, { ROOT, HTML_NAME, shot }); // 全体検索・画面設計点検・保存状態表示（v2.2.0 段階 4）
+    if (wants('focus')) await require('./shoot-app-focus')(browser, { ROOT, HTML_NAME, shot }); // 欄を操作した後のフォーカス（v2.2.0 段階 4）
+    if (wants('editing')) await require('./shoot-app-editing')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能（v2.2.0 段階 3）
+    if (wants('editing-audit')) await require('./shoot-app-editing-audit')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能の監査の指摘
+    if (wants('editing-recheck')) await require('./shoot-app-editing-recheck')(browser, { ROOT, HTML_NAME, shot }); // 配置・帯・ドラッグの取り消し
     if (wants('dense')) await require('./shoot-app-dense')(browser, { ROOT, openDeskApp, OUT, VERSION });
   } finally {
     await browser.close();

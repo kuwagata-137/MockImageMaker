@@ -199,14 +199,12 @@ async function shootEditor(browser, page) {
   }
   // ② 集合棒グラフを選んだ時の右のパネル（標準の見た目）
   await page.evaluate(() => { window.__test__.openDesign('d-standard'); window.__test__.selectPart('g-grouped'); });
-  // 右のパネルの設定の欄はアイテム一覧の下でスクロールするので、撮る間だけアイテム一覧を隠し、グラフの欄を上から撮る
+  // 右のパネルの設定の欄を、グラフの欄から撮る
   await page.evaluate(() => {
-    document.querySelector('#side-box').style.display = 'none';
     const f = document.querySelector('#side-settings [data-pf="props.chart"]');
     if (f) f.closest('.field').scrollIntoView({ block: 'start' });
   });
   await shot(page, '標準_②右のパネル', await rectOf(page, '#side-panel'));
-  await page.evaluate(() => { document.querySelector('#side-box').style.display = ''; });
   // ③ PDF の元にする印刷用の HTML（exportDocument）の画面のページ（kintone の見た目）。デスクトップ版の PDF は、この HTML を printToPDF で出力する
   const html = await page.evaluate(() => {
     const T = window.__test__;

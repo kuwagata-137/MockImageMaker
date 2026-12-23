@@ -7,26 +7,32 @@
  },
  "ai_cards": {
   "file": "ai_cards.png",
-  "w": 972,
-  "h": 640,
+  "w": 1016,
+  "h": 369,
   "dsf": 2
  },
  "ai_chip": {
   "file": "ai_chip.png",
   "w": 1280,
-  "h": 43,
+  "h": 36,
   "dsf": 2
  },
  "ai_connect": {
   "file": "ai_connect.png",
   "w": 784,
-  "h": 1592,
+  "h": 1416,
   "dsf": 2
  },
- "ai_rules": {
-  "file": "ai_rules.png",
-  "w": 740,
-  "h": 393,
+ "ai_memory": {
+  "file": "ai_memory.png",
+  "w": 1024,
+  "h": 618,
+  "dsf": 2
+ },
+ "ai_memory_words": {
+  "file": "ai_memory_words.png",
+  "w": 1024,
+  "h": 354,
   "dsf": 2
  },
  "ai_side": {
@@ -41,28 +47,40 @@
   "h": 800,
   "dsf": 2
  },
+ "ai_side_learned": {
+  "file": "ai_side_learned.png",
+  "w": 319,
+  "h": 433,
+  "dsf": 2
+ },
  "ai_side_login": {
   "file": "ai_side_login.png",
-  "w": 287,
-  "h": 474,
+  "w": 319,
+  "h": 557,
   "dsf": 2
  },
  "ai_side_none": {
   "file": "ai_side_none.png",
-  "w": 287,
-  "h": 212,
+  "w": 319,
+  "h": 236,
   "dsf": 2
  },
  "ai_side_run": {
   "file": "ai_side_run.png",
-  "w": 288,
-  "h": 657,
+  "w": 320,
+  "h": 720,
+  "dsf": 2
+ },
+ "ai_side_target": {
+  "file": "ai_side_target.png",
+  "w": 325,
+  "h": 89,
   "dsf": 2
  },
  "bf_home": {
   "file": "bf_home.png",
-  "w": 301,
-  "h": 483,
+  "w": 274,
+  "h": 388,
   "dsf": 2
  },
  "bf_link": {
@@ -85,7 +103,7 @@
  },
  "bf_source": {
   "file": "bf_source.png",
-  "w": 772,
+  "w": 892,
   "h": 313,
   "dsf": 2
  },
@@ -98,7 +116,7 @@
  "dash_cal_month": {
   "file": "dash_cal_month.png",
   "w": 672,
-  "h": 449,
+  "h": 448,
   "dsf": 2
  },
  "dash_cal_week": {
@@ -121,14 +139,14 @@
  },
  "dash_kanban_set": {
   "file": "dash_kanban_set.png",
-  "w": 257,
-  "h": 205,
+  "w": 289,
+  "h": 204,
   "dsf": 2
  },
  "dash_mail": {
   "file": "dash_mail.png",
   "w": 480,
-  "h": 385,
+  "h": 384,
   "dsf": 2
  },
  "ed_align": {
@@ -137,16 +155,40 @@
   "h": 800,
   "dsf": 2
  },
+ "ed_bulk": {
+  "file": "ed_bulk.png",
+  "w": 303,
+  "h": 372,
+  "dsf": 2
+ },
  "ed_callout": {
   "file": "ed_callout.png",
   "w": 276,
-  "h": 89,
+  "h": 88,
+  "dsf": 2
+ },
+ "ed_context": {
+  "file": "ed_context.png",
+  "w": 368,
+  "h": 188,
   "dsf": 2
  },
  "ed_edit": {
   "file": "ed_edit.png",
-  "w": 846,
-  "h": 316,
+  "w": 494,
+  "h": 312,
+  "dsf": 2
+ },
+ "ed_fold": {
+  "file": "ed_fold.png",
+  "w": 325,
+  "h": 209,
+  "dsf": 2
+ },
+ "ed_guides": {
+  "file": "ed_guides.png",
+  "w": 399,
+  "h": 232,
   "dsf": 2
  },
  "ed_import": {
@@ -161,6 +203,12 @@
   "h": 800,
   "dsf": 2
  },
+ "ed_itemsearch": {
+  "file": "ed_itemsearch.png",
+  "w": 253,
+  "h": 200,
+  "dsf": 2
+ },
  "ed_kintone": {
   "file": "ed_kintone.jpg",
   "w": 1280,
@@ -170,13 +218,13 @@
  "ed_lookup_parts": {
   "file": "ed_lookup_parts.png",
   "w": 344,
-  "h": 177,
+  "h": 176,
   "dsf": 2
  },
  "ed_lookup_set": {
   "file": "ed_lookup_set.png",
-  "w": 279,
-  "h": 1233,
+  "w": 311,
+  "h": 1107,
   "dsf": 2
  },
  "ed_overview": {
@@ -205,20 +253,26 @@
  },
  "ed_settings": {
   "file": "ed_settings.png",
-  "w": 279,
-  "h": 1324,
+  "w": 311,
+  "h": 940,
   "dsf": 2
  },
  "ed_table": {
   "file": "ed_table.png",
-  "w": 279,
-  "h": 1348,
+  "w": 311,
+  "h": 1072,
+  "dsf": 2
+ },
+ "ed_topbar": {
+  "file": "ed_topbar.png",
+  "w": 1280,
+  "h": 42,
   "dsf": 2
  },
  "ex_button": {
   "file": "ex_button.png",
-  "w": 223,
-  "h": 124,
+  "w": 337,
+  "h": 87,
   "dsf": 2
  },
  "ex_html": {
@@ -242,12 +296,18 @@
  "ex_png": {
   "file": "ex_png.png",
   "w": 664,
-  "h": 666,
+  "h": 664,
+  "dsf": 2
+ },
+ "home_add": {
+  "file": "home_add.png",
+  "w": 463,
+  "h": 276,
   "dsf": 2
  },
  "home_appmenu": {
   "file": "home_appmenu.png",
-  "w": 942,
+  "w": 1020,
   "h": 185,
   "dsf": 2
  },
@@ -259,20 +319,20 @@
  },
  "home_card": {
   "file": "home_card.png",
-  "w": 490,
-  "h": 287,
+  "w": 360,
+  "h": 320,
   "dsf": 2
  },
  "home_cardmenu": {
   "file": "home_cardmenu.png",
-  "w": 477,
-  "h": 279,
+  "w": 347,
+  "h": 312,
   "dsf": 2
  },
  "home_list": {
   "file": "home_list.png",
-  "w": 299,
-  "h": 356,
+  "w": 275,
+  "h": 265,
   "dsf": 2
  },
  "home_map": {
@@ -293,10 +353,16 @@
   "h": 800,
   "dsf": 2
  },
+ "home_search": {
+  "file": "home_search.png",
+  "w": 664,
+  "h": 654,
+  "dsf": 2
+ },
  "home_trash": {
   "file": "home_trash.png",
-  "w": 1252,
-  "h": 153,
+  "w": 1020,
+  "h": 163,
   "dsf": 2
  },
  "look_kt": {
@@ -319,8 +385,8 @@
  },
  "new_step1": {
   "file": "new_step1.png",
-  "w": 558,
-  "h": 72,
+  "w": 450,
+  "h": 68,
   "dsf": 2
  },
  "new_step2": {
@@ -337,8 +403,8 @@
  },
  "portal_chat": {
   "file": "portal_chat.png",
-  "w": 648,
-  "h": 409,
+  "w": 713,
+  "h": 449,
   "dsf": 2
  },
  "portal_page": {
@@ -349,20 +415,20 @@
  },
  "portal_set": {
   "file": "portal_set.png",
-  "w": 279,
-  "h": 360,
+  "w": 311,
+  "h": 371,
   "dsf": 2
  },
  "rec_frame_set": {
   "file": "rec_frame_set.png",
-  "w": 279,
-  "h": 551,
+  "w": 311,
+  "h": 535,
   "dsf": 2
  },
  "rec_head_set": {
   "file": "rec_head_set.png",
-  "w": 279,
-  "h": 883,
+  "w": 311,
+  "h": 848,
   "dsf": 2
  },
  "rec_page": {
@@ -373,20 +439,20 @@
  },
  "rec_tiles_set": {
   "file": "rec_tiles_set.png",
-  "w": 257,
-  "h": 200,
+  "w": 289,
+  "h": 199,
   "dsf": 2
  },
  "rec_tree": {
   "file": "rec_tree.png",
   "w": 288,
-  "h": 369,
+  "h": 368,
   "dsf": 2
  },
  "rel_back": {
   "file": "rel_back.png",
-  "w": 235,
-  "h": 112,
+  "w": 489,
+  "h": 77,
   "dsf": 2
  },
  "rel_diagram": {
@@ -433,8 +499,8 @@
  },
  "rv_menu": {
   "file": "rv_menu.png",
-  "w": 423,
-  "h": 209,
+  "w": 335,
+  "h": 161,
   "dsf": 2
  },
  "rv_view": {
@@ -447,6 +513,18 @@
   "file": "sc_add.png",
   "w": 1124,
   "h": 690,
+  "dsf": 2
+ },
+ "sc_check": {
+  "file": "sc_check.jpg",
+  "w": 1280,
+  "h": 800,
+  "dsf": 2
+ },
+ "sc_check_back": {
+  "file": "sc_check_back.jpg",
+  "w": 1280,
+  "h": 800,
   "dsf": 2
  },
  "sc_flow": {
@@ -463,8 +541,8 @@
  },
  "sc_menu": {
   "file": "sc_menu.png",
-  "w": 323,
-  "h": 668,
+  "w": 343,
+  "h": 265,
   "dsf": 2
  },
  "sc_move_badge": {
@@ -475,8 +553,8 @@
  },
  "sc_pager": {
   "file": "sc_pager.png",
-  "w": 294,
-  "h": 126,
+  "w": 912,
+  "h": 96,
   "dsf": 2
  },
  "sc_process": {
@@ -523,26 +601,26 @@
  },
  "sys_exportmenu": {
   "file": "sys_exportmenu.png",
-  "w": 417,
-  "h": 192,
+  "w": 343,
+  "h": 161,
   "dsf": 2
  },
  "sys_history": {
   "file": "sys_history.png",
-  "w": 772,
-  "h": 224,
+  "w": 892,
+  "h": 204,
   "dsf": 2
  },
  "sys_insert": {
   "file": "sys_insert.png",
-  "w": 280,
-  "h": 187,
+  "w": 281,
+  "h": 213,
   "dsf": 2
  },
  "sys_materials": {
   "file": "sys_materials.png",
-  "w": 772,
-  "h": 474,
+  "w": 892,
+  "h": 414,
   "dsf": 2
  },
  "sys_mpd": {
@@ -571,7 +649,7 @@
  },
  "sys_roles": {
   "file": "sys_roles.png",
-  "w": 772,
+  "w": 784,
   "h": 232,
   "dsf": 2
  },

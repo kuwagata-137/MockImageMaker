@@ -63,8 +63,8 @@ const facts = (page) => page.evaluate(() => ({
 async function shootApp(browser, width, label) {
   const { page, ids } = await openDeskApp(browser, width);
   await page.evaluate((id) => window.__test__.openSystem(id), ids.app);
-  await page.waitForSelector('#sys-list .db-entry[data-panel="appflow"]');
-  await page.click('#sys-list .db-entry[data-panel="appflow"]');
+  await page.waitForSelector('#sys-rail button[data-panel="appflow"]');
+  await page.click('#sys-rail button[data-panel="appflow"]');
   await page.waitForSelector('#sys-map .map-inner');
   let f = await facts(page);
   console.log(`画面遷移図（縦向き・幅 ${width}）:`, JSON.stringify(f));
@@ -84,7 +84,7 @@ async function shootApp(browser, width, label) {
   await sleep(200);
   await shot(page, 'アプリの画面_画面遷移図_全体を表示');
   // 関連図
-  await page.click('#sys-list .db-entry[data-panel="appmap"]');
+  await page.click('#sys-rail button[data-panel="appmap"]');
   await page.waitForSelector('#sys-map .map-inner[data-view="appmap"]');
   f = await facts(page);
   console.log('関連図:', JSON.stringify(f));
@@ -142,7 +142,7 @@ async function shootPdf(browser, pdf) {
   const browser = await puppeteer.launch({
     headless: true,
     ...(process.env.MIM_CHROME_PATH ? { executablePath: process.env.MIM_CHROME_PATH } : { channel: 'chrome' }),
-    userDataDir: path.join(ROOT, '.devdata', 'chrome-profile'),
+    userDataDir: process.env.MIM_CHROME_PROFILE || path.join(ROOT, '.devdata', 'chrome-profile'), // 2 つ同時に動かす時は、別のフォルダを環境変数で渡す
     args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
   });
   try {
