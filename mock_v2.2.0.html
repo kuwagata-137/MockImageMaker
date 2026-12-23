@@ -10676,6 +10676,8 @@ function mapWireGaps(model, ends) {
 // 平行に走る 2 本の線の間の下限（v1.05 段階 B。ユーザーの要望 2026-11-13「不用意に線が重ならないような仕組みにしたい」）。
 // 関連図・画面遷移図（横向き・縦向き）で守る。ステータスの流れは、右を回る線を PROC_LANE ずつ離した通り道に引くので、この下限より離れている
 const WIRE_GAP_MIN = 10;
+const WIRE_PINS_MAX = 1000; // 線がこの本数を超える図では、線の端をずらす直し（wirePinsApart）を行わない
+const WIRE_PINS_WORK = 30000; // wirePinsApart で試す回数の上限（この数 ÷ 線の本数。線が 200 本なら 150 回）
 // swimRoutes に渡す線の端（辺と、辺の上の位置 frac）。fr（wirePinsApart がずらした端の位置。キーは「線の id|from か to」）に差し替えがあれば、その位置
 const wirePin = (p, fr) => ({ side: p.side, frac: fr && fr.has(`${p.wire.id}|${p.end}`) ? fr.get(`${p.wire.id}|${p.end}`) : p.frac });
 // 線の道（routes。線の id ごとの { wps }）の中で、ほかの線と平行に近づく所。
@@ -10691,11 +10693,20 @@ function wireOverlaps(routes, min = WIRE_GAP_MIN) {
     segs.push({ id, dir, c, lo: Math.min(p[k], q[k]), hi: Math.max(p[k], q[k]) });
   }));
   const out = [];
-  segs.forEach((s, i) => segs.slice(i + 1).forEach((t) => {
-    if (s.id === t.id || s.dir !== t.dir) return;
-    const [gap, lap] = [Math.abs(s.c - t.c), Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo)];
-    if (lap > 4 && gap < min) out.push({ a: s.id, b: t.id, dir: s.dir, ca: s.c, cb: t.c, gap, lap, sa: [s.lo, s.hi], sb: [t.lo, t.hi] });
-  }));
+  // 位置（c）を min ごとに分け、前後の区切りまでの区間だけを比べる。並びは、全部の組を順に比べた時と同じ（後の処理が、この順で直すため）
+  const rows = new Map();
+  const rowOf = (dir, n) => rows.get(dir + n) || [];
+  segs.forEach((s, i) => { const k = s.dir + Math.floor(s.c / min); if (!rows.has(k)) rows.set(k, []); rows.get(k).push(i); });
+  segs.forEach((s, i) => {
+    const near = [];
+    for (let n = Math.floor(s.c / min) - 1; n <= Math.floor(s.c / min) + 1; n++) {
+      rowOf(s.dir, n).forEach((j) => { const t = segs[j]; if (j > i && s.id !== t.id && Math.abs(s.c - t.c) < min && Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) > 4) near.push(j); });
+    }
+    near.sort((p, q) => p - q).forEach((j) => {
+      const t = segs[j];
+      out.push({ a: s.id, b: t.id, dir: s.dir, ca: s.c, cb: t.c, gap: Math.abs(s.c - t.c), lap: Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo), sa: [s.lo, s.hi], sb: [t.lo, t.hi] });
+    });
+  });
   return out;
 }
 // 線の道 wps が、両端のボックス（from・to）でないボックスの中を通るか
@@ -10719,6 +10730,7 @@ function wireHitsBox(wps, boxes, from, to) {
 function wireRoutesApart(route, wires, mids, skips, boxes, vertical, ends = null) {
   const crossOf = (w) => ((typeof vertical === 'function' ? vertical(w) : vertical) ? 'h' : 'v');
   let routes = route(mids);
+  const wireOf = new Map(wires.map((w) => [w.id, w]));
   const bad = wires.filter((w) => skips.has(w) && routes[w.id] && wireHitsBox(routes[w.id].wps, boxes, w.from, w.to));
   if (bad.length) {
     bad.forEach((w) => mids.delete(w));
@@ -10728,13 +10740,13 @@ function wireRoutesApart(route, wires, mids, skips, boxes, vertical, ends = null
   for (let k = 0; k < 3 && best.n; k++) {
     const next = new Map(best.mids);
     wireOverlaps(best.routes).forEach((o) => {
-      const wb = wires.find((x) => x.id === o.b);
+      const wb = wireOf.get(o.b);
       if (wb && o.dir === crossOf(wb)) {
         next.set(wb, o.ca + Math.sign(o.cb - o.ca || 1) * WIRE_GAP_MIN);
         return;
       }
       const [first, start] = o.sa[0] <= o.sb[0] ? [o.a, o.sb[0]] : [o.b, o.sa[0]];
-      const w = wires.find((x) => x.id === first);
+      const w = wireOf.get(first);
       if (w && o.dir !== crossOf(w)) next.set(w, start - WIRE_GAP_MIN);
     });
     const r = route(next);
@@ -10751,7 +10763,8 @@ function wireRoutesApart(route, wires, mids, skips, boxes, vertical, ends = null
 // 同じ辺のほかの端を飛び越える位置（端の並びの順が変わり、線が交わるため）には置かない。近づく所が減り、ボックスの中を通る線が増えない候補だけを使う（3 回まで）。
 // 動かした端は、ends の frac と pt も直す（端の文字を、ずらした端の位置に置くため）。戻り値は線の道（routes）
 function wirePinsApart(best0, route, wires, boxes, vertical, ends) {
-  const vOf = (id) => { const w = wires.find((x) => x.id === id); return !!w && (typeof vertical === 'function' ? vertical(w) : vertical); }; // 線ごとの向き（v2.0.0 #v2-3）
+  const wireOf = new Map(wires.map((w) => [w.id, w]));
+  const vOf = (id) => { const w = wireOf.get(id); return !!w && (typeof vertical === 'function' ? vertical(w) : vertical); }; // 線ごとの向き（v2.0.0 #v2-3）
   const boxOf = new Map(boxes.map((b) => [b.key, b]));
   const hits = (r) => wires.filter((w) => r[w.id] && wireHitsBox(r[w.id].wps, boxes, w.from, w.to)).length;
   const keyOf = (p) => `${p.wire.id}|${p.end}`;
@@ -10759,7 +10772,9 @@ function wirePinsApart(best0, route, wires, boxes, vertical, ends) {
   const span = (p) => { const b = boxOf.get(p.node); return lr(p) ? [b.y, b.h] : [b.x, b.w]; }; // 端が動く向きの [始まり, 長さ]
   const posOf = (fr, p) => { const [lo, len] = span(p); return lo + len * (fr.has(keyOf(p)) ? fr.get(keyOf(p)) : p.frac); };
   let best = { ...best0, fr: new Map(), hit: hits(best0.routes) };
-  for (let k = 0; k < 3 && best.n; k++) {
+  // 候補を 1 つ試すごとに図全体の線を引き直すので、線の多い図では回数を抑える（2026-12-23）。直すのは多くて 3 か所なので、近づく所が数万ある図では行わない
+  let tries = wires.length > WIRE_PINS_MAX ? 0 : Math.floor(WIRE_PINS_WORK / Math.max(1, wires.length));
+  for (let k = 0; k < 3 && best.n && tries > 0; k++) {
     let found = null;
     for (const o of wireOverlaps(best.routes)) {
       for (const [id, c, other] of [[o.b, o.cb, o.ca], [o.a, o.ca, o.cb]]) {
@@ -10778,14 +10793,15 @@ function wirePinsApart(best0, route, wires, boxes, vertical, ends) {
         for (const d of [dir, -dir]) {
           const at = other + d * WIRE_GAP_MIN;
           if (at < lo + 4 || at > lo + len - 4 || others.some((v) => Math.abs(v - at) < WIRE_GAP_MIN || (v - now) * (v - at) < 0)) continue;
+          if (tries-- <= 0) break;
           const fr = new Map(best.fr).set(keyOf(p), (at - lo) / len);
           const routes = route(best.mids, fr);
           const [n, hit] = [wireOverlaps(routes).length, hits(routes)];
           if (n < best.n && hit <= best.hit) { found = { routes, n, mids: best.mids, fr, hit }; break; }
         }
-        if (found) break;
+        if (found || tries <= 0) break;
       }
-      if (found) break;
+      if (found || tries <= 0) break;
     }
     if (!found) break;
     best = found;
@@ -10853,12 +10869,15 @@ function wireLrMids(wires, endOf, boxes) {
 // 線の道と、端の文字の置き場。戻り値 { wires, routes（線の id ごと。swimRoutes の戻り値）, labels（[{ wire, x, y, w, h, lines }]）, right, bottom（線と文字の右と下の端） }
 function mapWireRoute(model, wires, pos) {
   const { ends } = mapWireEnds(wires, pos);
-  const endOf = (wire, end) => ends.find((p) => p.wire === wire && p.end === end);
+  const endAt = new Map(wires.map((w) => [w, {}]));
+  ends.forEach((p) => { endAt.get(p.wire)[p.end] = p; });
+  const endOf = (wire, end) => endAt.get(wire)[end];
   // 幅を持つボックス（アプリ画面遷移図の枠の見出し。v2.0.0 #v2-3）は、その幅で避ける
   const boxes = model.nodes.map((n) => ({ key: n.key, x: pos[n.key].x, y: pos[n.key].y, w: pos[n.key].w || MAP_W, h: pos[n.key].h || MAP_H }));
   const { mids, skips } = wireLrMids(wires, endOf, boxes);
+  const cache = new Map();
   const routes = wireRoutesApart((m, fr) => swimRoutes({
-    vertical: false, lanes: [],
+    vertical: false, lanes: [], cache,
     w: Math.max(0, ...boxes.map((b) => b.x + b.w)) + 240,
     h: Math.max(0, ...boxes.map((b) => b.y + b.h)) + 240,
     nodes: boxes.map((b) => ({ id: b.key, type: 'rect', x: b.x, y: b.y, w: b.w, h: b.h })),
@@ -11055,7 +11074,9 @@ function flowVLayout(model, saved, wires, loneBelow = false, hOf = () => MAP_H) 
 // o.sides（縦向きのアプリ画面遷移図。v2.0.0 #v2-3）を渡すと、その関数で線の辺を決め、左右の辺どうしの線にも縦の通り道を割り振る
 function flowVRoute(model, wires, pos, o = {}) {
   const { ends } = flowVEnds(wires, pos, o.sides);
-  const endOf = (wire, end) => ends.find((p) => p.wire === wire && p.end === end);
+  const endAt = new Map(wires.map((w) => [w, {}]));
+  ends.forEach((p) => { endAt.get(p.wire)[p.end] = p; });
+  const endOf = (wire, end) => endAt.get(wire)[end];
   const boxes = model.nodes.map((n) => ({ key: n.key, ...flowVBox(pos, n.key) }));
   // 曲がる位置。上下に向かい合う 2 つのボックスの間（間にほかのボックスがない所）は、線ごとに横の通り道を 1 本ずつ割り振る。
   // 右へ向かう線は右から出るものほど上、左へ向かう線は左から出るものほど上を通す（出る所と入る所の縦の線が、ほかの線の横の線と交わらない並び）
@@ -11097,8 +11118,9 @@ function flowVRoute(model, wires, pos, o = {}) {
   }
   // 線ごとの向き（上下の辺から出る線は縦向き）。o.sides がないときは、全部の線が縦向き
   const vert = o.sides ? (w) => ['top', 'bottom'].includes(endOf(w, 'from').side) : true;
+  const cache = new Map();
   const routes = wireRoutesApart((m, fr) => swimRoutes({
-    vertical: true, lanes: [],
+    vertical: true, lanes: [], cache,
     w: Math.max(0, ...boxes.map((b) => b.x + b.w)) + 240,
     h: Math.max(0, ...boxes.map((b) => b.y + b.h)) + 240,
     nodes: boxes.map((b) => ({ id: b.key, type: 'rect', x: b.x, y: b.y, w: b.w, h: b.h })),
@@ -11869,6 +11891,8 @@ const swimRoutes = (() => {
   }
   // MPD v8.33 の SVG_W・SVG_H（3240 行）
   let SVG_W=800, SVG_H=1200;
+  // 引き直しの間で使い回す線の道（呼ぶ側の input.cache。なければ null）
+  let routeCache=null;
   // MPD v8.33 の totalLaneSpan（3309 行）
   function totalLaneSpan(){return S.lanes.reduce((s,l)=>s+l.w,0)}
   // MPD v8.33 の laneX（3461 行）
@@ -12490,6 +12514,17 @@ const swimRoutes = (() => {
     d+=` L${ep[0]},${ep[1]}`;
     return d;
   }
+  // 区間がどのシェイプにもふさがれないか（orthoRoute と centerDetourRoutes の clr と同じ判定）。続けて調べる位置は同じシェイプにふさがれることが
+  // 多いので、前にふさいだシェイプを先に調べる（判定は変わらない）
+  const segHit=(x1,y1,x2,y2,o)=>x1===x2?(x1>o.l&&x1<o.r&&Math.max(y1,y2)>o.t&&Math.min(y1,y2)<o.b):(y1>o.t&&y1<o.b&&Math.max(x1,x2)>o.l&&Math.min(x1,x2)<o.r);
+  function clrMemo(obs){
+    let last=null;
+    return (x1,y1,x2,y2)=>{
+      if(last&&segHit(x1,y1,x2,y2,last)) return false;
+      last=obs.find(o=>segHit(x1,y1,x2,y2,o))||null;
+      return !last;
+    };
+  }
   // MPD v8.33 の orthoRoute（5662 行）
   function orthoRoute(sx,sy,ex,ey,exitSide,entrySide,fromId,toId,midPos){
     const STUB=16, LOOP_STUB=40, PAD=9, MAXGRID=4000;   // v7.11追補2: LOOP_STUB=同一辺Uターン(戻り線)の横引き出し長
@@ -12597,13 +12632,27 @@ const swimRoutes = (() => {
       const mid=(s0+e1)/2;
       // v8.26: 候補を中央から 12px 刻みで隙間の端まで広げる（従来は ±24px まで＝途中に障害物があると
       //   すべて塞がれて相手の直前の形に落ちていた。例＝相手の真上にひし形があり中央±24 が全部その中）
-      const cands=[mid]; for(let d=12;mid-d>=lo||mid+d<=hi;d+=12){ if(mid-d>=lo)cands.push(mid-d); if(mid+d<=hi)cands.push(mid+d); }
-      cands.push(lo,hi);
-      for(const c of cands){
-        const p1=[a[0],a[1]],p2=[b[0],b[1]]; p1[k]=c; p2[k]=c;
-        if(clr(P[0][0],P[0][1],p1[0],p1[1])&&clr(p1[0],p1[1],p2[0],p2[1])&&clr(p2[0],p2[1],P[3][0],P[3][1]))
-          return [P[0],p1,p2,P[3]];
-      }
+      //   図が広いと候補が 1 本の線で数十万個になるので、1 つずつは調べない（2026-12-23）。1 つのシェイプが 1 つの区間をふさぐ位置は
+      //   ひと続きなので、ふさいだシェイプごとに、ふさがれ終わる候補まで飛ばす。選ぶ候補は、1 つずつ調べた時と同じ
+      const at=c=>{ const p1=[a[0],a[1]],p2=[b[0],b[1]]; p1[k]=c; p2[k]=c; return [P[0],p1,p2,P[3]]; };
+      const blocks=(c,o,i)=>{ const Q=at(c); return segHit(Q[i][0],Q[i][1],Q[i+1][0],Q[i+1][1],o); };
+      const blocker=c=>{ for(let i=0;i<3;i++){ const o=obs.find(q=>blocks(c,q,i)); if(o) return [o,i]; } return null; };
+      const firstFree=(dir,room)=>{   // mid から dir の向きに 12px 刻みで、ふさがれない最初の候補が何番目か（なければ Infinity）
+        const n=Math.floor(room/12);
+        for(let j=1;j<=n;){
+          const w=blocker(mid+dir*12*j);
+          if(!w) return j;
+          let ng=j, step=1;                                 // ng＝ふさがれていると分かっている最後の候補
+          while(ng+step<=n&&blocks(mid+dir*12*(ng+step),w[0],w[1])){ ng+=step; step*=2; }
+          while(step>=1){ if(ng+step<=n&&blocks(mid+dir*12*(ng+step),w[0],w[1])) ng+=step; step=Math.floor(step/2); }
+          j=ng+1;
+        }
+        return Infinity;
+      };
+      if(!blocker(mid)) return at(mid);
+      const jL=firstFree(-1,mid-lo), jR=firstFree(1,hi-mid);
+      if(jL<Infinity||jR<Infinity) return at(jL<=jR?mid-12*jL:mid+12*jR);
+      for(const c of [lo,hi]) if(!blocker(c)) return at(c);
       return P;
     };
     // v8.26: 簡易経路にも中央寄せ（centerZ）を掛ける＝上限超えでも相手の直前で曲がらない
@@ -12634,10 +12683,23 @@ const swimRoutes = (() => {
       //   これが無いと最初の一手がどちらへ曲がっても曲がりコスト0になり、近傍の列挙順（横が先）だけで
       //   角が決まってしまう＝出口の向きを無視した経路になる。
       pdir[src]=horiz?1:2;
-      g[src]=0; const open=new Set([src]);
-      while(open.size){
-        let cur=-1,bf=Infinity; open.forEach(nd=>{ const ff=g[nd]+(goal>=0?Math.abs(X[(nd/Hh)|0]-gx)+Math.abs(Y[nd%Hh]-gy):0); if(ff<bf){bf=ff;cur=nd;} });
-        if(goal>=0&&cur===goal)break; open.delete(cur);
+      g[src]=0;
+      // 次に調べる点は、見込みの長さがいちばん短い点。同じ長さなら、先に候補に入った点（seq の小さい方）。候補を全部見比べる代わりに、
+      //   ヒープから取り出す（2026-12-23。選ぶ点は同じ）。seq は候補に入っている間は変えず、短い道が見つかったら同じ seq で入れ直す
+      const seq=new Array(NN).fill(-1), heap=[]; let count=0;
+      const less=(p,q)=>p[0]<q[0]||(p[0]===q[0]&&p[1]<q[1]);
+      const put=nd=>{ if(seq[nd]<0) seq[nd]=count++;
+        const e=[g[nd]+(goal>=0?Math.abs(X[(nd/Hh)|0]-gx)+Math.abs(Y[nd%Hh]-gy):0),seq[nd],nd,g[nd]];
+        let i=heap.length; heap.push(e);
+        while(i>0){ const u=(i-1)>>1; if(!less(e,heap[u])) break; heap[i]=heap[u]; i=u; } heap[i]=e; };
+      const take=()=>{ const top=heap[0], e=heap.pop(); const n=heap.length;
+        if(n){ let i=0; for(;;){ let c=2*i+1; if(c>=n) break; if(c+1<n&&less(heap[c+1],heap[c])) c++; if(!less(heap[c],e)) break; heap[i]=heap[c]; i=c; } heap[i]=e; }
+        return top; };
+      put(src);
+      while(heap.length){
+        const top=take(), cur=top[2];
+        if(seq[cur]!==top[1]||g[cur]!==top[3]) continue;     // 短い道で入れ直した点の、古い方
+        if(goal>=0&&cur===goal)break; seq[cur]=-1;
         const ci=(cur/Hh)|0, cj=cur%Hh, nb=[[ci+1,cj,1],[ci-1,cj,1],[ci,cj+1,2],[ci,cj-1,2]];
         for(let a=0;a<4;a++){ const ni=nb[a][0],nj=nb[a][1],dir=nb[a][2];
           if(ni<0||ni>=W||nj<0||nj>=Hh)continue;
@@ -12647,17 +12709,22 @@ const swimRoutes = (() => {
           if(_oppExit&&cur===src){ const _dx=X[ni]-X[ci],_dy=Y[nj]-Y[cj]; if(e0[0]*_dx+e0[1]*_dy<0)pen=4000; }
           if(_oppEntry&&goal>=0&&nIdx===goal){ const _dx=X[ni]-X[ci],_dy=Y[nj]-Y[cj]; if(n0[0]*_dx+n0[1]*_dy>0)pen=4000; }
           const ng=g[cur]+Math.abs(X[ni]-X[ci])+Math.abs(Y[nj]-Y[cj])+turn+pen;
-          if(ng<g[nIdx]){ g[nIdx]=ng; prev[nIdx]=cur; pdir[nIdx]=dir; open.add(nIdx); }
+          if(ng<g[nIdx]){ g[nIdx]=ng; prev[nIdx]=cur; pdir[nIdx]=dir; put(nIdx); }
         }
       }
       return {g,prev};
     };
     const rebuild=(prev,t)=>{ const out=[]; let n=t,gd=0; while(n!==-1&&gd++<10000){ out.push([X[(n/Hh)|0],Y[n%Hh]]); n=prev[n]; } out.reverse(); return out; };
     // ── 自動経路（A*直交・最短）。これが基準形 ──
-    const R=search(si,ti);
-    let full;
-    if(R.prev[ti]===-1&&ti!==si){ full=fallback(); }
-    else { full=dedupe([[sx,sy]].concat(rebuild(R.prev,ti),[[ex,ey]])); }
+    //   曲がる位置（midPos）に関係しないので、同じ図で引き直す時は使い回す（routeCache。2026-12-23）
+    const baseKey=routeCache&&JSON.stringify([sx,sy,ex,ey,exitSide,entrySide,fromId,toId,bodies===allBodies]);
+    let full=baseKey?routeCache.get(baseKey):null;
+    if(!full){
+      const R=search(si,ti);
+      if(R.prev[ti]===-1&&ti!==si){ full=fallback(); }
+      else { full=dedupe([[sx,sy]].concat(rebuild(R.prev,ti),[[ex,ey]])); }
+      if(baseKey) routeCache.set(baseKey,full.map(p=>[p[0],p[1]]));
+    } else full=full.map(p=>[p[0],p[1]]);
     if(midPos==null) return _verify(avoidLaneLines(centerZ(full)));
     // ── クランク指定：基準形の「主交差セグメント」だけを midPos へ平行移動 ──
     //   経路の形は保ったまま“曲がる位置”だけを動かす（再探索しない＝大きく変わらない／ループ・逆走しない）。
@@ -12855,7 +12922,16 @@ const swimRoutes = (() => {
         out.push({vert,at:vert?a[0]:a[1],lo:Math.min(p[0],p[1]),hi:Math.max(p[0],p[1])}); }
       return out; };
     const segMap=new Map();
-    edgeData.forEach(d=>{ if(d.wps&&d.wps.length>=2&&!d.manual) segMap.set(d,segsOf(d.wps)); });
+    // ほかの線の区間は、向きと位置（at を DETOUR_TRACK ごとに区切った番号）で引く。ord は線と区間の順序（重なりを合計する順序をそろえるため）
+    const rows=new Map(), rowKey=(vert,n)=>(vert?'v':'h')+n;
+    const putSegs=(d,ss)=>{ segMap.set(d,ss); ss.forEach((s,i)=>{ s.own=d; s.ord=d.idx*1000+i; const q=rowKey(s.vert,Math.floor(s.at/DETOUR_TRACK)); if(!rows.has(q)) rows.set(q,[]); rows.get(q).push(s); }); };
+    const dropSegs=d=>segMap.get(d).forEach(s=>{ const r=rows.get(rowKey(s.vert,Math.floor(s.at/DETOUR_TRACK))); r.splice(r.indexOf(s),1); });
+    const segsNear=(d,vert,from,to,keep,sorted=true)=>{ const out=[];   // 線 d のほかの線の、位置が from〜to のあたりの区間
+      const a=Math.floor(from/DETOUR_TRACK), b=Math.floor(to/DETOUR_TRACK);
+      const take=r=>r.forEach(s=>{ if(s.own!==d&&s.vert===vert&&keep(s)) out.push(s); });
+      if(b-a>rows.size) rows.forEach(take); else for(let n=a;n<=b;n++){ const r=rows.get(rowKey(vert,n)); if(r) take(r); }
+      return sorted&&out.length>1?out.sort((p,q)=>p.ord-q.ord):out; };
+    edgeData.forEach(d=>{ if(d.wps&&d.wps.length>=2&&!d.manual) putSegs(d,segsOf(d.wps)); });
     const bs=laneBoundaries(), vLane=isV();
     const cont=(b,s)=> b.x<=s.x+2&&b.y<=s.y+2&&b.x+b.w>=s.x+s.w-2&&b.y+b.h>=s.y+s.h-2;
     items.forEach(d=>{
@@ -12866,9 +12942,6 @@ const swimRoutes = (() => {
       const obs=S.nodes.filter(n=>n.id!==fn.id&&n.id!==tn.id&&!isFreeShape(n.type)&&!isOverlayShape(n.type)&&!cont(n,fn)&&!cont(n,tn)
           &&n.x<bx1+R&&n.x+n.w>bx0-R&&n.y<by1+R&&n.y+n.h>by0-R)
         .map(n=>({l:n.x-DETOUR_PAD,t:n.y-DETOUR_PAD,r:n.x+n.w+DETOUR_PAD,b:n.y+n.h+DETOUR_PAD}));
-      const clr=(x1,y1,x2,y2)=>{ if(x1===x2){ const t=Math.min(y1,y2),b=Math.max(y1,y2); return !obs.some(o=>x1>o.l&&x1<o.r&&b>o.t&&t<o.b); }
-        const l=Math.min(x1,x2),r=Math.max(x1,x2); return !obs.some(o=>y1>o.t&&y1<o.b&&r>o.l&&l<o.r); };   // orthoRoute の clr と同じ判定
-      const others=[]; segMap.forEach((ss,od)=>{ if(od!==d) ss.forEach(s=>others.push(s)); });
       const segLen=j=>Math.abs(P[j][0]-P[j+1][0])+Math.abs(P[j][1]-P[j+1][1]);
       const minFirst=Math.min(DETOUR_STUB,segLen(0)), minLast=Math.min(DETOUR_STUB,segLen(m-1));
       let changed=false;
@@ -12887,10 +12960,25 @@ const swimRoutes = (() => {
           lo=Math.max(lo,bs[q]+LANE_EDGE_CLR); hi=Math.min(hi,bs[q+1]-LANE_EDGE_CLR);
         }
         const topo=v=>{ const lp=pv[k]-v, ln=nx[k]-v; return Math.sign(lp)===sP&&Math.abs(lp)>=minP&&Math.sign(ln)===sN&&Math.abs(ln)>=minN; };
-        const clear=v=>{ const A=[a[0],a[1]],B=[b[0],b[1]]; A[k]=v; B[k]=v; return clr(pv[0],pv[1],A[0],A[1])&&clr(A[0],A[1],B[0],B[1])&&clr(B[0],B[1],nx[0],nx[1]); };
+        const clearOf=(v,o)=>{ const A=[a[0],a[1]],B=[b[0],b[1]]; A[k]=v; B[k]=v; return !segHit(pv[0],pv[1],A[0],A[1],o)&&!segHit(A[0],A[1],B[0],B[1],o)&&!segHit(B[0],B[1],nx[0],nx[1],o); };
+        const free=[clrMemo(obs),clrMemo(obs),clrMemo(obs)];
+        const clear=v=>{ const A=[a[0],a[1]],B=[b[0],b[1]]; A[k]=v; B[k]=v; return free[0](pv[0],pv[1],A[0],A[1])&&free[1](A[0],A[1],B[0],B[1])&&free[2](B[0],B[1],nx[0],nx[1]); };
         const ok=v=>v>=lo&&v<=hi&&topo(v)&&clear(v);
         if(!ok(c)) return;
-        const reach=(dir,lim)=>{ let v=c; for(let s=DETOUR_STEP;s<=lim;s+=DETOUR_STEP){ if(!ok(c+dir*s)) break; v=c+dir*s; } return v; };
+        // c から dir の向きに DETOUR_STEP 刻みで、続けて置ける最後の位置。1 つずつは調べない（図が広いと、1 本の線で数万回になる。2026-12-23）。
+        //   範囲と前後の区間の条件は、一度外れたら先もすべて外れる。1 つのシェイプがふさぐ位置はひと続きで、手前の縁を越えた所から始まる
+        const reach=(dir,lim)=>{
+          const at=n=>c+dir*n*DETOUR_STEP, open=n=>{ const v=at(n); return v>=lo&&v<=hi&&topo(v); };
+          let n=Math.floor(lim/DETOUR_STEP), g=0;
+          if(n>0&&!open(n)){ let bad=n; while(bad-g>1){ const h=(g+bad)>>1; if(open(h)) g=h; else bad=h; } n=g; }
+          for(const o of obs){
+            const near=k===0?(dir>0?o.l:o.r):(dir>0?o.t:o.b), from=(near-c)*dir;
+            if(from<-DETOUR_STEP) continue;
+            const e=Math.floor(from/DETOUR_STEP);
+            for(let q=Math.max(1,e-1);q<=e+2&&q<=n;q++) if(!clearOf(at(q),o)){ n=q-1; break; }
+          }
+          return n>0?at(n):c;
+        };
         let vLo,vHi,t;
         if(wantStep){   // 段＝動ける範囲の中央
           const lim=Math.max(Math.abs(pv[k]-c),Math.abs(nx[k]-c));
@@ -12904,24 +12992,60 @@ const swimRoutes = (() => {
         }
         // ほかの線と同じ線上に並ぶ長さ（動かす区間は at=v・前後の区間は at 固定で長さが v で変わる）
         const mv=(k===0), mLo=Math.min(a[1-k],b[1-k]), mHi=Math.max(a[1-k],b[1-k]), pAt=pv[1-k], nAt=nx[1-k];
-        const oM=others.filter(o=>o.vert===mv&&o.at>vLo-DETOUR_TRACK&&o.at<vHi+DETOUR_TRACK&&o.hi>mLo-DETOUR_GAP&&o.lo<mHi+DETOUR_GAP);
-        const oP=others.filter(o=>o.vert!==mv&&Math.abs(o.at-pAt)<DETOUR_TRACK);
-        const oN=others.filter(o=>o.vert!==mv&&Math.abs(o.at-nAt)<DETOUR_TRACK);
+        const inM=o=>o.at>vLo-DETOUR_TRACK&&o.at<vHi+DETOUR_TRACK&&o.hi>mLo-DETOUR_GAP&&o.lo<mHi+DETOUR_GAP;
+        const oP=segsNear(d,!mv,pAt-DETOUR_TRACK,pAt+DETOUR_TRACK,o=>Math.abs(o.at-pAt)<DETOUR_TRACK);
+        const oN=segsNear(d,!mv,nAt-DETOUR_TRACK,nAt+DETOUR_TRACK,o=>Math.abs(o.at-nAt)<DETOUR_TRACK);
         // 重なりの重さ＝本当に重なる長さは 4 倍（1 本に見える）＋端どうしが DETOUR_GAP×2 未満に近づく（つながって見える）ぶん。
         //   同じ重さで数えると「端が接していた横の区間が離れる代わりに縦の区間が重なる」移動を許してしまう（判断の分岐で確認）
         const ovl=(l1,h1,o)=>{ const d=Math.min(h1,o.hi)-Math.max(l1,o.lo); return d>0?2*DETOUR_GAP+4*d:Math.max(0,2*DETOUR_GAP+d); };
-        const conflict=v=>{ let s=0;
-          oM.forEach(o=>{ if(Math.abs(o.at-v)<DETOUR_TRACK) s+=ovl(mLo,mHi,o); });
-          oP.forEach(o=>{ s+=ovl(Math.min(pv[k],v),Math.max(pv[k],v),o); });
-          oN.forEach(o=>{ s+=ovl(Math.min(nx[k],v),Math.max(nx[k],v),o); });
+        const conflict=(v,cap)=>{ let s=0;   // cap を超えたら打ち切る（合計する数はどれも 0 以上なので、超えるかどうかの判定は変わらない）
+          for(const o of segsNear(d,mv,v-DETOUR_TRACK,v+DETOUR_TRACK,o=>Math.abs(o.at-v)<DETOUR_TRACK&&inM(o))){ s+=ovl(mLo,mHi,o); if(s>cap) return s; }
+          const p0=Math.min(pv[k],v), p1=Math.max(pv[k],v), n0=Math.min(nx[k],v), n1=Math.max(nx[k],v);
+          for(const o of oP){ s+=ovl(p0,p1,o); if(s>cap) return s; }
+          for(const o of oN){ s+=ovl(n0,n1,o); if(s>cap) return s; }
           return s; };
-        const base=conflict(c), t0=c+Math.round((t-c)/DETOUR_STEP)*DETOUR_STEP;
+        const base=conflict(c,Infinity), t0=c+Math.round((t-c)/DETOUR_STEP)*DETOUR_STEP;
+        // 中央（t0）に近い順に「重なりが増えない」位置を探す（同じ近さなら、値の小さい方）。
+        //   重なりの合計は、位置 v に対して折れ線になる（平行な区間は at±DETOUR_TRACK の間だけ一定の重さが加わり、前後の区間は長さに比例して増える）。
+        //   そこで、折れ線の折れ目（ev）を中央から外へたどり、合計が base 以下になりうる位置だけを、もとの式 conflict で確かめる（2026-12-23。
+        //   すべての位置で合計し直すと、線が 700 本を超える図で、線の本数の 2 乗と図の幅を掛けた時間がかかる）
+        const fits=v=>v>=vLo-0.01&&v<=vHi+0.01&&conflict(v,base)<=base&&ok(v);
         let best=null;
-        for(let s=0;best===null&&s<=vHi-vLo+DETOUR_STEP;s+=DETOUR_STEP){   // 中央（t0）に近い順に「重なりが増えない」位置を探す
-          for(const v of (s===0?[t0]:[t0-s,t0+s])){
-            if(v<vLo-0.01||v>vHi+0.01) continue;
-            if(ok(v)&&conflict(v)<=base){ best=v; break; }
-          }
+        if(fits(t0)) best=t0;
+        else {
+          const ev=[];   // [位置, その位置を越えると加わる重さ, その位置を越えると変わる傾き]
+          segsNear(d,mv,vLo-DETOUR_TRACK,vHi+DETOUR_TRACK,inM,false).forEach(o=>{ const w=ovl(mLo,mHi,o); if(w>0) ev.push([o.at-DETOUR_TRACK,w,0,o.at],[o.at+DETOUR_TRACK,-w,0,o.at]); });
+          const G2=2*DETOUR_GAP;
+          const ramp=(fix,list)=>list.forEach(o=>{
+            if(fix<c){ const L=Math.max(fix,o.lo), top=o.hi; if(top<=L-G2) return;       // 区間は fix〜v。v が大きいほど重なる
+              ev.push([L-G2,0,1]); if(top>L) ev.push([L,0,3],[top,0,-4]); else ev.push([top,0,-1]); }
+            else { const H=Math.min(fix,o.hi), top=o.lo; if(top>=H+G2) return;           // 区間は v〜fix。v が小さいほど重なる
+              if(top<H) ev.push([top,0,-4],[H,0,3]); else ev.push([top,0,-1]); ev.push([H+G2,0,1]); } });
+          ramp(pv[k],oP); ramp(nx[k],oN);
+          const f0=conflict(t0,Infinity), EPS=0.01;
+          const scan=(dir,limit)=>{   // t0 から dir の向きに、合う最初の候補が何番目か（limit 番目より手前だけ。なければ Infinity）
+            const last=Math.min(limit-1,Math.floor((dir>0?vHi-t0:t0-vLo)/DETOUR_STEP+0.01));
+            const list=ev.map(e=>[(e[0]-t0)*dir,e[1]*dir,e[2],e[3]]).filter(e=>e[0]>=-1e-6)
+              .sort((p,q)=>Math.round(p[0]*1e5)-Math.round(q[0]*1e5)||p[1]-q[1]);   // 境目の真上はどちらの重さも加わらないので、同じ位置では減る方を優先する
+            let slope=0; ev.forEach(e=>{ if(dir>0?e[0]<t0-1e-6:e[0]<=t0+1e-6) slope+=e[2]; }); slope*=dir;
+            // f は x（t0 からの距離）での合計。t0 が重さの境目にあるときは、境目を越える前の合計に直してから始める
+            let f=f0, x=0;
+            list.forEach(e=>{ if(e[0]>1e-6||!e[1]) return; const inside=Math.abs(e[3]-t0)<DETOUR_TRACK; if(e[1]<0&&!inside) f-=e[1]; if(e[1]>0&&inside) f-=e[1]; });
+            for(let i=0;;i++){
+              const end=i<list.length?Math.max(x,list[i][0]):Infinity;
+              const from=Math.max(1,Math.ceil((x-1e-6)/DETOUR_STEP)), to=Math.min(last,Math.floor((end+1e-6)/DETOUR_STEP));
+              if(from<=to){
+                let n=from;
+                const val=q=>f+slope*(q*DETOUR_STEP-x);
+                if(val(n)>base+EPS) n=slope<0?Math.max(n,Math.floor((x+(f-base-EPS)/-slope)/DETOUR_STEP)):to+1;
+                for(;n<=to&&(val(n)<=base+EPS||slope<0);n++) if(fits(t0+dir*n*DETOUR_STEP)) return n;
+              }
+              if(i>=list.length||end>last*DETOUR_STEP+1e-6) return Infinity;
+              f+=slope*(end-x)+list[i][1]; slope+=list[i][2]; x=end;
+            }
+          };
+          const nL=scan(-1,Infinity), nR=scan(1,nL);
+          if(nR<nL) best=t0+nR*DETOUR_STEP; else if(nL<Infinity) best=t0-nL*DETOUR_STEP;
         }
         if(best===null||Math.abs(best-c)<1) return;
         P[j][k]=best; P[j+1][k]=best; changed=true;
@@ -12931,7 +13055,7 @@ const swimRoutes = (() => {
       if(!changed) return;
       d.wps=P; d.pd=wpPath(P,18);
       const lm=polylineMid(P); d.mx=lm[0]; d.my=lm[1];
-      segMap.set(d,segsOf(P));
+      dropSegs(d); putSegs(d,segsOf(P));
     });
   }
   // MPD v8.33 の TRACK_EPS・TRACK_STEP・TRACK_TRIES・TRACK_MIN_OVERLAP（6219 行）
@@ -12940,7 +13064,7 @@ const swimRoutes = (() => {
   function separateOverlaps(edgeData){
     const items=edgeData.filter(d=>d.wps&&d.wps.length>=2).sort((a,b)=>a.idx-b.idx);
     if(items.length<2) return;
-    const placed=[], bs=laneBoundaries(), V=isV();
+    const bs=laneBoundaries(), V=isV();
     const segOf=(P,i)=>{
       const a=P[i],b=P[i+1];
       const dx=Math.abs(b[0]-a[0]), dy=Math.abs(b[1]-a[1]);
@@ -12949,8 +13073,15 @@ const swimRoutes = (() => {
       const p=vert?[a[1],b[1]]:[a[0],b[0]];
       return {vert,at:vert?a[0]:a[1],lo:Math.min(p[0],p[1]),hi:Math.max(p[0],p[1])};
     };
-    const clash=(s,v)=>placed.some(p=>p.vert===s.vert&&Math.abs(p.at-v)<TRACK_EPS
-      &&Math.min(p.hi,s.hi)-Math.max(p.lo,s.lo)>TRACK_MIN_OVERLAP);
+    const placed={ rows:new Map(), key:(vert,n)=>(vert?'v':'h')+n,   // 位置（at）の整数の部分ごとに分けて、近い区間だけを調べる
+      push(p){ const key=this.key(p.vert,Math.floor(p.at)); if(!this.rows.has(key)) this.rows.set(key,[]); this.rows.get(key).push(p); } };
+    const clash=(s,v)=>{
+      for(let n=Math.floor(v-TRACK_EPS);n<=Math.floor(v+TRACK_EPS);n++){
+        const row=placed.rows.get(placed.key(s.vert,n));
+        if(row&&row.some(p=>Math.abs(p.at-v)<TRACK_EPS&&Math.min(p.hi,s.hi)-Math.max(p.lo,s.lo)>TRACK_MIN_OVERLAP)) return true;
+      }
+      return false;
+    };
     const onLane=(s,v)=>(s.vert===V)&&bs.some(b=>Math.abs(v-b)<LANE_EDGE_CLR);
     items.forEach(d=>{
       const P=d.wps;
@@ -13087,6 +13218,7 @@ const swimRoutes = (() => {
     S = { diagramType: 'swimlane', orientation: input.vertical ? 'vertical' : 'horizontal', lanes: input.lanes, nodes: input.nodes, edges: input.edges };
     SVG_W = input.w;
     SVG_H = input.h;
+    routeCache = input.cache || null;
     const portAssign = allocatePorts();
     const edgeData = [];
     S.edges.forEach((ed, idx) => {
@@ -13103,6 +13235,11 @@ const swimRoutes = (() => {
       const manual = !!wps;
       const dropped = !wps && !!(ed.orthoWps && ed.orthoWps.length);
       if (dropped) delete ed.orthoWps; // MPD と同じく自動の経路として扱う（重なりのずらしの対象にする。ed は swimRoutesOf が作った写し）
+      if (!wps && input.cache) { // 同じシェイプの図で引き直す時（wireRoutesApart）は、端と曲がる位置が同じ線の道を使い回す
+        const key = JSON.stringify([sx, sy, ex, ey, exitSide, entrySide, ed.from, ed.to, amid]);
+        if (!input.cache.has(key)) input.cache.set(key, routeWaypoints(sx, sy, ex, ey, exitSide, entrySide, ed.from, ed.to, amid));
+        wps = input.cache.get(key).map((p) => [p[0], p[1]]); // 後の処理が点を動かすので、写しを渡す
+      }
       if (!wps) wps = routeWaypoints(sx, sy, ex, ey, exitSide, entrySide, ed.from, ed.to, amid);
       const m = polylineMid(wps);
       edgeData.push({ ed, fn, tn, sx, sy, ex, ey, exitSide, entrySide, pd: wpPath(wps, 18), wps, isReturn, manual: false, ortho: manual, dropped, mx: m[0], my: m[1], drawPts: null, bus: null, idx, fresh: !manual, crank: amid != null });
