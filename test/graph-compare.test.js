@@ -176,7 +176,7 @@ test('古いデータ: 縦軸ラベル・横軸ラベル・集計期間がない
   const app = bootApp({ localStorage: { [STORAGE_KEY]: JSON.stringify(st) } });
   const api = await app.api();
   t.after(() => app.close());
-  assert.equal(api.SCHEMA_VERSION, 4);
+  assert.equal(api.SCHEMA_VERSION, 5);
   const p = api.store.state.designs[0].screens[0].parts[0];
   assert.deepEqual(plain([p.props.yTitle, p.props.xTitle, p.props.period]), ['', '', '']);
   api.openDesign('d1');

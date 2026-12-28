@@ -9,8 +9,8 @@ contextBridge.exposeInMainWorld('storageAPI', {
   available: true,
   // 画面設計の一覧全体を読む。戻り値は { ok, json: 文字列か null, notice: 帯に出す知らせか null } か { ok: false, error }
   load: () => ipcRenderer.invoke('storage:load'),
-  // 画面設計の一覧全体（JSON の文字列）を書く。戻り値は { ok } か { ok: false, error }
-  save: (json) => ipcRenderer.invoke('storage:save', json),
+  // 画面設計の一覧全体を書く。payload は { json, owners, snapshots }（storage-history-payload.js の冒頭）。戻り値は { ok } か { ok: false, error }
+  save: (payload) => ipcRenderer.invoke('storage:save', payload),
   // 保存に失敗した変更を、main が書き直せた時の通知を受け取る（データの保存先に接続し直せた時。2026-12-21）
   onRecovered: (cb) => {
     ipcRenderer.removeAllListeners('storage:recovered');

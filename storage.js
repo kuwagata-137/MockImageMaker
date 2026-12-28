@@ -1,6 +1,8 @@
 // storage.js — メインプロセス側のファイル保存（CheckListMaker の storage.js から写した）
 // 役割:
 //  - 画面設計の一覧全体を <userData>/data/designs.json に読み書きする
+//  - 履歴の行の写しは、designs.json から分離して、履歴ファイルに保存する（storage-history.js・storage-history-payload.js。v2.3.0）。
+//    履歴ファイルを先に書き、書き終えてから designs.json を置き換える
 //  - 書き込みは tmp に書いてから置き換える。直前の世代を .bak に残す
 //  - 本体が読めない・一部が壊れている時は .bak を読む（読めない本体は別の名前で残す）。どちらも読めなければ { ok: false } を返し、ページは保存を止める
 //    （読み取りと検査は storage-read.js）
@@ -27,6 +29,8 @@ const { createOwnCopy, movedError, goneError } = require('./storage-own-copy');
 const { isFolderGone, isStateGone, folderGoneText } = require('./storage-folder-gone');
 const { chooseRescue } = require('./storage-rescue-choice');
 const { createSaveQueue } = require('./storage-queue');
+const { writeHistoryFiles, inflateHistory, lostNotice } = require('./storage-history');
+const { isPayload, plainJob, createPayloadReader } = require('./storage-history-payload');
 const { STATE_FILE_NAME, retryBusy, isWritableText, readJsonFile, readStateFiles } = require('./storage-read');
 
 const RETRY_MS = 30000; // 保存に失敗した中身を書き直す間隔
@@ -55,6 +59,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   // 本体が読めず .bak から読んだか。そのときの最初の保存では、読めない本体を .bak へ回さない（回すと良い .bak を上書きする。
   // 読めない本体は keepUnreadable で別の名前に写してある。デバッグとリリースの見直し①-6）
   let mainUnreadable = false;
+  const brokenHistory = new Set(); // 読み込みで壊れていると分かった履歴ファイルの名前（同じ名前で保存する時に作り直す）
 
   // 戻り値 { json, notice }。json が null なら初めての起動。notice があれば、ページの上の帯に出す。
   // 本体が読めず .bak も読めないとき、読めない本体を写せないときは例外（ページは保存を止める）
@@ -85,16 +90,18 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
 
   // ── 書き込み（tmp に書く → 今の本体を .bak へ → tmp を本体へ）─────
   // どこで落ちても「前の版か新しい版のどちらか」が必ず読める。
-  async function writeState(json) {
-    if (!isDefaultDir) await refuseMoved(json);
-    await refuseGone(json);
-    const hash = hashOf(json);
+  // job は storage-history-payload.js の jobOf の戻り値
+  async function writeState(job) {
+    if (!isDefaultDir) await refuseMoved(job);
+    await refuseGone(job);
+    const hash = hashOf(job.text);
     dataHashes.add(hash); // 失敗と返っても、実際には書けていることがある
     await fsp.mkdir(dataDir(), { recursive: true });
+    await writeHistoryFiles(dir, job.files, brokenHistory);
     const file = stateFile();
     const tmp = file + '.tmp';
     await promoteTmp(file, tmp);
-    await retryBusy(() => fsp.writeFile(tmp, json, 'utf8'));
+    await retryBusy(() => fsp.writeFile(tmp, job.text, 'utf8'));
     if (!mainUnreadable) {
       try {
         await retryBusy(() => fsp.rename(file, file + '.bak'));
@@ -110,17 +117,17 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
 
   // ほかのパソコンがデータを 1 段上のフォルダへ移した後は、前のフォルダに書かない（休止していたパソコンの保存。v2.2.2。data-moved-mark.js）。
   // 変更は、強制終了でも失われないように、すぐにコピーを残す。次の起動で、移した先へ切り替えた後に読み込む（data-moved-follow.js）
-  async function refuseMoved(json) {
+  async function refuseMoved(job) {
     const moved = await readMoved(dir);
-    if (moved) throw movedError(dir, moved.target, await ownCopy.keep(json));
+    if (moved) throw movedError(dir, moved.target, await ownCopy.keep(job.full()));
   }
 
   // この起動の間に、データの保存先のフォルダ（folder）と、画面設計のデータ（state）を確認したか。
   // 一度確認した物が見つからない時は、移動か削除されたので、作り直さない。データは、移動済みの時と同じように、すぐにコピーを残す
   let used = { folder: false, state: false };
   const isGone = async () => used.folder && ((await isFolderGone(dir)) || (used.state && (await isStateGone(dir))));
-  async function refuseGone(json) {
-    if (await isGone()) throw goneError(dir, { isDefaultDir, kept: await ownCopy.keep(json) });
+  async function refuseGone(job) {
+    if (await isGone()) throw goneError(dir, { isDefaultDir, kept: await ownCopy.keep(job.full()) });
   }
   // 資料と AI メモリを保存する前の確認。見つからない時は案内文、保存してよい時は null（materials-main.js・ai-memory-main.js）
   const goneNotice = async () => ((await isGone()) ? folderGoneText(dir, isDefaultDir) : null);
@@ -146,9 +153,10 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   function loadRescue(copy) {
     if (!rescueUsed) {
       rescueUsed = copy;
-      if (isWritableText(copy.text)) enqueue(copy.text).catch(() => {}); // 失敗したら、ほかの保存と同じように 30 秒ごとに書き直す
+      if (isWritableText(copy.text)) enqueue(plainJob(copy.text)).catch(() => {}); // 失敗したら、ほかの保存と同じように 30 秒ごとに書き直す
     }
-    return queue.newest() || copy.text;
+    const newest = queue.newest();
+    return newest ? newest.full() : copy.text;
   }
 
   // 書き込みの列（storage-queue.js）。書けた後に、起動の時に読み込んだコピーがあれば削除する
@@ -176,20 +184,29 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       const r = await readStateJson();
       used = { folder: !isDefaultDir || r.json !== null, state: r.json !== null };
       if (queue.newest() === null) dataHashes = new Set([hashOf(r.json)]);
-      const json = rescue.use && !rescueSaved ? loadRescue(rescue.use) : r.json;
-      const notice = [r.notice, ...rescue.notices, startNotice].filter(Boolean).join(' ') || null;
+      const { text: json, lost } = await inflateHistory(dir, rescue.use && !rescueSaved ? loadRescue(rescue.use) : r.json);
+      lost.forEach((reason, name) => { if (reason === 'broken') brokenHistory.add(name); });
+      const notice = [r.notice, lostNotice(lost), ...rescue.notices, startNotice].filter(Boolean).join(' ') || null;
       return { ok: true, json, notice };
     } catch (err) {
       return { ok: false, error: [String(err.message || err), ...rescue.notices].join('。'), ...(err.busy ? { busy: true } : {}) };
     }
   });
 
-  ipcMain.handle('storage:save', (_e, json) => {
-    if (typeof json !== 'string' || !json) {
+  // payload は storage-history-payload.js の冒頭の形（写しのない文字列だけも受け取る）
+  const jobOf = createPayloadReader();
+  ipcMain.handle('storage:save', (_e, payload) => {
+    if (!isPayload(payload) && (typeof payload !== 'string' || !payload)) {
       return { ok: false, error: '保存するデータが正しくありません。' };
     }
+    let job;
+    try {
+      job = jobOf(payload); // 保存を停止している間も、届いた写しを覚える
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
     if (frozen) return { ok: false, error: FROZEN_MESSAGE };
-    return enqueue(json)
+    return enqueue(job)
       .then(() => ({ ok: true }))
       .catch((err) => ({ ok: false, error: String(err.message || err), ...(err.moved ? { moved: true } : {}) }));
   });
@@ -198,8 +215,8 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   // 書き込みが timeoutMs で終わらない時は、書いている途中の中身と並んでいる最新の中身（queue.newest）をコピーに残す（検査の指摘 B3）
   async function flushRescue(timeoutMs = QUIT_WAIT_MS) {
     const idle = await queue.whenIdle(timeoutMs);
-    const json = idle ? queue.unsaved() : queue.newest();
-    return json === null ? null : ownCopy.keep(json);
+    const job = idle ? queue.unsaved() : queue.newest();
+    return job === null ? null : ownCopy.keep(job.full());
   }
 
   // whenIdle は、並んでいる書き込みが全部終わるのを待つ（main.js の will-quit）。

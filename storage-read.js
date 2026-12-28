@@ -11,7 +11,7 @@ const path = require('path');
 const fsp = require('fs').promises;
 
 const STATE_FILE_NAME = 'designs.json';
-const KNOWN_SCHEMA_VERSION = 4; // mock_v*.html の SCHEMA_VERSION と同じにする（test/v222-storage-shape.test.js で確かめる）
+const KNOWN_SCHEMA_VERSION = 5; // mock_v*.html の SCHEMA_VERSION と同じにする（test/v222-storage-shape.test.js で確かめる）
 
 // Windows では、ほかのアプリ（ウイルス対策・エクスプローラーのプレビューなど）が一瞬ファイルをつかんでいると、書き込み・名前の変更・読み取りが
 // EPERM・EBUSY・EACCES で失敗する。少し待ってやり直す（待つのは合わせて約 3 秒。デバッグとリリースの見直し①-1）

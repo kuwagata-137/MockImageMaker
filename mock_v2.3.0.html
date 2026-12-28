@@ -2583,7 +2583,7 @@ body.xp-doc .pg+.pg{break-before:page}
 // =============================================================================
 
 // ── 1. 版 ─────────────────────────────────────────────────────────────────────
-const APP_VERSION = '2.2.3';
+const APP_VERSION = '2.3.0';
 // 出力する HTML（単体で開いて編集できる HTML）の材料にする、このアプリの script の文字。
 // document.currentScript は script を実行している間しか取れないので、いちばん初めに取っておく（style の文字は起動のときに取る）
 const APP_SCRIPT = document.currentScript ? document.currentScript.textContent : '';
@@ -2604,7 +2604,7 @@ const APP_SCRIPT = document.currentScript ? document.currentScript.textContent :
 // データの形の版: 1＝部品が項目名と設定を持つ（第 3 段階の前半まで）。2＝項目は画面設計の items に持ち、入力欄の部品は itemId で項目を指す。
 // 3＝ステータスに id（{ id, name }）と操作（actions）を持ち、ボタンにも移る先を持つ。図の位置（processPos・flowPos）と systems を足した（第 8 段階）。
 // 4＝アプリ（systems の 1 件）に target（そのアプリのシステム。画面設計の target と同じ形）を足した（v2.0.0 #v2-2。移し替えは withAppTargets）。
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const STORAGE_KEY = 'mockimagemaker.v1';
 const HISTORY_LIMIT = 50;
 const GRID = 8;
@@ -4901,7 +4901,14 @@ function minScreenHeight(screen) {
 //   changes: 改訂したときに、ひとつ前の版（第 baseNo 版）と比べて作った変更内容の一覧（designDiff の rows）。第 1 版と、前の版の写しがないときは null
 const REV_AUTO = { import: '取り込む前の状態', restore: '戻す前の状態', ai: 'AI が変更する前の状態' };
 const isVersionRow = (r) => isObj(r) && r.kind === 'revision' && Number.isInteger(r.no);
-const hasSnapshot = (r) => isObj(r) && isObj(r.snapshot);
+// 履歴ファイルを読めなかった行の写しの所に残る参照（main の storage-history.js。v2.3.0）。写しではないので、表示も復元もできない。
+// 消さずに保存し直すので、履歴ファイルを読めるようになれば元に戻る
+const isHistoryRef = (snap) => isObj(snap) && isObj(snap.$mimHistory);
+const hasSnapshot = (r) => isObj(r) && isObj(r.snapshot) && !isHistoryRef(r.snapshot);
+// 写しを読み込める形に直す（fix は対象ごとの直し方）。写しがなければ null、参照はそのまま
+const normalizeSnapshot = (snap, fix) => (isHistoryRef(snap) ? snap : isObj(snap) ? fix(snap) : null);
+const LOST_HISTORY_TEXT = '履歴ファイルを読み込めないため、この行の中身は表示できません';
+const noSnapshotText = (r) => `（${isObj(r) && isHistoryRef(r.snapshot) ? LOST_HISTORY_TEXT : 'この行には中身が残っていません'}）`;
 const versionRows = (d) => d.revisions.filter(isVersionRow);
 const latestVersion = (d) => versionRows(d).reduce((m, r) => (!m || r.no > m.no ? r : m), null);
 // 次の版の番号。消した版の番号は付け直さないが、いちばん新しい版を消したときは、その番号をもう一度使う（Claude が決めた）
@@ -6294,7 +6301,7 @@ function systemContentFrom(raw) {
 }
 // 履歴の行を読み込める形に直す。写しのない行は snapshot: null（戻せない）。知らない欄は残す
 function normalizeSystemRevision(r) {
-  return { ...r, id: str(r.id) || newId('r'), kind: str(r.kind), date: str(r.date) || null, note: str(r.note), snapshot: isObj(r.snapshot) ? systemContentFrom(r.snapshot) : null };
+  return { ...r, id: str(r.id) || newId('r'), kind: str(r.kind), date: str(r.date) || null, note: str(r.note), snapshot: normalizeSnapshot(r.snapshot, systemContentFrom) };
 }
 // 履歴の行の名前。AI が直す前の状態なら AI の名前の入った文（「Claude Code が直す前の状態」）、ほかは種類の名前（「戻す前の状態」）
 const systemRevisionTitle = (r) => (r.kind === 'ai' && r.note ? r.note : revisionTitle(r));
@@ -6426,7 +6433,7 @@ function relationContentFrom(raw) {
 function normalizeRelationRecord(raw) {
   const r = isObj(raw) ? raw : {};
   const revs = (Array.isArray(r.revisions) ? r.revisions : []).filter(isObj)
-    .map((x) => ({ ...x, id: str(x.id) || newId('r'), kind: str(x.kind), date: str(x.date) || null, note: str(x.note), snapshot: isObj(x.snapshot) ? relationContentFrom(x.snapshot) : null }));
+    .map((x) => ({ ...x, id: str(x.id) || newId('r'), kind: str(x.kind), date: str(x.date) || null, note: str(x.note), snapshot: normalizeSnapshot(x.snapshot, relationContentFrom) }));
   return { ...r, ...relationContentFrom(r), updatedAt: str(r.updatedAt) || null, revisions: uniqueIds(revs, 'r') };
 }
 // settings.targets を読み込める形に直す（システムの名前が空の行・オブジェクトでない行は外す）
@@ -6549,7 +6556,7 @@ function normalizeBizFlow(raw) {
   const f = isObj(raw) ? raw : {};
   const createdAt = str(f.createdAt) || null;
   const revisions = (Array.isArray(f.revisions) ? f.revisions : []).filter(isObj)
-    .map((r) => ({ ...r, id: str(r.id) || newId('r'), kind: str(r.kind), date: str(r.date) || null, note: str(r.note), snapshot: isObj(r.snapshot) ? bizContentFrom(r.snapshot) : null }));
+    .map((r) => ({ ...r, id: str(r.id) || newId('r'), kind: str(r.kind), date: str(r.date) || null, note: str(r.note), snapshot: normalizeSnapshot(r.snapshot, bizContentFrom) }));
   return {
     ...f, ...bizContentFrom(f),
     id: isBizFlowId(f.id) ? f.id : newId(BIZ_FLOW_PREFIX),
@@ -6805,6 +6812,7 @@ function migrate(raw) {
   // 2 → 3（ステータスに id・操作・移る先の欄・図の位置・systems）は normalizeItemProps・normalizePart（withStateView）・normalizeProps・
   // normalizeDesign・normalizeState が受け持つ。ステータスの id は名前から作るので、版 2 の写しを何度直しても同じ id になる
   // 3 → 4（アプリに target）は withAppTargets が受け持つ。システムの履歴の写しは直さない（戻すときに systemFromSnapshot が今の target を使う）
+  // 4 → 5（履歴の写しを履歴ファイルへ分離する。v2.3.0）は main の storage-history.js が受け持ち、写しに戻してから渡すので、ここで直すものはない
   const broken = brokenSections(raw);
   return {
     state: normalizeState(v < 4 ? withAppTargets(raw) : raw, SCHEMA_VERSION),
@@ -6860,16 +6868,19 @@ class FileAdapter {
   constructor() {
     this.pending = Promise.resolve();
     this.lastError = null;
+    this.sent = new Set(); // 前の依頼に入れた、履歴の写しの番号（v2.3.0）
   }
   save(state) {
-    const json = stateJsonForSave(state);
-    this.pending = window.storageAPI.save(json)
+    const { payload, nos } = savePayload(state, this.sent);
+    this.sent = nos;
+    this.pending = window.storageAPI.save(payload)
       .then((res) => {
         if (!res || !res.ok) throw Object.assign(new Error((res && res.error) || 'わからない理由'), { moved: !!(res && res.moved) });
         this.lastError = null;
       })
       .catch((e) => {
         this.lastError = e;
+        this.sent = new Set(); // 次の保存で、写しを全部送り直す
         console.error('ファイルへの保存に失敗しました:', e);
         if (e.moved) { showBanner(SAVE_FAILED_HEAD + '。' + e.message); return; } // ほかのパソコンがデータを移した後（storage.js の refuseMoved。v2.2.2）
         showBanner(SAVE_FAILED_HEAD + '（' + (e.message || e) + '）。ディスクの空きと、データの保存先のフォルダへの接続と書き込みの権限を確認してください。変更はモックイメージメーカーの中に残っていて、保存できるようになると自動で保存します。');
@@ -6953,23 +6964,32 @@ function snapshotRefs() {
     refs.set(snapNos.get(snap), snap);
     return { [SNAP_REF]: snapNos.get(snap) };
   };
-  // 画面設計とシステムの revisions の写しの所を印に置き換える（どちらも行の snapshot に写しを持つ）
+  // 画面設計・アプリ・業務フロー図・アプリ相関図の revisions の写しの所を印に置き換える（どれも行の snapshot に写しを持つ）
   const withRefs = (x) => (Array.isArray(x.revisions) && x.revisions.some(hasSnapshot)
     ? { ...x, revisions: x.revisions.map((r) => (hasSnapshot(r) ? { ...r, snapshot: ref(r.snapshot) } : r)) }
     : x);
-  return { refs, design: withRefs, system: withRefs };
+  return { refs, design: withRefs, system: withRefs, row: withRefs };
+}
+// 履歴の行を持つ対象の一覧 [{ name, x }]。name は、履歴ファイルの名前の先頭に使う（main の storage-history.js。v2.3.0）
+function historyOwners(state) {
+  const list = (kind, xs) => (Array.isArray(xs) ? xs : []).filter(isObj).map((x) => ({ name: `${kind}-${x.id}`, x }));
+  const targets = isObj(state.settings) && isObj(state.settings.targets) ? Object.entries(state.settings.targets) : [];
+  return [...list('design', state.designs), ...list('system', state.systems), ...list('biz', state.bizFlows),
+    ...targets.filter(([, x]) => isObj(x)).map(([t, x]) => ({ name: `relation-${shortHash(t)}`, x }))].filter(({ x }) => Array.isArray(x.revisions));
 }
 // 写しを印に置き換えた JSON。戻り値 { json, refs }
 function stateWithRefs(state) {
-  const { refs, design, system } = snapshotRefs();
-  const systems = Array.isArray(state.systems) ? { systems: state.systems.map(system) } : {};
-  return { json: JSON.stringify({ ...state, designs: state.designs.map(design), ...systems }), refs };
+  const { refs, row } = snapshotRefs();
+  const rows = (key) => (Array.isArray(state[key]) ? { [key]: state[key].map((x) => (isObj(x) ? row(x) : x)) } : {});
+  const targets = isObj(state.settings) && isObj(state.settings.targets) ? state.settings.targets : null;
+  const settings = targets
+    ? { settings: { ...state.settings, targets: Object.fromEntries(Object.entries(targets).map(([t, x]) => [t, isObj(x) ? row(x) : x])) } } : {};
+  return { json: JSON.stringify({ ...state, ...rows('designs'), ...rows('systems'), ...rows('bizFlows'), ...settings }), refs };
 }
 // stateWithRefs の戻り値から状態を作り直す（写しは同じものを指す）
 function stateFromRefs({ json, refs }) {
   const state = JSON.parse(json);
-  const owners = [...state.designs, ...(Array.isArray(state.systems) ? state.systems : [])];
-  owners.forEach((x) => (Array.isArray(x.revisions) ? x.revisions : []).forEach((r) => {
+  historyOwners(state).forEach(({ x }) => x.revisions.forEach((r) => {
     if (isObj(r) && isObj(r.snapshot) && refs.has(r.snapshot[SNAP_REF])) r.snapshot = refs.get(r.snapshot[SNAP_REF]);
   }));
   return state;
@@ -6987,6 +7007,16 @@ function stateJsonForSave(state) {
     if (!snapJsons.has(snap)) snapJsons.set(snap, JSON.stringify(snap));
     return snapJsons.get(snap);
   });
+}
+
+// デスクトップ版の保存の依頼（main の storage-history-payload.js の形。v2.3.0）。写しは、前の依頼に入れた物（sent。番号の Set）を除いて送る。
+// 戻り値 { payload, nos（この依頼に入っている写しの番号の Set）}
+function savePayload(state, sent) {
+  const { json, refs } = stateWithRefs(state);
+  const owners = historyOwners(state)
+    .map(({ name, x }) => ({ name, nos: x.revisions.filter(hasSnapshot).map((r) => snapNos.get(r.snapshot)) })).filter((o) => o.nos.length);
+  const snapshots = [...refs].filter(([no]) => !sent.has(no)).map(([no, snap]) => [no, JSON.stringify(snap)]);
+  return { payload: { json, owners, snapshots }, nos: new Set(refs.keys()) };
 }
 
 // 変更はすべて commit() を通す。変更の前の写しを履歴に積み、保存し、画面を描き直す。
@@ -16598,7 +16628,7 @@ function sysHistoryRowHtml(r) {
   const snap = hasSnapshot(r);
   return `<tr data-id="${esc(r.id)}"><td>${esc(fmtDateTime(r.date))}</td>
     <td><span class="${ai ? 'h-ai' : 'h-auto'}"${!ai && r.note ? ` title="${esc(r.note)}"` : ''}>${esc(systemRevisionTitle(r))}</span></td>
-    <td>${snap ? esc(sysContentCounts(r.snapshot)) : '（この行には中身が残っていません）'}</td>
+    <td>${snap ? esc(sysContentCounts(r.snapshot)) : noSnapshotText(r)}</td>
     <td><button class="btn small" data-action="sys-rev-restore" data-id="${esc(r.id)}"${snap ? '' : ' disabled'}>この状態に戻す…</button></td></tr>`;
 }
 // 履歴の行の中身に戻す（確かめの窓。最初はキャンセル。画面設計の「前の版に戻す」と同じ）。写しにあって今ない画面設計は入らないことも書く。
@@ -16694,7 +16724,7 @@ function relHistoryHtml(y) {
     const snap = hasSnapshot(r);
     return `<tr data-id="${esc(r.id)}"><td>${esc(fmtDateTime(r.date))}</td>
       <td><span class="${ai ? 'h-ai' : 'h-auto'}"${!ai && r.note ? ` title="${esc(r.note)}"` : ''}>${esc(systemRevisionTitle(r))}</span></td>
-      <td>${snap ? esc(relContentCounts(r.snapshot)) : '（この行には中身が残っていません）'}</td>
+      <td>${snap ? esc(relContentCounts(r.snapshot)) : noSnapshotText(r)}</td>
       <td><button class="btn small" data-action="sys-rev-restore" data-id="${esc(r.id)}"${snap ? '' : ' disabled'}>この状態に戻す…</button></td></tr>`;
   };
   const table = rows.length
@@ -16820,7 +16850,7 @@ function bizHistoryHtml(f) {
     const cls = r.kind === 'ai' ? 'h-ai' : 'h-auto';
     return `<tr data-id="${esc(r.id)}"><td>${esc(fmtDateTime(r.date))}</td>
       <td><span class="${cls}"${r.kind !== 'ai' && r.note ? ` title="${esc(r.note)}"` : ''}>${esc(bizRevisionTitle(r))}</span></td>
-      <td>${snap ? esc(bizContentCounts(r.snapshot)) : '（この行には中身が残っていません）'}</td>
+      <td>${snap ? esc(bizContentCounts(r.snapshot)) : noSnapshotText(r)}</td>
       <td><button class="btn small" data-action="sys-rev-restore" data-id="${esc(r.id)}"${snap ? '' : ' disabled'}>この状態に戻す…</button></td></tr>`;
   };
   const table = rows.length
@@ -20704,7 +20734,7 @@ function revisionTrHtml(r) {
   const ver = isVersionRow(r);
   const id = esc(r.id);
   const can = hasSnapshot(r) && !standalone;
-  const noSnap = standalone ? '' : hasSnapshot(r) ? '' : ' title="この行には、その版の中身が残っていません（HTML から取り込んだ画面設計の行）"';
+  const noSnap = standalone ? '' : hasSnapshot(r) ? '' : isHistoryRef(r.snapshot) ? ` title="${LOST_HISTORY_TEXT}"` : ' title="この行には、その版の中身が残っていません（HTML から取り込んだ画面設計の行）"';
   const cnt = !ver ? '<span class="rv-none">－</span>'
     : Array.isArray(r.changes) ? `<button class="rv-cnt" data-rv="toggle" data-id="${id}" aria-expanded="false">${r.changes.length} 件 ▾</button>`
       : `<span class="rv-none">${r.baseNo == null ? '最初の版' : '一覧なし'}</span>`;
@@ -34117,6 +34147,7 @@ async function aiAddRevision(args, ctx) {
 async function aiRestoreRevision(args, ctx) {
   return aiWrite(ctx, { design: args.design, expect: args.expect, noBeforeRow: true }, (tx) => {
     const r = aiResolveRevision(tx.design, args.revision);
+    if (isHistoryRef(r.snapshot)) throw new AiRefusal('no_snapshot', `「${revisionTitle(r)}」の行は、履歴ファイルを読み込めないため、戻せません。`);
     if (!hasSnapshot(r)) throw new AiRefusal('no_snapshot', `「${revisionTitle(r)}」の行には、その版の中身が残っていないため、戻せません（HTML から取り込んだ画面設計の行など）。`);
     actions.restoreRevision(tx.design.id, r.id);
     const d = findDesign(store.state, tx.design.id);
@@ -37240,14 +37271,14 @@ function aiRunStart(runId, designId) {
 }
 // 状態を対象ごとの JSON に分ける。戻り値 { parts: Map（鍵 → JSON）, refs（版の写しの番号 → 写し）}
 function aiChangeParts(S) {
-  const { refs, design, system } = snapshotRefs();
+  const { refs, design, system, row } = snapshotRefs();
   const parts = new Map();
   const { designs, systems, bizFlows, settings, ...root } = S;
   const { targets, ...others } = isObj(settings) ? settings : {};
   designs.forEach((d) => parts.set(`design/${d.id}`, JSON.stringify(design(d))));
   systems.forEach((y) => parts.set(`system/${y.id}`, JSON.stringify(system(y))));
-  bizFlowsOf(S).forEach((f) => parts.set(`biz/${f.id}`, JSON.stringify(f)));
-  Object.entries(relationRecords(S)).forEach(([t, r]) => parts.set(`relation/${t}`, JSON.stringify(r)));
+  bizFlowsOf(S).forEach((f) => parts.set(`biz/${f.id}`, JSON.stringify(row(f))));
+  Object.entries(relationRecords(S)).forEach(([t, r]) => parts.set(`relation/${t}`, JSON.stringify(row(r))));
   Object.entries(others).forEach(([k, v]) => parts.set(`settings/${k}`, JSON.stringify(v)));
   Object.entries(root).forEach(([k, v]) => parts.set(`root/${k}`, JSON.stringify(v)));
   return { parts, refs };

@@ -87,7 +87,7 @@ test('読み込み: 欄 kind は残し、知らない値は外す。持たない
   assert.equal(ss[1].kind, 'detail');
   assert.equal('kind' in ss[2], false, '知らない値は外す');
   assert.deepEqual(ss.map(api.screenKindOf), ['list', 'detail', 'other']);
-  assert.equal(api.SCHEMA_VERSION, 4, 'データの形の版は上げない');
+  assert.equal(api.SCHEMA_VERSION, 5, 'データの形の版は上げない');
 });
 
 test('右のパネルの選択欄「画面種別」で変えると、元に戻すで戻せる。同じ値を選んでも変更しない', async (t) => {

@@ -13,6 +13,7 @@ const F = require('./data-folder');
 const L = require('./data-location');
 const { isFolderGone } = require('./storage-folder-gone');
 const { STATE_FILE_NAME, retryBusy, readStateFiles } = require('./storage-read');
+const { inflateHistory } = require('./storage-history');
 const { hashOf, rescueDir, removeCopy, keepNotLoaded, rebindCopy, readCopiesFor, unnotifiedCopies, markNotified } = require('./storage-rescue');
 
 const SOURCE_SUFFIX = { main: '', tmp: '.tmp', bak: '.bak' };
@@ -49,6 +50,9 @@ async function takeCopy(dir, state, copy) {
   }
 }
 
+// 今のデータとコピーの中身が同じか。コピーは写しを含み、今のデータは履歴ファイルへの参照なので、参照を写しに置き換えて比べる（v2.3.0）
+const isSameContent = async (dir, stateText, copyText) => copyText === stateText || copyText === (await inflateHistory(dir, stateText)).text;
+
 // コピー 1 つについて決める。戻り値 { use?（読み込むコピー）, notice? }
 async function decide({ userData, dir, ask, state, copy }) {
   if (copy.unread) return { notice: `保存できなかった変更のコピー（${copy.file}）を読めません（${copy.error}）。` };
@@ -58,7 +62,7 @@ async function decide({ userData, dir, ask, state, copy }) {
     await removeCopy(copy.file);
     return { notice: `保存できなかった変更のコピーが壊れているため、読み込みませんでした。コピーは ${kept} に残しました。` };
   }
-  if (copy.text === state.text) {
+  if (await isSameContent(dir, state.text, copy.text)) {
     await removeCopy(copy.file);
     return {};
   }

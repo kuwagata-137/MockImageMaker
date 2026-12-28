@@ -6,6 +6,7 @@
 //  - whenIdle(timeoutMs) は、上限を過ぎたら false を返す。newest() は、並んでいる最新の中身か、書いている途中の中身か、書けなかった中身
 'use strict';
 
+// 並べる物は、保存する内容 1 回分（storage-history-payload.js の job）。列は中身を見ない。
 // write(json) は 1 回の書き込み（Promise）。afterWrite() は書けた後の片付け。isFrozen() が true の間は書き直さない
 function createSaveQueue({ write, afterWrite = async () => {}, retryMs = 30000, onRecovered = null, isFrozen = () => false }) {
   let latest = null;

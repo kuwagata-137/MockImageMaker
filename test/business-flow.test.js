@@ -621,7 +621,7 @@ test('保存と読み直し: state.bizFlows に保存し、読み直しても同
   const b = await boot(t);
   const { id } = await linkedFlow(b);
   const saved = JSON.parse(b.app.window.localStorage.getItem(KEY));
-  assert.equal(saved.schemaVersion, 4);
+  assert.equal(saved.schemaVersion, 5);
   assert.equal(saved.bizFlows.length, 1);
   saved.bizFlows[0].futureField = { x: 1 };
   saved.bizFlows.push({ id: 'oops', name: '  ', source: { name: 'a.html' }, swimlane: { steps: [{ id: 'w-x', roleId: 'l-x', kind: 'odd', text: 'x', ref: { target: '', appId: 3 } }] } });

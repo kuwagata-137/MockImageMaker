@@ -185,7 +185,7 @@ test('工程を追加する・接続する操作は、アプリのスイムレ�
   api.setSwimOrientView('vertical');
   assert.equal(rel().swimlane.orientation, 'vertical');
   assert.ok($('#sys-swim .swim-inner'), '縦向きでも描く');
-  assert.equal(api.store.state.schemaVersion, 4);
+  assert.equal(api.store.state.schemaVersion, 5);
 });
 
 test('工程のリンク先: レーンのアプリの画面設計から選ぶ。「リンク先を開く」で画面設計の画面を開き、「システムへ戻る」でシステムの画面へ戻る', async (t) => {
@@ -219,7 +219,7 @@ test('保存と読み直し: settings.targets に、システムごとの説明�
   await waitFor(() => /申請番号/.test(a.window.localStorage.getItem(KEY) || ''), { label: '保存' });
   const saved = JSON.parse(a.window.localStorage.getItem(KEY));
   a.close();
-  assert.equal(saved.schemaVersion, 4);
+  assert.equal(saved.schemaVersion, 5);
   saved.settings.targets.kintone.future = { keep: true };
   const again = await boot(t, saved);
   const o = again.rel();

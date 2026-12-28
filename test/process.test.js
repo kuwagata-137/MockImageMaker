@@ -36,7 +36,7 @@ test('版 2 のデータを今の版（4）に直す: ステータスは id と�
   const { api } = await boot(t, null);
   const { state, blockReason } = api.migrate(plain(V2));
   assert.equal(blockReason, null);
-  assert.equal(state.schemaVersion, 4);
+  assert.equal(state.schemaVersion, 5);
   assert.deepEqual(plain(state.systems), []);
   const d = state.designs.find((x) => x.id === 'd-order');
   const st = statusOf(d);
