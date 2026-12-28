@@ -26,6 +26,8 @@ function setup(t) {
   t.after(() => F.removeFolder(root));
   const place = { userData: path.join(root, 'userData'), dataDir: path.join(root, '共有', 'データ'), documentsDir: path.join(root, 'documents') };
   fs.mkdirSync(place.dataDir, { recursive: true });
+  // データの保存先には、画面設計のデータ（designs.json）がある（v2.2.3 の点検の指摘 重要 1 から、ない保存先には出力しない）
+  fs.writeFileSync(path.join(place.dataDir, 'designs.json'), '{"schemaVersion":4}');
   L.writeLocation(place.userData, { dir: place.dataDir });
   const app = { getPath: (n) => ({ userData: place.userData, documents: place.documentsDir })[n], isPackaged: true };
   const output = () => createRenderFinisher({ app, renderer: {} }).finish({ ok: true, result: {}, render: RENDER });

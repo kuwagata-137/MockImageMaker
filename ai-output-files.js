@@ -14,7 +14,7 @@ const F = require('./data-folder');
 const N = require('./ai-output-names');
 const R = require('./ai-output-record');
 const { placeNew, moveNew, moveUnderFreeName } = require('./ai-output-move');
-const { addFolders } = require('./ai-output-folders');
+const { appFolderIn } = require('./data-ai-output');
 
 const NUMBER_MAX = 999;
 const timing = { LOCKED_LIMIT_MS: 1500 }; // 開かれているファイルを移せるまで待つ時間（過ぎたら番号を付ける）
@@ -111,19 +111,21 @@ function writeOutputFile(dir, name, data, { source = null, part = '', written = 
 const sourceText = (s) => (s && [s.kind, s.id, s.output].every((v) => typeof v === 'string' && v) ? `${s.kind}:${s.id}:${s.output}` : null);
 
 // 1 回の出力（render）を書く受け口を作る。root は AI の出力の置き場所（データの保存先か、ドキュメントの AI の出力）。戻り値 { folder, files, write(name, data, fallback, part) }。
-// listFolder は、出力フォルダを一覧（ai-output-folders.js）に書く時（root がデータの保存先の時。ほかのファイルと見分けるため）
+// listFolder は、root がデータの保存先の時。出力フォルダを data-ai-output.js の appFolderIn で用意する（一覧〔ai-output-folders.js〕に書き、
+// 同じ名前の利用者のフォルダがある時は「名前 (2)」にする。v2.2.3 の点検の指摘 重要 3）。folder は、最初に書いた後は、実際に書いたフォルダ
 function createOutputWriter(root, { place, source } = {}, { listFolder = false } = {}) {
-  const folder = path.join(root, N.outputFolderName(place, source && source.kind, root));
+  let folder = path.join(root, N.outputFolderName(place, source && source.kind, root));
   const files = [];
-  let listed = null; // 出力フォルダを一覧（ai-output-folders.js）に書いたか。最初に書く前に 1 回だけ書く（v2.2.3）
+  let ready = null; // 書くフォルダを用意したか。最初に書く前に 1 回だけ用意する（v2.2.3）
+  const prepare = async () => { folder = await appFolderIn(root, path.basename(folder)); };
   async function write(name, data, fallback, part) {
-    if (listFolder) await (listed = listed || addFolders(root, [path.basename(folder)]));
+    if (listFolder) await (ready = ready || prepare());
     const written = files.map((f) => path.basename(f));
     const file = await writeOutputFile(folder, N.outputFileName(name, fallback, folder.length), data, { source: sourceText(source), part: part || '', written });
     files.push(file);
     return file;
   }
-  return { folder, files, write };
+  return { get folder() { return folder; }, files, write };
 }
 
 module.exports = { createOutputWriter, writeOutputFile, stampedName, makeFolder, sourceText, timing };

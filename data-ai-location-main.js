@@ -7,6 +7,8 @@
 // どれも再起動は要らない。実行している間は、AI の出力とデータの保存先の変更を止める（exclusive）
 'use strict';
 
+const path = require('path');
+const fsp = require('fs').promises;
 const L = require('./data-location');
 const { DataLocationError } = require('./data-move');
 const { aiOutputDirOf, defaultAiDirOf, inboxDirOf, hasInbox, customAiDirOf, isOutputReachable, unreachableText, foldersOverlap, moveAiOutput } = require('./data-ai-output');
@@ -28,8 +30,17 @@ function initAiLocation({ ipcMain, userData, placeOf, docsAi, me = () => null, e
   // AI の出力の保存先がない時と、接続できない時は、フォルダを作り直さずに断る
   async function assertReachable(root) {
     if (await isOutputReachable(placeOf(), root)) return;
-    const { state, action } = await unreachableText(root);
+    const { state, action } = await unreachableText(root, placeOf());
     throw new DataLocationError('unreachable', `${state}。${action}`);
+  }
+
+  // ほかのパソコンがデータの保存先を使っている時は、「AI の出力」を手動でも整理しない（v2.2.2 のパソコンが書いている途中の一時ファイルを移さないため。
+  // 自動の整理〔autoOrganize〕と同じ確認。v2.2.3 の点検の指摘 中 5）
+  async function assertNoOtherUsers(root) {
+    const others = await otherUsers(root, me(), { strict: true }).catch(() => null);
+    const again = 'もう一度［出力ファイルを整理する…］を押してください。';
+    if (!others) throw new DataLocationError('in_use', `ほかのパソコンがデータの保存先を使っているかを確認できないため、「AI の出力」フォルダの出力ファイルを整理できません。ネットワークの接続を確認してから、${again}`);
+    if (others.length) throw new DataLocationError('in_use', `ほかのパソコン（${others.map((m) => m.host).join('、')}）がデータの保存先を使っているため、「AI の出力」フォルダの出力ファイルを整理できません。ほかのパソコンがモックイメージメーカーを終了した後に、${again}`);
   }
 
   // AI の出力の保存先を、データの保存先に合わせた既定の場所に戻す（v2.2.2 で別に選んだ時だけ使う）。
@@ -56,6 +67,7 @@ function initAiLocation({ ipcMain, userData, placeOf, docsAi, me = () => null, e
     const inbox = inboxDir();
     const catalog = req && req.catalog;
     await assertReachable(root);
+    if (inbox) await assertNoOtherUsers(root);
     const plan = await exclusive('出力ファイルを調べている', () => (inbox
       ? planInbox({ root, inbox, catalog, onProgress: progressTo(e) })
       : planOrganize({ root, catalog, onProgress: progressTo(e) })));
@@ -68,6 +80,7 @@ function initAiLocation({ ipcMain, userData, placeOf, docsAi, me = () => null, e
     if (!organizePlan) throw new DataLocationError('no_target', '［出力ファイルを整理する…］を押し直してください。');
     const { root, inbox, catalog, plan } = organizePlan;
     organizePlan = null;
+    if (inbox) await assertNoOtherUsers(root); // 一覧を表示している間に、ほかのパソコンが使い始めた時
     try {
       const r = await exclusive('出力ファイルを整理している', () => (inbox
         ? applyInbox({ root, inbox, catalog, onProgress: progressTo(e) }) // 一覧を作った後に移ってきた物も含めて、作り直した一覧で整理する
@@ -99,7 +112,8 @@ function initAiLocation({ ipcMain, userData, placeOf, docsAi, me = () => null, e
       console.warn('「AI の出力」フォルダを整理できませんでした:', err);
       return `「AI の出力」フォルダ（${inbox}）の出力ファイルを整理できませんでした（${fileErrorText(err)}）。${later}`;
     }
-    return autoNotice(inbox, r);
+    const sameLeft = await rememberLeft(userData, inbox, r);
+    return movedCount(r) || !sameLeft ? autoNotice(inbox, r) : null; // 移した物がなく、前回と同じ物だけが残った時は、起動のたびに知らせない（v2.2.3 の点検の指摘 低 7）
   }
 
   // ドキュメントに残っている AI の出力を、データの保存先へ移す（再起動は要らない。データの保存先が既定の場所でない時は「AI の出力」へ入れ、自動の整理で直下へ移す）
@@ -124,6 +138,19 @@ function initAiLocation({ ipcMain, userData, placeOf, docsAi, me = () => null, e
   ipcMain.handle('dataLocation:moveAi', (e) => guarded(() => moveAiLeft(e)));
   ipcMain.handle('dataLocation:organizeAuto', (_e, req) => guarded(async () => ({ ok: true, notice: await autoOrganize(req && req.catalog) })));
   return { autoOrganize };
+}
+
+// 自動の整理で移せなかった物（判別できないファイルなど）の名前を、userData の小さなファイルに覚える。戻り値は、前回の自動の整理と同じ物だけが残ったか
+const LEFT_FILE = 'ai-output-left.json';
+async function rememberLeft(userData, inbox, r) {
+  const file = path.join(userData, LEFT_FILE);
+  const now = { inbox: path.resolve(inbox).toLowerCase(), names: [...r.left, ...r.failed].map((x) => x.name).sort() };
+  const before = await fsp.readFile(file, 'utf8').then(JSON.parse, () => null);
+  const same = !!before && before.inbox === now.inbox && JSON.stringify(before.names) === JSON.stringify(now.names);
+  if (same) return true;
+  const saved = now.names.length ? fsp.writeFile(file, JSON.stringify(now), 'utf8') : fsp.unlink(file);
+  await saved.catch((err) => { if (err.code !== 'ENOENT') console.warn('移せなかった出力ファイルの一覧を書けませんでした:', err); });
+  return false;
 }
 
 // 自動の整理の結果の文

@@ -40,7 +40,7 @@ function createRenderFinisher({ app, renderer, headless = false, materials = nul
     const place = placeOf(userData);
     const root = aiOutputDirOf(place);
     if (!(await isOutputReachable(place, root))) {
-      const { reason, action } = await unreachableText(root);
+      const { reason, action } = await unreachableText(root, place);
       throw new UnwritableOutput(`${reason}ため、ファイルを出力していません。${action}`
         + '保存先は、モックイメージメーカーの［ファイル］の［データの保存先…］で変更できます。');
     }

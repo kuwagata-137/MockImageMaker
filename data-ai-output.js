@@ -22,8 +22,10 @@ const R = require('./ai-output-record');
 const { moveUnderFreeName } = require('./ai-output-move');
 const { numberedName } = require('./ai-output-names');
 const { findCopied, skipCopied, adoptRecords } = require('./ai-output-copied');
+const { readFolderList, addFolders } = require('./ai-output-folders');
 
 const AI_OUTPUT_FOLDER = 'AI の出力';
+const DESIGNS_FILE = 'designs.json'; // 画面設計のデータ（storage.js と同じ名前）
 const documentsAiDir = (documentsDir) => path.join(documentsDir, 'モックイメージメーカー', AI_OUTPUT_FOLDER);
 const isDefaultData = ({ userData, dataDir }) => L.samePath(dataDir, L.defaultDataDir(userData));
 // データの保存先 dataDir の時の、AI の出力の既定のフォルダ（既定の場所でない時は、データの保存先そのもの）
@@ -45,21 +47,43 @@ function customAiDirOf(place) {
 }
 // AI の出力のフォルダ。AI の出力を書く場所は、この関数だけで決める。place は { userData, dataDir, documentsDir }
 const aiOutputDirOf = (place) => customAiDirOf(place) || defaultAiDirOf(place);
+// dir が、データの保存先そのもの（別に選んだ AI の出力のフォルダでない時。v2.2.3 から、既定の場所でない時の出力の置き場所）か
+const isDataDirOutput = (place, dir) => !!place && L.samePath(dir, place.dataDir) && !(customAiDirOf(place) && L.samePath(dir, customAiDirOf(place)));
+// フォルダ dir に画面設計のデータ（designs.json か、保存の途中で本体を回した .bak）があるか。共有フォルダで待ち続けないように、ms で打ち切る
+function hasDesigns(dir, ms = 15000) {
+  const isFile = (name) => fsp.stat(path.join(dir, name)).then((s) => s.isFile(), () => false);
+  const found = Promise.all([isFile(DESIGNS_FILE), isFile(DESIGNS_FILE + '.bak')]).then((r) => r.some(Boolean));
+  return Promise.race([found, new Promise((resolve) => { setTimeout(resolve, ms, false).unref(); })]);
+}
 // AI の出力のフォルダ dir に書けるか（接続できるか）。
 //  - 別に選んだフォルダは、選んだ時に必ず作るので、フォルダがある時だけ true（移動か削除の後に作り直すと、出力が 2 か所に分かれるため）
-//  - 既定のフォルダは、まだ作っていない時があるので、上のフォルダに接続できればよい。ドキュメントの既定のフォルダは、いつも作れるとみなす
+//  - データの保存先そのものは、フォルダがあり、画面設計のデータ（designs.json）がある時だけ true。上のフォルダで代用しない
+//    （データの保存先を移動か削除した後に、出力の書き込みがデータの保存先のフォルダを作り直し、データと出力が別の場所に分かれるため。v2.2.3 の点検の指摘 重要 1）
+//  - ほかの既定のフォルダは、まだ作っていない時があるので、上のフォルダに接続できればよい。ドキュメントの既定のフォルダは、いつも作れるとみなす
 async function isOutputReachable(place, dir, ms) {
   const custom = customAiDirOf(place);
   if (custom && L.samePath(dir, custom)) return F.isReachable(dir, ms);
   if (L.samePath(dir, documentsAiDir(place.documentsDir))) return true;
+  if (isDataDirOutput(place, dir)) return (await F.isReachable(dir, ms)) && (await hasDesigns(dir, ms));
   return (await Promise.all([F.isReachable(dir, ms), F.isReachable(path.dirname(dir), ms)])).some(Boolean);
 }
-// isOutputReachable が false の時に、利用者と AI に見せる理由と対処。上のフォルダがある時は、移動か削除と案内する。戻り値 { reason（「〜ない」の形）, state（文の形）, action（対処） }
-async function unreachableText(dir) {
+// isOutputReachable が false の時に、利用者と AI に見せる理由と対処。上のフォルダがある時は、移動か削除と案内する。戻り値 { reason（「〜ない」の形）, state（文の形）, action（対処） }。
+// place を渡し、dir がデータの保存先そのものの時は、データの保存先が見つからない旨の文にする（v2.2.3）
+async function unreachableText(dir, place = null) {
+  if (isDataDirOutput(place, dir)) return dataDirUnreachableText(dir);
   if (await F.isReachable(path.dirname(dir))) {
     return { reason: `AI の出力の保存先（${dir}）が見つからない`, state: `AI の出力の保存先（${dir}）が見つかりません`, action: 'フォルダを移動したか削除した可能性があります。元の場所に戻すか、［データの保存先…］の［AI の出力の保存先を既定に戻す…］で、データの保存先の中に戻してください。' };
   }
   return { reason: `AI の出力の保存先（${dir}）に接続できない`, state: `AI の出力の保存先（${dir}）に接続できません`, action: 'ネットワークの接続を確認してください。' };
+}
+async function dataDirUnreachableText(dir) {
+  if (!(await F.isReachable(path.dirname(dir)))) {
+    return { reason: `データの保存先（${dir}）に接続できない`, state: `データの保存先（${dir}）に接続できません`, action: 'ネットワークの接続を確認してください。' };
+  }
+  return {
+    reason: `データの保存先（${dir}）が見つからない`, state: `データの保存先（${dir}）が見つかりません`,
+    action: 'フォルダを移動したか削除した可能性があります。元の場所に戻すか、モックイメージメーカーを再起動して、［ファイル］の［データの保存先…］でデータの保存先を確認してください。',
+  };
 }
 // データのフォルダの中の相対の名前 rel が、AI の出力のフォルダの中か
 const isAiRel = (rel) => rel === AI_OUTPUT_FOLDER || rel.startsWith(AI_OUTPUT_FOLDER + path.sep);
@@ -122,8 +146,9 @@ async function makeWritable(dir) {
 }
 
 // フォルダ dst の中の、name のフォルダ（なければ作る）。同じ名前のファイルがある時は、番号を付けたフォルダを作る。
-// 同じ名前のリンク（シンボリックリンク・ジャンクション）は、保存先の外を指すおそれがあるので使わず、番号を付けたフォルダを作る（v2.2.3 のセキュリティ点検の指摘）
-async function folderIn(dst, name) {
+// 同じ名前のリンク（シンボリックリンク・ジャンクション）は、保存先の外を指すおそれがあるので使わず、番号を付けたフォルダを作る（v2.2.3 のセキュリティ点検の指摘）。
+// アプリの出力フォルダの中のフォルダ（「旧版」など）に使う。データの保存先の直下のアプリごとのフォルダは、appFolderIn を使う
+async function subFolderIn(dst, name) {
   for (let n = 1; ; n += 1) {
     const dir = path.join(dst, numberedName(name, n));
     try {
@@ -137,6 +162,45 @@ async function folderIn(dst, name) {
   }
 }
 
+// データの保存先 root の直下のアプリごとのフォルダ（v2.2.3。v2.2.3 の点検の指摘 重要 3）。
+// 保存先の直下には利用者のフォルダもあるため、同じ名前のフォルダが前からあっても、出力フォルダの一覧（output-folders.json）に載っておらず、
+// 出力の記録ファイルもないフォルダは、利用者のフォルダとみなして書かず、番号を付けた名前（「名前 (2)」）にする。リンクのフォルダも使わない。
+const keyOf = (name) => name.toLowerCase();
+const recordIn = (dir) => fsp.stat(path.join(dir, R.RECORD_FILE)).then((s) => s.isFile(), () => false);
+// root の直下の name が、アプリの出力フォルダか（一覧に載っているか、記録ファイルがある、リンクでないフォルダ）。ない時は null
+async function appFolderState(root, name, listed) {
+  const st = await fsp.lstat(path.join(root, name)).catch((err) => { if (err.code === 'ENOENT') return null; throw err; });
+  if (!st) return null;
+  return st.isDirectory() && !st.isSymbolicLink() && (listed.has(keyOf(name)) || (await recordIn(path.join(root, name)))) ? 'app' : 'other';
+}
+const listedOf = async (root) => new Set((await readFolderList(root)).map(keyOf));
+// 書き込む前に使う名前（フォルダを作らない。出力ファイルの整理の一覧を作る時）。まだない名前か、アプリの出力フォルダの名前のうち、番号のいちばん小さいもの
+async function appFolderName(root, name) {
+  const listed = await listedOf(root);
+  for (let n = 1; ; n += 1) {
+    const next = numberedName(name, n);
+    if ((await appFolderState(root, next, listed)) !== 'other') return next;
+  }
+}
+// アプリの出力フォルダを用意し（なければ作る）、出力フォルダの一覧に書き、場所を返す。exact の時は番号を付けず、name が利用者のフォルダなら null を返す
+function appFolderIn(root, name, { exact = false } = {}) {
+  return R.withFolderLock(path.join(root, '.mim-app-folders'), async () => {
+    const listed = await listedOf(root);
+    for (let n = 1; ; n += 1) {
+      const next = numberedName(name, n);
+      const dir = path.join(root, next);
+      const made = await fsp.mkdir(dir).then(() => true, (err) => { if (err.code === 'EEXIST') return false; throw err; });
+      if (made || (await appFolderState(root, next, listed)) === 'app') {
+        await addFolders(root, [next]);
+        return dir;
+      }
+      if (exact) return null;
+    }
+  });
+}
+// 受け入れのフォルダの中のアプリごとのフォルダを統合する先（ai-output-inbox.js の mergeOne）。データの保存先の直下に置くので、appFolderIn と同じ
+const folderIn = (root, name) => appFolderIn(root, name);
+
 // フォルダ src の中身を、フォルダ dst（すでにある）へ移す（v2.2.2。「システム名_アプリ名」と「旧版」のフォルダを統合する）。同じ名前のファイルは上書きしない。
 // 出力の記録ファイルは、移した後の名前で dst の記録に入れる。読めない記録は削除せず、空いている名前で dst に移す。最後に src を削除する。戻り値は、移したファイルの数（記録ファイルを含む）。onMoved() は 1 つ移すごとに呼ぶ
 async function mergeFolder(src, dst, onMoved = () => {}) {
@@ -144,7 +208,7 @@ async function mergeFolder(src, dst, onMoved = () => {}) {
   await R.withFolderLock(dst, async () => {
     const names = new Map(); // 移したファイルの、元の名前 → 移した後の名前
     const entries = await fsp.readdir(src, { withFileTypes: true });
-    for (const e of entries) if (e.isDirectory()) count += await mergeFolder(path.join(src, e.name), await folderIn(dst, e.name), onMoved);
+    for (const e of entries) if (e.isDirectory()) count += await mergeFolder(path.join(src, e.name), await subFolderIn(dst, e.name), onMoved);
     const files = entries.filter((e) => !e.isDirectory()).map((e) => e.name);
     const taken = new Set((await fsp.readdir(dst)).map((n) => n.toLowerCase()));
     const isTaken = (name) => taken.has(name.toLowerCase());
@@ -222,6 +286,6 @@ async function moveAiOutput({ from, to, onProgress = () => {}, keepSource = fals
 }
 
 module.exports = {
-  AI_OUTPUT_FOLDER, documentsAiDir, defaultAiDirOf, inboxDirOf, hasInbox, folderIn, mergeFolder, customAiDirOf, aiOutputDirOf, isOutputReachable, unreachableText, makeWritable,
+  AI_OUTPUT_FOLDER, documentsAiDir, defaultAiDirOf, inboxDirOf, hasInbox, folderIn, appFolderIn, appFolderName, mergeFolder, customAiDirOf, aiOutputDirOf, isOutputReachable, unreachableText, makeWritable,
   isAiRel, foldersOverlap, maybeSameFolder, moveAiOutput, counter,
 };
