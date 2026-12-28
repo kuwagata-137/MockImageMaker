@@ -31,7 +31,7 @@ const { ownMark } = require('./data-in-use');
 const { appFilesOf } = require('./data-app-files');
 const { moveUpInfo, moveUp } = require('./data-move-up');
 const { readMoved, removeMoved } = require('./data-moved-mark');
-const { isAncestorMove, prepareAncestorMove, markMovedToAncestor } = require('./data-move-ancestor');
+const { isAncestorMove, prepareAncestorMove, assertNotUsed, markMovedToAncestor } = require('./data-move-ancestor');
 const { rebindCopy } = require('./storage-rescue');
 const { copyLateOutputs } = require('./data-moved-outputs');
 
@@ -160,11 +160,12 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
         const aiFrom = !custom && isDefault && !(await foldersOverlap(docsAi(), target)) && (await F.folderStats(docsAi()).catch(() => ({ files: 0 }))).files ? docsAi() : null;
         // 今の保存先を含むフォルダへ移す時は、ほかのパソコンが使っていないかを確かめ、移した後に前のフォルダに「移動済み」の印を書く（v2.2.3。data-move-ancestor.js）
         const ancestor = isAncestorMove(current, target);
-        const files = ancestor ? await prepareAncestorMove(current, ownMark()) : null;
+        const files = ancestor ? await prepareAncestorMove(current, ownMark(), custom) : null;
         const moved = await moveData({ from: current, to: target, onProgress: send, aiFrom, skipAi: !!custom || L.samePath(target, L.defaultDataDir(userData)) });
         // 削除前の最終確認: 複製の先とドキュメントの AI の出力が同じフォルダなら、再起動の後に削除させない（検査の指摘 N-C1）
         const cleanupAi = aiFrom && !(await maybeSameFolder(inboxDirOf(placeOf(target)), aiFrom)) ? aiFrom : null;
         try {
+          if (ancestor) await assertNotUsed(current, ownMark()); // コピーの間に、ほかのパソコンが使い始めた時は、コピーを捨てて断る
           if (ancestor) await markMovedToAncestor({ current, target, me: ownMark(), files });
           L.writeLocation(userData, { dir: target, cleanup: current, cleanupAi });
         } catch (err) {
