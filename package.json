@@ -56,6 +56,7 @@
       "data-folder-replace.js",
       "data-move.js",
       "data-move-up.js",
+      "data-move-ancestor.js",
       "data-moved-*.js",
       "data-app-files.js",
       "data-in-use.js",
