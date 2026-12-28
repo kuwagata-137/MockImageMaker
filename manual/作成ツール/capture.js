@@ -1940,9 +1940,8 @@ const CHAPTERS = {
     await page.waitForSelector('.modal .dl-buttons');
     await rest();
     await shot('data_folder', { clip: '.modal', pad: 12, anno: [
-      { box: '.modal [data-dl-ai="choose"]', n: 1, pad: 2, at: 'l', bdx: -14 },
       { box: '.modal [data-dl-organize]', n: 2, pad: 2, at: 'r', bdx: 14 },
-      { box: '.modal [data-dl-up]', n: 3, pad: 2, at: 'r', bdx: 14 },
+      { box: '.modal [data-dl-up]', n: 1, pad: 2, at: 'r', bdx: 14 },
     ] });
     await click('.modal [data-dl-organize]');
     await page.waitForSelector('.modal .dl-list summary');

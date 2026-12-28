@@ -1,6 +1,6 @@
 // tools/check-electron-data-location.js の場面 5（v2.2.2 のフォルダ作成ルールの見直し。質問 q219）。本物の Electron のアプリをウィンドウを表示せずに起動し、
-// ウィンドウ「データの保存先」の 3 つのボタンを、推奨の順序（AI の出力の保存先 → 出力ファイルの整理 → 1 段上）で押して確かめる。
-//  a ［AI の出力の保存先を変更する…］: 今ある出力をコピーし、前の場所に残す
+// ウィンドウ「データの保存先」のボタンを、推奨の順序（出力ファイルの整理 → 1 段上）で押して確かめる。
+//  a v2.2.2 で AI の出力の保存先を別に選んだパソコンの設定（aiDir）を置く。v2.2.3 では［AI の出力の保存先を変更する…］を表示しない
 //  b ［出力ファイルを整理する…］: 直下のファイルを、アプリごとのフォルダへ移す
 //  c ［1 段上のフォルダへ移す…］: 1 段上に別のファイルがある間は断る。なくなった後に、データを移して終わる（ウィンドウを表示しない起動では再起動しない）。起動し直すと、移した先のデータで開く
 //  d 前のフォルダを使っているほかのパソコンの代わりに、指し先を前のフォルダに戻して起動する: 切り替えを聞き、［切り替える］で移した先のデータで開く
@@ -39,11 +39,17 @@ module.exports = async function checkDataFolders(h, { userData, target, outside,
   fs.mkdirSync(outside, { recursive: true });
   const ai = path.join(outside, 'AI の出力');
 
+  // v2.2.2 のパソコンが、AI の出力の保存先をデータの外へ変更した後の状態を置く（v2.2.3 から、画面では変更できない）
+  fs.mkdirSync(ai, { recursive: true });
+  for (const n of fs.readdirSync(path.join(target, 'AI の出力'))) fs.copyFileSync(path.join(target, 'AI の出力', n), path.join(ai, n));
+  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: target, cleanup: null, aiDir: ai }));
   const app = await open(h, userData, { MIM_DATA_FOLDER: outside });
-  await pressThrough(app.page, '[data-dl-ai="choose"]', 'AI の出力の保存先を変更する');
+  await app.page.evaluate(() => window.__test__.runCommand('dataLocation'));
+  await app.page.waitForSelector('#dialog-root [data-dl-ai="default"]', { timeout: 15000 });
+  const noChoose = await app.page.evaluate(() => !document.querySelector('#dialog-root [data-dl-ai="choose"]'));
+  await app.page.click('#dialog-root [data-dlg="cancel"]');
   await dialogClosed(app.page);
-  let ok = report(fs.readdirSync(ai).length === 2 && readJson(locFile).aiDir === ai && fs.existsSync(path.join(target, 'AI の出力', `${doc}.pdf`)),
-    '［AI の出力の保存先を変更する…］で、今ある出力をデータの外のフォルダへコピーし、前の場所に残す', fs.readdirSync(ai).join('・'));
+  let ok = report(noChoose && fs.readdirSync(ai).length === 2, 'v2.2.3 では［AI の出力の保存先を変更する…］を表示せず、v2.2.2 で選んだ保存先には［AI の出力の保存先を既定に戻す…］だけを表示する', fs.readdirSync(ai).join('・'));
   const list = await pressThrough(app.page, '[data-dl-organize]', '出力ファイルを整理する');
   await dialogClosed(app.page);
   const folder = path.join(ai, fs.readdirSync(ai).find((n) => n.includes('_')) || '');

@@ -199,7 +199,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
   }
   const progressTo = (e) => (p) => { if (e && e.sender && !e.sender.isDestroyed()) e.sender.send('dataLocation:progress', p); };
 
-  initAiLocation({ ipcMain, userData, placeOf: () => placeOf(current), docsAi, askFolder, exclusive, progressTo, guarded });
+  initAiLocation({ ipcMain, userData, placeOf: () => placeOf(current), docsAi, exclusive, progressTo, guarded });
   ipcMain.handle('dataLocation:info', () => guarded(async () => ({ ok: true, ...(await info()) })));
   ipcMain.handle('dataLocation:choose', (e, req) => guarded(() => choose(e, req)));
   ipcMain.handle('dataLocation:apply', (e) => guarded(() => apply(e)));

@@ -1,5 +1,6 @@
 'use strict';
 // AI の出力の保存先を、データの保存先と別に選ぶ（v2.2.2 のフォルダ作成ルールの見直し。質問 q219 の答え「案A」）の試験。
+// v2.2.3 から、別のフォルダは選べない。v2.2.2 で選んだままの設定（aiDir）を既定に戻す処理と、残った設定で動く処理を確かめる。
 // Electron を起動せず、app と ipcMain を差し替えて受け口を直接呼ぶ。一時フォルダ（.devdata/test-tmp）だけを使う。
 
 const test = require('node:test');
@@ -46,65 +47,29 @@ function setup(t, { own = true } = {}) {
 const RENDER = { kind: 'files', place: { system: 'kintone', app: '商談アプリ' }, source: { kind: 'design', id: 'd1', output: 'html' }, files: [{ name: '商談.html', text: 'new' }] };
 const output = (app) => createRenderFinisher({ app, renderer: {} }).finish({ ok: true, result: {}, render: RENDER });
 
-test('選んだフォルダの中に「AI の出力」を作り、今ある出力をコピーして統合する。共有フォルダなどの前の場所は残す。次の出力から新しい場所に書く', async (t) => {
+test('v2.2.3: 別のフォルダを選ぶ依頼（useDefault のない依頼）は断り、設定を変えない。フォルダを選ぶウィンドウも表示しない', async (t) => {
   const s = setup(t);
-  const old = path.join(s.dataDir, 'AI の出力');
-  write(path.join(old, '商談.pdf'), 'pdf-1');
-  write(path.join(old, 'kintone_商談アプリ', '商談.html'), 'html-1');
   const parent = path.join(s.root, '共有');
-  write(path.join(parent, 'AI の出力', '商談.pdf'), 'ほかのファイル');
   s.pick(parent);
   const m = s.start();
-  const c = await m.ipc('dataLocation:chooseAi', {});
-  assert.equal(c.ok, true, JSON.stringify(c.error));
-  assert.deepEqual([c.target, c.from, c.files, c.removesOld, c.isDefault], [path.join(parent, 'AI の出力'), old, 2, false, false]);
-  assert.deepEqual(L.readLocation(s.userData), { dir: s.dataDir, cleanup: null }, '選んだだけでは変えない');
-  const r = await m.ipc('dataLocation:applyAi');
-  assert.equal(r.ok, true, JSON.stringify(r.error));
-  assert.equal(L.readLocation(s.userData).aiDir, c.target);
-  assert.equal(s.aiDir(), c.target);
-  assert.deepEqual([read(path.join(c.target, '商談.pdf')), read(path.join(c.target, '商談 (2).pdf')), read(path.join(c.target, 'kintone_商談アプリ', '商談.html'))],
-    ['ほかのファイル', 'pdf-1', 'html-1']);
-  assert.equal(read(path.join(old, '商談.pdf')), 'pdf-1', '前の場所は残す');
-  assert.equal(m.sent.at(-1).done, 2);
-  const out = await output(s.app);
-  assert.equal(path.dirname(out.result.files[0]), path.join(c.target, 'kintone_商談アプリ'));
+  for (const req of [{}, undefined, { useDefault: false }]) {
+    const r = await m.ipc('dataLocation:chooseAi', req);
+    assert.deepEqual([r.ok, r.error && r.error.code], [false, 'bad_folder'], JSON.stringify(req));
+    assert.match(r.error.message, /AI の出力は、データの保存先の中に保存します。別のフォルダは選べません。/);
+  }
+  assert.equal((await m.ipc('dataLocation:applyAi')).error.code, 'no_target');
+  assert.deepEqual(L.readLocation(s.userData), { dir: s.dataDir, cleanup: null });
+  assert.equal(fs.existsSync(path.join(parent, 'AI の出力')), false);
+  assert.equal((await m.ipc('dataLocation:chooseAi', { useDefault: true })).error.code, 'same', '別に選んでいない時は、既定に戻すこともない');
 });
 
-test('名前が「AI の出力」のフォルダを選んだ時は、そのフォルダを使う。同じ場所・データのフォルダの中・データを含むフォルダは断る', async (t) => {
-  const s = setup(t);
-  const m = s.start();
-  const own = path.join(s.root, '別', 'AI の出力');
-  fs.mkdirSync(own, { recursive: true });
-  s.pick(own);
-  assert.equal((await m.ipc('dataLocation:chooseAi', {})).target, own);
-  const refused = async (dir, code) => {
-    fs.mkdirSync(dir, { recursive: true });
-    s.pick(dir);
-    const r = await m.ipc('dataLocation:chooseAi', {});
-    assert.deepEqual([r.ok, r.error && r.error.code], [false, code], dir);
-  };
-  await refused(s.dataDir, 'same');
-  await refused(path.join(s.dataDir, 'files'), 'nested');
-  await refused(path.join(s.dataDir, 'AI の出力', 'kintone_商談アプリ'), 'nested');
-  s.pick(path.join(s.root, 'ない'));
-  assert.equal((await m.ipc('dataLocation:chooseAi', {})).error.code, 'unreachable');
-  assert.equal((await m.ipc('dataLocation:applyAi')).error.code, 'no_target', '断った後は、前に選んだ場所を使わない');
-});
-
-test('ドキュメントの AI の出力から変えた時は、照らし合わせたファイルだけを元から削除する。既定に戻すと、データの保存先の時の場所へ戻る', async (t) => {
+test('v2.2.2 で別に選んだままの時は、既定に戻すと、データの保存先の時の場所へ出力をコピーし、設定から aiDir を消す。別の場所の出力は残す', async (t) => {
   const s = setup(t, { own: false });
   const docs = D.documentsAiDir(s.documentsDir);
-  write(path.join(docs, 'a.pdf'), 'A');
-  const parent = path.join(s.root, '外');
-  fs.mkdirSync(parent);
-  s.pick(parent);
+  const custom = path.join(s.root, '外', 'AI の出力');
+  write(path.join(custom, 'a.pdf'), 'A');
+  L.writeLocation(s.userData, { aiDir: custom });
   const m = s.start();
-  assert.equal((await m.ipc('dataLocation:chooseAi', {})).removesOld, true);
-  assert.equal((await m.ipc('dataLocation:applyAi')).ok, true);
-  assert.equal(fs.existsSync(docs), false);
-  assert.equal(read(path.join(parent, 'AI の出力', 'a.pdf')), 'A');
-  assert.deepEqual(L.readLocation(s.userData), { dir: null, cleanup: null, aiDir: path.join(parent, 'AI の出力') }, 'データの保存先が既定の場所でも、設定を残す');
   const info = await m.ipc('dataLocation:info');
   assert.deepEqual([info.isDefault, info.ai.custom, info.ai.files, info.total.files], [true, true, 1, 1], '合計に、別の場所の出力を数えない');
   const back = await m.ipc('dataLocation:chooseAi', { useDefault: true });
@@ -112,6 +77,7 @@ test('ドキュメントの AI の出力から変えた時は、照らし合わ�
   assert.equal((await m.ipc('dataLocation:applyAi')).ok, true);
   assert.deepEqual(L.readLocation(s.userData), { dir: null, cleanup: null });
   assert.equal(read(path.join(docs, 'a.pdf')), 'A');
+  assert.equal(read(path.join(custom, 'a.pdf')), 'A', '別の場所は、ほかのパソコンも使う可能性があるため残す');
 });
 
 test('設定の aiDir は、データの保存先を書き直しても消えない（移す・切り替える・再起動の後の削除）。null を渡した時だけ消す', async (t) => {
@@ -172,14 +138,13 @@ test('別の場所に接続できない時は、出力の時に日本語のエ�
   assert.equal(fs.existsSync(s.documentsDir), false);
 });
 
-test('コピーに失敗した時は設定を変えず、前の場所もそのまま残す。変更している間の出力は断る', async (t) => {
+test('既定に戻すコピーに失敗した時は設定を変えず、前の場所もそのまま残す。変更している間の出力は断る', async (t) => {
   const s = setup(t);
-  write(path.join(s.dataDir, 'AI の出力', 'a.pdf'), 'A');
-  const parent = path.join(s.root, '外');
-  fs.mkdirSync(parent);
-  s.pick(parent);
+  const custom = path.join(s.root, '外', 'AI の出力');
+  write(path.join(custom, 'a.pdf'), 'A');
+  L.writeLocation(s.userData, { dir: s.dataDir, aiDir: custom });
   const m = s.start();
-  await m.ipc('dataLocation:chooseAi', {});
+  assert.equal((await m.ipc('dataLocation:chooseAi', { useDefault: true })).ok, true);
   const orig = fs.promises.copyFile;
   t.after(() => { fs.promises.copyFile = orig; });
   let during = null;
@@ -188,9 +153,9 @@ test('コピーに失敗した時は設定を変えず、前の場所もその�
   fs.promises.copyFile = orig;
   assert.deepEqual([r.ok, r.error.code], [false, 'copy_failed']);
   assert.match(during.error.message, /AI の出力の保存先を変更しているため/);
-  assert.equal(L.readLocation(s.userData).aiDir, undefined);
-  assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'AI の出力')), ['a.pdf']);
-  assert.deepEqual(fs.readdirSync(parent), [], '作りかけのフォルダを残さない');
+  assert.equal(L.readLocation(s.userData).aiDir, custom);
+  assert.deepEqual(fs.readdirSync(custom), ['a.pdf']);
+  assert.equal(fs.existsSync(path.join(s.dataDir, 'AI の出力')), false, '作りかけのフォルダを残さない');
   assert.equal((await output(s.app)).ok, true, '失敗した後は、また出力できる');
 });
 

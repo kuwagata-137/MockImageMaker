@@ -1,5 +1,5 @@
 // data-ai-location-main.js — ウィンドウ「データの保存先」の、AI の出力の受け口（v2.2.2。質問 q219。data-location-main.js から分けた）
-//  - dataLocation:chooseAi・applyAi  AI の出力の保存先を選ぶ・変更する（data-ai-location.js）
+//  - dataLocation:chooseAi・applyAi  AI の出力の保存先を既定に戻す（data-ai-location.js。v2.2.3 から、別のフォルダは選べない）
 //  - dataLocation:organizePlan・organize  「AI の出力」の直下にある今までの出力ファイルを、アプリごとに分ける（ai-output-organize.js）
 //  - dataLocation:moveAi  ドキュメントに残っている AI の出力を、今の AI の出力のフォルダへ移す
 // どれも再起動は要らない。実行している間は、AI の出力とデータの保存先の変更を止める（exclusive）
@@ -13,7 +13,7 @@ const { planOrganize, organize } = require('./ai-output-organize');
 const { fileErrorText } = require('./data-folder');
 
 // placeOf() は今の { userData, dataDir, documentsDir }、docsAi() はドキュメントの AI の出力。ほかは data-location-main.js の共通の処理
-function initAiLocation({ ipcMain, userData, placeOf, docsAi, askFolder, exclusive, progressTo, guarded }) {
+function initAiLocation({ ipcMain, userData, placeOf, docsAi, exclusive, progressTo, guarded }) {
   let organizePlan = null; // 確認のウィンドウに表示した、出力ファイルの整理の一覧
   let pendingAi = null; // 決めた AI の出力の保存先（checkAiTarget の戻り値）
   const aiDir = () => aiOutputDirOf(placeOf());
@@ -25,13 +25,12 @@ function initAiLocation({ ipcMain, userData, placeOf, docsAi, askFolder, exclusi
     throw new DataLocationError('unreachable', `${state}。${action}`);
   }
 
-  // AI の出力の保存先を選ぶ（useDefault なら、データの保存先に合わせた既定の場所）
-  async function chooseAi(e, req) {
-    const useDefault = !!(req && req.useDefault);
+  // AI の出力の保存先を、データの保存先に合わせた既定の場所に戻す（v2.2.2 で別に選んだ時だけ使う）。
+  // v2.2.3 から、別のフォルダは選べない（ユーザー指示 2026-12-28「AIの出力先とアプリの保存先を分けたくない」）。useDefault のない依頼は断る
+  async function chooseAi(_e, req) {
     pendingAi = null;
-    const chosen = useDefault ? null : await askFolder(e, 'AI の出力の保存先のフォルダを選ぶ');
-    if (!useDefault && !chosen) return { ok: false, canceled: true };
-    pendingAi = await checkAiTarget(placeOf(), { chosen, useDefault });
+    if (!(req && req.useDefault)) throw new DataLocationError('bad_folder', 'AI の出力は、データの保存先の中に保存します。別のフォルダは選べません。');
+    pendingAi = await checkAiTarget(placeOf(), { useDefault: true });
     return { ok: true, ...pendingAi, network: L.isNetworkPath(pendingAi.target) };
   }
 

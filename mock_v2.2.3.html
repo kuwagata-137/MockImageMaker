@@ -2583,7 +2583,7 @@ body.xp-doc .pg+.pg{break-before:page}
 // =============================================================================
 
 // ── 1. 版 ─────────────────────────────────────────────────────────────────────
-const APP_VERSION = '2.2.2';
+const APP_VERSION = '2.2.3';
 // 出力する HTML（単体で開いて編集できる HTML）の材料にする、このアプリの script の文字。
 // document.currentScript は script を実行している間しか取れないので、いちばん初めに取っておく（style の文字は起動のときに取る）
 const APP_SCRIPT = document.currentScript ? document.currentScript.textContent : '';
@@ -35969,7 +35969,8 @@ function aiEntriesHtml() {
 
 // ── データの保存先（2026-12-21・v2.1.0 の計画外の追加。デスクトップ版だけ。main の data-location-main.js）──
 // アプリのメニュー「ファイル > データの保存先…」で開く。今の保存先と大きさを表示し、［保存先を変更する…］［既定の場所に戻す］で保存先を決める。
-// v2.2.2 から、データを 1 段上のフォルダへ移すこと・AI の出力の保存先を別に選ぶこと・今までの出力ファイルをアプリごとに分けることもできる（質問 q219）。
+// v2.2.2 から、データを 1 段上のフォルダへ移すこと・今までの出力ファイルをアプリごとに分けることもできる（質問 q219）。
+// v2.2.3 で、AI の出力の保存先を別に選ぶボタンを削除した（ユーザー指示 2026-12-28「AIの出力先とアプリの保存先を分けたくない」）。v2.2.2 で別に選んだパソコンには、既定に戻すボタンだけを表示する。
 // 決めた保存先にデータがなければ「データを移す」、あれば「データの保存先を切り替える」の確認のウィンドウを開き、肯定するとデータを移して（切り替えて）再起動する。
 // 移している間は、ページの保存を止め（BlockedAdapter）、AI の書き込む依頼も断る（store.blockReason）。失敗したら元に戻す
 let dataMoving = false;
@@ -35985,7 +35986,6 @@ const dataLocationFail = (res) => (res && res.error && res.error.message) || '�
 function dataFolderButtonsHtml({ up, ai }) {
   return [
     up && up.show ? `<button class="btn" data-dl-up${up.ok ? '' : ' disabled'}>1 段上のフォルダへ移す…</button>` : '',
-    ai ? '<button class="btn" data-dl-ai="choose">AI の出力の保存先を変更する…</button>' : '',
     ai && ai.custom ? '<button class="btn" data-dl-ai="default">AI の出力の保存先を既定に戻す…</button>' : '',
     ai ? `<button class="btn" data-dl-organize${ai.loose ? '' : ' disabled'}>出力ファイルを整理する…</button>` : '',
   ].join('');
@@ -35993,7 +35993,7 @@ function dataFolderButtonsHtml({ up, ai }) {
 function dataLocationBodyHtml(info) {
   const kind = info.isDefault ? '既定の場所（このパソコンのアプリのデータのフォルダ）' : info.network ? '選んだフォルダ（ネットワークの共有フォルダ）' : '選んだフォルダ';
   return `
-    <p>画面設計のデータ・資料のファイル・AI の出力を保存するフォルダです（既定の場所の時は、AI の出力をドキュメントに保存します）。AI の出力の保存先は、別に選べます。データの保存先を変更すると、モックイメージメーカーを再起動します。</p>
+    <p>画面設計のデータ・資料のファイル・AI の出力を保存するフォルダです（既定の場所の時は、AI の出力をドキュメントに保存します）。データの保存先を変更すると、モックイメージメーカーを再起動します。</p>
     <table class="dl-table">
       <tr><th>今の保存先</th><td><div class="dl-path">${esc(info.dir)}</div><div class="hint">${esc(kind)}</div></td></tr>
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
@@ -36008,7 +36008,8 @@ function dataLocationBodyHtml(info) {
       ${info.aiLeft ? '<button class="btn" data-dl-ai="move">AI の出力を保存先へ移す…</button>' : ''}
       ${dataFolderButtonsHtml(info)}
     </div>
-    ${info.ai && !info.ai.loose ? `<p class="hint">${info.ai.missing ? 'AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を変更する…］で、移動した後のフォルダを選んでください。' : info.ai.unreachable ? 'AI の出力の保存先に接続できないため、［出力ファイルを整理する…］を押せません。' : '「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。'}</p>` : ''}
+    ${info.ai && info.ai.custom ? '<p class="dl-note">AI の出力を、データの保存先と別のフォルダに保存しています。v2.2.3 から、AI の出力はデータの保存先の中に保存します。［AI の出力の保存先を既定に戻す…］を押すと、今ある出力をデータの保存先の中へコピーし、これからの出力もデータの保存先の中に保存します。</p>' : ''}
+    ${info.ai && !info.ai.loose ? `<p class="hint">${info.ai.missing ? 'AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を既定に戻す…］で、データの保存先の中に戻してください。' : info.ai.unreachable ? 'AI の出力の保存先に接続できないため、［出力ファイルを整理する…］を押せません。' : '「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。'}</p>` : ''}
     ${info.up && info.up.reason ? `<p class="dl-note">${esc(info.up.reason)}</p>` : ''}
     <div class="dl-progress" id="dl-progress" hidden></div>
     <div class="hint">既定の場所: <span class="dl-path-inline">${esc(info.defaultDir)}</span></div>`;
@@ -36045,7 +36046,6 @@ async function openDataLocationDialog() {
       };
       on('[data-dl]', (b) => ask(() => api.choose(b.dataset.dl === 'default'), (r) => confirmDataLocation(res, r)));
       on('[data-dl-ai="move"]', () => go(() => confirmMoveAiOutput(res)));
-      on('[data-dl-ai="choose"]', () => ask(() => api.chooseAi(false), confirmAiLocation));
       on('[data-dl-ai="default"]', () => ask(() => api.chooseAi(true), confirmAiLocation));
       on('[data-dl-up]', () => go(() => confirmMoveUp(res)));
       on('[data-dl-organize]', () => ask(() => planOutputFiles(modal), confirmOrganize));
@@ -36105,7 +36105,8 @@ async function runDataTask(modal, message, call, progressText = dataStepText) {
 }
 const NETWORK_COPY_HINT = '<p class="hint">ネットワークの共有フォルダへコピーするため、時間がかかります。コピーが終わるまで、モックイメージメーカーを終了しないでください。</p>';
 
-// AI の出力の保存先を変更する確認のウィンドウ（v2.2.2。再起動は要らない）。前の場所から削除するのは、ドキュメントの時だけ（plan.removesOld）
+// AI の出力の保存先を変更する確認のウィンドウ（v2.2.2。再起動は要らない）。前の場所から削除するのは、ドキュメントの時だけ（plan.removesOld）。
+// v2.2.3 から、開くのは［AI の出力の保存先を既定に戻す…］だけ（main も、既定でない場所を断る）
 function confirmAiLocation(plan) {
   const size = `${plan.files} 件・${dataSizeText(plan.bytes)}`;
   const copy = plan.fromUnreachable ? `<p>今の保存先（${esc(plan.from)}）に接続できないため、今ある出力はコピーしません。</p>`
@@ -36145,8 +36146,8 @@ function confirmMoveUp(info) {
       <div class="dl-path">${esc(info.up.target)}</div>
       <p>前のフォルダ（${esc(info.dir)}）は、削除せずに残します。同じ保存先を使う全部のパソコンを v2.2.2 に更新し、保存先の切り替えが終わった後に、エクスプローラーで削除してください。</p>
       <p><strong>移す前に、同じ保存先を使う全部のパソコンのモックイメージメーカーを v2.2.2 に更新し、終了してください。</strong>v2.2.1 以前は、移した後も前のフォルダに保存を続けます。v2.2.2 は、次に起動した時に、保存先の切り替えを案内します。</p>
-      <p>この操作は、1 台のパソコンだけで行ってください。出力ファイルを整理する時は、先に、全部のパソコンで AI の出力の保存先を変更し、1 台で［出力ファイルを整理する…］を行ってください。</p>
-      ${aiInside ? '<p class="dl-note">AI の出力も、このフォルダへ一緒に移します。AI の出力を別のフォルダに保存する時は、先に［AI の出力の保存先を変更する…］で変更してください。</p>' : ''}
+      <p>この操作は、1 台のパソコンだけで行ってください。出力ファイルを整理する時も、1 台のパソコンだけで［出力ファイルを整理する…］を行ってください。</p>
+      ${aiInside ? '<p class="dl-note">AI の出力も、このフォルダへ一緒に移します。</p>' : ''}
       ${info.network ? NETWORK_COPY_HINT : ''}
       <div class="dl-progress" id="dl-progress" hidden></div>`,
     collect: (modal) => applyDataLocation(modal, () => window.dataLocationAPI.moveUp()),
