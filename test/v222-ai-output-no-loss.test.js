@@ -188,7 +188,14 @@ function twoPcs(t) {
     write(path.join(old, `商談${no}.pdf`), `pdf${n}`, at(n));
   }
   write(path.join(old, '打合せ.txt'), 'メモ', at(1));
-  const change = async (pc) => A.changeAiDir(pc, await A.checkAiTarget(pc, { chosen: share }));
+  // Windows の copyFile は更新日時を保つが、Linux では複製した時刻になる。更新日時で最新版を選ぶため、Linux で動かす時も Windows と同じ状態にそろえる
+  const keepTimes = async () => {
+    for (const f of await F.listFiles(old)) {
+      const to = path.join(share, 'AI の出力', f.rel);
+      if (fs.existsSync(to) && read(to) === read(path.join(old, f.rel))) fs.utimesSync(to, f.mtimeMs / 1000, f.mtimeMs / 1000);
+    }
+  };
+  const change = async (pc) => { const r = await A.changeAiDir(pc, await A.checkAiTarget(pc, { chosen: share })); await keepTimes(); return r; };
   const organize = async (pc) => { const root = D.aiOutputDirOf(pc); return O.organize({ root, plan: await plan(root, both('d1', '商談', '営業アプリ')) }); };
   return { ...s, share, old, now: path.join(share, 'AI の出力'), pcs, change, organize };
 }
