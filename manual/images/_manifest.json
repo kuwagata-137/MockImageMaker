@@ -80,7 +80,7 @@
  "bf_home": {
   "file": "bf_home.png",
   "w": 274,
-  "h": 388,
+  "h": 391,
   "dsf": 2
  },
  "bf_link": {
@@ -149,6 +149,18 @@
   "h": 384,
   "dsf": 2
  },
+ "data_folder": {
+  "file": "data_folder.png",
+  "w": 672,
+  "h": 530,
+  "dsf": 2
+ },
+ "data_organize": {
+  "file": "data_organize.png",
+  "w": 925,
+  "h": 486,
+  "dsf": 2
+ },
  "ed_align": {
   "file": "ed_align.jpg",
   "w": 1280,
@@ -158,7 +170,7 @@
  "ed_bulk": {
   "file": "ed_bulk.png",
   "w": 303,
-  "h": 372,
+  "h": 375,
   "dsf": 2
  },
  "ed_callout": {
@@ -176,7 +188,7 @@
  "ed_edit": {
   "file": "ed_edit.png",
   "w": 494,
-  "h": 312,
+  "h": 313,
   "dsf": 2
  },
  "ed_fold": {
@@ -224,7 +236,7 @@
  "ed_lookup_set": {
   "file": "ed_lookup_set.png",
   "w": 311,
-  "h": 1107,
+  "h": 1108,
   "dsf": 2
  },
  "ed_overview": {
@@ -254,13 +266,13 @@
  "ed_settings": {
   "file": "ed_settings.png",
   "w": 311,
-  "h": 940,
+  "h": 960,
   "dsf": 2
  },
  "ed_table": {
   "file": "ed_table.png",
   "w": 311,
-  "h": 1072,
+  "h": 1073,
   "dsf": 2
  },
  "ed_topbar": {
@@ -278,31 +290,31 @@
  "ex_html": {
   "file": "ex_html.png",
   "w": 664,
-  "h": 510,
+  "h": 564,
   "dsf": 2
  },
  "ex_import": {
   "file": "ex_import.png",
   "w": 584,
-  "h": 488,
+  "h": 490,
   "dsf": 2
  },
  "ex_pdf": {
   "file": "ex_pdf.png",
   "w": 664,
-  "h": 706,
+  "h": 738,
   "dsf": 2
  },
  "ex_png": {
   "file": "ex_png.png",
   "w": 664,
-  "h": 664,
+  "h": 696,
   "dsf": 2
  },
  "home_add": {
   "file": "home_add.png",
-  "w": 463,
-  "h": 276,
+  "w": 500,
+  "h": 283,
   "dsf": 2
  },
  "home_appmenu": {
@@ -332,7 +344,7 @@
  "home_list": {
   "file": "home_list.png",
   "w": 275,
-  "h": 265,
+  "h": 267,
   "dsf": 2
  },
  "home_map": {
@@ -401,6 +413,12 @@
   "h": 800,
   "dsf": 2
  },
+ "new_template": {
+  "file": "new_template.png",
+  "w": 1124,
+  "h": 632,
+  "dsf": 2
+ },
  "portal_chat": {
   "file": "portal_chat.png",
   "w": 713,
@@ -416,19 +434,19 @@
  "portal_set": {
   "file": "portal_set.png",
   "w": 311,
-  "h": 371,
+  "h": 370,
   "dsf": 2
  },
  "rec_frame_set": {
   "file": "rec_frame_set.png",
   "w": 311,
-  "h": 535,
+  "h": 536,
   "dsf": 2
  },
  "rec_head_set": {
   "file": "rec_head_set.png",
   "w": 311,
-  "h": 848,
+  "h": 849,
   "dsf": 2
  },
  "rec_page": {
@@ -445,8 +463,8 @@
  },
  "rec_tree": {
   "file": "rec_tree.png",
-  "w": 288,
-  "h": 368,
+  "w": 300,
+  "h": 352,
   "dsf": 2
  },
  "rel_back": {
@@ -500,7 +518,7 @@
  "rv_menu": {
   "file": "rv_menu.png",
   "w": 335,
-  "h": 161,
+  "h": 163,
   "dsf": 2
  },
  "rv_view": {
@@ -512,7 +530,7 @@
  "sc_add": {
   "file": "sc_add.png",
   "w": 1124,
-  "h": 690,
+  "h": 694,
   "dsf": 2
  },
  "sc_check": {
@@ -596,13 +614,13 @@
  "sys_doc": {
   "file": "sys_doc.png",
   "w": 704,
-  "h": 530,
+  "h": 532,
   "dsf": 2
  },
  "sys_exportmenu": {
   "file": "sys_exportmenu.png",
-  "w": 343,
-  "h": 161,
+  "w": 369,
+  "h": 163,
   "dsf": 2
  },
  "sys_history": {
@@ -613,8 +631,8 @@
  },
  "sys_insert": {
   "file": "sys_insert.png",
-  "w": 281,
-  "h": 213,
+  "w": 352,
+  "h": 215,
   "dsf": 2
  },
  "sys_materials": {
@@ -632,7 +650,7 @@
  "sys_new": {
   "file": "sys_new.png",
   "w": 472,
-  "h": 614,
+  "h": 616,
   "dsf": 2
  },
  "sys_notes": {
@@ -656,7 +674,7 @@
  "sys_sample": {
   "file": "sys_sample.png",
   "w": 464,
-  "h": 716,
+  "h": 718,
   "dsf": 2
  },
  "sys_swim": {

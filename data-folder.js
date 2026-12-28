@@ -7,8 +7,27 @@
 const path = require('path');
 const fsp = require('fs').promises;
 
-// フォルダの中のファイルの一覧 [{ rel, size }]（rel は dir からの相対の名前）。skip(rel) が true の名前は数えない。dir がなければ空
-async function listFiles(dir, skip = () => false) {
+// 共有フォルダは 1 回の操作ごとに通信を待つので、互いに関係しない操作は同時に行う（v2.2.2）。Node が同時に行うファイルの操作は、既定で 4 つまで
+const AT_ONCE = 4;
+// items を limit 個ずつ同時に処理する。失敗したら新しい物を始めず、始めた物が全部終わってから、最初の例外を投げる
+async function eachLimit(items, fn, limit = AT_ONCE) {
+  const queue = items[Symbol.iterator]();
+  let failed = null;
+  async function work() {
+    for (let next = queue.next(); !failed && !next.done; next = queue.next()) {
+      try { await fn(next.value); } catch (err) { failed = failed || { err }; }
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, work));
+  if (failed) throw failed.err;
+}
+
+// 更新日時が同じか。コピーは更新日時（100 ナノ秒の単位）を保つ。数値に直す時の誤差だけを許す
+const sameTime = (a, b) => Math.abs(a - b) < 0.01;
+
+// フォルダの中のファイルの一覧 [{ rel, size, mtimeMs }]（rel は dir からの相対の名前）。skip(rel) が true の名前は数えない。dir がなければ空。
+// onProgress({ done, total }) は、大きさと更新日時を 1 件調べるごとに呼ぶ
+async function listFiles(dir, skip = () => false, onProgress = () => {}) {
   const out = [];
   async function walk(rel) {
     let entries;
@@ -22,10 +41,17 @@ async function listFiles(dir, skip = () => false) {
       const childRel = rel ? path.join(rel, e.name) : e.name;
       if (skip(childRel)) continue;
       if (e.isDirectory()) await walk(childRel);
-      else if (e.isFile()) out.push({ rel: childRel, size: (await fsp.stat(path.join(dir, childRel))).size });
+      else if (e.isFile()) out.push({ rel: childRel });
     }
   }
   await walk('');
+  let done = 0;
+  await eachLimit(out, async (f) => {
+    const s = await fsp.stat(path.join(dir, f.rel));
+    Object.assign(f, { size: s.size, mtimeMs: s.mtimeMs });
+    done += 1;
+    onProgress({ done, total: out.length });
+  });
   return out;
 }
 
@@ -40,20 +66,21 @@ async function copyFolder(src, dst, { skip, onProgress = () => {} } = {}) {
   const files = await listFiles(src, skip);
   const totalBytes = files.reduce((n, f) => n + f.size, 0);
   let bytes = 0;
-  onProgress({ done: 0, total: files.length, bytes, totalBytes });
-  for (let i = 0; i < files.length; i += 1) {
-    const to = path.join(dst, files[i].rel);
-    await fsp.mkdir(path.dirname(to), { recursive: true });
-    await fsp.copyFile(path.join(src, files[i].rel), to);
-    bytes += files[i].size;
-    onProgress({ done: i + 1, total: files.length, bytes, totalBytes });
-  }
+  let done = 0;
+  onProgress({ done, total: files.length, bytes, totalBytes });
+  for (const folder of new Set(files.map((f) => path.dirname(f.rel)))) await fsp.mkdir(path.join(dst, folder), { recursive: true });
+  await eachLimit(files, async (f) => {
+    await retryBusy(() => fsp.copyFile(path.join(src, f.rel), path.join(dst, f.rel)), FILE_BUSY_MS);
+    bytes += f.size;
+    done += 1;
+    onProgress({ done, total: files.length, bytes, totalBytes });
+  });
   await fsp.mkdir(dst, { recursive: true }); // 空のフォルダをコピーした時も、コピー先のフォルダは作る
   return { files: files.length, bytes };
 }
 
-// フォルダを中身ごと削除する（ないフォルダは何もしない）。消せなかったファイルがあれば例外
-async function removeFolder(dir) {
+// フォルダを中身ごと削除する（ないフォルダは何もしない）。消せなかったファイルがあれば例外。onRemoved() は、ファイルを 1 つ削除するごとに呼ぶ
+async function removeFolder(dir, onRemoved = () => {}) {
   let entries;
   try {
     entries = await fsp.readdir(dir, { withFileTypes: true });
@@ -61,25 +88,27 @@ async function removeFolder(dir) {
     if (err.code === 'ENOENT') return;
     throw err;
   }
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) await removeFolder(p);
-    else await fsp.unlink(p);
-  }
-  await fsp.rmdir(dir);
+  for (const e of entries) if (e.isDirectory()) await removeFolder(path.join(dir, e.name), onRemoved);
+  await eachLimit(entries.filter((e) => !e.isDirectory()), async (e) => {
+    await retryBusy(() => fsp.unlink(path.join(dir, e.name)), FILE_BUSY_MS);
+    onRemoved();
+  });
+  await retryBusy(() => fsp.rmdir(dir), FILE_BUSY_MS);
 }
 
 // 名前の変更と空のフォルダの削除は、共有フォルダ（SMB）では、書いたばかりのファイルをウイルス対策ソフトや SMB の仕組みがつかんでいて、
 // EPERM・EBUSY・EACCES で失敗することがある。待ちを延ばしながら、合わせて BUSY_LIMIT_MS（30 秒）までやり直す（検査の指摘 N3）
 const BUSY_CODES = ['EPERM', 'EBUSY', 'EACCES'];
 const timing = { BUSY_LIMIT_MS: 30000 };
-async function retryBusy(fn) {
-  const deadline = Date.now() + timing.BUSY_LIMIT_MS;
+const FILE_BUSY_MS = 3000; // 1 つのファイルのコピーと削除をやり直す時間の上限（v2.2.2）
+const isBusy = (err) => BUSY_CODES.includes(err && err.code);
+async function retryBusy(fn, limitMs = timing.BUSY_LIMIT_MS) {
+  const deadline = Date.now() + limitMs;
   for (let wait = 200; ; wait = Math.min(wait * 2, 3000)) {
     try {
       return await fn();
     } catch (err) {
-      if (!BUSY_CODES.includes(err && err.code) || Date.now() + wait > deadline) throw err;
+      if (!isBusy(err) || Date.now() + wait > deadline) throw err;
       await new Promise((r) => setTimeout(r, wait));
     }
   }
@@ -117,7 +146,7 @@ async function removeCopiedFiles(src, copy) {
   let removed = 0;
   for (const f of files) {
     if (!(await sameContent(path.join(src, f.rel), path.join(copy, f.rel)))) continue;
-    await fsp.unlink(path.join(src, f.rel));
+    await retryBusy(() => fsp.unlink(path.join(src, f.rel)), FILE_BUSY_MS);
     removed += 1;
   }
   await removeEmptyFolders(src);
@@ -134,7 +163,7 @@ async function removeEmptyFolders(dir) {
     throw err;
   }
   for (const e of entries) if (e.isDirectory()) await removeEmptyFolders(path.join(dir, e.name));
-  if (!(await fsp.readdir(dir)).length) await fsp.rmdir(dir);
+  if (!(await fsp.readdir(dir)).length) await retryBusy(() => fsp.rmdir(dir), FILE_BUSY_MS);
 }
 
 // フォルダの中に何かあるか（ないフォルダは false）
@@ -155,4 +184,12 @@ function withTimeout(promise, ms, fallback) {
 // フォルダがあって読めるか
 const isReachable = (dir, ms = 15000) => withTimeout(fsp.stat(dir).then((s) => s.isDirectory(), () => false), ms, false);
 
-module.exports = { listFiles, folderStats, copyFolder, removeFolder, sameContent, removeCopiedFiles, removeEmptyFolders, retryBusy, timing, hasEntries, isReachable };
+const FILE_ERRORS = { ENOSPC: '保存先の空き容量が足りません', EDQUOT: '保存先の空き容量が足りません', ENOENT: 'ファイルかフォルダが見つかりません', ENAMETOOLONG: 'ファイルの場所の名前が長すぎます' };
+// 利用者に見せる、ファイルの読み書きの失敗の理由（Node のエラーの文は英語なので、そのまま見せない）
+function fileErrorText(err) {
+  if (!err || !err.code) return (err && err.message) || String(err);
+  if (isBusy(err)) return 'ほかのアプリで開かれているか、書き込む権限がありません';
+  return FILE_ERRORS[err.code] || `ファイルを読み書きできません。エラー番号 ${err.code}`;
+}
+
+module.exports = { fileErrorText, eachLimit, sameTime, listFiles, folderStats, copyFolder, removeFolder, sameContent, removeCopiedFiles, removeEmptyFolders, retryBusy, isBusy, timing, hasEntries, isReachable };

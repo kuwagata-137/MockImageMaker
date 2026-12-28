@@ -148,3 +148,52 @@ test('storage.js — 本体が読めず .bak から起動した後の最初の�
   assert.equal((await st.ipc('storage:save', state('d'))).ok, true);
   assert.equal(fs.readFileSync(file + '.bak', 'utf8'), state('c'), '2 回目からは今までどおり本体を .bak へ回す');
 });
+
+// v2.2.2 の K4: 本体が一瞬使用中なだけで .bak を読むと、最後の保存が消える。使用中の間は待って、本体を読む
+test('storage.js — 本体が一時的に使用中でも、少し待って本体を読む。.bak に切り替えない（K4）', async (t) => {
+  const st = createMainStorage();
+  t.after(() => st.cleanup());
+  const fsp = fs.promises;
+  const file = path.join(st.dataDir, 'designs.json');
+  const state = (id) => JSON.stringify({ schemaVersion: 1, settings: { customTargets: [] }, designs: [{ id }] });
+  await st.ipc('storage:save', state('a'));
+  await st.ipc('storage:save', state('b'));
+  const orig = fsp.readFile;
+  t.after(() => { fsp.readFile = orig; });
+  // names のファイル（データのフォルダの中）の読み取りを、合わせて n 回だけ失敗させる
+  const failRead = (names, n, code) => {
+    const files = [].concat(names).map((x) => path.join(st.dataDir, x));
+    let left = n;
+    let calls = 0;
+    fsp.readFile = async (f, ...rest) => {
+      if (!files.includes(String(f))) return orig(f, ...rest);
+      calls += 1;
+      if (left > 0) { left -= 1; throw Object.assign(new Error(code), { code }); }
+      return orig(f, ...rest);
+    };
+    return () => calls;
+  };
+  for (const code of ['EBUSY', 'EPERM', 'EACCES']) {
+    failRead('designs.json', 2, code);
+    const r = await st.ipc('storage:load');
+    assert.deepEqual([r.ok, r.json, r.notice], [true, state('b'), null], code);
+  }
+  assert.equal(fs.readdirSync(st.dataDir).filter((n) => n.includes('unreadable')).length, 0, '読めない本体の写しを作らない');
+  // 待っても使用中の時は、.bak を開かずに失敗を返す（保存を止める。v2.2.2 の検査の指摘で、.bak を読む動作から変更した。test/v222-storage-busy.test.js）
+  failRead('designs.json', Infinity, 'EBUSY');
+  const t0 = Date.now();
+  const r2 = await st.ipc('storage:load');
+  assert.ok(Date.now() - t0 >= 3000, '約 3 秒は読み直す');
+  assert.deepEqual([r2.ok, r2.busy, r2.json], [false, true, undefined]);
+  // ファイルがない時は、待たずに .bak を読む
+  fs.unlinkSync(file);
+  const calls = failRead('designs.json', 0, '');
+  assert.equal((await st.ipc('storage:load')).json, state('a'));
+  assert.equal(calls(), 1);
+  // 本体も .bak も使用中のままの時は、合わせて約 3 秒で失敗を返す（保存を止める）
+  fs.writeFileSync(file, state('b'));
+  failRead(['designs.json', 'designs.json.bak'], Infinity, 'EPERM');
+  const t1 = Date.now();
+  assert.equal((await st.ipc('storage:load')).ok, false);
+  assert.ok(Date.now() - t1 < 5000, `待ちは、ファイルごとに約 3 秒ずつではなく、合わせて約 3 秒（${Date.now() - t1} ms）`);
+});

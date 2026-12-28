@@ -1379,13 +1379,13 @@ test('操作確認用 HTML の中身: 範囲の画面設計（改訂履歴を外
   assert.equal(p.target, 'kintone');
   assert.equal(p.label, 'kintone');
   assert.deepEqual(p.data.designs.map((d) => d.id), KT_DESIGNS);
-  assert.ok(p.data.designs.every((d) => Array.isArray(d.revisions) && d.revisions.length === 0), '改訂履歴の行と版の写しを入れない');
+  assert.ok(p.data.designs.every((d) => !('revisions' in d)), '改訂履歴の行と版の写しを入れない');
   assert.deepEqual(p.data.systems.map((y) => [y.id, y.name, y.target, y.designIds]),
     [['y-rep', '日報管理', 'kintone', ['d-daily', 'd-cust']], ['y-sales', '営業管理', 'kintone', ['d-cust', 'd-deal', 'd-sfin']], ['y-stock', '在庫管理', 'kintone', []]],
     'アプリはホーム画面の並び。ごみ箱のアプリ・ごみ箱の画面設計は入れない');
-  assert.deepEqual(Object.keys(p.data.systems[0]).sort(), ['createdAt', 'designIds', 'id', 'name', 'target', 'updatedAt'], 'アプリの説明・役割・スイムレーン図などは入れない');
+  assert.deepEqual(Object.keys(p.data.systems[0]).sort(), ['designIds', 'id', 'name', 'target'], 'アプリの説明・役割・スイムレーン図・日時などは入れない');
   assert.deepEqual(p.screenPeers.map((x) => [x.id, x.name, x.screens.map((s) => s.name), !!x.trashed]).sort(),
-    [['d-acc', '取引先', ['取引先の一覧', '取引先の詳細'], false], ['d-gone', '旧顧客', ['旧顧客の一覧'], true]]);
+    [['d-acc', '取引先', ['取引先の一覧'], false], ['d-gone', '', [''], true]], '移動先の画面の名前だけを入れる。ごみ箱の画面設計は名前を入れない（v2.2.2 の K5）');
 });
 
 test('操作確認用 HTML（kintone）: 開くとホーム画面から操作確認モードで始まる。［操作確認を終了する］がなく、Esc でも終わらない。範囲の外の画面設計への移動先は「（この HTML には入っていません）」の通知', async (t) => {

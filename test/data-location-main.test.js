@@ -23,7 +23,7 @@ function tmpDir(t) {
   return dir;
 }
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
-const STATE = (n) => JSON.stringify({ schemaVersion: 4, n });
+const STATE = (n) => JSON.stringify({ schemaVersion: 4, designs: [], n });
 // 聞いた中身を控え、答えを順に返す
 function fakeAsk(answers) {
   const asked = [];
@@ -70,8 +70,13 @@ test('起動: ほかのパソコンの新しい印があれば聞く（開く・
   assert.deepEqual(q.asked, ['inUse']);
   const q2 = fakeAsk(['open']);
   const p = await prepareDataLocation({ userData, ask: q2.ask });
-  assert.equal((await readMark(dir)).pid, process.pid, '開くと、自分の印に書き換える');
+  // v2.2.2 の K2 で、ほかのパソコンの新しい印を上書きせず、自分の印を別のファイルに書くようにした
+  assert.equal((await readMark(dir)).host, 'PC-OTHER-02', '開いても、ほかのパソコンの印は残る');
+  const ownMarks = () => fs.readdirSync(dir).filter((n) => /^in-use-[0-9a-f]{12}\.json$/.test(n)).map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).pid);
+  assert.deepEqual(ownMarks(), [process.pid], '自分の印を別のファイルに書く');
   await p.holder.stop();
+  assert.deepEqual(ownMarks(), []);
+  assert.equal((await readMark(dir)).host, 'PC-OTHER-02');
   const me = ownMark();
   const old = new Date(Date.now() - ACTIVE_MS - 1000).toISOString();
   assert.equal(otherUserOf({ host: 'PC-OTHER-02', user: 'user-b', pid: 1, updatedAt: old }, me), null, '30 分より前の印は古い');
@@ -105,6 +110,7 @@ test('main の受け口: 大きさを返し、選んだフォルダへ移して�
   assert.deepEqual([info.designsBytes, info.materials.files, info.materials.bytes], [STATE(1).length, 1, 3]);
   const parent = path.join(userData, '共有', '共有データ');
   fs.mkdirSync(parent, { recursive: true });
+  write(path.join(parent, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
   process.env.MIM_DATA_FOLDER = parent;
   t.after(() => { delete process.env.MIM_DATA_FOLDER; });
   const c = await m.ipc('dataLocation:choose', { useDefault: false });
@@ -178,15 +184,17 @@ test('保存の列: 書いている間に届いた保存は最新の中身だけ
   assert.equal(q.unsaved(), null);
 });
 
-test('保存できなかった変更のコピー: 失敗したまま終了するとコピーを残し、次の起動でコピーの方が新しければ読み込み、書けたら削除する', async (t) => {
+test('保存できなかった変更のコピー: 失敗したまま終了するとコピーを残し、次の起動で、同じ保存先のデータが変わっていなければ読み込み、書けたら削除する', async (t) => {
   const userData = tmpDir(t);
-  const blocked = path.join(userData, 'ファイル');
-  write(blocked, 'x'); // フォルダの代わりにファイルがあるので、書けない
+  const data = path.join(userData, 'data');
   const h1 = {};
-  const s1 = initStorage({ getPath: () => userData }, { handle: (ch, fn) => { h1[ch] = fn; } }, { dataDir: path.join(blocked, 'data') });
+  const s1 = initStorage({ getPath: () => userData }, { handle: (ch, fn) => { h1[ch] = fn; } });
+  await h1['storage:load']();
+  write(data, 'x'); // フォルダの代わりにファイルがあるので、書けない
   assert.equal((await h1['storage:save'](null, STATE(5))).ok, false);
   const rescue = await s1.flushRescue();
   assert.equal(fs.readFileSync(rescue, 'utf8'), STATE(5));
+  fs.unlinkSync(data);
   const h2 = {};
   initStorage({ getPath: () => userData }, { handle: (ch, fn) => { h2[ch] = fn; } });
   const r = await h2['storage:load']();
@@ -194,15 +202,5 @@ test('保存できなかった変更のコピー: 失敗したまま終了する
   assert.match(r.notice, /保存できなかった変更を、このパソコンに残したコピーから読み込みました/);
   assert.equal((await h2['storage:save'](null, r.json)).ok, true);
   assert.equal(fs.existsSync(rescue), false, '書けたらコピーを削除する');
-  // コピーの方が古い時は読み込まず、名前を変えて残す
-  write(rescue, STATE(6));
-  const past = new Date(Date.now() - 60000);
-  fs.utimesSync(rescue, past, past);
-  const h3 = {};
-  initStorage({ getPath: () => userData }, { handle: (ch, fn) => { h3[ch] = fn; } });
-  const r3 = await h3['storage:load']();
-  assert.equal(r3.json, STATE(5));
-  assert.match(r3.notice, /コピーは読み込みませんでした/);
-  assert.equal(fs.existsSync(rescue), false);
-  assert.equal(fs.readdirSync(path.dirname(rescue)).filter((n) => n.startsWith('designs-not-loaded-')).length, 1);
+  // データが記録と違う時・保存先が違う時・記録のない旧版のコピーは、test/v222-storage-rescue.test.js（v2.2.2 の K1 で、更新日時の比較をやめた）
 });

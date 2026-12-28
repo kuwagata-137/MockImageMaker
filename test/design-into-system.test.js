@@ -88,6 +88,8 @@ test('画面設計を複製して追加する（コピー）: 複製が追加先
   const { api, $, visit, ys, sys, group, openDialog, ok } = await boot(t);
   group('lone:kintone');
   await openDialog(visit);
+  // 複製した後の動作を、追加のメニュー（v2.2.2 K41）と同じ言い方で書く
+  assert.equal($('.modal [name="how"][value="copy"]').closest('label').querySelector('small').textContent, '複製が追加先のアプリに並ぶ。複製した画面設計を変更しても、元の画面設計は変わらない');
   $('.modal [name="system"]').value = ys[1];
   click($('.modal [name="how"][value="copy"]'));
   await ok();

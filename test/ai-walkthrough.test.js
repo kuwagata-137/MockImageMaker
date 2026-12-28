@@ -67,7 +67,7 @@ test('export_walkthrough: システムの画面の出力と同じ操作確認用
   const p = embedded(f.text);
   assert.equal(p.format, api.WALK_EMBED_FORMAT);
   assert.deepEqual(p.data.designs.map((d) => d.name), ['顧客', '商談', '訪問メモ'], '共通の画面設計は 1 つ。ごみ箱のアプリとほかのシステムの画面設計は入れない');
-  assert.deepEqual(p.data.designs.map((d) => d.revisions.length), [0, 0, 0], '改訂履歴は入れない');
+  assert.ok(p.data.designs.every((d) => !('revisions' in d)), '改訂履歴は入れない');
   // Salesforce は名前の大文字と小文字を区別しない（get_app_relation と同じ受け方）
   const sf = ok(await call('export_walkthrough', { target: 'salesforce' }));
   assert.equal(sf.result.target, 'Salesforce');

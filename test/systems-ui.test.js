@@ -481,7 +481,7 @@ test('「＋ 画面設計を追加する ▾」のメニュー（q46）: 新し�
   assert.deepEqual(items, [
     ['sys-add-new', '新しい画面設計を作る', ''],
     ['sys-add-same', '今ある画面設計を追加する', '同じもの。編集内容は常に自動で同期する'],
-    ['sys-add-copy', '今ある画面設計を複製して追加する', '別のもの。新しい id。同期しない'],
+    ['sys-add-copy', '今ある画面設計を複製して追加する', '複製した画面設計を変更しても、元の画面設計は変わりません'],
   ]);
   click(app.document.querySelector('.home h1'));
   assert.equal($('.sys-pop'), null, 'ほかの所を押すと閉じる');
@@ -549,6 +549,7 @@ test('今ある画面設計を複製して追加する窓: このアプリに入
   await waitFor(() => $('.modal'));
   assert.equal($('.modal h2').textContent, '今ある画面設計を複製して追加する（経費精算システム）');
   assert.deepEqual(dialogButtons($$), ['画面設計を複製して追加する', 'キャンセル']);
+  assert.match($('.modal').textContent, /複製した画面設計を変更しても、元の画面設計は変わりません。/, '追加のメニュー（v2.2.2 K41）と同じ説明');
   const card = (id) => $(`.pick-card[data-pick="${id}"]`);
   assert.equal(card('d-emp').disabled, false);
   assert.equal(card('d-emp').querySelector('.pick-in'), null);

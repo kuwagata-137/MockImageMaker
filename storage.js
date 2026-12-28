@@ -2,13 +2,16 @@
 // 役割:
 //  - 画面設計の一覧全体を <userData>/data/designs.json に読み書きする
 //  - 書き込みは tmp に書いてから置き換える。直前の世代を .bak に残す
-//  - 本体が読めなければ .bak を読む（読めない本体は別の名前で残す）。どちらも読めなければ { ok: false } を返し、ページは保存を止める
+//  - 本体が読めない・一部が壊れている時は .bak を読む（読めない本体は別の名前で残す）。どちらも読めなければ { ok: false } を返し、ページは保存を止める
+//    （読み取りと検査は storage-read.js）
 //  - 本体がなく、書き終わった .tmp があれば .tmp を読む（本体を .bak へ回した後に置き換えられなかったとき。.bak より新しい）
-//  - Windows で一時的に書けない（EPERM・EBUSY・EACCES）ときは、少し待ってやり直す
+//  - Windows で一時的に書けない・読めない（EPERM・EBUSY・EACCES）ときは、少し待ってやり直す
 //  - 書き込みは 1 つずつ行い、書いている間に届いた保存は、最新の中身だけを次に書く（storage-queue.js。2026-12-21）。終了の前に whenIdle() で書き終わりを待てる
 //  - データのフォルダは、データの保存先の指し先（data-location.js）が指すフォルダ（なければ <userData>/data）。起動の時に 1 回だけ決める（2026-12-21）
+//  - 保存できなかった変更のコピーがあれば、起動の時に、読み込むかを決める（resolveRescue。storage-rescue-choice.js）
 //  - 保存に失敗した中身は 30 秒ごとに書き直し、書けたら onRecovered で知らせる。失敗したまま終了する時と、終了の時に書き込みが
-//    QUIT_WAIT_MS で終わらない時は、このパソコンにコピーを残す（flushRescue・storage-rescue.js。2026-12-21）
+//    QUIT_WAIT_MS で終わらない時は、このパソコンにコピーを残す（flushRescue・storage-own-copy.js・storage-rescue.js。2026-12-21）
+//  - 一度使ったデータの保存先が移動か削除された時は、フォルダを作り直さずに、保存の失敗にする（refuseGone・storage-folder-gone.js。v2.2.2）
 //  - データの保存先を変えている間は、保存を断る（freeze。data-location-main.js）
 // CheckListMaker の画像の保存（image:*・使われない画像の掃除）は写していない。
 // ページ側の対になる処理は mock_v*.html の FileAdapter。
@@ -18,57 +21,29 @@ const path = require('path');
 const fsp = require('fs').promises;
 const { dataDirOf, defaultDataDir, samePath } = require('./data-location');
 const { isReachable } = require('./data-folder');
-const { writeRescue, removeRescue, pickRescue } = require('./storage-rescue');
+const { readMoved } = require('./data-moved-mark');
+const { hashOf, removeCopy, keptStateFiles } = require('./storage-rescue');
+const { createOwnCopy, movedError, goneError } = require('./storage-own-copy');
+const { isFolderGone, isStateGone, folderGoneText } = require('./storage-folder-gone');
+const { chooseRescue } = require('./storage-rescue-choice');
 const { createSaveQueue } = require('./storage-queue');
-
-const STATE_FILE_NAME = 'designs.json';
-
-// Windows では、ほかのアプリ（ウイルス対策・エクスプローラーのプレビューなど）が一瞬ファイルをつかんでいると、書き込み・名前の変更が
-// EPERM・EBUSY・EACCES で失敗する。少し待ってやり直す（待つのは合わせて約 3 秒。デバッグとリリースの見直し①-1）
-const BUSY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
-const BUSY_WAITS = [50, 100, 200, 400, 800, 1600];
-async function retryBusy(fn) {
-  for (let i = 0; ; i += 1) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (!BUSY_CODES.has(err && err.code) || i >= BUSY_WAITS.length) throw err;
-      await new Promise((resolve) => setTimeout(resolve, BUSY_WAITS[i]));
-    }
-  }
-}
+const { STATE_FILE_NAME, retryBusy, isWritableText, readJsonFile, readStateFiles } = require('./storage-read');
 
 const RETRY_MS = 30000; // 保存に失敗した中身を書き直す間隔
 const QUIT_WAIT_MS = 10000; // 終了の時に、書き込みの終わりを待つ時間の上限（接続が切れた共有フォルダは、数十秒待ってから失敗することがある）
 const FROZEN_MESSAGE = 'データの保存先を変更しているため、保存できません。';
 
 // options.dataDir はデータのフォルダ（main.js が起動の確認の後に渡す。省くと指し先から決める）。
-// options.onRecovered は、失敗した保存を書き直せた時に呼ぶ関数。options.startNotice は、最初の読み込みで帯に表示する通知文
-function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = null, startNotice = null } = {}) {
+// options.onRecovered は、失敗した保存を書き直せた時に呼ぶ関数。options.startNotice は、最初の読み込みで帯に表示する通知文。
+// options.ask は、保存できなかった変更のコピーを読み込むかを選ぶウィンドウの関数（data-location-startup.js の createAsker。省くと、選ばずにコピーを残す）
+function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = null, startNotice = null, ask = null } = {}) {
   const userData = app.getPath('userData');
   const dir = fixedDir || dataDirOf(userData);
   const isDefaultDir = samePath(dir, defaultDataDir(userData));
   const dataDir = () => dir;
   const stateFile = () => path.join(dataDir(), STATE_FILE_NAME);
 
-  // ── 読み込み ─────────────────────────────────────────────
-  // 戻り値 { status: 'ok', text } か { status: 'missing' }（ファイルが無い）か { status: 'bad', error }（読めない・壊れている）
-  async function readJsonFile(file) {
-    let text;
-    try {
-      text = await fsp.readFile(file, 'utf8');
-    } catch (err) {
-      if (err.code === 'ENOENT') return { status: 'missing' };
-      return { status: 'bad', error: String(err.code || err.message || err) };
-    }
-    try {
-      JSON.parse(text);
-      return { status: 'ok', text };
-    } catch (_) {
-      return { status: 'bad', error: 'JSON が壊れています' };
-    }
-  }
-
+  // ── 読み込み（読み取りと検査は storage-read.js）─────────────────
   // 読めない本体を、消えないように別の名前で写しておく（次の保存で .bak へ回り、その次に消えるため）
   async function keepUnreadable(file) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '');
@@ -82,37 +57,43 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   let mainUnreadable = false;
 
   // 戻り値 { json, notice }。json が null なら初めての起動。notice があれば、ページの上の帯に出す。
-  // 本体が読めず .bak も読めないとき、読めない本体を写せないときは例外（ページは保存を止める）。
-  // CheckListMaker は「どちらも読めなければ初めての起動」とみなすため、壊れたデータを次の保存で上書きして消す。
+  // 本体が読めず .bak も読めないとき、読めない本体を写せないときは例外（ページは保存を止める）
   async function readStateJson() {
-    const main = await readJsonFile(stateFile());
-    if (main.status === 'ok') return { json: main.text, notice: null };
-    // 本体がなく、書き終わった .tmp があれば、それが最後の保存（本体を .bak へ回した後に、.tmp を本体へ置き換えられなかった。
-    // 書きかけの .tmp は JSON が壊れているので読まない）。見直し①-1
-    if (main.status === 'missing') {
-      const tmp = await readJsonFile(stateFile() + '.tmp');
-      if (tmp.status === 'ok') return { json: tmp.text, notice: null };
-    }
-    const bak = await readJsonFile(stateFile() + '.bak');
-    if (main.status === 'missing' && bak.status === 'missing') return { json: null, notice: null };
-    if (bak.status !== 'ok') {
-      throw new Error(`${STATE_FILE_NAME} を読めません（${main.error || 'ファイルがありません'}）。1 つ前の保存（.bak）も読めません`);
-    }
+    const { source, text, main } = await readStateFiles(dir);
+    if (source !== 'bak') return { json: text, notice: null };
     let notice = `${STATE_FILE_NAME} が見つからないため、1 つ前の保存（.bak）から読み込みました。最後の変更が抜けているかもしれません。`;
     if (main.status === 'bad') {
       const kept = await keepUnreadable(stateFile());
       mainUnreadable = true;
       notice = `${STATE_FILE_NAME} を読めなかった（${main.error}）ため、1 つ前の保存（.bak）から読み込みました。最後の変更が抜けているかもしれません。読めなかったファイルは ${kept} として残しました。`;
     }
-    return { json: bak.text, notice };
+    return { json: text, notice };
+  }
+
+  // 本体がなく、書き終わった .tmp だけがある時は、.tmp がいちばん新しい保存なので、上書きする前に本体の名前に変える（v2.2.2 の K38）。
+  // 名前を変えられない時と、.tmp の中身を確認できない時は例外（.tmp を上書きせず、保存の失敗として扱う。30 秒後に書き直す）
+  async function promoteTmp(file, tmp) {
+    const hasMain = await retryBusy(() => fsp.stat(file)).then(() => true, (err) => {
+      if (err.code === 'ENOENT') return false;
+      throw err;
+    });
+    if (hasMain) return;
+    const r = await readJsonFile(tmp);
+    if (r.unread) throw new Error(`前回の保存の途中のファイル（${path.basename(tmp)}）を読めません（${r.error}）`);
+    if (r.status === 'ok') await retryBusy(() => fsp.rename(tmp, file));
   }
 
   // ── 書き込み（tmp に書く → 今の本体を .bak へ → tmp を本体へ）─────
   // どこで落ちても「前の版か新しい版のどちらか」が必ず読める。
   async function writeState(json) {
+    if (!isDefaultDir) await refuseMoved(json);
+    await refuseGone(json);
+    const hash = hashOf(json);
+    dataHashes.add(hash); // 失敗と返っても、実際には書けていることがある
     await fsp.mkdir(dataDir(), { recursive: true });
     const file = stateFile();
     const tmp = file + '.tmp';
+    await promoteTmp(file, tmp);
     await retryBusy(() => fsp.writeFile(tmp, json, 'utf8'));
     if (!mainUnreadable) {
       try {
@@ -123,17 +104,63 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     }
     await retryBusy(() => fsp.rename(tmp, file));
     mainUnreadable = false;
+    dataHashes = new Set([hash]);
+    used = { folder: true, state: true };
+  }
+
+  // ほかのパソコンがデータを 1 段上のフォルダへ移した後は、前のフォルダに書かない（休止していたパソコンの保存。v2.2.2。data-moved-mark.js）。
+  // 変更は、強制終了でも失われないように、すぐにコピーを残す。次の起動で、移した先へ切り替えた後に読み込む（data-moved-follow.js）
+  async function refuseMoved(json) {
+    const moved = await readMoved(dir);
+    if (moved) throw movedError(dir, moved.target, await ownCopy.keep(json));
+  }
+
+  // この起動の間に、データの保存先のフォルダ（folder）と、画面設計のデータ（state）を確認したか。
+  // 一度確認した物が見つからない時は、移動か削除されたので、作り直さない。データは、移動済みの時と同じように、すぐにコピーを残す
+  let used = { folder: false, state: false };
+  const isGone = async () => used.folder && ((await isFolderGone(dir)) || (used.state && (await isStateGone(dir))));
+  async function refuseGone(json) {
+    if (await isGone()) throw goneError(dir, { isDefaultDir, kept: await ownCopy.keep(json) });
+  }
+  // 資料と AI メモリを保存する前の確認。見つからない時は案内文、保存してよい時は null（materials-main.js・ai-memory-main.js）
+  const goneNotice = async () => ((await isGone()) ? folderGoneText(dir, isDefaultDir) : null);
+
+  // データの保存先のデータとして確認できるハッシュ（最後に読み書きしたデータと、結果を確認できていない書き込み）。コピーの記録に書く
+  let dataHashes = new Set();
+  const ownCopy = createOwnCopy({ userData, dir, dataHashes: () => [...dataHashes], loadedFile: () => rescueUsed && rescueUsed.file });
+
+  // 保存できなかった変更のコピーを読み込むかを、起動した時に 1 回だけ決める（main.js が、ウィンドウを作る前に呼ぶ）
+  let choosing = null;
+  let rescueUsed = null; // 起動の時に読み込み、まだデータの保存先に保存していないコピー { file, text }
+  const canReach = async () => isDefaultDir || isReachable(dir);
+  function resolveRescue() {
+    if (!choosing) {
+      choosing = canReach().then((reachable) => chooseRescue({ userData, dir, ask, reachable })).catch((err) => {
+        console.warn('保存できなかった変更のコピーの確認に失敗しました:', err);
+        return { use: null, notices: [`保存できなかった変更のコピーを確認できませんでした（${err.code || err.message || err}）。コピーは、このパソコンに残しています。`] };
+      });
+    }
+    return choosing;
+  }
+  // 読み込んだコピーを、すぐにデータの保存先へ保存する（変更しないまま終了・保存先の変更をした時に、コピーの内容が抜けないように）。戻り値はページに渡す中身
+  function loadRescue(copy) {
+    if (!rescueUsed) {
+      rescueUsed = copy;
+      if (isWritableText(copy.text)) enqueue(copy.text).catch(() => {}); // 失敗したら、ほかの保存と同じように 30 秒ごとに書き直す
+    }
+    return queue.newest() || copy.text;
   }
 
   // 書き込みの列（storage-queue.js）。書けた後に、起動の時に読み込んだコピーがあれば削除する
   let frozen = false;
-  let rescueInUse = false; // 起動の時に、このパソコンに残したコピーを読み込んだか
+  let rescueSaved = false;
   const queue = createSaveQueue({
     write: writeState,
     afterWrite: async () => {
-      if (!rescueInUse) return;
-      rescueInUse = false;
-      await removeRescue(userData);
+      if (queue.newest() === null) await ownCopy.remove(); // 次に書く変更が並んでいる時は、コピーがその変更かもしれないので残す
+      if (!rescueUsed || rescueSaved) return;
+      rescueSaved = true;
+      await removeCopy(rescueUsed.file);
     },
     retryMs: RETRY_MS,
     onRecovered,
@@ -142,17 +169,18 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   const { enqueue, whenIdle } = queue;
 
   ipcMain.handle('storage:load', async () => {
+    const rescue = await resolveRescue();
     try {
       // 選んだ保存先（既定の場所でない）に接続できない時は、空のデータで始めない（起動の時の確認の後に切れた時）
-      if (!isDefaultDir && !(await isReachable(dir))) throw new Error('データの保存先に接続できません。ネットワークの接続を確認してから、モックイメージメーカーを起動し直してください');
+      if (!(await canReach())) throw new Error('データの保存先に接続できません。ネットワークの接続を確認してから、モックイメージメーカーを起動し直してください');
       const r = await readStateJson();
-      const rescue = await pickRescue(userData, stateFile());
-      if (rescue && rescue.use) rescueInUse = true;
-      const notices = rescue && rescue.use ? [rescue.notice] : [r.notice, rescue && rescue.notice];
-      const notice = [...notices, startNotice].filter(Boolean).join(' ') || null;
-      return { ok: true, json: rescue && rescue.use ? rescue.text : r.json, notice };
+      used = { folder: !isDefaultDir || r.json !== null, state: r.json !== null };
+      if (queue.newest() === null) dataHashes = new Set([hashOf(r.json)]);
+      const json = rescue.use && !rescueSaved ? loadRescue(rescue.use) : r.json;
+      const notice = [r.notice, ...rescue.notices, startNotice].filter(Boolean).join(' ') || null;
+      return { ok: true, json, notice };
     } catch (err) {
-      return { ok: false, error: String(err.message || err) };
+      return { ok: false, error: [String(err.message || err), ...rescue.notices].join('。'), ...(err.busy ? { busy: true } : {}) };
     }
   });
 
@@ -163,7 +191,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     if (frozen) return { ok: false, error: FROZEN_MESSAGE };
     return enqueue(json)
       .then(() => ({ ok: true }))
-      .catch((err) => ({ ok: false, error: String(err.message || err) }));
+      .catch((err) => ({ ok: false, error: String(err.message || err), ...(err.moved ? { moved: true } : {}) }));
   });
 
   // 終了の前に、保存に失敗したままの中身があれば、このパソコンにコピーを残す（戻り値はコピーの場所か null）。
@@ -171,22 +199,20 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   async function flushRescue(timeoutMs = QUIT_WAIT_MS) {
     const idle = await queue.whenIdle(timeoutMs);
     const json = idle ? queue.unsaved() : queue.newest();
-    if (json === null) return null;
-    try {
-      return await writeRescue(userData, json);
-    } catch (err) {
-      console.warn('保存できなかった変更のコピーを残せませんでした:', err);
-      return null;
-    }
+    return json === null ? null : ownCopy.keep(json);
   }
 
   // whenIdle は、並んでいる書き込みが全部終わるのを待つ（main.js の will-quit）。
+  // keptStateFiles は、別の名前で残したデータと、残っているコピーのファイルの一覧（起動時の資料の削除で、使用中の資料として数える）。
   // dataDir はデータのフォルダの場所を返す関数（資料の置き場 materials-main.js が、同じフォルダの下の files/ と designs.json.bak を使う）。
   // freeze・unfreeze は、データの保存先を変えている間の保存の停止と再開（data-location-main.js）
   return {
     whenIdle,
     dataDir,
+    goneNotice,
+    resolveRescue,
     flushRescue,
+    keptStateFiles: () => keptStateFiles(userData, dir),
     freeze: () => { frozen = true; },
     unfreeze: () => { frozen = false; },
     hasUnsaved: () => queue.unsaved() !== null,

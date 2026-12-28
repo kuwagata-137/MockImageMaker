@@ -34,6 +34,28 @@ function safeName(name, fallback) {
 }
 const errText = (err) => String((err && err.message) || err);
 
+// 保存先に書き込めない時の通知文（v2.2.2 の K15。Node の英語のエラー文を画面に出さない）。エラーの code だけでは原因を決められないので、断定せずに、確認することを書く
+const RETRY_CLOSED = 'ほかのアプリで開いている時は、閉じてから、もう一度出力してください。';
+const DENIED_TODO = `書き込みの権限がない時は、別のフォルダを選んでください。${RETRY_CLOSED}`;
+const FULL_TODO = '空き容量が足りない時は、不要なファイルを削除するか、別のフォルダを選んで、もう一度出力してください。';
+const WRITE_TODOS = { EBUSY: RETRY_CLOSED, EPERM: DENIED_TODO, EACCES: DENIED_TODO, EROFS: DENIED_TODO, ENOSPC: FULL_TODO, EDQUOT: FULL_TODO };
+class ExportWriteError extends Error {
+  constructor(cause) {
+    super('ファイルに書き込めませんでした。' + (WRITE_TODOS[cause && cause.code] || '保存先のフォルダがあることを確認してから、もう一度出力してください。'), { cause });
+    this.name = 'ExportWriteError';
+  }
+}
+async function writeExportFile(file, data) {
+  try {
+    await fsp.writeFile(file, data);
+  } catch (err) {
+    console.warn('出力したファイルを書けませんでした:', err); // 元のエラー文は、調べる時のために残す
+    throw new ExportWriteError(err);
+  }
+}
+// 出力の失敗の結果。writeFailed の時、ページは error の文だけを通知する
+const exportFailure = (err) => (err instanceof ExportWriteError ? { ok: false, error: err.message, writeFailed: true } : { ok: false, error: errText(err) });
+
 // 撮る時の表示の大きさ。戻り値 { width, height, scale（deviceScaleFactor）, zoom（中身にかける倍率。null は、かけない） }
 // 表示の幅を約 80 万ドット以上にして撮ると、Electron が異常終了することがある（終了コード 3。2026-12-23 に、110 画面・線 約 2,900 本の画面遷移図〔幅 約 151 万ドット〕で起きた。
 // 30 万ドットまでは 12 回とも撮れた）。長い辺が PNG_WIDE を超える時は、表示の大きさを画像の大きさにし、中身を CSS で縮める
@@ -50,9 +72,13 @@ function createPageRenderer(app) {
   // HTML を一時ファイルに書き、窓を出さない窓で開いて fn(win) を呼ぶ。終わったら窓と一時ファイルを片付ける
   async function withPageWindow(html, winOpts, fn) {
     const dir = path.join(app.getPath('temp'), 'mockimagemaker-export');
-    await fsp.mkdir(dir, { recursive: true });
     const file = path.join(dir, `page-${process.pid}-${crypto.randomBytes(6).toString('hex')}.html`);
-    await fsp.writeFile(file, html, 'utf8');
+    try {
+      await fsp.mkdir(dir, { recursive: true });
+      await fsp.writeFile(file, html, 'utf8');
+    } catch (err) {
+      throw new Error('一時ファイルを作成できませんでした。パソコンの空き容量を確認してから、もう一度実行してください', { cause: err });
+    }
     const win = new BrowserWindow({
       show: false,
       ...winOpts,
@@ -139,10 +165,10 @@ function initExport(app, ipcMain, { headless = false, renderer = createPageRende
     try {
       const file = await askSavePath(e, { title: 'HTML の保存先を選ぶ', name, ext: 'html', label: 'HTML ファイル' });
       if (!file) return { ok: false, canceled: true };
-      await fsp.writeFile(file, String(html), 'utf8');
+      await writeExportFile(file, String(html));
       return { ok: true, path: file };
     } catch (err) {
-      return { ok: false, error: errText(err) };
+      return exportFailure(err);
     }
   });
 
@@ -151,14 +177,14 @@ function initExport(app, ipcMain, { headless = false, renderer = createPageRende
       const file = await askSavePath(e, { title: 'PDF の保存先を選ぶ', name, ext: 'pdf', label: 'PDF' });
       if (!file) return { ok: false, canceled: true };
       const data = await renderer.renderPdf({ html, pageSize });
-      await fsp.writeFile(file, data);
+      await writeExportFile(file, data);
       if (open && !headless) {
         const msg = await shell.openPath(file);
         if (msg) console.warn('PDF を開けませんでした:', msg);
       }
       return { ok: true, path: file };
     } catch (err) {
-      return { ok: false, error: errText(err) };
+      return exportFailure(err);
     }
   });
 
@@ -189,10 +215,10 @@ function initExport(app, ipcMain, { headless = false, renderer = createPageRende
           if (ans.response !== 0) return { ok: false, canceled: true };
         }
       }
-      for (const t of targets) await fsp.writeFile(t.file, await renderer.renderPng({ html: t.page.html, width: t.page.width, height: t.page.height }));
+      for (const t of targets) await writeExportFile(t.file, await renderer.renderPng({ html: t.page.html, width: t.page.width, height: t.page.height }));
       return { ok: true, count: targets.length, path: targets[0].file, dir: path.dirname(targets[0].file) };
     } catch (err) {
-      return { ok: false, error: errText(err) };
+      return exportFailure(err);
     }
   });
 
@@ -209,7 +235,8 @@ function initExport(app, ipcMain, { headless = false, renderer = createPageRende
       lastDir = path.dirname(file);
       return { ok: true, text: await fsp.readFile(file, 'utf8'), name: path.basename(file) };
     } catch (err) {
-      return { ok: false, error: errText(err) };
+      console.warn('取り込む HTML を読めませんでした:', err);
+      return { ok: false, error: 'ファイルがあることと、ほかのアプリで開いていないことを確認してから、もう一度取り込んでください' };
     }
   });
 

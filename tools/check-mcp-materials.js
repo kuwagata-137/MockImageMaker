@@ -173,7 +173,7 @@ async function checkExportBdm(client, env, rows) {
   const orig = planFromHtml(before.toString('utf8'));
   const keys = (p) => p.steps.map((s) => s.key).sort().join();
   check('D. export_bdm: 入れた図を元の MPD に入れて <システムの名前>_スイムレーン.html に書く。読み直すと役割 3・工程 8・矢印 8 で、作業の箱は元の箱の id のまま。docId は null・注意なし',
-    !r.isError && e.folder === EXPORT_DIR && path.basename(file) === '出張申請システム（資料の確かめ）_スイムレーン.html' && e.lanes === 3 && e.steps === 8 && e.edges === 8
+    !r.isError && e.folder === path.join(EXPORT_DIR, 'kintone_出張申請システム（資料の確かめ）') && path.basename(file) === '出張申請システム（資料の確かめ）_スイムレーン.html' && e.lanes === 3 && e.steps === 8 && e.edges === 8
       && read.roles.length === 3 && read.steps.length === 8 && read.edges.length === 8 && keys(read) === keys(orig) && state.docId === null
       && Array.isArray(e.warnings) && !e.warnings.length,
     r.isError ? r.text : `${path.basename(file)} ／ 役割 ${read.roles.join('・')} ／ 作業 ${read.steps.length} ／ 矢印 ${read.edges.length} ／ 注意 ${JSON.stringify(e.warnings)}${read.error ? ` ／ ${read.error}` : ''}`);

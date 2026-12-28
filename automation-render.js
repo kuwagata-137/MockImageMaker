@@ -4,27 +4,48 @@
 //  - 画面の画像（render.kind 'image'）: PNG（長い辺を 1568 ピクセルまでに縮める）にして、返事の image（base64）に入れる
 //  - 出力（'pdf'・'png'・'files'）: AI の出力のフォルダ（データの保存先が既定の場所の時は ドキュメント\モックイメージメーカー\AI の出力、
 //    既定の場所でない時は <データの保存先>\AI の出力。data-ai-output.js。2026-12-21）に書き、場所を返事の files に入れる。
-//    同じ名前のファイルは上書きせず、番号を付けた別のファイルにする（writeUnique）。PDF は開かない
+//    中を「システム名_アプリ名」のフォルダに分け、最新版を番号のない名前で書き、前のファイルを「旧版」へ移す（ai-output-files.js。v2.2.2）。PDF は開かない
 //  - 資料を読む（'material'。第 9 段階の後半）: 資料の窓口（materials-main.js の finishRead）が読み、中身を返事の result に、画像の PNG（base64）を images に入れる。
 //    断り書き notice は result の JSON のいちばん前に置く（資料の文より先に読まれるように）
-//  - MPD に出力する（'bdm'。第 11 段階）: 資料の窓口（materials-main.js の bdmExport）が資料の MPD を元に HTML を作り、出力と同じフォルダに書く（writeUnique）
+//  - MPD に出力する（'bdm'。第 11 段階）: 資料の窓口（materials-main.js の bdmExport）が資料の MPD を元に HTML を作り、出力と同じように書く
 // 確かめ（headless か開発版）のときだけ、環境変数 MIM_AI_EXPORT_DIR で書くフォルダを変えられる。設計は AI設計基盤_設計書.md の 8-7・9-2。
 'use strict';
 
 const path = require('path');
-const { writeUnique } = require('./automation');
-const { safeName } = require('./export');
-const { dataDirOf } = require('./data-location');
-const { aiOutputDirOf } = require('./data-ai-output');
+const { createOutputWriter } = require('./ai-output-files');
+const L = require('./data-location');
+const { aiOutputDirOf, isOutputReachable, unreachableText } = require('./data-ai-output');
+const { runOutput } = require('./ai-output-gate');
+const F = require('./data-folder');
 
 const IMAGE_MAX_SIDE = 1566; // 画面の画像の長い辺（1568 に収める。細かさの端数で 1 ピクセル増えないように少し小さく）
 const IMAGE_SCALE = 2; // 小さい画面（スマホなど）は 2 倍まで細かくする
 
+class UnwritableOutput extends Error {}
+
 // materials は materials-main.js の initMaterials の戻り値（{ files, finishRead }）。ないときの資料を読む頼みは unavailable
 function createRenderFinisher({ app, renderer, headless = false, materials = null }) {
-  const exportDir = () => ((headless || !app.isPackaged) && process.env.MIM_AI_EXPORT_DIR
-    ? path.resolve(process.env.MIM_AI_EXPORT_DIR)
-    : aiOutputDirOf({ userData: app.getPath('userData'), dataDir: dataDirOf(app.getPath('userData')), documentsDir: app.getPath('documents') }));
+  const fixedDir = () => ((headless || !app.isPackaged) && process.env.MIM_AI_EXPORT_DIR ? path.resolve(process.env.MIM_AI_EXPORT_DIR) : null);
+  const placeOf = (userData) => ({ userData, dataDir: L.dataDirOf(userData), documentsDir: app.getPath('documents') });
+  const exportDir = () => fixedDir() || aiOutputDirOf(placeOf(app.getPath('userData')));
+
+  // 出力の受け口を作る。出力先が分からない時と、接続できない時は、ほかの場所に書かずに断る（v2.2.2）。文はそのまま AI に返す（UnwritableOutput）
+  async function openWriter(render) {
+    const dir = fixedDir();
+    if (dir) return createOutputWriter(dir, render);
+    const userData = app.getPath('userData');
+    if (L.readLocation(userData).unreadable) {
+      throw new UnwritableOutput('データの保存先の設定ファイル（data-location.json）を読み込めないため、ファイルを出力していません。モックイメージメーカーを再起動してから、もう一度依頼してください。');
+    }
+    const place = placeOf(userData);
+    const root = aiOutputDirOf(place);
+    if (!(await isOutputReachable(place, root))) {
+      const { reason, action } = await unreachableText(root);
+      throw new UnwritableOutput(`${reason}ため、ファイルを出力していません。${action}`
+        + '保存先は、モックイメージメーカーの［ファイル］の［データの保存先…］で変更できます。');
+    }
+    return createOutputWriter(root, render);
+  }
 
   async function makeFile(kind, f) {
     if (kind === 'pdf') return renderer.renderPdf({ html: f.html, pageSize: f.pageSize });
@@ -61,32 +82,40 @@ function createRenderFinisher({ app, renderer, headless = false, materials = nul
     }
     if (!r || r.ok !== true) return { ok: false, error: (r && r.error) || failed };
     try {
-      const dir = exportDir();
-      const file = await writeUnique(dir, safeName(render.name, 'export.html'), Buffer.from(r.html, 'utf8'));
-      return { ...rest, result: { ...rest.result, files: [file], folder: dir, warnings: r.warnings } };
+      const out = await openWriter(render);
+      await out.write(render.name, Buffer.from(r.html, 'utf8'), 'export.html');
+      return { ...rest, result: { ...rest.result, files: out.files, folder: out.folder, warnings: r.warnings } };
     } catch (err) {
-      return { ok: false, error: { code: 'render_failed', message: `ファイルを書けませんでした（${(err && err.message) || err}）。` } };
+      if (err instanceof UnwritableOutput) return { ok: false, error: { code: 'render_failed', message: err.message } };
+      return { ok: false, error: { code: 'render_failed', message: `ファイルを書けませんでした（${F.fileErrorText(err)}）。` } };
     }
   }
 
-  // ページの返事 { ok, result, render } を { ok, result, image?, images? } にする（render がなければそのまま返す）
+  // ページの返事 { ok, result, render } を { ok, result, image?, images? } にする（render がなければそのまま返す）。
+  // ファイルを書く出力は、出力のフォルダの変更・整理と同時に行わない（ai-output-gate.js）
   async function finish(res) {
     if (!res || res.ok !== true || !res.render) return res;
+    if (['material', 'image'].includes(res.render.kind)) return finishRender(res);
+    return runOutput(() => finishRender(res)).catch((err) => ({ ok: false, error: { code: 'render_failed', message: err.message } }));
+  }
+  async function finishRender(res) {
     const { render, ...rest } = res;
     if (render.kind === 'material') return finishMaterial(rest, render);
     if (render.kind === 'bdm') return finishBdm(rest, render);
-    const files = []; // 書けたファイル（途中で失敗したときも、失敗の文で知らせる。AI がやり直して「(2)」のファイルを増やさないように）
+    let files = []; // 書けたファイル（途中で失敗したときも、失敗の文で知らせる。AI がやり直して「(2)」のファイルを増やさないように）
     try {
       if (render.kind === 'image') {
         const png = await renderer.renderPng({ html: render.html, width: render.width, height: render.height, scale: IMAGE_SCALE, maxSide: IMAGE_MAX_SIDE });
         return { ...rest, image: png.toString('base64'), result: { ...rest.result, image: { width: png.readUInt32BE(16), height: png.readUInt32BE(20) } } };
       }
-      const dir = exportDir();
-      for (const f of render.files || []) files.push(await writeUnique(dir, safeName(f.name, 'export'), await makeFile(render.kind, f)));
-      return { ...rest, result: { ...rest.result, files, folder: dir } };
+      const out = await openWriter(render);
+      files = out.files;
+      for (const f of render.files || []) await out.write(f.name, await makeFile(render.kind, f), 'export', f.part);
+      return { ...rest, result: { ...rest.result, files, folder: out.folder } };
     } catch (err) {
+      if (err instanceof UnwritableOutput) return { ok: false, error: { code: 'render_failed', message: err.message } };
       const written = files.length ? `途中まで書けたファイル（${files.length} 個）は残しています: ${files.join('、')}` : '';
-      return { ok: false, error: { code: 'render_failed', message: `画像・ファイルを作れませんでした（${(err && err.message) || err}）。${written}` } };
+      return { ok: false, error: { code: 'render_failed', message: `画像・ファイルを作れませんでした（${F.fileErrorText(err)}）。${written}` } };
     }
   }
 

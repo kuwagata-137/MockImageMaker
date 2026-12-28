@@ -4,8 +4,9 @@
 //     （ウィンドウを表示しない起動では再起動しない）
 //  2. 起動し直すと、新しい保存先のデータで開き、資料を読める（designs.json の名前のまま）。移す前のフォルダ（既定の場所）が消え、使っている印を置き、終了すると印を消す
 //  3. 保存先に接続できない時は、聞いて（ウィンドウを表示しない起動では MIM_DATA_ANSWERS で答える）、終了を選ぶと、データを読まずに終わる
-//  4. ほかのパソコンの新しい印がある時は聞き、終了を選ぶと終わる。開くを選ぶと開き、［既定の場所に戻す］で既定の場所へ移す。
+//  4. ほかのパソコンの新しい印がある時は聞き、終了を選ぶと終わる。開くを選ぶと開き、後から開いたほかのパソコンを帯で通知する（v2.2.2 の K2）。［既定の場所に戻す］で既定の場所へ移す。
 //     次の起動で、移す前のフォルダ（ネットワークの共有フォルダ）は削除せずに残し、最初の画面の帯で知らせる（質問 q210 の答え。検査の指摘 A2）
+//  5. ウィンドウの 3 つのボタン（AI の出力の保存先・出力ファイルの整理・1 段上への移動。v2.2.2）は check-electron-data-folders.js
 // 実際の共有フォルダには触らない（.devdata/check-dl-share の中のフォルダを、このパソコンの共有 \\localhost\<ドライブ>$\… の道で、
 // 選んだフォルダとして使う。共有の道を使えない時と、環境変数 MIM_CHECK_DL_LOCAL=1 の時は、ローカルの道で確かめる）。
 // 場面 4 は、どちらの道でも、移す前のフォルダ（既定の場所でない）を削除せずに残すことを確かめる（検査の指摘 N2）。
@@ -20,6 +21,7 @@ const path = require('path');
 const { removeTree, placeSampleSystem, SAMPLE_FILES } = require('./material-sample-place');
 const { open, closeApp, killLeftovers, waitFor } = require('./check-electron-materials-app');
 const { isNetworkPath } = require('../data-location');
+const checkDataFolders = require('./check-electron-data-folders');
 
 const ROOT = path.resolve(__dirname, '..');
 const USER_DATA = path.join(ROOT, '.devdata', 'check-userData-dl');
@@ -42,6 +44,8 @@ let SHARE = SHARE_LOCAL;
 let TARGET = path.join(SHARE, 'モックイメージメーカー');
 const ASK_LOG = path.join(ROOT, '.devdata', 'check-dl-ask.log');
 const SYS_ID = 'y-dl-check-1';
+const OTHER_FILE = '別の業務.txt';
+const SYS_NAME = '出張申請（保存先の確認）';
 
 const report = (ok, label, detail = '') => { console.log(`${ok ? 'OK' : 'NG'} データの保存先: ${label}${detail ? ` … ${detail}` : ''}`); return ok; };
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -72,7 +76,7 @@ const movedText = (r) => (r.error ? `エラーメッセージ: ${r.error}` : `�
 
 // 1. 既定の場所 → 選んだフォルダへ移す
 async function moveOut(h) {
-  const { materials } = await placeSampleSystem({ userData: USER_DATA, systemId: SYS_ID, systemName: '出張申請（保存先の確認）', names: [SAMPLE_FILES.pdf] });
+  const { materials } = await placeSampleSystem({ userData: USER_DATA, systemId: SYS_ID, systemName: SYS_NAME, names: [SAMPLE_FILES.pdf] });
   const before = fs.readFileSync(path.join(USER_DATA, 'data', 'designs.json'));
   const app = await open(h, USER_DATA, { MIM_DATA_FOLDER: SHARE });
   const info = await app.page.evaluate(() => window.dataLocationAPI.info());
@@ -105,7 +109,7 @@ async function reopen(h, materials) {
   const mark = fs.existsSync(path.join(TARGET, 'in-use.json')) ? readJson(path.join(TARGET, 'in-use.json')) : null;
   ok = report(!!mark && mark.pid !== process.pid, '保存先に、使っている印を置く', mark ? `${mark.host}・pid ${mark.pid}` : 'なし') && ok;
   const code = await closeApp(h, app, 'page');
-  ok = report(code === 0 && !fs.existsSync(path.join(TARGET, 'in-use.json')), '終了すると、使っている印を消す', `終了コード ${code}`) && ok;
+  ok = report(code === 0 && !fs.readdirSync(TARGET).some((n) => n.startsWith('in-use')), '終了すると、使っている印を消す', `終了コード ${code}`) && ok;
   return ok;
 }
 
@@ -131,9 +135,23 @@ async function inUseAndBack(h) {
   const child = h.launch([], USER_DATA, { MIM_DATA_ANSWERS: JSON.stringify(['quit']), MIM_DATA_ASK_LOG: ASK_LOG });
   const code = await h.withTimeout(child.exited, 60000, 'ほかのパソコンの印がある時に終わらない');
   let ok = report(code === 0 && asked().join() === 'inUse', 'ほかのパソコンの新しい印があれば聞き、終了を選ぶと終わる', `聞いた中身 ${asked().join('・')}`);
-  const app = await open(h, USER_DATA, { MIM_DATA_ANSWERS: JSON.stringify(['open']), MIM_DATA_ASK_LOG: ASK_LOG });
-  const mark = readJson(path.join(TARGET, 'in-use.json'));
-  ok = report(mark.host !== 'PC-OTHER-01', '開くを選ぶと開き、使っている印を自分のものに書き換える', mark.host) && ok;
+  const app = await open(h, USER_DATA, { MIM_DATA_ANSWERS: JSON.stringify(['open']), MIM_DATA_ASK_LOG: ASK_LOG, MIM_IN_USE_REFRESH_MS: '1000' });
+  let marks = [];
+  await waitFor(() => { // 印は 1 秒ごとに書き直すので、書いている途中で読めない時は読み直す
+    try {
+      marks = fs.readdirSync(TARGET).filter((n) => n.startsWith('in-use')).map((n) => readJson(path.join(TARGET, n)).host);
+      return marks.length === 2;
+    } catch (_) { return false; }
+  }, 15000);
+  ok = report(marks.length === 2 && marks.includes('PC-OTHER-01') && marks.some((n) => n !== 'PC-OTHER-01'),
+    '開くを選ぶと開き、ほかのパソコンの印を残して、自分の印を別のファイルに書く', marks.join('・')) && ok;
+  const later = path.join(TARGET, 'in-use-0123456789ab.json');
+  const joinedAt = new Date().toISOString();
+  fs.writeFileSync(later, JSON.stringify({ host: 'PC-OTHER-02', user: 'user-c', pid: 1, startedAt: joinedAt, updatedAt: joinedAt }));
+  const joined = await app.page.waitForFunction(() => { const b = document.querySelector('#banner'); return !b.hidden && b.textContent.includes('PC-OTHER-02') && b.textContent; }, { timeout: 60000 })
+    .then((v) => v.jsonValue(), () => '');
+  fs.unlinkSync(later);
+  ok = report(!!joined && !joined.includes('PC-OTHER-01'), '使用中に、後から開いたほかのパソコンだけを帯で通知する（通知の間隔は確認用に 1 秒）', joined) && ok;
   const back = await moveByDialog(h, app, 'default');
   const loc = fs.existsSync(path.join(USER_DATA, 'data-location.json')) ? readJson(path.join(USER_DATA, 'data-location.json')) : {};
   ok = report(back.code === 0 && !loc.dir && loc.cleanup === TARGET && fs.existsSync(path.join(USER_DATA, 'data', 'designs.json')),
@@ -154,6 +172,7 @@ module.exports = async function checkDataLocation(h) {
   clearAsked();
   SHARE = shareDir();
   TARGET = path.join(SHARE, 'モックイメージメーカー');
+  fs.writeFileSync(path.join(SHARE, OTHER_FILE), 'x'); // 空のフォルダは、そのまま保存先になる（v2.2.2）。中に「モックイメージメーカー」を作る道を確かめるため、別のファイルを置く
   report(true, `選んだフォルダの道: ${isNetworkPath(SHARE) ? 'このパソコンの共有（UNC）' : 'ローカル'}`);
   try {
     const first = await moveOut(h);
@@ -162,6 +181,7 @@ module.exports = async function checkDataLocation(h) {
     ok = (await reopen(h, first.materials)) && ok;
     ok = (await unreachable(h)) && ok;
     ok = (await inUseAndBack(h)) && ok;
+    ok = (await checkDataFolders(h, { userData: USER_DATA, target: TARGET, outside: path.join(path.dirname(SHARE), '出力の置き場'), appName: SYS_NAME, otherFile: path.join(SHARE, OTHER_FILE), report, askLog: ASK_LOG, asked, clearAsked })) && ok;
     return ok;
   } finally {
     await killLeftovers();

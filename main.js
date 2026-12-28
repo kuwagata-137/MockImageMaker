@@ -29,10 +29,11 @@ const { initAiSidebar } = require('./ai-sidebar-main');
 const { createMemory, initAiMemory } = require('./ai-memory-main');
 const { createRuns } = require('./ai-memory-runs');
 const { defaultDataDir, samePath } = require('./data-location');
-const { prepareDataLocation, createAsker } = require('./data-location-startup');
+const { prepareDataLocation, createAsker, joinedNotice } = require('./data-location-startup');
+const { folderGoneText } = require('./storage-folder-gone');
 const { initDataLocation } = require('./data-location-main');
 
-const APP_HTML = 'mock_v2.2.1.html';
+const APP_HTML = 'mock_v2.2.2.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';
@@ -314,16 +315,31 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
   app.whenReady().then(async () => {
     // データの保存先を確かめてから始める（接続できない・ほかのパソコンが使っている時は、ウィンドウで聞く。終了を選んだら終わる）
     const userData = app.getPath('userData');
-    const place = await prepareDataLocation({ userData, ask: createAsker({ dialog, headless: HEADLESS }), appVersion: APP_VERSION });
+    const ask = createAsker({ dialog, headless: HEADLESS });
+    // 使用中に、ほかのパソコンが同じ保存先を開いた時の通知（ウィンドウがまだない時は false を返し、次の確認で通知する。v2.2.2 の K2）
+    const onJoined = (marks, dir) => {
+      if (!mainWin || mainWin.isDestroyed()) return false;
+      mainWin.webContents.send('dataLocation:joined', joinedNotice(marks, dir));
+      return true;
+    };
+    // 使用中に、データの保存先のフォルダが移動か削除された時の通知。戻った時は null を送って帯を閉じる（v2.2.2）
+    const onFolder = (gone, dir) => {
+      if (!mainWin || mainWin.isDestroyed()) return false;
+      mainWin.webContents.send('dataLocation:folder', gone ? folderGoneText(dir, samePath(dir, defaultDataDir(userData))) : null);
+      return true;
+    };
+    const place = await prepareDataLocation({ userData, ask, appVersion: APP_VERSION, onJoined, onFolder });
     if (place.quit) {
       app.quit();
       return;
     }
-    storage = initStorage(app, ipcMain, { dataDir: place.dir, startNotice: place.notice, onRecovered: () => mainWin && mainWin.webContents.send('storage:recovered') });
+    storage = initStorage(app, ipcMain, { dataDir: place.dir, startNotice: place.notice, ask, onRecovered: () => mainWin && mainWin.webContents.send('storage:recovered') });
+    await storage.resolveRescue(); // 保存できなかった変更のコピーがあれば、ウィンドウを作る前に、読み込むかを決める（v2.2.2 の K1）
     // AI メモリ（v2.2.0 段階 6）。画面名と項目名は、保存の終わりを待ってから designs.json で読む
     const memory = createMemory({
       dataDir: place.dir,
       mustExist: !samePath(place.dir, defaultDataDir(userData)),
+      goneNotice: storage.goneNotice,
       beforeNames: () => storage.whenIdle(5000),
       onChange: (kind) => mainWin && !mainWin.isDestroyed() && mainWin.webContents.send('aiMemory:changed', { kind }),
     });

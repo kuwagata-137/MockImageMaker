@@ -115,7 +115,8 @@ const mtimeOf = (file) => fsp.stat(file).then((s) => s.mtimeMs, (err) => {
 
 // 1 件を書く（tmp に書いてから置き換える）。mtimeMs は読んだ時の更新日時（新しい記録は null）。書く直前に更新日時が違えば、書かずに conflict
 async function writeRecord(file, data, mtimeMs) {
-  await fsp.mkdir(path.dirname(file), { recursive: true });
+  // 上のフォルダは作らない（書いている間にデータの保存先が移動か削除された時に、作り直さないため。ai-memory のフォルダは withLock が作る）
+  await fsp.mkdir(path.dirname(file)).catch((err) => { if (err.code !== 'EEXIST') throw err; });
   const tmp = `${file}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
     await retryBusy(() => fsp.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8'));
@@ -164,13 +165,17 @@ async function withLock(dir, task, opts = {}) {
   const t0 = Date.now();
   let seen = null;
   let since = t0;
+  let deniedSince = null; // 印を作る時の EPERM・EACCES が、いつから続いているか
   for (;;) {
     try {
       await fsp.writeFile(file, lockText(token, 0), { encoding: 'utf8', flag: 'wx' });
       break;
     } catch (err) {
-      // 書き込む権限がない時の EPERM・EACCES は、短い時間で待つのをやめる
-      if (err.code !== 'EEXIST' && !(BUSY_CODES.has(err.code) && Date.now() - t0 < o.busyMs)) throw err;
+      // 前の印の削除が終わっていない間も EPERM になる（Windows）。続いた時間が短い間は待ち、長く続く時は、書き込む権限がないものとして待つのをやめる
+      if (err.code === 'EEXIST') deniedSince = null;
+      else if (!BUSY_CODES.has(err.code)) throw err;
+      else if (deniedSince === null) deniedSince = Date.now();
+      else if (Date.now() - deniedSince >= o.busyMs) throw err;
     }
     const now = await fsp.readFile(file, 'utf8').catch(() => null);
     if (now !== seen) {

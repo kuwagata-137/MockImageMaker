@@ -185,7 +185,8 @@ function createRules({ dataDir, run, now = () => new Date() }) {
   // 決まり gone を取り消す時に、gone を残すために無効にした決まりを、有効に戻す。gone 自身も、さらに新しい決まりを残すために無効になっている時は、
   // 有効に戻さずに、その新しい決まりの取消で戻るようにつなぎ替える
   async function restoreFor(gone) {
-    const { rules } = await readAll();
+    const { rules, broken } = await readAll();
+    if (broken.some((b) => !b.opened)) throw new MemoryError('busy', 'ほかの決まりのファイルを開けず、有効に戻す決まりを確認できないため、取り消しませんでした。少し待ってから、もう一度操作してください。');
     const restored = [];
     for (const o of rules.filter((x) => x.disabledFor === gone.id)) {
       const heir = gone.disabledFor;

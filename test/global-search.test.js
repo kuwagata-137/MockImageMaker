@@ -60,7 +60,7 @@ test('上の帯の検索欄と Ctrl+K で開く。結果を「この画面設計
   assert.deepEqual(groups(), [
     ['この画面設計（顧客管理）', ['画面設計 顧客管理｜営業管理システム・請求管理システム', '項目 顧客コード｜新規登録', '項目 顧客名｜新規登録 ほか 1 画面', 'ボタン 顧客を登録する｜新規登録']],
     ['システム・アプリ・業務フロー図（開くと、元に戻す履歴は消えます）', ['業務フロー図 顧客対応の業務｜']],
-    [OTHER, ['項目 顧客名｜受注管理 ＞ 画面に置いていません']],
+    [OTHER, ['項目 顧客名｜営業管理システム › 受注管理 ＞ 画面に置いていません']],
   ]);
   type('kintone');
   assert.deepEqual(groups().map(([, r]) => r), [['システム kintone｜']]);
@@ -171,7 +171,7 @@ test('最初の画面の「名前で検索」で一致がない時は、同じ�
   $('#home-search').dispatchEvent(new app.window.Event('input', { bubbles: true }));
   $('#home-cards [data-action="global-search"]').click();
   assert.equal($('#gs-input').value, 'コード');
-  assert.deepEqual(groups().map(([, r]) => r), [['項目 顧客コード｜顧客管理 ＞ 新規登録']]);
+  assert.deepEqual(groups().map(([, r]) => r), [['項目 顧客コード｜営業管理システム・請求管理システム › 顧客管理 ＞ 新規登録']]);
 });
 
 test('入力欄に入力中でも開き、入力しかけの文字を失わない。閉じると、元の入力欄へ戻る', async (t) => {
@@ -285,7 +285,7 @@ test('空白で区切った語を全部含む行を表示する。空白を除�
   type('顧客　コード');
   assert.equal(names()[0], '項目 顧客コード｜新規登録', 'つなげた語と一致する行を先に並べる');
   type('受注管理 顧客名');
-  assert.deepEqual(names(), ['項目 顧客名｜受注管理 ＞ 画面に置いていません'], '画面設計と画面の名前も、語の照合に使う');
+  assert.deepEqual(names(), ['項目 顧客名｜営業管理システム › 受注管理 ＞ 画面に置いていません'], '画面設計と画面の名前も、語の照合に使う');
   type('受注管理 新規登録');
   assert.deepEqual(names(), [], '名前に 1 語も含まない行は表示しない');
 });

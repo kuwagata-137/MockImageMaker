@@ -2,12 +2,16 @@
 // （2026-12-21・v2.1.0 の計画外の追加。ユーザーの要望「現状ドライブCが圧迫されてしまっていて困っています。」）
 //  - 指し先は <userData>/data-location.json の { dir, cleanup }。dir がなければ、今までどおり <userData>/data を使う（既定の場所）
 //  - cleanup は、データを移した後に削除する元のフォルダ（再起動の後に data-move.js の finishCleanup が削除する）
+//  - aiDir は、AI の出力の保存先を、データの保存先と別に選んだ時の場所（v2.2.2。data-ai-location.js）。ない時は data-ai-output.js の既定の場所。
+//    パソコンごとの設定。v2.2.1 以前のモックイメージメーカーがこのファイルを書き直すと消える
+//  - lateAi は、1 段上のフォルダへ切り替えた後に、後から追加された AI の出力を調べる、前のデータのフォルダ（v2.2.2。data-moved-outputs.js が、調べ終わったら消す）
 //  - automation.json・window-state.json・AI サイドバーの作業フォルダは <userData> に残す（AI の入口が場所を決め打ちで読むため）
 // Node の標準の部品だけを使う（AI の入口 mcp-server.js が、追加ルールの場所を決めるのにも使う）。
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
+const { readSettings, writeSettings, removeSettings } = require('./settings-file');
 
 const LOCATION_FILE = 'data-location.json';
 const DATA_FOLDER_NAME = 'モックイメージメーカー'; // 選んだフォルダの中に作るフォルダの名前
@@ -24,17 +28,19 @@ const given = (v) => v !== undefined && v !== null;
 function readLocation(userData) {
   let data;
   try {
-    data = JSON.parse(fs.readFileSync(locationFile(userData), 'utf8'));
+    data = JSON.parse(readSettings(locationFile(userData)));
   } catch (err) {
     return err && err.code === 'ENOENT' ? { dir: null, cleanup: null } : { dir: null, cleanup: null, unreadable: true };
   }
   const dir = cleanPath(data && data.dir);
   const cleanup = cleanPath(data && data.cleanup);
   const cleanupAi = cleanPath(data && data.cleanupAi); // 移した後に削除する、ドキュメントの AI の出力のフォルダ（data-ai-output.js）
-  if (!data || typeof data !== 'object' || [['dir', dir], ['cleanup', cleanup], ['cleanupAi', cleanupAi]].some(([k, v]) => given(data[k]) && !v)) {
+  const aiDir = cleanPath(data && data.aiDir);
+  const lateAi = cleanPath(data && data.lateAi);
+  if (!data || typeof data !== 'object' || [['dir', dir], ['cleanup', cleanup], ['cleanupAi', cleanupAi], ['aiDir', aiDir]].some(([k, v]) => given(data[k]) && !v)) {
     return { dir: null, cleanup: null, unreadable: true };
   }
-  return cleanupAi ? { dir, cleanup, cleanupAi } : { dir, cleanup };
+  return { dir, cleanup, ...(cleanupAi ? { cleanupAi } : {}), ...(aiDir ? { aiDir } : {}), ...(lateAi ? { lateAi } : {}) };
 }
 
 // 読めない指し先を別の名前（data-location-unreadable-<日時>.json）で残し、既定の場所に戻す。戻り値は残したファイルの場所
@@ -45,20 +51,24 @@ function setAsideLocation(userData) {
   return kept;
 }
 
-// 指し先を書く（tmp に書いてから置き換える）。dir が既定の場所と同じ時は null にし、dir も cleanup も cleanupAi もない時はファイルを削除する
-function writeLocation(userData, { dir = null, cleanup = null, cleanupAi = null } = {}) {
+// 指し先を書く（settings-file.js。書けない時は、前の指し先を残して例外）。dir が既定の場所と同じ時は null にし、dir も cleanup も cleanupAi もない時はファイルを削除する
+// aiDir を渡さない時は、今の設定の aiDir を残す（データの保存先だけを書き直す呼び出しで、AI の出力の保存先が消えないように）。null を渡すと消す。lateAi も同じ
+function writeLocation(userData, { dir = null, cleanup = null, cleanupAi = null, aiDir, lateAi } = {}) {
   const file = locationFile(userData);
   const own = cleanPath(dir);
   const next = { dir: own && !samePath(own, defaultDataDir(userData)) ? own : null, cleanup: cleanPath(cleanup) };
   if (cleanPath(cleanupAi)) next.cleanupAi = cleanPath(cleanupAi);
-  if (!next.dir && !next.cleanup && !next.cleanupAi) {
-    if (fs.existsSync(file)) fs.unlinkSync(file);
+  // 今の設定を読めない時は書かない（渡されなかった aiDir などを「設定なし」とみなして消さないため）
+  if (readLocation(userData).unreadable) throw new Error('データの保存先の設定ファイルを読めないため、書き直せません');
+  const ai = aiDir === undefined ? readLocation(userData).aiDir : cleanPath(aiDir);
+  if (ai) next.aiDir = ai;
+  const late = lateAi === undefined ? readLocation(userData).lateAi : cleanPath(lateAi);
+  if (late) next.lateAi = late;
+  if (!next.dir && !next.cleanup && !next.cleanupAi && !next.aiDir && !next.lateAi) {
+    removeSettings(file);
     return next;
   }
-  fs.mkdirSync(userData, { recursive: true });
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, ...next }, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  writeSettings(file, { version: 1, ...next });
   return next;
 }
 
@@ -78,5 +88,5 @@ function isInsidePath(parent, child) {
 const isNetworkPath = (p) => /^[\\/]{2}[^\\/?.]/.test(String(p || ''));
 
 module.exports = {
-  LOCATION_FILE, DATA_FOLDER_NAME, defaultDataDir, locationFile, readLocation, writeLocation, setAsideLocation, dataDirOf, samePath, isInsidePath, isNetworkPath,
+  LOCATION_FILE, DATA_FOLDER_NAME, defaultDataDir, locationFile, readLocation, writeLocation, setAsideLocation, dataDirOf, pathKey, samePath, isInsidePath, isNetworkPath,
 };
