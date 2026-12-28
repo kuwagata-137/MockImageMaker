@@ -169,7 +169,8 @@ async function placeEntries(to, staging) {
     err.placed = placed;
     throw err;
   }
-  await retryBusy(() => fsp.rmdir(staging));
+  // 全部を置いた後は、空のコピーのフォルダを削除できなくても失敗にしない（置いた物を戻さないため。v2.2.3 のセキュリティ点検の指摘）
+  await retryBusy(() => fsp.rmdir(staging)).catch((e) => console.warn('空になったコピーのフォルダを削除できませんでした:', staging, e));
   return placed;
 }
 // 移した物を、コピーのフォルダへ戻す（designs.json から戻す）

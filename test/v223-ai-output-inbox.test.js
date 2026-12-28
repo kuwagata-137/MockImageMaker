@@ -178,3 +178,45 @@ test('［出力ファイルを整理する…］: 一覧にアプリごとのフ
   const r = await ipc('dataLocation:organize');
   assert.deepEqual([r.ok, r.merged, r.latest, r.left.length], [true, 2, 1, 1]);
 });
+
+// v2.2.3 のセキュリティ点検の指摘: 移す先がリンク（ジャンクション）の時に、リンクをたどって保存先の外へ書かない
+test('整理: 移す先の同じ名前のフォルダと、その中の「旧版」がリンクの時は、リンクの先へ書かない', async (t) => {
+  const s = setup(t);
+  const outside = path.join(s.root, '保存先の外');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.symlinkSync(outside, path.join(s.dataDir, PLACE), 'junction');
+  write(path.join(s.inbox, PLACE, '商談.pdf'), 'p');
+  const r = await applyInbox({ root: s.dataDir, inbox: s.inbox, catalog: CATALOG });
+  assert.deepEqual(r.failed.map((x) => x.reason), ['移す先の同じ名前のフォルダが、ほかの場所を指すリンクのため、移していません']);
+  assert.deepEqual(fs.readdirSync(outside), [], 'リンクの先に書かない');
+  assert.equal(read(path.join(s.inbox, PLACE, '商談.pdf')), 'p', '元のファイルは残す');
+  fs.unlinkSync(path.join(s.dataDir, PLACE));
+  // 入れ子の「旧版」がリンクの時は、番号を付けた別のフォルダへ入れる
+  fs.mkdirSync(path.join(s.dataDir, PLACE));
+  fs.symlinkSync(outside, path.join(s.dataDir, PLACE, '旧版'), 'junction');
+  write(path.join(s.inbox, PLACE, '旧版', '商談_20261201-100000.pdf'), 'old');
+  const r2 = await applyInbox({ root: s.dataDir, inbox: s.inbox, catalog: CATALOG });
+  assert.equal(r2.failed.length, 0);
+  assert.deepEqual(fs.readdirSync(outside), [], 'リンクの先に書かない');
+  assert.equal(read(path.join(s.dataDir, PLACE, '旧版 (2)', '商談_20261201-100000.pdf')), 'old');
+  fs.unlinkSync(path.join(s.dataDir, PLACE, '旧版'));
+});
+
+// v2.2.3 のセキュリティ点検の指摘: 全部を置いた後に、空のコピーのフォルダを削除できなくても、置いた物を残して成功にする
+test('データを移す: ほかのファイルがある保存先へ置き終えた後に、空のコピーのフォルダを削除できなくても、移した物を残して成功にする', async (t) => {
+  const s = setup(t);
+  const to = path.join(s.root, 'server', 'share', 'ほかのファイルがある保存先');
+  write(path.join(to, 'メモ.txt'), 'x');
+  const orig = fs.promises.rmdir;
+  fs.promises.rmdir = async (p, ...a) => { if (String(p).endsWith('（コピー中）')) throw Object.assign(new Error('EBUSY: のまね'), { code: 'EBUSY' }); return orig(p, ...a); };
+  t.after(() => { fs.promises.rmdir = orig; });
+  const F2 = require('../data-folder');
+  const saved = { ...F2.timing };
+  F2.timing.BUSY_LIMIT_MS = 50;
+  t.after(() => Object.assign(F2.timing, saved));
+  const r = await moveData({ from: s.dataDir, to });
+  fs.promises.rmdir = orig;
+  assert.deepEqual(r.entries, ['designs.json']);
+  assert.equal(read(path.join(to, 'designs.json')), STATE);
+  assert.equal(read(path.join(to, 'メモ.txt')), 'x');
+});

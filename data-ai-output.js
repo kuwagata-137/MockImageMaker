@@ -121,7 +121,8 @@ async function makeWritable(dir) {
   return { files: 0, bytes: 0 };
 }
 
-// フォルダ dst の中の、name のフォルダ（なければ作る）。同じ名前のファイルがある時は、番号を付けたフォルダを作る
+// フォルダ dst の中の、name のフォルダ（なければ作る）。同じ名前のファイルがある時は、番号を付けたフォルダを作る。
+// 同じ名前のリンク（シンボリックリンク・ジャンクション）は、保存先の外を指すおそれがあるので使わず、番号を付けたフォルダを作る（v2.2.3 のセキュリティ点検の指摘）
 async function folderIn(dst, name) {
   for (let n = 1; ; n += 1) {
     const dir = path.join(dst, numberedName(name, n));
@@ -130,7 +131,8 @@ async function folderIn(dst, name) {
       return dir;
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
-      if ((await fsp.stat(dir)).isDirectory()) return dir;
+      const st = await fsp.lstat(dir);
+      if (st.isDirectory() && !st.isSymbolicLink()) return dir;
     }
   }
 }

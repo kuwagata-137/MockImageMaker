@@ -17,6 +17,8 @@ const { planOrganize, organize, looseFiles } = require('./ai-output-organize');
 const { FOLDERS_FILE, readFolderList, addFolders, outputFoldersOf } = require('./ai-output-folders');
 const { isSystemFile } = require('./data-app-files');
 
+class LinkedFolder extends Error {}
+const LINKED_REASON = '移す先の同じ名前のフォルダが、ほかの場所を指すリンクのため、移していません';
 const isSkipped = (name) => name === N.OLD_FOLDER || name.endsWith('（コピー中）');
 // 受け入れのフォルダ inbox の中の、アプリごとのフォルダの名前（リンクのフォルダと「旧版」とコピーの途中のフォルダは除く）
 async function inboxFolders(inbox) {
@@ -50,6 +52,8 @@ async function planInbox({ root, inbox, catalog, onProgress = () => {} }) {
 // アプリごとのフォルダを 1 つ移す。戻り値は移した出力ファイルの数（記録ファイルを数えない）。移した先のフォルダを、出力フォルダの一覧に書く
 async function mergeOne(root, inbox, name) {
   const src = path.join(inbox, name);
+  const same = await fsp.lstat(path.join(root, name)).catch(() => null);
+  if (same && same.isSymbolicLink()) throw new LinkedFolder(); // 移す先がリンク（ジャンクションを含む）の時は、保存先の外へ書かないように、統合しない（v2.2.3 のセキュリティ点検の指摘）
   const count = await outputCount(src);
   const dst = await D.folderIn(root, name);
   await addFolders(root, [path.basename(dst)]);
@@ -85,7 +89,7 @@ async function applyInbox({ root, inbox, catalog, onProgress = () => {} }) {
       result.merged += await mergeOne(root, inbox, name);
     } catch (err) {
       console.warn(`「AI の出力」の中のフォルダを移せませんでした（${name}）:`, err);
-      result.failed.push({ name: path.win32.join(D.AI_OUTPUT_FOLDER, name), reason: F.isBusy(err) ? 'ほかのアプリで開かれているファイルがあるか、移す権限がないため、一部を移せませんでした' : `移せませんでした（${F.fileErrorText(err)}）` });
+      result.failed.push({ name: path.win32.join(D.AI_OUTPUT_FOLDER, name), reason: err instanceof LinkedFolder ? LINKED_REASON : F.isBusy(err) ? 'ほかのアプリで開かれているファイルがあるか、移す権限がないため、一部を移せませんでした' : `移せませんでした（${F.fileErrorText(err)}）` });
     }
     onProgress({ step: 'merge', done: result.merged, total: result.merged });
   }

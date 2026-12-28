@@ -55,7 +55,8 @@ module.exports = async function checkDataFolders(h, { userData, source, share, o
   const folder = appFolderOf(legacy);
   const at = (...p) => path.join(legacy, folder || '?', ...p);
   let ok = report(!!notice && !!folder && fs.readFileSync(at(`${doc}.pdf`), 'utf8') === 'new' && fs.readdirSync(at('旧版')).length === 1
-    && fs.readdirSync(inbox).join() === 'メモ.txt', '起動すると、「AI の出力」の判別できるファイルを直下のアプリごとのフォルダへ整理し、帯で知らせる（判別できないファイルは残す）', notice);
+    && fs.readdirSync(inbox).join() === 'メモ.txt', '起動すると、「AI の出力」の判別できるファイルを直下のアプリごとのフォルダへ整理し、帯で知らせる（判別できないファイルは残す）',
+  notice || JSON.stringify({ banner: await app.page.evaluate(() => { const b = document.querySelector('#banner'); return b ? `${b.hidden ? '（隠れている）' : ''}${b.textContent}` : 'なし'; }), folder, inbox: fs.readdirSync(inbox) }));
   const info = await app.page.evaluate(() => window.dataLocationAPI.info());
   ok = report(info.ai.dir === legacy && info.ai.loose === 1, '整理の後は、AI の出力の置き場所がデータの保存先で、整理する物が 1 件（判別できないファイル）', `${info.ai.dir}・${info.ai.loose} 件`) && ok;
   await closeApp(h, app, 'page');

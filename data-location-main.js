@@ -215,12 +215,16 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
   ipcMain.handle('dataLocation:info', () => guarded(async () => ({ ok: true, ...(await info()) })));
   ipcMain.handle('dataLocation:choose', (e, req) => guarded(() => choose(e, req)));
   ipcMain.handle('dataLocation:apply', (e) => guarded(() => apply(e)));
-  let late = null; // ページを読み込み直した時に、重ねて実行しない
+  // 起動の後に 1 回だけ実行する。ページを読み込み直した時は、重ねて実行せず、前の結果の文を返す（読み込み直しで帯の知らせを失わないため。v2.2.3）
+  let late = null;
+  async function afterStart(catalog) {
+    const copied = await copyLateOutputs(placeOf(current));
+    const organized = await autoOrganize(catalog).catch((err) => { console.warn('出力ファイルを自動で整理できませんでした:', err); return null; });
+    return [copied, organized].filter(Boolean).join(' ') || null;
+  }
   ipcMain.handle('dataLocation:lateOutputs', (_e, req) => guarded(async () => {
-    if (late) return { ok: true, notice: null };
-    late = copyLateOutputs(placeOf(current));
-    const notices = [await late, await autoOrganize(req && req.catalog).catch((err) => { console.warn('出力ファイルを自動で整理できませんでした:', err); return null; })];
-    return { ok: true, notice: notices.filter(Boolean).join(' ') || null };
+    late = late || afterStart(req && req.catalog);
+    return { ok: true, notice: await late };
   }));
   ipcMain.handle('dataLocation:moveUp', (e) => guarded(() => applyMoveUp(e)));
 
