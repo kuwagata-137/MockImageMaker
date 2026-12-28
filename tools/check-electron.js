@@ -93,7 +93,8 @@ process.on('exit', () => launched.forEach((child) => {
   else child.kill('SIGKILL');
 }));
 function launch(extraArgs = [], userData = USER_DATA, extraEnv = {}) {
-  const env = { ...process.env, MIM_HEADLESS: '1', MIM_USER_DATA: userData, ...extraEnv };
+  // ドキュメントは作業フォルダの中を指す（人のドキュメントの AI の出力に触らないため。v2.2.3）
+  const env = { ...process.env, MIM_HEADLESS: '1', MIM_USER_DATA: userData, MIM_DOCUMENTS: path.join(ROOT, '.devdata', 'check-documents'), ...extraEnv };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(electronPath, ['.', ...extraArgs], { cwd: ROOT, env, stdio: 'ignore', windowsHide: true });
   launched.add(child);

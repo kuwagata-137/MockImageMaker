@@ -12,6 +12,7 @@ const F = require('./data-folder');
 const D = require('./data-ai-output');
 const { DataLocationError, STAGING_SUFFIX } = require('./data-move');
 const { fileErrorText } = require('./data-folder');
+const { outputsAlsoIn } = require('./ai-output-inbox');
 
 const SETTING_UNREADABLE = 'データの保存先の設定ファイルを読み込めないため、AI の出力の保存先を変更できません。モックイメージメーカーを再起動してください。';
 
@@ -33,7 +34,7 @@ function readSetting(userData) {
 // place は { userData, dataDir, documentsDir }。戻り値 { target, isDefault, from, fromUnreachable, files, bytes, removesOld }
 async function checkAiTarget(place, { chosen = null, useDefault = false }) {
   readSetting(place.userData);
-  const preset = D.defaultAiDirOf(place);
+  const preset = D.inboxDirOf(place); // 既定に戻す時は、受け入れのフォルダへ移し、出力ファイルの整理で直下のアプリごとのフォルダへ移す（v2.2.3）
   let target = preset;
   if (!useDefault) {
     if (!chosen || !path.isAbsolute(chosen)) throw new DataLocationError('bad_folder', 'フォルダを選んでください。');
@@ -47,7 +48,8 @@ async function checkAiTarget(place, { chosen = null, useDefault = false }) {
   await assertUsable(target, { from, dataDir: place.dataDir, isDefault });
   const fromUnreachable = !(await D.isOutputReachable(place, from));
   const now = fromUnreachable ? { files: 0, bytes: 0 } : await F.folderStats(from);
-  return { target, isDefault, from, fromUnreachable, ...now, removesOld: now.files > 0 && L.samePath(from, D.documentsAiDir(place.documentsDir)) };
+  const outputRoot = D.hasInbox(place) && L.samePath(target, D.inboxDirOf(place)) ? D.defaultAiDirOf(place) : null; // 整理した後の出力の置き場所
+  return { target, isDefault, from, fromUnreachable, outputRoot, ...now, removesOld: now.files > 0 && L.samePath(from, D.documentsAiDir(place.documentsDir)) };
 }
 
 // 照らし合わせたファイルだけを from から削除し、空になったフォルダも削除する。戻り値は、全部削除できたか
@@ -70,7 +72,9 @@ async function changeAiDir({ userData }, plan, onProgress = () => {}) {
   const made = !(await F.isReachable(target));
   try {
     const files = plan.fromUnreachable ? [] : await F.listFiles(from, undefined, (p) => onProgress({ step: 'list', ...p }));
-    const moved = files.length ? await D.moveAiOutput({ from, to: target, onProgress, keepSource: true, verify: plan.removesOld, mine: files }) : await D.makeWritable(target);
+    const alsoIn = plan.outputRoot ? await outputsAlsoIn(plan.outputRoot) : null; // 前に整理して直下へ移した出力も比べる（v2.2.3）
+    const moved = files.length ? await D.moveAiOutput({ from, to: target, onProgress, keepSource: true, verify: plan.removesOld, mine: files, alsoIn }) : await D.makeWritable(target);
+    if (!files.length && made) await fsp.rmdir(target).catch(() => {}); // 書けると確かめるために作った空のフォルダは残さない（v2.2.3。「AI の出力」を作らない）
     L.writeLocation(userData, { ...readSetting(userData), aiDir: isDefault ? null : target });
     const removed = plan.removesOld && files.length ? await removeCopied(from, files, onProgress) : false;
     return { files: moved.files, bytes: moved.bytes, skipped: moved.skipped || 0, removed };

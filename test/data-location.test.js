@@ -81,14 +81,15 @@ test('選んだ保存先に接続できない時は、空のデータで始め�
   assert.match(r.error, /データの保存先に接続できません/);
 });
 
-test('保存先の決め方: ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る。データのあるフォルダはそのまま。同じ・中・含む・ほかのファイルがあるフォルダは選べない', async (t) => {
+test('保存先の決め方: 選んだフォルダをそのまま保存先にする（ほかのファイルがあっても、中にフォルダを作らない）。データのあるフォルダは切り替える。同じ・中・設定のフォルダを含む・同じ名前の物があるフォルダは選べない', async (t) => {
   const userData = tmpDir(t);
   const current = path.join(userData, 'data');
   seedData(current);
   const chosen = path.join(userData, '共有', '共有データ');
   fs.mkdirSync(chosen, { recursive: true });
-  write(path.join(chosen, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
-  assert.deepEqual(await checkTarget({ current, chosen, userData }), { target: path.join(chosen, 'モックイメージメーカー'), hasData: false });
+  write(path.join(chosen, 'メモ.txt'), 'x'); // ほかのファイルがあっても、選んだフォルダの直下に保存する（v2.2.3）
+  assert.deepEqual(await checkTarget({ current, chosen, userData }), { target: chosen, hasData: false, hasOthers: true });
+  assert.equal(fs.existsSync(path.join(chosen, 'モックイメージメーカー')), false, '中にフォルダを作らない');
   const other = path.join(userData, 'ほかの保存先');
   write(path.join(other, 'designs.json'), STATE);
   assert.deepEqual(await checkTarget({ current, chosen: other, userData }), { target: other, hasData: true });
@@ -96,9 +97,11 @@ test('保存先の決め方: ほかのファイルがあるフォルダは、中
   assert.equal(await code({ useDefault: true }), 'same');
   assert.equal(await code({ chosen: current }), 'same');
   assert.equal(await code({ chosen: path.join(current, 'files') }), 'nested');
+  assert.equal(await code({ chosen: userData }), 'nested', '設定のフォルダ（既定の場所を含むフォルダ）は選べない');
   assert.equal(await code({ chosen: path.join(userData, 'ない') }), 'unreachable');
-  write(path.join(chosen, 'モックイメージメーカー', 'メモ.txt'), 'x');
-  assert.equal(await code({ chosen }), 'not_empty');
+  write(path.join(chosen, 'files', 'メモ.txt'), 'x'); // アプリのフォルダと同じ名前の物がある時は、上書きせずに断る
+  assert.equal(await code({ chosen }), 'same_names');
+  assert.equal(fs.readFileSync(path.join(chosen, 'files', 'メモ.txt'), 'utf8'), 'x');
 });
 
 test('移す流れ: フォルダごとコピーして照らし合わせる。使っている印はコピーしない。資料は designs.json の名前のまま新しいフォルダで読める', async (t) => {
@@ -108,7 +111,7 @@ test('移す流れ: フォルダごとコピーして照らし合わせる。使
   const to = path.join(userData, '共有', '共有データ', 'モックイメージメーカー');
   const seen = [];
   const r = await moveData({ from, to, onProgress: (p) => seen.push(p) });
-  assert.deepEqual(r, { files: 4, bytes: (await F.folderStats(from, (rel) => rel === 'in-use.json')).bytes });
+  assert.deepEqual(r, { files: 4, bytes: (await F.folderStats(from, (rel) => rel === 'in-use.json')).bytes, entries: null }); // 保存先がない時は、隣のコピーのフォルダと入れ替える（entries は null）
   assert.deepEqual(seen.at(-1).done, 4);
   assert.equal(seen.at(-1).total, 4);
   assert.equal(fs.existsSync(path.join(to, 'in-use.json')), false);

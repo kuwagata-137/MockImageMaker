@@ -104,11 +104,6 @@ async function shootFolderScenes(browser) {
   await shot(page, '9_1段上のフォルダへ移せない理由');
   await page.close();
   page = await openWindow(browser, INFO_DEEP);
-  await page.click('#dialog-root [data-dl-ai="choose"]');
-  await waitTitle(page, 'AI の出力の保存先を変更する');
-  await shot(page, '10_AIの出力の保存先を変更する');
-  await page.close();
-  page = await openWindow(browser, INFO_DEEP);
   await page.click('#dialog-root [data-dl-organize]');
   await waitTitle(page, '出力ファイルを整理する');
   await shot(page, '11_出力ファイルを整理する');

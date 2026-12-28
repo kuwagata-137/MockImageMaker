@@ -31,24 +31,28 @@ contextBridge.exposeInMainWorld('storageAPI', {
 // データの保存先（2026-12-21。data-location-main.js）。どれも Promise。戻り値は { ok: true, … } か { ok: false, error: { code, message } }
 contextBridge.exposeInMainWorld('dataLocationAPI', {
   // 今の保存先と大きさ { dir, isDefault, defaultDir, network, designsBytes, materials: { files, bytes }, total: { files, bytes },
-  // ai: { dir, files, bytes, custom, unreachable, missing, loose }, aiLeft, up: { show, ok, reason, target } }
+  // ai: { dir, files, bytes, custom, unreachable, missing, loose, inbox }, aiLeft, up: { show, ok, reason, target } }（loose は整理する物の数、inbox は整理する「AI の出力」。v2.2.3）
   info: () => ipcRenderer.invoke('dataLocation:info'),
-  // フォルダを選ぶ窓を開いて保存先を決める（useDefault なら既定の場所）。戻り値 { ok, target, hasData, network, makesFolder }（取りやめは { ok: false, canceled: true }）
+  // フォルダを選ぶ窓を開いて保存先を決める（useDefault なら既定の場所）。戻り値 { ok, target, hasData, network, hasOthers }（取りやめは { ok: false, canceled: true }）
   choose: (useDefault) => ipcRenderer.invoke('dataLocation:choose', { useDefault: !!useDefault }),
   // 決めた保存先へ、データを移す（hasData でない時）か切り替える。成功するとアプリが再起動する。戻り値 { ok, moved }
   apply: () => ipcRenderer.invoke('dataLocation:apply'),
   // データを 1 段上のフォルダへ移す（info の up.ok の時）。成功するとアプリが再起動する（v2.2.2）
   moveUp: () => ipcRenderer.invoke('dataLocation:moveUp'),
-  // 1 段上のフォルダへ切り替えた後に、前のフォルダに後から追加された AI の出力をコピーする（画面を表示した後に 1 回だけ）。戻り値 { ok, notice: 通知文か null }
-  copyLateOutputs: () => ipcRenderer.invoke('dataLocation:lateOutputs'),
+  // 1 段上のフォルダへ切り替えた後に、前のフォルダに後から追加された AI の出力をコピーし、続けて保存先の中の「AI の出力」を自動で整理する
+  // （画面を表示した後に 1 回だけ。catalog は organizePlan と同じ）。戻り値 { ok, notice: 通知文か null }
+  copyLateOutputs: (catalog) => ipcRenderer.invoke('dataLocation:lateOutputs', { catalog }),
+  // 保存先の中の「AI の出力」を自動で整理する（AI の出力を移した後。v2.2.3）。戻り値 { ok, notice: 通知文か null }
+  organizeAuto: (catalog) => ipcRenderer.invoke('dataLocation:organizeAuto', { catalog }),
   // AI の出力の保存先を選ぶ（useDefault なら既定の場所）。戻り値 { ok, target, isDefault, from, fromUnreachable, files, bytes, removesOld, network }
   chooseAi: (useDefault) => ipcRenderer.invoke('dataLocation:chooseAi', { useDefault: !!useDefault }),
   // 選んだ保存先へ、今ある AI の出力をコピーして変更する。戻り値 { ok, files, bytes, removed, target, from }
   // 戻り値 { ok, files, bytes, skipped, removed, target, from }。skipped は、新しい場所に同じ中身があり、コピーしなかった数
   applyAi: () => ipcRenderer.invoke('dataLocation:applyAi'),
-  // 今までの出力ファイルを分ける一覧を作る。戻り値 { ok, root, folders: [{ folder, files: [{ from, to, latest }] }], left: [{ name, reason }] }
+  // 今までの出力ファイルを分ける一覧を作る。戻り値 { ok, root, inbox, merges: [{ folder, files }], folders: [{ folder, files: [{ from, to, latest }] }], left: [{ name, reason }] }
+  // （inbox と merges は、保存先の中の「AI の出力」を整理する時。v2.2.3）
   organizePlan: (catalog) => ipcRenderer.invoke('dataLocation:organizePlan', { catalog }),
-  // 作った一覧のとおりに移す。戻り値 { ok, latest, old, failed: [{ name, reason }] }
+  // 作った一覧のとおりに移す。戻り値 { ok, latest, old, merged, failed: [{ name, reason }], left }
   organize: () => ipcRenderer.invoke('dataLocation:organize'),
   // ドキュメントに残っている AI の出力を、今の AI の出力のフォルダへ移す（ドキュメントに出力していない時）
   moveAi: () => ipcRenderer.invoke('dataLocation:moveAi'),

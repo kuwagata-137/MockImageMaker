@@ -46,11 +46,15 @@ function setup(t, { files = true } = {}) {
   return { root, parent, current, userData, args: { current, userData, me, aiDir: null } };
 }
 
-test('アプリのファイルの判定: 保存データ・資料・AI メモリ・追加ルール・印・AI の出力だけ', () => {
+test('アプリのファイルの判定: 保存データ・資料・AI メモリ・追加ルール・印・AI の出力・出力フォルダの一覧と、渡した出力フォルダだけ', () => {
   const yes = ['designs.json', 'designs.json.bak', 'designs.json.tmp', 'designs.json.unreadable-20261228', 'designs-not-loaded-20261228.json', 'files', path.join('files', 'y-1', 'なんでも.txt'),
-    'ai-memory', 'writing-rules.json', 'in-use.json', 'in-use-0123456789ab.json', 'data-moved.json', 'AI の出力'];
-  const no = ['メモ.txt', 'モックイメージメーカー', 'files2', 'my-designs.json', 'designsの控え.json', 'designs-最終.json', 'in-use-メモ.json', '別のアプリ'];
-  assert.deepEqual([yes.filter((n) => !isAppRel(n)), no.filter(isAppRel)], [[], []]);
+    'ai-memory', 'writing-rules.json', 'in-use.json', 'in-use-0123456789ab.json', 'data-moved.json', 'AI の出力', 'output-folders.json'];
+  const no = ['メモ.txt', 'モックイメージメーカー', 'files2', 'my-designs.json', 'designsの控え.json', 'designs-最終.json', 'in-use-メモ.json', '別のアプリ', '顧客管理_一覧'];
+  assert.deepEqual([yes.filter((n) => !isAppRel(n)), no.filter((n) => isAppRel(n))], [[], []]);
+  // 出力フォルダ（直下の「システム名_アプリ名」。v2.2.3）は、名前を渡した時だけアプリの物とみなす（大文字と小文字は区別しない）
+  const outputs = new Set(['顧客管理_一覧', 'kintone_sample']);
+  assert.deepEqual(['顧客管理_一覧', path.join('顧客管理_一覧', '画面.png'), 'KINTONE_Sample'].filter((n) => !isAppRel(n, outputs)), []);
+  assert.equal(isAppRel('別のアプリ', outputs), false);
 });
 
 test('1 段上へ移す: 照らし合わせて移し、前のフォルダを残して「移動済み」の印を置く。利用者が置いたファイルはコピーしない', async (t) => {
@@ -250,8 +254,10 @@ test('「移動済み」の印があるフォルダを、データの保存先�
   await assert.rejects(checkTarget({ current: path.join(s.root, 'ほか'), chosen: s.current, userData: s.userData }), (err) => err.code === 'moved' && err.message.includes(s.parent));
   write(path.join(s.current, Moved.MOVED_FILE), '{');
   assert.equal(await Moved.readMoved(s.current), null);
-  write(path.join(s.current, Moved.MOVED_FILE), JSON.stringify({ version: 1, to: '../../..' }));
-  assert.equal(await Moved.readMoved(s.current), null, '1 段上でない場所は受け付けない');
+  write(path.join(s.current, Moved.MOVED_FILE), JSON.stringify({ version: 1, to: '../ほか' }));
+  assert.equal(await Moved.readMoved(s.current), null, '上のフォルダでない場所は受け付けない');
+  write(path.join(s.current, Moved.MOVED_FILE), JSON.stringify({ version: 1, to: '../..' }));
+  assert.equal((await Moved.readMoved(s.current)).target, path.resolve(s.current, '..', '..'), 'v2.2.3 から、2 段以上上のフォルダも受け付ける（今の保存先を含むフォルダへ移した時）');
 });
 
 test('main の受け口: info に移せるかどうかを返し、moveUp で移して再起動する。失敗した時は保存を再開する', async (t) => {
@@ -334,16 +340,23 @@ test('途中で止まった後、1 段上のデータが、その移動で移し
   assert.deepEqual([read(path.join(s.parent, 'designs.json')), read(path.join(s.current, 'designs.json'))], [other, STATE]);
 });
 
-test('1 段上に別のデータがある時の案内のとおり、［保存先を変更する…］で 1 段上のフォルダに切り替えられる。ほかの上のフォルダは断る', async (t) => {
+test('1 段上に別のデータがある時の案内のとおり、［保存先を変更する…］で 1 段上のフォルダに切り替えられる。さらに上のフォルダと、名前の違うフォルダの上のフォルダも選べる（v2.2.3）', async (t) => {
   const s = setup(t);
   write(path.join(s.parent, 'designs.json'), STATE);
   assert.match((await U.moveUpInfo(s.args)).reason, /［保存先を変更する…］でそのフォルダを選んでください/);
   assert.deepEqual(await checkTarget({ current: s.current, chosen: s.parent, userData: s.userData }), { target: s.parent, hasData: true });
-  write(path.join(s.root, '共有', 'designs.json'), STATE);
-  await assert.rejects(checkTarget({ current: s.current, chosen: path.join(s.root, '共有'), userData: s.userData }), /含むフォルダは選べません/);
+  // v2.2.3 から、今のデータの保存先を含むフォルダ（祖先）も選べる。データがあれば切り替える
+  const upper = path.join(s.root, '共有');
+  write(path.join(upper, 'designs.json'), STATE);
+  assert.deepEqual(await checkTarget({ current: s.current, chosen: upper, userData: s.userData }), { target: upper, hasData: true });
   const other = path.join(s.parent, '別の名前');
   write(path.join(other, 'designs.json'), STATE);
-  await assert.rejects(checkTarget({ current: other, chosen: s.parent, userData: s.userData }), /含むフォルダは選べません/);
+  assert.deepEqual(await checkTarget({ current: other, chosen: s.parent, userData: s.userData }), { target: s.parent, hasData: true });
+  // データのない祖先は、直下へ移す（ほかのファイル〔今の保存先のフォルダ〕は残す）
+  const empty = path.join(s.root, '空の上');
+  const inside = path.join(empty, 'モックイメージメーカー');
+  write(path.join(inside, 'designs.json'), STATE);
+  assert.deepEqual(await checkTarget({ current: inside, chosen: empty, userData: s.userData }), { target: empty, hasData: false, hasOthers: true });
 });
 
 // ほかのパソコンが、途中で止まった 1 段上のフォルダを開き、画面設計を変えずに、出力と決まりだけを追加した状態

@@ -2,8 +2,8 @@
 // export_walkthrough〔v2.1.0 段階 D。render kind は export_design の HTML と同じ 'files'〕）と資料を読む（read_material）の、main の側の仕上げ（第 7 段階の T6）
 // ページの AI の窓口は、ファイルに書かず、印刷用の HTML（render）を返す。ここでそれを PNG・PDF にする。
 //  - 画面の画像（render.kind 'image'）: PNG（長い辺を 1568 ピクセルまでに縮める）にして、返事の image（base64）に入れる
-//  - 出力（'pdf'・'png'・'files'）: AI の出力のフォルダ（データの保存先が既定の場所の時は ドキュメント\モックイメージメーカー\AI の出力、
-//    既定の場所でない時は <データの保存先>\AI の出力。data-ai-output.js。2026-12-21）に書き、場所を返事の files に入れる。
+//  - 出力（'pdf'・'png'・'files'）: AI の出力の置き場所（データの保存先が既定の場所の時は ドキュメント\モックイメージメーカー\AI の出力、
+//    既定の場所でない時は データの保存先そのもの〔v2.2.3。v2.2.2 までは <データの保存先>\AI の出力〕。data-ai-output.js）に書き、場所を返事の files に入れる。
 //    中を「システム名_アプリ名」のフォルダに分け、最新版を番号のない名前で書き、前のファイルを「旧版」へ移す（ai-output-files.js。v2.2.2）。PDF は開かない
 //  - 資料を読む（'material'。第 9 段階の後半）: 資料の窓口（materials-main.js の finishRead）が読み、中身を返事の result に、画像の PNG（base64）を images に入れる。
 //    断り書き notice は result の JSON のいちばん前に置く（資料の文より先に読まれるように）
@@ -14,7 +14,7 @@
 const path = require('path');
 const { createOutputWriter } = require('./ai-output-files');
 const L = require('./data-location');
-const { aiOutputDirOf, isOutputReachable, unreachableText } = require('./data-ai-output');
+const { aiOutputDirOf, hasInbox, customAiDirOf, isOutputReachable, unreachableText } = require('./data-ai-output');
 const { runOutput } = require('./ai-output-gate');
 const F = require('./data-folder');
 
@@ -40,11 +40,11 @@ function createRenderFinisher({ app, renderer, headless = false, materials = nul
     const place = placeOf(userData);
     const root = aiOutputDirOf(place);
     if (!(await isOutputReachable(place, root))) {
-      const { reason, action } = await unreachableText(root);
+      const { reason, action } = await unreachableText(root, place);
       throw new UnwritableOutput(`${reason}ため、ファイルを出力していません。${action}`
         + '保存先は、モックイメージメーカーの［ファイル］の［データの保存先…］で変更できます。');
     }
-    return createOutputWriter(root, render);
+    return createOutputWriter(root, render, { listFolder: hasInbox(place) && !customAiDirOf(place) }); // データの保存先の直下に書く時は、出力フォルダを一覧に書く（v2.2.3）
   }
 
   async function makeFile(kind, f) {

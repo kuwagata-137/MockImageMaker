@@ -13,6 +13,7 @@ const path = require('path');
 const L = require('../data-location');
 const F = require('../data-folder');
 const { checkTarget, moveData, finishCleanup, stagingOf } = require('../data-move');
+const INNER_STAGING = 'モックイメージメーカーのデータ（コピー中）'; // ほかのファイルがある保存先の中のコピーのフォルダ（data-move.js）
 const { prepareDataLocation } = require('../data-location-startup');
 const { initDataLocation } = require('../data-location-main');
 const { ownMark, readMark } = require('../data-in-use');
@@ -37,14 +38,16 @@ function seed(dir) {
 const SHARE_OLD = '\\\\server\\share\\共有データ\\モックイメージメーカー';
 const fakeAsk = (answers) => { const asked = []; return { asked, ask: async (kind) => { asked.push(kind); return answers.shift(); } }; };
 
-test('A1: コピーの途中で接続が切れて片付けもできない時、次に同じフォルダを選んでも「データのあるフォルダ」にならず、次に移す時に作り直す', async (t) => {
+test('A1: ほかのファイルがあるフォルダへのコピーの途中で接続が切れて片付けもできない時、次に同じフォルダを選んでも「データのあるフォルダ」にならず、次に移す時に作り直す', async (t) => {
   const userData = tmpDir(t);
   const from = path.join(userData, 'data');
   seed(from);
   const chosen = path.join(userData, 'share');
   fs.mkdirSync(chosen);
-  write(path.join(chosen, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
+  write(path.join(chosen, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中のコピーのフォルダから直下へ 1 つずつ移す（空のフォルダは v222-data-folder-choice.test.js。v2.2.3）
   const first = await checkTarget({ current: from, chosen, userData });
+  assert.deepEqual(first, { target: chosen, hasData: false, hasOthers: true });
+  const inner = path.join(chosen, INNER_STAGING);
   const orig = { copyFile: fs.promises.copyFile, unlink: fs.promises.unlink, rmdir: fs.promises.rmdir };
   const cut = () => { throw Object.assign(new Error('ネットワークが切れた'), { code: 'ENETUNREACH' }); };
   let n = 0;
@@ -56,17 +59,19 @@ test('A1: コピーの途中で接続が切れて片付けもできない時、�
   } finally {
     Object.assign(fs.promises, orig);
   }
-  assert.ok(fs.existsSync(path.join(stagingOf(first.target), 'designs.json')), '片付けられなかったコピーは「（コピー中）」の名前で残る');
-  assert.equal(fs.existsSync(first.target), false);
+  assert.ok(fs.existsSync(path.join(inner, 'designs.json')), '片付けられなかったコピーは、中の「（コピー中）」の名前のフォルダに残る');
+  assert.equal(fs.existsSync(path.join(chosen, 'designs.json')), false);
   const second = await checkTarget({ current: from, chosen, userData });
-  assert.deepEqual(second, { target: first.target, hasData: false }, '次に選んでも「データを移す」になる');
+  assert.deepEqual(second, { target: chosen, hasData: false, hasOthers: true }, '次に選んでも「データを移す」になる');
   await moveData({ from, to: second.target });
-  assert.equal((await F.folderStats(second.target)).files, 8);
-  assert.equal(fs.existsSync(stagingOf(second.target)), false, '残っていたコピーを作り直して、名前を変えた');
-  await assert.rejects(checkTarget({ current: from, chosen: stagingOf(second.target), userData }), (e) => e.code === 'bad_folder');
+  assert.equal((await F.folderStats(second.target)).files, 8 + 1, 'データの 8 件と、ほかのファイル 1 件');
+  assert.equal(fs.readFileSync(path.join(chosen, 'メモ.txt'), 'utf8'), 'x');
+  assert.equal(fs.existsSync(inner), false, '残っていたコピーを作り直して、直下へ移した');
+  assert.equal(fs.existsSync(stagingOf(chosen)), false);
+  await assert.rejects(checkTarget({ current: from, chosen: inner, userData }), (e) => e.code === 'bad_folder');
 });
 
-test('A1: コピーの後に指し先を書けなかった時も、コピーを片付ける（次に選んだ時に「切り替える」にならない）', async (t) => {
+test('A1: コピーの後に指し先を書けなかった時も、直下へ移した物を片付け、ほかのファイルを残す（次に選んだ時に「切り替える」にならない）', async (t) => {
   const userData = tmpDir(t);
   const handlers = {};
   const app = { getPath: () => userData };
@@ -75,15 +80,16 @@ test('A1: コピーの後に指し先を書けなかった時も、コピーを�
   initDataLocation({ app, ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } }, storage, holder: { stop: async () => {} }, headless: true, restart: () => {} });
   const parent = path.join(userData, '共有');
   fs.mkdirSync(parent);
-  write(path.join(parent, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
+  write(path.join(parent, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダも、中にフォルダを作らず、直下へ移す（空のフォルダは v222-data-folder-choice.test.js。v2.2.3）
   process.env.MIM_DATA_FOLDER = parent;
   t.after(() => { delete process.env.MIM_DATA_FOLDER; });
   const c = await handlers['dataLocation:choose']({}, { useDefault: false });
+  assert.deepEqual([c.target, c.hasOthers], [parent, true]);
   fs.mkdirSync(path.join(userData, `${L.LOCATION_FILE}.tmp`)); // 指し先の一時ファイルの場所にフォルダがあるので、指し先を書けない
   const r = await handlers['dataLocation:apply']({});
   assert.equal(r.ok, false);
-  assert.equal(fs.existsSync(c.target), false, '移したコピーを片付ける');
-  assert.equal(fs.existsSync(stagingOf(c.target)), false);
+  assert.deepEqual(fs.readdirSync(parent), ['メモ.txt'], '直下へ移した物を片付け、ほかのファイルを残す');
+  assert.equal(fs.existsSync(stagingOf(parent)), false);
   assert.equal(fs.existsSync(path.join(userData, L.LOCATION_FILE)), false, '指し先は既定の場所のまま');
   assert.equal((await checkTarget({ current: storage.dataDir(), chosen: parent, userData })).hasData, false);
 });
@@ -238,11 +244,18 @@ test('N3: 使っている印の削除は、上限の時間を過ぎたら待た�
 const AI = require('../data-ai-output');
 const seedAi = (dir, n) => { for (let i = 0; i < n; i += 1) write(path.join(dir, `画面-${i}.png`), 'p'.repeat(50)); };
 
-test('AI の出力: 既定の場所の時はドキュメント、既定の場所でない時は <データの保存先>\\AI の出力 に書く', (t) => {
+test('AI の出力: 既定の場所の時はドキュメント、既定の場所でない時はデータの保存先の直下に書く。ほかの場所から移してくる出力は <データの保存先>\\AI の出力 に入れる', (t) => {
   const userData = tmpDir(t);
   const docs = path.join(userData, 'Documents');
-  assert.equal(AI.aiOutputDirOf({ userData, dataDir: L.defaultDataDir(userData), documentsDir: docs }), path.join(docs, 'モックイメージメーカー', 'AI の出力'));
-  assert.equal(AI.aiOutputDirOf({ userData, dataDir: path.join(userData, 'share', 'モックイメージメーカー'), documentsDir: docs }), path.join(userData, 'share', 'モックイメージメーカー', 'AI の出力'));
+  const atDefault = { userData, dataDir: L.defaultDataDir(userData), documentsDir: docs };
+  assert.equal(AI.aiOutputDirOf(atDefault), path.join(docs, 'モックイメージメーカー', 'AI の出力'));
+  assert.equal(AI.inboxDirOf(atDefault), path.join(docs, 'モックイメージメーカー', 'AI の出力'), '既定の場所の時は、受け入れのフォルダもドキュメントの AI の出力');
+  const shared = path.join(userData, 'share', '共有データ');
+  const atShare = { userData, dataDir: shared, documentsDir: docs };
+  assert.equal(AI.aiOutputDirOf(atShare), shared, '直下に「システム名_アプリ名」のフォルダを作る');
+  assert.equal(AI.inboxDirOf(atShare), path.join(shared, 'AI の出力'));
+  L.writeLocation(userData, { dir: shared, aiDir: path.join(shared, 'AI の出力') });
+  assert.equal(AI.customAiDirOf(atShare), null, '受け入れのフォルダと同じ場所は、別に選んだ場所に数えない');
 });
 
 test('AI の出力: 既定の場所から移す時は、ドキュメントの AI の出力も一緒にコピーして照らし合わせ、再起動の後に両方の元を削除する', async (t) => {
@@ -276,7 +289,7 @@ test('AI の出力: 既定の場所へ戻す時は、保存先の中の AI の�
   assert.equal(fs.existsSync(path.join(to, 'AI の出力')), false);
 });
 
-test('AI の出力: 先にデータだけ移した後、ドキュメントに残った AI の出力を保存先へ移す（同じ名前は名前を変える・元を削除する）', async (t) => {
+test('AI の出力: 先にデータだけ移した後、ドキュメントに残った AI の出力を保存先の「AI の出力」（受け入れのフォルダ）へ移す（同じ名前は名前を変える・元を削除する）', async (t) => {
   const userData = tmpDir(t);
   const docs = path.join(userData, 'Documents');
   const docsAi = AI.documentsAiDir(docs);
@@ -290,7 +303,7 @@ test('AI の出力: 先にデータだけ移した後、ドキュメントに残
   const storage = initStorage(app, { handle: (ch, fn) => { handlers[ch] = fn; } }, { dataDir: current });
   initDataLocation({ app, ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } }, storage, holder: { stop: async () => {} }, headless: true, restart: () => {} });
   const info = await handlers['dataLocation:info']({});
-  assert.deepEqual([info.aiLeft.files, info.ai.files, info.ai.dir], [3, 1, path.join(current, 'AI の出力')]);
+  assert.deepEqual([info.aiLeft.files, info.ai.files, info.ai.dir, info.ai.inbox], [3, 1, current, path.join(current, 'AI の出力')]);
   const sent = [];
   const r = await handlers['dataLocation:moveAi']({ sender: { isDestroyed: () => false, send: (ch, p) => sent.push(p) } });
   assert.deepEqual([r.ok, r.files, r.removed], [true, 3, true]);

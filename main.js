@@ -33,7 +33,7 @@ const { prepareDataLocation, createAsker, joinedNotice } = require('./data-locat
 const { folderGoneText } = require('./storage-folder-gone');
 const { initDataLocation } = require('./data-location-main');
 
-const APP_HTML = 'mock_v2.2.2.html';
+const APP_HTML = 'mock_v2.2.3.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';
@@ -48,6 +48,9 @@ if (!app.isPackaged) app.setPath('userData', process.env.MIM_USER_DATA || path.j
 // インストールした版でも、窓を出さない確かめの起動（MIM_HEADLESS=1）のときだけは MIM_USER_DATA で保存先を変えられる
 // （作った版を tools/check-mcp.js --packaged で確かめるとき、人の保存データ〔%APPDATA%\MockImageMaker〕に触らないため）
 else if (HEADLESS && process.env.MIM_USER_DATA) app.setPath('userData', path.resolve(process.env.MIM_USER_DATA));
+// 確かめの起動（開発版か、窓を出さない起動）では、MIM_DOCUMENTS でドキュメントの場所も変えられる（v2.2.3。データの保存先を移す確かめで、
+// 人のドキュメントの AI の出力をコピー・削除しないため。tools/check-electron.js が作業フォルダの .devdata の中を指す）
+if ((!app.isPackaged || HEADLESS) && process.env.MIM_DOCUMENTS) app.setPath('documents', path.resolve(process.env.MIM_DOCUMENTS));
 
 let mainWin = null;
 let storage = null;

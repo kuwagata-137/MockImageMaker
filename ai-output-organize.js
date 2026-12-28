@@ -4,6 +4,10 @@
 //    もう一度一覧を作れば続きから進む。一覧を作った後に変わったファイルと、開かれているファイルは動かさない
 //  - 共有フォルダに数千件ある時も短い時間で終わるように、名前の一覧と記録はフォルダごとに 1 回だけ読み書きし、ファイルは全文を読まない（v2.2.2 の処理時間の短縮）
 // 判別は ai-output-identify.js、フォルダ名とファイル名は ai-output-names.js、「旧版」の名前の付け方と記録は ai-output-files.js と同じ
+// v2.2.3 から、整理するファイルのフォルダ（looseRoot。データの保存先の中の「AI の出力」）と、分け先のフォルダを置く場所（root。データの保存先）を分けられる。
+// folderFilter は、root の直下のうち、分け先のフォルダとして調べるフォルダ（データの保存先には、資料や利用者のフォルダもあるため）
+// 分け先と同じ名前の利用者のフォルダ（出力フォルダの一覧に載っておらず、記録ファイルもないフォルダ）には書かず、「名前 (2)」へ分ける（data-ai-output.js の appFolderName・appFolderIn。v2.2.3 の点検の指摘 重要 3）。
+// 書き込み途中の一時ファイル（.mim-output-*.tmp）は、整理の対象にしない（isOwnTemp。v2.2.3 の点検の指摘 中 5）
 'use strict';
 
 const path = require('path');
@@ -15,9 +19,11 @@ const { stampedName, makeFolder, sourceText, timing } = require('./ai-output-fil
 const { createIdentifier, sourceKey } = require('./ai-output-identify');
 const { readNamesakes } = require('./ai-output-namesakes');
 const { moveNew } = require('./ai-output-move');
+const { FOLDERS_FILE } = require('./ai-output-folders');
+const { appFolderIn, appFolderName } = require('./data-ai-output');
 
 const keyOf = (name) => name.toLowerCase();
-const isOwnTemp = (name) => name === R.RECORD_FILE || /^\.(mim-output|write-check|mim-same-folder)-/.test(name) || /^(desktop\.ini|thumbs\.db)$/i.test(name);
+const isOwnTemp = (name) => name === R.RECORD_FILE || name.startsWith(FOLDERS_FILE) || /^\.(mim-output|write-check|mim-same-folder)-/.test(name) || /^(desktop\.ini|thumbs\.db)$/i.test(name);
 
 // 直下のファイル [{ name, size, mtimeMs }]
 async function looseFiles(root) {
@@ -62,14 +68,14 @@ async function placedFiles(dir, record, source, part) {
 }
 
 // 同じ出力元のファイルのまとまり group を、移す行にする。古い物から並べ、最新の物を最後にする
-async function rowsOf({ root, folder, names, record, group }) {
+async function rowsOf({ root, looseRel, folder, names, record, group }) {
   const dir = path.join(root, folder);
   const source = sourceText(group.entry.source);
   const part = group.entry.part || '';
   const all = [...group.files, ...(await placedFiles(dir, record, source, part))]
     .sort((a, b) => a.mtimeMs - b.mtimeMs || Number(!!a.placed) - Number(!!b.placed) || a.number - b.number);
   const latest = all.pop();
-  const from = (f) => (f.placed ? path.win32.join(folder, f.name) : f.name);
+  const from = (f) => (f.placed ? path.win32.join(folder, f.name) : looseRel ? path.win32.join(looseRel, f.name) : f.name);
   const base = (f) => ({ from: from(f), name: f.name, placed: !!f.placed, size: f.size, mtimeMs: f.mtimeMs, source, part });
   const rows = all.map((f) => {
     if (f.placed) names.release(f.name);
@@ -81,20 +87,21 @@ async function rowsOf({ root, folder, names, record, group }) {
   return [...rows, { ...base(latest), latest: true, toName, to: path.win32.join(folder, toName) }];
 }
 
-// 一覧を作る。戻り値 { folders: [{ folder, files: [{ from, to, latest, … }] }], left: [{ name, reason }] }。from と to は「AI の出力」からの相対の場所
-async function planOrganize({ root, catalog, onProgress = () => {} }) {
-  const loose = await looseFiles(root);
+// 一覧を作る。戻り値 { folders: [{ folder, files: [{ from, to, latest, … }] }], left: [{ name, reason }] }。from と to は root からの相対の場所
+async function planOrganize({ root, looseRoot = root, catalog, folderFilter, onProgress = () => {} }) {
+  const loose = await looseFiles(looseRoot);
+  const looseRel = path.relative(root, looseRoot);
   const id = createIdentifier(catalog);
   const stats = new Map();
   let done = 0;
   onProgress({ done, total: loose.length });
   await F.eachLimit(loose, async (name) => {
-    stats.set(name, await statOf(path.join(root, name)));
-    await id.readFile(path.join(root, name), name);
+    stats.set(name, await statOf(path.join(looseRoot, name)));
+    await id.readFile(path.join(looseRoot, name), name);
     done += 1;
     onProgress({ done, total: loose.length });
   });
-  await readNamesakes(root, id, loose, (p) => onProgress({ step: 'namesakes', ...p }));
+  await readNamesakes(root, id, loose, (p) => onProgress({ step: 'namesakes', ...p }), folderFilter);
   const left = [];
   const folders = new Map(); // フォルダ名 → 出力元ごとのまとまり（Map）
   for (const name of loose.filter((n) => stats.get(n))) {
@@ -108,12 +115,13 @@ async function planOrganize({ root, catalog, onProgress = () => {} }) {
     group.files.push({ name, plainName, number, ...stats.get(name) });
   }
   const out = [];
-  await F.eachLimit(folders, async ([folder, groups]) => {
+  await F.eachLimit(folders, async ([base, groups]) => {
     try {
+      const folder = looseRoot !== root ? await appFolderName(root, base) : base;
       const names = await createNames(path.join(root, folder));
       const record = await R.readRecord(path.join(root, folder));
       const files = [];
-      for (const group of groups.values()) files.push(...(await rowsOf({ root, folder, names, record, group })));
+      for (const group of groups.values()) files.push(...(await rowsOf({ root, looseRel, folder, names, record, group })));
       out.push({ folder, files });
     } catch (err) {
       if (!(err instanceof NotMoved)) throw err;
@@ -132,9 +140,9 @@ async function assertUnchanged(file, row) {
 
 // フォルダ 1 つ分の行を移す。1 行を終えるごとに onRow(row, err) を呼び、待つ（err は移せなかった時の例外。onRow の例外で、残りを止める）。
 // 「旧版」へ移す行を全部終えてから、最新版にする行を移す（途中で止まっても、最新の物が直下に残る）
-async function moveFolderRows(root, folder, rows, onRow) {
+async function moveFolderRows({ root, looseRoot }, folder, rows, onRow) {
   const dir = path.join(root, folder);
-  const fileOf = (row) => path.join(row.placed ? dir : root, row.name);
+  const fileOf = (row) => path.join(row.placed ? dir : looseRoot, row.name);
   let ready = null; // 分け先のフォルダと、名前の空き。最初のファイルを移す前に、1 回だけ用意する
   async function makeReady() {
     await makeFolder(dir);
@@ -191,8 +199,20 @@ async function moveFolderRows(root, folder, rows, onRow) {
   }
 }
 
+// データの保存先 root の直下の分け先のフォルダを、アプリの出力フォルダとして用意し、一覧に書く（v2.2.3）。一覧を作った後に、
+// 同じ名前の利用者のフォルダができた時は、そのフォルダの行を動かさない（onRow に理由を渡す）。戻り値は、移してよいフォルダ
+async function claimFolders(root, folders, onRow) {
+  const out = [];
+  for (const f of folders) {
+    if (await appFolderIn(root, f.folder, { exact: true })) { out.push(f); continue; }
+    for (const row of f.files) await onRow(row, new NotMoved(USER_FOLDER));
+  }
+  return out;
+}
+const USER_FOLDER = '分け先と同じ名前の、アプリが作っていないフォルダがあるため、動かしていません。もう一度［出力ファイルを整理する…］を押すと、別の名前のフォルダへ分けます';
+
 // 一覧 plan のとおりに移す。戻り値 { latest, old, failed: [{ name, reason }] }（latest は最新版にした数、old は「旧版」へ移した数）
-async function organize({ root, plan, onProgress = () => {} }) {
+async function organize({ root, looseRoot = root, plan, onProgress = () => {} }) {
   const lost = () => new Error(`AI の出力の保存先（${root}）に接続できないため、途中で止めました。移し終えたファイルはそのままです。接続を確認してから、もう一度［出力ファイルを整理する…］を押すと、残りを整理できます`);
   if (!(await F.isReachable(root))) throw lost();
   const total = plan.folders.reduce((n, { files }) => n + files.length, 0);
@@ -209,7 +229,8 @@ async function organize({ root, plan, onProgress = () => {} }) {
     done += 1;
     onProgress({ done, total });
   }
-  await F.eachLimit(plan.folders, ({ folder, files }) => R.withFolderLock(path.join(root, folder), () => moveFolderRows(root, folder, files, onRow)));
+  const targets = looseRoot !== root ? await claimFolders(root, plan.folders, onRow) : plan.folders;
+  await F.eachLimit(targets, ({ folder, files }) => R.withFolderLock(path.join(root, folder), () => moveFolderRows({ root, looseRoot }, folder, files, onRow)));
   const order = new Map(plan.folders.flatMap(({ files }) => files).map((row, i) => [row.from, i]));
   result.failed.sort((a, b) => order.get(a.name) - order.get(b.name));
   return result;

@@ -48,7 +48,7 @@ const actions = ($) => [...$('#dialog-root .modal-actions').querySelectorAll('bu
 
 test('ボタンの並びと表示の条件: 1 段上へ移すボタンは、フォルダ名が「モックイメージメーカー」の時だけ。移せない時は、押せないようにして理由を表示する', async () => {
   const a = await boot();
-  assert.deepEqual(buttons(a.$), ['保存先を変更する…', '既定の場所に戻す', '1 段上のフォルダへ移す…', 'AI の出力の保存先を変更する…', '出力ファイルを整理する…']);
+  assert.deepEqual(buttons(a.$), ['保存先を変更する…', '既定の場所に戻す', '1 段上のフォルダへ移す…', '出力ファイルを整理する…']);
   a.app.close();
   const reason = '1 段上のフォルダに、モックイメージメーカーの物でないファイルかフォルダがあるため、移せません（別の業務.xlsx）。';
   const b = await boot({ info: { ...INFO, up: { show: true, ok: false, reason, target: 'x' }, ai: { ...AI, custom: true, loose: 0 } } });
@@ -56,7 +56,8 @@ test('ボタンの並びと表示の条件: 1 段上へ移すボタンは、フ�
   assert.ok(b.modal().includes(reason));
   assert.equal(b.$('[data-dl-organize]').disabled, true, '直下にファイルがない時は、整理できない');
   assert.match(b.modal(), /「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。/);
-  assert.deepEqual(buttons(b.$).slice(3), ['AI の出力の保存先を変更する…', 'AI の出力の保存先を既定に戻す…', '出力ファイルを整理する…']);
+  assert.deepEqual(buttons(b.$).slice(3), ['AI の出力の保存先を既定に戻す…', '出力ファイルを整理する…']);
+  assert.match(b.modal(), /AI の出力を、データの保存先と別のフォルダに保存しています。v2\.2\.3 から、AI の出力はデータの保存先の中に保存します。/);
   b.app.close();
   const c = await boot({ info: { ...INFO, up: { show: false, ok: false, reason: '', target: '' }, ai: { ...AI, custom: true, unreachable: true, files: 0, loose: 0 } } });
   assert.equal(c.$('[data-dl-up]'), null);
@@ -65,7 +66,7 @@ test('ボタンの並びと表示の条件: 1 段上へ移すボタンは、フ�
   c.app.close();
   const d = await boot({ info: { ...INFO, up: { show: false, ok: false, reason: '', target: '' }, ai: { ...AI, custom: true, unreachable: true, missing: true, files: 0, loose: 0 } } });
   assert.match(d.modal(), /AI の出力 ?見つかりません/);
-  assert.match(d.modal(), /AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を変更する…］で、移動した後のフォルダを選んでください。/);
+  assert.match(d.modal(), /AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を既定に戻す…］で、データの保存先の中に戻してください。/);
   assert.doesNotMatch(d.modal(), /接続できない|接続できません/);
   d.app.close();
 });
@@ -86,7 +87,7 @@ test('［1 段上のフォルダへ移す…］: ほかのパソコンの切り�
   assert.match(a.modal(), /同じ保存先を使う全部のパソコンを v2\.2\.2 に更新し、保存先の切り替えが終わった後に、エクスプローラーで削除してください/);
   assert.match(a.modal(), /移す前に、同じ保存先を使う全部のパソコンのモックイメージメーカーを v2\.2\.2 に更新し、終了してください。/);
   assert.match(a.modal(), /この操作は、1 台のパソコンだけで行ってください。/);
-  assert.match(a.modal(), /先に［AI の出力の保存先を変更する…］/);
+  assert.doesNotMatch(a.modal(), /AI の出力の保存先を変更する/, 'v2.2.3 から、AI の出力の保存先を別に選ぶ案内を表示しない');
   assert.deepEqual(actions(a.$), ['移す', 'キャンセル']);
   await a.press('[data-dlg="ok"]');
   assert.deepEqual(a.calls, [['moveUp']]);
@@ -96,31 +97,35 @@ test('［1 段上のフォルダへ移す…］: ほかのパソコンの切り�
   a.app.close();
 });
 
-test('［AI の出力の保存先を変更する…］: 選んだ場所・コピーする件数・前の場所を残すことを確認してから変更する', async () => {
-  const target = `${SHARE}\\AI の出力`;
-  const plan = { ok: true, target, isDefault: false, from: AI.dir, fromUnreachable: false, files: 300, bytes: AI.bytes, removesOld: false, network: true };
-  let comparing = '';
-  let a = null;
-  const during = (name, api) => { if (name === 'applyAi') { api.cb({ comparing: true, done: 3, total: 9 }); comparing = text(a.$('#dl-progress')); } };
-  a = await boot({ during, chooseAi: plan, applyAi: { ok: true, files: 0, skipped: 300, removed: false, target, from: AI.dir } });
-  await a.press('[data-dl-ai="choose"]');
-  assert.match(a.modal(), /^AI の出力の保存先を変更する/);
-  assert.ok(a.modal().includes(target));
-  assert.match(a.modal(), /今ある出力（300 件・1\.20 GB）を、新しい場所へコピーします/);
-  assert.match(a.modal(), /前の場所（.*）の出力は、削除せずに残します。同じ保存先を使う全部のパソコンで、AI の出力の保存先の変更が終わった後に、エクスプローラーで削除できます。/);
-  assert.match(a.modal(), /新しい場所に同じ中身のファイルがある時は、コピーしません。/);
-  assert.match(a.modal(), /［出力ファイルを整理する…］は、全部のパソコンで変更した後に、1 台だけで行ってください。/);
-  await a.press('[data-dlg="ok"]');
-  assert.equal(comparing, '新しい場所にあるファイルと比べています… 3／9 件');
-  assert.deepEqual(a.calls, [['chooseAi', false], ['applyAi']]);
-  assert.equal(a.$('#dialog-root .modal'), null);
-  assert.match(text(a.$('#toast')), /AI の出力の保存先を変更しました。すでにある 300 件は、コピーしませんでした。/);
+test('v2.2.3: AI の出力の保存先を別に選ぶボタンはない。別に選んだままの時は［AI の出力の保存先を既定に戻す…］で、データの保存先の中へ戻す', async () => {
+  const a = await boot();
+  assert.equal(a.$('[data-dl-ai="choose"]'), null);
+  assert.equal(a.$('[data-dl-ai="default"]'), null, '別に選んでいない時は、既定に戻すボタンも表示しない');
+  assert.doesNotMatch(a.modal(), /別に選べます/);
   a.app.close();
-  const b = await boot({ info: { ...INFO, ai: { ...AI, custom: true, unreachable: true } }, chooseAi: { ...plan, isDefault: true, fromUnreachable: true, files: 0, bytes: 0 } });
+  const from = `${SHARE}\\別\\AI の出力`;
+  const plan = { ok: true, target: AI.dir, isDefault: true, from, fromUnreachable: false, files: 300, bytes: AI.bytes, removesOld: false, network: true };
+  let comparing = '';
+  let b = null;
+  const during = (name, api) => { if (name === 'applyAi') { api.cb({ comparing: true, done: 3, total: 9 }); comparing = text(b.$('#dl-progress')); } };
+  b = await boot({ info: { ...INFO, ai: { ...AI, dir: from, custom: true } }, during, chooseAi: plan, applyAi: { ok: true, files: 0, skipped: 300, removed: false, target: AI.dir, from } });
   await b.press('[data-dl-ai="default"]');
-  assert.deepEqual(b.calls, [['chooseAi', true]]);
-  assert.match(b.modal(), /今の保存先（.*）に接続できないため、今ある出力はコピーしません/);
+  assert.match(b.modal(), /^AI の出力の保存先を既定に戻す/);
+  assert.ok(b.modal().includes(AI.dir));
+  assert.match(b.modal(), /今ある出力（300 件・1\.20 GB）を、新しい場所へコピーします/);
+  assert.match(b.modal(), /前の場所（.*）の出力は、削除せずに残します。/);
+  assert.deepEqual(actions(b.$), ['戻す', 'キャンセル']);
+  await b.press('[data-dlg="ok"]');
+  assert.equal(comparing, '新しい場所にあるファイルと比べています… 3／9 件');
+  assert.deepEqual(b.calls, [['chooseAi', true], ['applyAi']]);
+  assert.equal(b.$('#dialog-root .modal'), null);
+  assert.match(text(b.$('#toast')), /AI の出力の保存先を変更しました。すでにある 300 件は、コピーしませんでした。/);
   b.app.close();
+  const c = await boot({ info: { ...INFO, ai: { ...AI, custom: true, unreachable: true } }, chooseAi: { ...plan, fromUnreachable: true, files: 0, bytes: 0 } });
+  await c.press('[data-dl-ai="default"]');
+  assert.deepEqual(c.calls, [['chooseAi', true]]);
+  assert.match(c.modal(), /今の保存先（.*）に接続できないため、今ある出力はコピーしません/);
+  c.app.close();
 });
 
 test('［出力ファイルを整理する…］: フォルダごとに件数を表示し、開くと移動前と移動後の場所が全部分かる。最新版と旧版を見分けられる', async () => {

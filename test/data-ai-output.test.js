@@ -48,7 +48,8 @@ test('A1: データの保存先が ドキュメント\\モックイメージメ�
   seedAi(docsAi, 3);
   const h = openWindow(userData, docs, current);
   const info = await h['dataLocation:info']({});
-  assert.equal(info.ai.dir, docsAi);
+  assert.equal(info.ai.dir, current, 'AI の出力は、データの保存先の直下に書く（v2.2.3）');
+  assert.equal(info.ai.inbox, docsAi, 'ドキュメントの AI の出力は、保存先の中の「AI の出力」（整理を待つ受け入れのフォルダ）と同じ');
   assert.deepEqual([info.ai.files, info.aiLeft], [3, null]);
   const r = await h['dataLocation:moveAi']({});
   assert.deepEqual([r.ok, r.error.code], [false, 'no_target']);

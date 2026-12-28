@@ -99,7 +99,7 @@ function startMain(t, userData, extra = {}) {
   return { ipc, storage, sent, restarted: () => restarted, markStopped: () => markStopped };
 }
 
-test('main の受け口: 大きさを返し、選んだフォルダへ移して指し先と cleanup を書き、再起動する（コピーしている間は進み具合を送る）', async (t) => {
+test('main の受け口: 大きさを返し、選んだフォルダの直下へ移して指し先と cleanup を書き、再起動する（ほかのファイルは残す。コピーしている間は進み具合を送る）', async (t) => {
   const userData = tmpDir(t);
   const m = startMain(t, userData);
   assert.equal((await m.ipc('storage:save', STATE(1))).ok, true);
@@ -110,15 +110,19 @@ test('main の受け口: 大きさを返し、選んだフォルダへ移して�
   assert.deepEqual([info.designsBytes, info.materials.files, info.materials.bytes], [STATE(1).length, 1, 3]);
   const parent = path.join(userData, '共有', '共有データ');
   fs.mkdirSync(parent, { recursive: true });
-  write(path.join(parent, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
+  write(path.join(parent, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダも、中にフォルダを作らず、直下へ移す（空のフォルダは v222-data-folder-choice.test.js。v2.2.3）
   process.env.MIM_DATA_FOLDER = parent;
   t.after(() => { delete process.env.MIM_DATA_FOLDER; });
   const c = await m.ipc('dataLocation:choose', { useDefault: false });
-  assert.deepEqual([c.ok, c.target, c.hasData, c.network], [true, path.join(parent, 'モックイメージメーカー'), false, false]);
+  assert.deepEqual([c.ok, c.target, c.hasData, c.network, c.hasOthers], [true, parent, false, false, true]);
+  assert.equal('makesFolder' in c, false);
   const r = await m.ipc('dataLocation:apply');
   assert.deepEqual(r, { ok: true, moved: true });
-  assert.equal(fs.readFileSync(path.join(c.target, 'designs.json'), 'utf8'), STATE(1));
-  assert.deepEqual(L.readLocation(userData), { dir: c.target, cleanup: path.join(userData, 'data') });
+  assert.equal(fs.readFileSync(path.join(parent, 'designs.json'), 'utf8'), STATE(1));
+  assert.equal(fs.readFileSync(path.join(parent, 'files', 'y-1', 'm-a.pdf'), 'utf8'), 'pdf');
+  assert.equal(fs.readFileSync(path.join(parent, 'メモ.txt'), 'utf8'), 'x', 'ほかのファイルは動かさない');
+  assert.equal(fs.existsSync(path.join(parent, 'モックイメージメーカー')), false, '中にフォルダを作らない');
+  assert.deepEqual(L.readLocation(userData), { dir: parent, cleanup: path.join(userData, 'data') });
   assert.equal(m.sent.at(-1).done, m.sent.at(-1).total);
   assert.equal(m.markStopped(), 1, '元のフォルダの使っている印を削除する');
   assert.equal((await m.ipc('storage:save', STATE(2))).ok, false, '再起動するまで保存しない');
