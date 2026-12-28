@@ -26,6 +26,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { 
 // 入口を起動する文と環境変数（作った版か開発版）
 function entryOf({ userData, exportDir, pkgDir }) {
   const env = { MIM_HEADLESS: '1', MIM_USER_DATA: userData, MIM_AI_EXPORT_DIR: exportDir, MIM_IDLE_QUIT_MS: '5000', MIM_TIMEOUT_MS: '120000' };
+  if (process.env.MIM_DATA_ANSWERS) env.MIM_DATA_ANSWERS = process.env.MIM_DATA_ANSWERS; // 起動した時のウィンドウの答え（使用中の確認など）
   if (!pkgDir) {
     // 入口がアプリを起動する文（MIM_APP_CMD）を指定すると、アプリを黒い窓なしで起動する（automation-client.js の appTarget）
     return { command: process.execPath, args: [path.join(ROOT, 'mcp-server.js')], env: { ...env, MIM_APP_CMD: JSON.stringify([require('electron'), ROOT]) } };

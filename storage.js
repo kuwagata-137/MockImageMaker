@@ -3,6 +3,7 @@
 //  - 画面設計の一覧全体を <userData>/data/designs.json に読み書きする
 //  - 履歴の行の写しは、designs.json から分離して、履歴ファイルに保存する（storage-history.js・storage-history-payload.js。v2.3.0）。
 //    履歴ファイルを先に書き、書き終えてから designs.json を置き換える
+//  - 版 4 までのデータは、最初の保存の直前に、控えを作ってから版 5 に移行する（storage-migrate-v5.js。v2.3.0）
 //  - 書き込みは tmp に書いてから置き換える。直前の世代を .bak に残す
 //  - 本体が読めない・一部が壊れている時は .bak を読む（読めない本体は別の名前で残す）。どちらも読めなければ { ok: false } を返し、ページは保存を止める
 //    （読み取りと検査は storage-read.js）
@@ -30,11 +31,13 @@ const { isFolderGone, isStateGone, folderGoneText } = require('./storage-folder-
 const { chooseRescue } = require('./storage-rescue-choice');
 const { createSaveQueue } = require('./storage-queue');
 const { writeHistoryFiles, inflateHistory, lostNotice } = require('./storage-history');
+const { createMigration, backupFiles, removeOldBackups } = require('./storage-migrate-v5');
 const { isPayload, plainJob, createPayloadReader } = require('./storage-history-payload');
-const { STATE_FILE_NAME, retryBusy, isWritableText, readJsonFile, readStateFiles } = require('./storage-read');
+const { STATE_FILE_NAME, KNOWN_SCHEMA_VERSION, retryBusy, isWritableText, readJsonFile, readStateFiles } = require('./storage-read');
 
 const RETRY_MS = 30000; // 保存に失敗した中身を書き直す間隔
 const QUIT_WAIT_MS = 10000; // 終了の時に、書き込みの終わりを待つ時間の上限（接続が切れた共有フォルダは、数十秒待ってから失敗することがある）
+const RESCUE_LATER = '保存できなかった変更のコピーは、読み込まずに、このパソコンに残しています。次の起動で読み込みます。';
 const FROZEN_MESSAGE = 'データの保存先を変更しているため、保存できません。';
 
 // options.dataDir はデータのフォルダ（main.js が起動の確認の後に渡す。省くと指し先から決める）。
@@ -61,18 +64,20 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   let mainUnreadable = false;
   const brokenHistory = new Set(); // 読み込みで壊れていると分かった履歴ファイルの名前（同じ名前で保存する時に作り直す）
 
-  // 戻り値 { json, notice }。json が null なら初めての起動。notice があれば、ページの上の帯に出す。
+  const migration = createMigration(dir);
+
+  // 戻り値 { json, notice, version }。json が null なら初めての起動。notice があれば、ページの上の帯に出す。
   // 本体が読めず .bak も読めないとき、読めない本体を写せないときは例外（ページは保存を止める）
   async function readStateJson() {
-    const { source, text, main } = await readStateFiles(dir);
-    if (source !== 'bak') return { json: text, notice: null };
+    const { source, text, main, version } = await readStateFiles(dir);
+    if (source !== 'bak') return { json: text, notice: null, version };
     let notice = `${STATE_FILE_NAME} が見つからないため、1 つ前の保存（.bak）から読み込みました。最後の変更が抜けているかもしれません。`;
     if (main.status === 'bad') {
       const kept = await keepUnreadable(stateFile());
       mainUnreadable = true;
       notice = `${STATE_FILE_NAME} を読めなかった（${main.error}）ため、1 つ前の保存（.bak）から読み込みました。最後の変更が抜けているかもしれません。読めなかったファイルは ${kept} として残しました。`;
     }
-    return { json: text, notice };
+    return { json: text, notice, version };
   }
 
   // 本体がなく、書き終わった .tmp だけがある時は、.tmp がいちばん新しい保存なので、上書きする前に本体の名前に変える（v2.2.2 の K38）。
@@ -97,7 +102,9 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     const hash = hashOf(job.text);
     dataHashes.add(hash); // 失敗と返っても、実際には書けていることがある
     await fsp.mkdir(dataDir(), { recursive: true });
+    const migrating = await migration.prepare(job.text);
     await writeHistoryFiles(dir, job.files, brokenHistory);
+    if (migrating) await migration.confirm(job.files, brokenHistory);
     const file = stateFile();
     const tmp = file + '.tmp';
     await promoteTmp(file, tmp);
@@ -111,6 +118,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     }
     await retryBusy(() => fsp.rename(tmp, file));
     mainUnreadable = false;
+    migration.saved(job.text);
     dataHashes = new Set([hash]);
     used = { folder: true, state: true };
   }
@@ -161,6 +169,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
 
   // 書き込みの列（storage-queue.js）。書けた後に、起動の時に読み込んだコピーがあれば削除する
   let frozen = false;
+  let blocked = null; // この起動で保存を停止する理由（ほかのパソコンの使用中は、版 5 に移行しない）
   let rescueSaved = false;
   const queue = createSaveQueue({
     write: writeState,
@@ -184,7 +193,10 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       const r = await readStateJson();
       used = { folder: !isDefaultDir || r.json !== null, state: r.json !== null };
       if (queue.newest() === null) dataHashes = new Set([hashOf(r.json)]);
+      blocked = await migration.blockedNotice(r.version);
+      if (blocked) return { ok: true, json: r.json, notice: [r.notice, ...(rescue.use ? [RESCUE_LATER] : rescue.notices), startNotice].filter(Boolean).join(' ') || null, blocked };
       const { text: json, lost } = await inflateHistory(dir, rescue.use && !rescueSaved ? loadRescue(rescue.use) : r.json);
+      if (r.version >= KNOWN_SCHEMA_VERSION && !lost.size) removeOldBackups(dir).catch((err) => console.warn('移行前の控えを削除できませんでした:', err));
       lost.forEach((reason, name) => { if (reason === 'broken') brokenHistory.add(name); });
       const notice = [r.notice, lostNotice(lost), ...rescue.notices, startNotice].filter(Boolean).join(' ') || null;
       return { ok: true, json, notice };
@@ -205,6 +217,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
     }
+    if (blocked) return { ok: false, error: blocked };
     if (frozen) return { ok: false, error: FROZEN_MESSAGE };
     return enqueue(job)
       .then(() => ({ ok: true }))
@@ -220,7 +233,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   }
 
   // whenIdle は、並んでいる書き込みが全部終わるのを待つ（main.js の will-quit）。
-  // keptStateFiles は、別の名前で残したデータと、残っているコピーのファイルの一覧（起動時の資料の削除で、使用中の資料として数える）。
+  // keptStateFiles は、別の名前で残したデータと、残っているコピーと、移行前の控えのファイルの一覧（起動時の資料の削除で、使用中の資料として数える）。
   // dataDir はデータのフォルダの場所を返す関数（資料の置き場 materials-main.js が、同じフォルダの下の files/ と designs.json.bak を使う）。
   // freeze・unfreeze は、データの保存先を変えている間の保存の停止と再開（data-location-main.js）
   return {
@@ -229,7 +242,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     goneNotice,
     resolveRescue,
     flushRescue,
-    keptStateFiles: () => keptStateFiles(userData, dir),
+    keptStateFiles: async () => [...(await keptStateFiles(userData, dir)), ...(await backupFiles(dir))],
     freeze: () => { frozen = true; },
     unfreeze: () => { frozen = false; },
     hasUnsaved: () => queue.unsaved() !== null,

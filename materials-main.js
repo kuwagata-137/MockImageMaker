@@ -20,7 +20,8 @@ const fsp = require('fs').promises;
 const { createMaterialFiles, checkSystemId, SYSTEM_ID_PATTERN } = require('./material-files');
 const { MaterialError } = require('./material-error');
 const { STATE_FILE_NAME } = require('./storage');
-const { retryBusy, BUSY_WAITS } = require('./storage-read');
+const { BUSY_WAITS } = require('./storage-read');
+const { readStateText } = require('./storage-migrate-v5');
 const { createBdmMaterials } = require('./bdm-materials-main');
 
 const DIALOG_FILTERS = [
@@ -59,13 +60,13 @@ function fileFailure(err) {
 }
 
 // 起動時の資料の削除で残す資料 { [システムの id]: [file, …] }。1 つ前の保存（designs.json.bak）と、別の名前で残したデータ・保存できなかった変更のコピー
-// （storage.keptStateFiles()。v2.2.2 の K1）の資料。JSON として壊れているもの・形が違うものは数えない。
+// ・版 5 への移行前の控え（storage.keptStateFiles()。v2.2.2 の K1、v2.3.0）の資料。JSON として壊れているもの・形が違うものは数えない。
 // ファイルがない時だけ「資料なし」とする。使用中などで読めない時は、合わせて約 3 秒まで読み直し、それでも読めなければ、残す資料が分からないので例外（この起動では掃除をしない）
 async function readKeptGenerations(storage) {
   const keep = {};
   const waits = [...BUSY_WAITS];
   const add = async (file) => {
-    const text = await retryBusy(() => fsp.readFile(file, 'utf8'), waits).catch((err) => { if (err.code === 'ENOENT') return ''; throw err; });
+    const text = await readStateText(file, waits).catch((err) => { if (err.code === 'ENOENT') return ''; throw err; });
     let state;
     try {
       state = JSON.parse(text);

@@ -6920,12 +6920,14 @@ const busyLoadHtml = () => `<p class="empty" id="home-busy">保存データが�
 async function createAppStore() {
   let raw;
   let notice = null;
+  let blocked = null; // main が、この起動の保存を停止した理由（版 5 への移行の前に、ほかのパソコンが使用中。v2.3.0）
   try {
     if (window.storageAPI) {
       const res = await window.storageAPI.load();
       if (!res || !res.ok) throw Object.assign(new Error((res && res.error) || '読み込みに失敗しました'), { busy: !!(res && res.busy) });
       raw = res.json == null ? null : JSON.parse(res.json);
       notice = res.notice || null;
+      blocked = res.blocked || null;
     } else {
       raw = new LocalStorageAdapter().load();
     }
@@ -6941,7 +6943,8 @@ async function createAppStore() {
     const reason = '保存データを今の形に変換できませんでした（' + (e.message || e) + '）。';
     return { store: new Store(new BlockedAdapter(), createInitialState()), blockReason: reason };
   }
-  const { state, blockReason } = migrated;
+  const { state } = migrated;
+  const blockReason = migrated.blockReason || blocked;
   if (blockReason) return { store: new Store(new BlockedAdapter(), state), blockReason: [blockReason, notice].filter(Boolean).join(' ') };
   const adapter = window.storageAPI ? new FileAdapter() : new LocalStorageAdapter();
   return { store: new Store(adapter, state), blockReason: null, notice };

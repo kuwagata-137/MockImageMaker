@@ -46,6 +46,7 @@
       "storage.js",
       "storage-queue.js",
       "storage-history*.js",
+      "storage-migrate-v5.js",
       "storage-read.js",
       "storage-rescue.js",
       "storage-rescue-choice.js",

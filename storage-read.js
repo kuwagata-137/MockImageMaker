@@ -43,13 +43,14 @@ function brokenSections(data) {
   return SECTIONS.filter(([key]) => (key === 'designs' || key in data) && !isReadableList(data[key])).map(([, name]) => name);
 }
 
+const versionOfText = (text) => versionOf(JSON.parse(text));
 // この版で保存してよいデータか（新しい版のデータと、版が正しくないデータは、ページが保存を止める）
 function isWritableText(text) {
-  const v = versionOf(JSON.parse(text));
+  const v = versionOfText(text);
   return Number.isInteger(v) && v >= 1 && v <= KNOWN_SCHEMA_VERSION;
 }
 
-// 中身を検査する。戻り値は { status: 'ok', text } か { status: 'bad', error, text? }。text があるのは、一部だけが壊れていて、残りを表示できる時
+// 中身を検査する。戻り値は { status: 'ok', text, version } か { status: 'bad', error, text? }。text があるのは、一部だけが壊れていて、残りを表示できる時
 function inspectText(text) {
   let data;
   try {
@@ -59,7 +60,7 @@ function inspectText(text) {
   }
   if (!isObj(data)) return { status: 'bad', error: 'データの形が正しくありません' };
   const broken = brokenSections(data);
-  return broken.length ? { status: 'bad', error: `一部（${broken.join('・')}）が壊れています`, text } : { status: 'ok', text };
+  return broken.length ? { status: 'bad', error: `一部（${broken.join('・')}）が壊れています`, text } : { status: 'ok', text, version: versionOf(data) };
 }
 
 // 戻り値は inspectText の戻り値か、{ status: 'missing' }（ファイルが無い）か、{ status: 'bad', error, unread: true }（ファイルを開けず、中身が正しいかを確認できない）。
@@ -78,7 +79,7 @@ async function readJsonFile(file, waits) {
 // 使用中で読めない時の例外（busy が印。storage:load がページに渡し、ページは保存を止めて、消えていないことを表示する）
 const busyError = (name) => Object.assign(new Error(`データの保存先の ${name} を、ほかのパソコンかソフトが使用しています`), { busy: true });
 
-// 開くデータを決める。戻り値 { source, text, main }（main は本体の readJsonFile の戻り値）。source は次のどれか。
+// 開くデータを決める。戻り値 { source, text, main, version }（main は本体の readJsonFile の戻り値。version は保存データの版で、正しく読めた時だけ入る）。source は次のどれか。
 //  'main'（本体）・'tmp'（本体がなく、書き終わった .tmp。.bak より新しい）・'bak'（1 つ前の保存）・'none'（初めての起動。text は null）・
 //  'broken'（1 つ前の保存も壊れている。text は、残りを表示できるファイルの中身。ページの migrate() が保存を止める）
 // 開くデータを決めるために読むファイルが使用中の時も例外（busyError）。
@@ -92,19 +93,19 @@ async function readStateFiles(dir) {
     return r;
   };
   const main = await readOr('');
-  if (main.status === 'ok') return { source: 'main', text: main.text, main };
+  if (main.status === 'ok') return { source: 'main', text: main.text, main, version: main.version };
   // 本体がなく、書き終わった .tmp があれば、それが最後の保存（本体を .bak へ回した後に、.tmp を本体へ置き換えられなかった。
   // 書きかけの .tmp は JSON が壊れているので読まない）。見直し①-1
   if (main.status === 'missing') {
     const tmp = await readOr('.tmp');
-    if (tmp.status === 'ok') return { source: 'tmp', text: tmp.text, main };
+    if (tmp.status === 'ok') return { source: 'tmp', text: tmp.text, main, version: tmp.version };
   }
   const bak = await readOr('.bak');
-  if (bak.status === 'ok') return { source: 'bak', text: bak.text, main };
+  if (bak.status === 'ok') return { source: 'bak', text: bak.text, main, version: bak.version };
   if (main.status === 'missing' && bak.status === 'missing') return { source: 'none', text: null, main };
   const text = main.text || bak.text;
   if (text) return { source: 'broken', text, main };
   throw new Error(`${STATE_FILE_NAME} を読めません（${main.error || 'ファイルがありません'}）。1 つ前の保存（.bak）も読めません`);
 }
 
-module.exports = { STATE_FILE_NAME, KNOWN_SCHEMA_VERSION, BUSY_WAITS, retryBusy, isWritableText, readJsonFile, readStateFiles };
+module.exports = { STATE_FILE_NAME, KNOWN_SCHEMA_VERSION, BUSY_WAITS, retryBusy, versionOfText, isWritableText, readJsonFile, readStateFiles };

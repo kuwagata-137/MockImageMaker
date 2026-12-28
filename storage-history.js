@@ -16,7 +16,7 @@ const fsp = require('fs').promises;
 const { BUSY_WAITS, retryBusy } = require('./storage-read');
 
 const compress = promisify(zlib.brotliCompress);
-const decompress = promisify(zlib.brotliDecompress);
+const decompressData = promisify(zlib.brotliDecompress);
 
 const HISTORY_FOLDER = 'history';
 const HISTORY_FORMAT = 'mockimagemaker-history';
@@ -49,13 +49,15 @@ async function runPool(items, limit, fn) {
 }
 
 // ── 書き込み ──
+function compressData(raw) {
+  const C = zlib.constants;
+  return compress(raw, { params: { [C.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY, [C.BROTLI_PARAM_LGWIN]: BROTLI_WINDOW, [C.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+}
 function packEntries(entries) {
   const unique = [...new Map(entries.map((e) => [e.key, e])).values()];
   const head = JSON.stringify({ format: HISTORY_FORMAT, version: 1, keys: unique.map((e) => e.key) });
   const newline = Buffer.from('\n');
-  const raw = Buffer.concat([Buffer.from(head), ...unique.flatMap((e) => [newline, e.data])]);
-  const C = zlib.constants;
-  return compress(raw, { params: { [C.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY, [C.BROTLI_PARAM_LGWIN]: BROTLI_WINDOW, [C.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+  return compressData(Buffer.concat([Buffer.from(head), ...unique.flatMap((e) => [newline, e.data])]));
 }
 // 一時ファイルに書き、ディスクへの書き込みを終えてから名前を変える（途中で停止しても、書きかけのファイルを履歴ファイルの名前で残さない）
 async function writeHistoryFile(folder, name, entries) {
@@ -87,7 +89,7 @@ async function writeHistoryFiles(dir, files, broken = new Set()) {
 // ── 読み込み ──
 // 戻り値は key → 写しの JSON の Map。見出しか写しが壊れている時は例外
 async function unpackHistory(data) {
-  const lines = (await decompress(data)).toString('utf8').split('\n');
+  const lines = (await decompressData(data)).toString('utf8').split('\n');
   const head = JSON.parse(lines[0]);
   if (head.format !== HISTORY_FORMAT || !Array.isArray(head.keys) || head.keys.length !== lines.length - 1) throw new Error('履歴ファイルの形が正しくありません');
   return new Map(head.keys.map((key, i) => {
@@ -106,6 +108,18 @@ async function readHistoryFile(dir, name, waits) {
     return { reason: 'busy' };
   }
   return unpackHistory(data).then((snapshots) => ({ snapshots }), () => ({ reason: 'broken' }));
+}
+// files（名前 → 写しの並び）を読み直し、全部の写しがそろっていることを確認する（key は写しのハッシュで、読む時に照合している）。
+// そろっていない時は例外。壊れたファイルの名前は broken に入れ、次の保存で作り直す
+async function verifyHistoryFiles(dir, files, broken) {
+  const failed = [];
+  await runPool([...files], READS_AT_ONCE, async ([name, entries]) => {
+    const { snapshots, reason } = await readHistoryFile(dir, name, [...BUSY_WAITS]);
+    if (snapshots && entries.every((e) => snapshots.has(e.key))) return;
+    failed.push(name);
+    if (reason !== 'busy') broken.add(name);
+  });
+  if (failed.length) throw new Error(`作成した履歴ファイル ${failed.length} 件を照合できないため、保存していません。`);
 }
 // designs.json の中身 text の参照を、写しに置き換える。戻り値 { text, lost }。lost は、読めなかった履歴ファイル（名前 → 理由）。
 // 使用中のファイルは、合わせて約 3 秒まで待って読み直す
@@ -141,4 +155,4 @@ function lostNotice(lost) {
   return `履歴ファイル ${lost.size} 件を読み込めませんでした（${detail}）。現在の画面設計は開けますが、該当する履歴の行は、表示することも戻すこともできません。${next}`;
 }
 
-module.exports = { HISTORY_FOLDER, snapshotEntry, historyFileName, historyRef, writeHistoryFiles, inflateHistory, lostNotice };
+module.exports = { HISTORY_FOLDER, compressData, decompressData, snapshotEntry, historyFileName, historyRef, writeHistoryFiles, verifyHistoryFiles, inflateHistory, lostNotice };
