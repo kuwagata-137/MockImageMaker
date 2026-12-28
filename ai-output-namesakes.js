@@ -14,11 +14,12 @@ const namesIn = (dir) => fsp.readdir(dir).catch((err) => { if (err.code === 'ENO
 
 // 直下のファイル loose の判別に関係する物だけを読み、identifier（ai-output-identify.js）に知らせる。
 // 記録にある出力で、書いた時のままの HTML は、記録で出力元が分かるので読まない。onProgress({ done, total }) は、HTML を 1 つ読むごとに呼ぶ
-async function readNamesakes(root, identifier, loose, onProgress = () => {}) {
+// folderFilter(name) は、root の直下のうち調べるフォルダ（省略すると全部。v2.2.3）
+async function readNamesakes(root, identifier, loose, onProgress = () => {}, folderFilter = () => true) {
   if (!identifier.watchNames(loose)) return;
   const entries = await fsp.readdir(root, { withFileTypes: true }).catch((err) => { if (err.code === 'ENOENT') return []; throw err; });
   const htmls = []; // 読む HTML { file, name: 日時のない名前, entry: 記録 }
-  await F.eachLimit(entries.filter((x) => x.isDirectory()), async (e) => {
+  await F.eachLimit(entries.filter((x) => x.isDirectory() && folderFilter(x.name)), async (e) => {
     const dir = path.join(root, e.name);
     const oldDir = path.join(dir, N.OLD_FOLDER);
     try {

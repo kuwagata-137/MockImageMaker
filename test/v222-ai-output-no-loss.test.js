@@ -15,6 +15,8 @@ const R = require('../ai-output-record');
 const { dropMissingOutputs } = require('../data-moved-outputs');
 const { knownFilesOf } = require('../data-moved-files');
 const { createOutputWriter, writeOutputFile } = require('../ai-output-files');
+const { applyInbox } = require('../ai-output-inbox');
+const { FOLDERS_FILE } = require('../ai-output-folders');
 
 const TMP_ROOT = path.join(__dirname, '..', '.devdata', 'test-tmp');
 const at = (day) => new Date(2026, 11, day, 10, 0, 0);
@@ -175,87 +177,96 @@ test('2 回目の整理: HTML がなくても、記録ファイルに同じ名�
   assert.deepEqual(p.folders.map((f) => [f.folder, f.files.map((x) => x.from)]), [['kintone_営業アプリ', ['商談.pdf']]]);
 });
 
-// 同じデータの保存先を使う 2 台のパソコン（userData だけが別）
+// 同じデータの保存先を使う 2 台のパソコン（userData だけが別）。どちらも v2.2.2 で、AI の出力の保存先を、データの保存先の外の同じ場所（custom）に選んでいた。
+// v2.2.3 で既定に戻すと、出力は受け入れのフォルダ（<データの保存先>\AI の出力）へコピーされ、整理（applyInbox）でデータの保存先の直下のアプリごとのフォルダへ移る
 function twoPcs(t) {
   const s = setup(t);
-  const dataDir = path.join(s.base, '共有', 'データ', 'モックイメージメーカー');
-  const old = path.join(dataDir, 'AI の出力');
   const share = path.join(s.base, '共有');
-  const pcs = [1, 2].map((n) => { const userData = path.join(s.base, `pc${n}`); fs.mkdirSync(userData); L.writeLocation(userData, { dir: dataDir }); return { userData, dataDir, documentsDir: path.join(userData, 'docs') }; });
+  const dataDir = path.join(share, 'データ', 'モックイメージメーカー');
+  const custom = path.join(share, '出力', 'AI の出力');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const pcs = [1, 2].map((n) => { const userData = path.join(s.base, `pc${n}`); fs.mkdirSync(userData); L.writeLocation(userData, { dir: dataDir, aiDir: custom }); return { userData, dataDir, documentsDir: path.join(userData, 'docs') }; });
   for (let n = 1; n <= 3; n += 1) {
     const no = n === 1 ? '' : ` (${n})`;
-    write(path.join(old, `商談${no}.html`), html('d1', n), at(n));
-    write(path.join(old, `商談${no}.pdf`), `pdf${n}`, at(n));
+    write(path.join(custom, `商談${no}.html`), html('d1', n), at(n));
+    write(path.join(custom, `商談${no}.pdf`), `pdf${n}`, at(n));
   }
-  write(path.join(old, '打合せ.txt'), 'メモ', at(1));
+  write(path.join(custom, '打合せ.txt'), 'メモ', at(1));
+  const inbox = D.inboxDirOf(pcs[0]);
   // Windows の copyFile は更新日時を保つが、Linux では複製した時刻になる。更新日時で最新版を選ぶため、Linux で動かす時も Windows と同じ状態にそろえる
   const keepTimes = async () => {
-    for (const f of await F.listFiles(old)) {
-      const to = path.join(share, 'AI の出力', f.rel);
-      if (fs.existsSync(to) && read(to) === read(path.join(old, f.rel))) fs.utimesSync(to, f.mtimeMs / 1000, f.mtimeMs / 1000);
+    for (const f of await F.listFiles(custom)) {
+      const to = path.join(inbox, f.rel);
+      if (fs.existsSync(to) && read(to) === read(path.join(custom, f.rel))) fs.utimesSync(to, f.mtimeMs / 1000, f.mtimeMs / 1000);
     }
   };
-  const change = async (pc) => { const r = await A.changeAiDir(pc, await A.checkAiTarget(pc, { chosen: share })); await keepTimes(); return r; };
-  const organize = async (pc) => { const root = D.aiOutputDirOf(pc); return O.organize({ root, plan: await plan(root, both('d1', '商談', '営業アプリ')) }); };
-  return { ...s, share, old, now: path.join(share, 'AI の出力'), pcs, change, organize };
+  const restore = async (pc) => { const r = await A.changeAiDir(pc, await A.checkAiTarget(pc, { useDefault: true })); await keepTimes(); return r; };
+  const organize = (pc) => applyInbox({ root: D.aiOutputDirOf(pc), inbox: D.inboxDirOf(pc), catalog: both('d1', '商談', '営業アプリ') });
+  // データの保存先の中の出力ファイル（記録ファイルと出力フォルダの一覧ファイルを除く）
+  const outputs = async () => (await all(dataDir)).filter((n) => n !== FOLDERS_FILE);
+  return { ...s, share, dataDir, custom, inbox, pcs, restore, organize, outputs };
 }
 
-test('2 台で使う時: 1 台目が変更して整理した後に、2 台目が同じ場所へ変更しても、整理済みの出力をもう一度コピーしない', async (t) => {
+test('2 台で使う時: 1 台目が既定に戻して整理した後に、2 台目が既定に戻しても、整理済みの出力をもう一度コピーしない', async (t) => {
   const s = twoPcs(t);
-  assert.equal((await s.change(s.pcs[0])).skipped, 0);
-  await s.organize(s.pcs[0]);
-  const after = await all(s.now);
+  const first = await s.restore(s.pcs[0]);
+  assert.deepEqual([first.files, first.skipped], [7, 0]);
+  const done = await s.organize(s.pcs[0]);
+  assert.deepEqual([done.latest, done.old, done.failed, done.left.map((f) => f.name)], [2, 4, [], ['打合せ.txt']]);
+  const after = await s.outputs();
   assert.equal(after.length, 7);
-  const r = await s.change(s.pcs[1]);
+  assert.equal(read(path.join(s.dataDir, PLACE, '商談.pdf')), 'pdf3', '直下のアプリごとのフォルダに最新版を置く');
+  const r = await s.restore(s.pcs[1]);
   assert.deepEqual([r.files, r.skipped], [0, 7]);
-  assert.deepEqual(await all(s.now), after);
-  assert.equal(D.aiOutputDirOf(s.pcs[1]), s.now);
-  assert.equal((await all(s.old)).length, 7, '前の場所は残す');
+  assert.equal(D.aiOutputDirOf(s.pcs[1]), s.dataDir);
+  assert.equal((await all(s.custom)).length, 7, '別の場所は残す');
   const again = await s.organize(s.pcs[1]);
-  assert.deepEqual([again.latest, again.old, again.failed], [0, 0, []]);
-  assert.deepEqual(await all(s.now), after);
-  await createOutputWriter(s.now, entry('d1', '商談', '営業アプリ', 'pdf')).write('商談.pdf', Buffer.from('次の出力'), 'x');
-  assert.equal(read(path.join(s.now, PLACE, '商談.pdf')), '次の出力', '番号が付かない');
+  assert.deepEqual([again.merged, again.latest, again.old, again.failed], [0, 0, 0, []]);
+  assert.deepEqual(await s.outputs(), after);
+  await createOutputWriter(s.dataDir, entry('d1', '商談', '営業アプリ', 'pdf'), { listFolder: true }).write('商談.pdf', Buffer.from('次の出力'), 'x');
+  assert.equal(read(path.join(s.dataDir, PLACE, '商談.pdf')), '次の出力', '番号が付かない');
 });
 
 test('2 台で使う時: 2 台目だけにある出力はコピーする。同じ名前で中身が違うファイルは上書きしない。同じ中身が 2 つある時は 2 つとも残す', async (t) => {
   const s = twoPcs(t);
-  write(path.join(s.old, '写し A.txt'), '同じ中身');
-  await s.change(s.pcs[0]);
+  write(path.join(s.custom, '写し A.txt'), '同じ中身');
+  await s.restore(s.pcs[0]);
   await s.organize(s.pcs[0]);
-  await createOutputWriter(s.old, entry('d1', '商談', '営業アプリ', 'pdf')).write('商談.pdf', Buffer.from('2 台目の新しい出力'), 'x');
-  write(path.join(s.old, '写し B.txt'), '同じ中身');
-  const r = await s.change(s.pcs[1]);
+  // 2 台目は、まだ別の場所に出力している
+  await createOutputWriter(s.custom, entry('d1', '商談', '営業アプリ', 'pdf')).write('商談.pdf', Buffer.from('2 台目の新しい出力'), 'x');
+  write(path.join(s.custom, '写し B.txt'), '同じ中身');
+  const r = await s.restore(s.pcs[1]);
   assert.equal(r.skipped, 8);
-  const names = await all(s.now);
-  assert.ok(names.includes('写し A.txt') && names.includes('写し B.txt'));
+  await s.organize(s.pcs[1]);
+  const names = await s.outputs();
+  assert.ok(names.includes('AI の出力/写し A.txt') && names.includes('AI の出力/写し B.txt'), '判別できないファイルは「AI の出力」に残す');
   assert.equal(names.length, 10);
-  assert.equal(read(path.join(s.now, PLACE, '商談.pdf')), 'pdf3');
-  assert.equal(read(path.join(s.now, PLACE, '商談 (2).pdf')), '2 台目の新しい出力');
+  assert.equal(read(path.join(s.dataDir, PLACE, '商談.pdf')), 'pdf3');
+  assert.equal(read(path.join(s.dataDir, PLACE, '商談 (2).pdf')), '2 台目の新しい出力');
 });
 
-test('2 台で使う時: 全部のパソコンで変更した後に 1 台で整理する順序（案内の順序）でも、重複しない', async (t) => {
+test('2 台で使う時: 全部のパソコンで既定に戻した後に 1 台で整理する順序（案内の順序）でも、重複しない', async (t) => {
   const s = twoPcs(t);
-  await s.change(s.pcs[0]);
-  const r = await s.change(s.pcs[1]);
+  await s.restore(s.pcs[0]);
+  const r = await s.restore(s.pcs[1]);
   assert.deepEqual([r.files, r.skipped], [0, 7]);
   const done = await s.organize(s.pcs[0]);
   assert.deepEqual([done.latest, done.old], [2, 4]);
-  assert.equal((await all(s.now)).length, 7);
+  assert.equal((await s.outputs()).length, 7);
 });
 
-test('保存先の変更: 変更先を読めない時は中止し、前の保存先のままにする。エラーの文に英語の文を入れない', async (t) => {
+test('保存先の変更: 既定に戻す先を読めない時は中止し、前の保存先のままにする。エラーの文に英語の文を入れない', async (t) => {
   const s = twoPcs(t);
-  await s.change(s.pcs[0]);
+  await s.restore(s.pcs[0]);
   await s.organize(s.pcs[0]);
-  const before = await all(s.now);
-  const locked = path.join(s.now, PLACE);
-  const chosen = await A.checkAiTarget(s.pcs[1], { chosen: s.share });
-  const restore = replace(t, 'readdir', (orig) => async (d, ...a) => { if (path.resolve(String(d)) === path.resolve(locked)) throw busy('EIO'); return orig(d, ...a); });
-  await assert.rejects(A.changeAiDir(s.pcs[1], chosen), (e) => /今の AI の出力の保存先は変わっていません/.test(e.message) && !/のまね/.test(e.message) && /EIO/.test(e.message));
+  const before = await s.outputs();
+  const plan2 = await A.checkAiTarget(s.pcs[1], { useDefault: true });
+  assert.equal(plan2.target, s.inbox);
+  const restore = replace(t, 'readdir', (orig) => async (d, ...a) => { if (path.resolve(String(d)) === path.resolve(s.inbox)) throw busy('EIO'); return orig(d, ...a); });
+  await assert.rejects(A.changeAiDir(s.pcs[1], plan2), (e) => /今の AI の出力の保存先は変わっていません/.test(e.message) && !/のまね/.test(e.message) && /EIO/.test(e.message));
   restore();
-  assert.equal(D.aiOutputDirOf(s.pcs[1]), s.old);
-  assert.deepEqual(await all(s.now), before);
+  assert.equal(D.aiOutputDirOf(s.pcs[1]), s.custom);
+  assert.deepEqual(await s.outputs(), before);
 });
 
 test('保存先の変更: コピーしなかったファイルの記録も引き継ぐ（途中で止まった変更をやり直した後の出力に、番号が付かない）', async (t) => {

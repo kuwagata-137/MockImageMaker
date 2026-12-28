@@ -60,7 +60,12 @@ test('v2.2.3: 別のフォルダを選ぶ依頼（useDefault のない依頼）�
   assert.equal((await m.ipc('dataLocation:applyAi')).error.code, 'no_target');
   assert.deepEqual(L.readLocation(s.userData), { dir: s.dataDir, cleanup: null });
   assert.equal(fs.existsSync(path.join(parent, 'AI の出力')), false);
-  assert.equal((await m.ipc('dataLocation:chooseAi', { useDefault: true })).error.code, 'same', '別に選んでいない時は、既定に戻すこともない');
+  // 別に選んでいない時は、既定に戻すこともない（画面の［AI の出力の保存先を既定に戻す…］は、別に選んでいる時だけ表示する）。
+  // 戻す先の「AI の出力」（受け入れのフォルダ）は、今の出力の置き場所（データの保存先）の中にあるため断る
+  const back = await m.ipc('dataLocation:chooseAi', { useDefault: true });
+  assert.deepEqual([back.ok, back.error.code], [false, 'nested']);
+  assert.deepEqual(L.readLocation(s.userData), { dir: s.dataDir, cleanup: null });
+  assert.equal(fs.existsSync(path.join(s.dataDir, 'AI の出力')), false, '「AI の出力」を作らない');
 });
 
 test('v2.2.2 で別に選んだままの時は、既定に戻すと、データの保存先の時の場所へ出力をコピーし、設定から aiDir を消す。別の場所の出力は残す', async (t) => {
@@ -131,8 +136,10 @@ test('別の場所に接続できない時は、出力の時に日本語のエ�
   assert.deepEqual([info.ok, info.ai.unreachable, info.ai.custom], [true, true, true]);
   const back = await m.ipc('dataLocation:chooseAi', { useDefault: true }); // 接続できない時は、コピーせずに設定だけを変える
   assert.deepEqual([back.ok, back.fromUnreachable, back.files], [true, true, 0]);
+  assert.deepEqual([back.target, back.outputDir], [path.join(s.dataDir, 'AI の出力'), s.dataDir], '移す先は受け入れのフォルダ、これからの出力はデータの保存先の直下');
   assert.equal((await m.ipc('dataLocation:applyAi')).ok, true);
-  assert.equal((await output(s.app)).result.folder, path.join(s.dataDir, 'AI の出力', 'kintone_商談アプリ'));
+  assert.equal(fs.existsSync(path.join(s.dataDir, 'AI の出力')), false, '移す出力がない時は、空の「AI の出力」を残さない');
+  assert.equal((await output(s.app)).result.folder, path.join(s.dataDir, 'kintone_商談アプリ'), '既定に戻した後は、データの保存先の直下のアプリごとのフォルダに出力する');
   fs.writeFileSync(L.locationFile(s.userData), '{壊れた');
   assert.match((await output(s.app)).error.message, /設定ファイル.*を読み込めないため、ファイルを出力していません/);
   assert.equal(fs.existsSync(s.documentsDir), false);

@@ -15,11 +15,13 @@ const relKey = (rel) => rel.toLowerCase();
 const nameOf = (f) => path.basename(f.rel).toLowerCase();
 const isRecord = (rel) => path.basename(rel) === R.RECORD_FILE;
 const pathKey = (list) => new Map(list.map((f) => [relKey(f.rel), f]));
+// alsoIn のファイルを指す名前の前に付ける印（変更先 to の中の名前と区別する。adoptRecords が、記録を引き継がない）
+const ALSO_IN = '<データの保存先>';
 
 // 中身を比べるための値を、読んだ範囲ごとに控える（1 つのファイルの同じ範囲は、1 回だけ読む）
 function createReader(dir) {
   const [edges, wholes] = [new Map(), new Map()];
-  const once = (map, f, read) => { if (!map.has(f)) map.set(f, read(path.join(dir, f.rel), f.size)); return map.get(f); };
+  const once = (map, f, read) => { if (!map.has(f)) map.set(f, read(path.join(f.base || dir, f.rel), f.size)); return map.get(f); };
   async function readEdges(file, size) {
     const handle = await fsp.open(file, 'r');
     try {
@@ -45,12 +47,16 @@ function createReader(dir) {
 //  - 前の場所のファイルを残す時は、ファイル名（フォルダを除く。大文字と小文字は区別しない）・大きさ・更新日時が同じファイルが両方に 1 つずつある時に、
 //    中身を読まずに同じとみなす（コピーと整理は、更新日時を変えない）。名前が違う時は、別の出力の可能性があるので、中身を比べる
 //  - ほかの時と、前の場所のファイルを削除する時（verify）は、先頭と末尾で違う物を外してから、全部の中身を照合する
-async function findCopied(from, to, { mine, verify = false, onProgress = () => {} }) {
+// alsoIn は、to のほかに同じ中身を探す場所 { dir, skip }（v2.2.3。受け入れのフォルダ to へ移す時の、データの保存先の直下のアプリごとのフォルダ。
+// 前に整理して直下へ移した出力を、もう一度コピーしないため）。alsoIn で見つけたファイルは、名前の前に ALSO_IN を付けて返す
+async function findCopied(from, to, { mine, verify = false, alsoIn = null, onProgress = () => {} }) {
   const files = mine.filter((f) => !isRecord(f.rel));
-  const theirs = (await F.listFiles(to, undefined, (p) => onProgress({ step: 'list', ...p }))).filter((f) => !isRecord(f.rel));
+  const inTo = await F.listFiles(to, undefined, (p) => onProgress({ step: 'list', ...p }));
+  const inAlso = alsoIn ? (await F.listFiles(alsoIn.dir, alsoIn.skip)).map((f) => ({ ...f, base: alsoIn.dir })) : [];
+  const theirs = [...inTo, ...inAlso].filter((f) => !isRecord(f.rel));
   const found = new Map();
   const used = new Set();
-  const pair = (f, c) => { used.add(c); found.set(f.rel, c.rel); };
+  const pair = (f, c) => { used.add(c); found.set(f.rel, c.base ? path.join(ALSO_IN, c.rel) : c.rel); };
   const groups = new Map(); // 大きさ → { a: 前の場所のファイル, b: 変更先のファイル }
   theirs.forEach((c) => { if (!groups.has(c.size)) groups.set(c.size, { a: [], b: [] }); groups.get(c.size).b.push(c); });
   files.forEach((f) => { if (groups.has(f.size)) groups.get(f.size).a.push(f); });

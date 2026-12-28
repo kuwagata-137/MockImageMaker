@@ -13,6 +13,7 @@ const A = require('../data-ai-location');
 const R = require('../ai-output-record');
 const { initAiLocation } = require('../data-ai-location-main');
 const { createRenderFinisher } = require('../automation-render');
+const { readFolderList } = require('../ai-output-folders');
 
 const TMP_ROOT = path.join(__dirname, '..', '.devdata', 'test-tmp');
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
@@ -39,7 +40,14 @@ function setup(t) {
     progressTo: () => () => {},
     guarded: (task) => task().catch((err) => ({ ok: false, error: { code: err.code, message: err.message } })),
   });
-  const choose = async (chosen) => A.changeAiDir(place, await A.checkAiTarget(place, { chosen }));
+  // v2.2.2 で別に選んだ状態を作る（v2.2.2 は、選んだ時に「AI の出力」のフォルダを作っていた。
+  // v2.2.3 の changeAiDir は、出力がない時に、確かめのために作った空のフォルダを残さないため、試験の側で作る）
+  const choose = async (chosen) => {
+    const plan = await A.checkAiTarget(place, { chosen });
+    const r = await A.changeAiDir(place, plan);
+    fs.mkdirSync(plan.target, { recursive: true });
+    return r;
+  };
   return { root, place, output, choose, ipc: (n, req) => handlers[n]({}, req) };
 }
 
@@ -70,11 +78,14 @@ test('別に選んだ AI の出力の保存先を移動した後は、前の場�
   assert.deepEqual(fs.readdirSync(parent), []);
 });
 
-test('別に選んでいない保存先では、初めての出力で「AI の出力」を作る', async (t) => {
+test('別に選んでいない保存先では、初めての出力で「AI の出力」を作らず、データの保存先の直下にアプリごとのフォルダを作る', async (t) => {
   const s = setup(t);
   const r = await s.output();
   assert.equal(r.ok, true, JSON.stringify(r.error));
-  assert.equal(r.result.folder, path.join(s.place.dataDir, 'AI の出力', 'kintone_商談アプリ'));
+  assert.equal(r.result.folder, path.join(s.place.dataDir, 'kintone_商談アプリ'));
+  assert.equal(read(path.join(r.result.folder, '商談.html')), 'new');
+  assert.equal(fs.existsSync(path.join(s.place.dataDir, 'AI の出力')), false, '「AI の出力」を作らない');
+  assert.deepEqual(await readFolderList(s.place.dataDir), ['kintone_商談アプリ'], 'データの保存先の直下の一覧ファイルに、作ったフォルダを書く');
 });
 
 test('保存先を変更する時に設定ファイルを読めない場合は、設定を書き換えず、データの保存先の設定を失わない', async (t) => {

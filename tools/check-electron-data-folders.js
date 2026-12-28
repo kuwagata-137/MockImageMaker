@@ -1,8 +1,8 @@
-// tools/check-electron-data-location.js の場面 5（v2.2.2 のフォルダ作成ルールの見直し。質問 q219）。本物の Electron のアプリをウィンドウを表示せずに起動し、
-// ウィンドウ「データの保存先」のボタンを、推奨の順序（出力ファイルの整理 → 1 段上）で押して確かめる。
-//  a v2.2.2 で AI の出力の保存先を別に選んだパソコンの設定（aiDir）を置く。v2.2.3 では［AI の出力の保存先を変更する…］を表示しない
-//  b ［出力ファイルを整理する…］: 直下のファイルを、アプリごとのフォルダへ移す
-//  c ［1 段上のフォルダへ移す…］: 1 段上に別のファイルがある間は断る。なくなった後に、データを移して終わる（ウィンドウを表示しない起動では再起動しない）。起動し直すと、移した先のデータで開く
+// tools/check-electron-data-location.js の場面 5（v2.2.2 のフォルダ作成ルールの見直し・v2.2.3 の「AI の出力」の整理）。本物の Electron のアプリをウィンドウを表示せずに起動し、
+// v2.2.2 の配置（「〇〇\モックイメージメーカー」と、その中の「AI の出力」）から、v2.2.3 の配置（直下にアプリごとのフォルダ）へ移る流れを確かめる。
+//  a 起動すると、データの保存先の中の「AI の出力」の判別できるファイルを、直下のアプリごとのフォルダへ自動で整理し、帯で知らせる。判別できないファイルは残す
+//  b v2.2.2 で AI の出力の保存先を別に選んだパソコンの設定（aiDir）を置く。［AI の出力の保存先を既定に戻す…］だけを表示し、押すと、今ある出力を移して直下へ整理する
+//  c ［1 段上のフォルダへ移す…］: 1 段上に別のファイルがある間は断る。なくなった後に、データとアプリごとのフォルダを移して終わる（ウィンドウを表示しない起動では再起動しない）
 //  d 前のフォルダを使っているほかのパソコンの代わりに、指し先を前のフォルダに戻して起動する: 切り替えを聞き、［切り替える］で移した先のデータで開く
 // どのフォルダも .devdata/check-dl-share の中（実際の共有フォルダには触らない）。
 'use strict';
@@ -10,9 +10,13 @@
 const fs = require('fs');
 const path = require('path');
 const { open, closeApp } = require('./check-electron-materials-app');
+const { copyFolder } = require('../data-folder');
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const place = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+const BASE_NAMES = ['files', 'ai-memory', 'AI の出力'];
+// 直下のアプリごとのフォルダ（名前に「_」があるフォルダ）
+const appFolderOf = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).find((n) => n.includes('_') && !BASE_NAMES.includes(n) && fs.statSync(path.join(dir, n)).isDirectory()) : null);
 
 // ウィンドウ「データの保存先」を開いてボタンを押し、題名 title の確認のウィンドウの肯定のボタンを押す
 async function pressThrough(page, button, title) {
@@ -25,54 +29,76 @@ async function pressThrough(page, button, title) {
   return text;
 }
 const dialogClosed = (page) => page.waitForFunction(() => !document.querySelector('#dialog-root .modal'), { timeout: 60000 });
+// 最初の画面の帯に、pattern の文が出るまで待つ。戻り値は帯の文（出ない時は ''）
+const bannerText = (page, pattern) => page.waitForFunction((p) => { const b = document.querySelector('#banner'); return b && !b.hidden && b.textContent.includes(p) && b.textContent; }, { timeout: 60000 }, pattern)
+  .then((v) => v.jsonValue(), () => '');
 
-// target は「〇〇\モックイメージメーカー」（データがある）。outside は AI の出力を置く、データの外のフォルダ
-module.exports = async function checkDataFolders(h, { userData, target, outside, appName, otherFile, report, askLog, asked, clearAsked }) {
+// source はデータのあるフォルダ（場面 1〜4 の保存先）。share の中に「旧構成\モックイメージメーカー」を作り、v2.2.2 の配置を置く。outside は v2.2.2 で別に選んだ AI の出力の置き場
+module.exports = async function checkDataFolders(h, { userData, source, share, outside, appName, report, askLog, asked, clearAsked }) {
   const locFile = path.join(userData, 'data-location.json');
-  const upper = path.dirname(target);
+  const legacy = path.join(share, '旧構成', 'モックイメージメーカー');
+  const upper = path.dirname(legacy);
+  const inbox = path.join(legacy, 'AI の出力');
   const doc = `${appName}_アプリ設計書`;
-  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: target, cleanup: null }));
-  fs.readdirSync(target).filter((n) => n.startsWith('in-use')).forEach((n) => fs.unlinkSync(path.join(target, n))); // 場面 4 の、ほかのパソコンの印
-  place(path.join(target, 'AI の出力', `${doc}.pdf`), 'old');
-  place(path.join(target, 'AI の出力', `${doc} (2).pdf`), 'new');
-  fs.utimesSync(path.join(target, 'AI の出力', `${doc}.pdf`), new Date(2026, 11, 1), new Date(2026, 11, 1));
-  fs.mkdirSync(outside, { recursive: true });
-  const ai = path.join(outside, 'AI の出力');
+  fs.mkdirSync(legacy, { recursive: true });
+  fs.copyFileSync(path.join(source, 'designs.json'), path.join(legacy, 'designs.json'));
+  await copyFolder(path.join(source, 'files'), path.join(legacy, 'files')); // fs.cpSync は、共有の道と日本語の名前で Node ごと落ちることがある
+  place(path.join(inbox, `${doc}.pdf`), 'old');
+  place(path.join(inbox, `${doc} (2).pdf`), 'new');
+  place(path.join(inbox, 'メモ.txt'), '判別できない');
+  fs.utimesSync(path.join(inbox, `${doc}.pdf`), new Date(2026, 11, 1), new Date(2026, 11, 1));
 
-  // v2.2.2 のパソコンが、AI の出力の保存先をデータの外へ変更した後の状態を置く（v2.2.3 から、画面では変更できない）
-  fs.mkdirSync(ai, { recursive: true });
-  for (const n of fs.readdirSync(path.join(target, 'AI の出力'))) fs.copyFileSync(path.join(target, 'AI の出力', n), path.join(ai, n));
-  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: target, cleanup: null, aiDir: ai }));
-  const app = await open(h, userData, { MIM_DATA_FOLDER: outside });
-  await app.page.evaluate(() => window.__test__.runCommand('dataLocation'));
-  await app.page.waitForSelector('#dialog-root [data-dl-ai="default"]', { timeout: 15000 });
-  const noChoose = await app.page.evaluate(() => !document.querySelector('#dialog-root [data-dl-ai="choose"]'));
-  await app.page.click('#dialog-root [data-dlg="cancel"]');
-  await dialogClosed(app.page);
-  let ok = report(noChoose && fs.readdirSync(ai).length === 2, 'v2.2.3 では［AI の出力の保存先を変更する…］を表示せず、v2.2.2 で選んだ保存先には［AI の出力の保存先を既定に戻す…］だけを表示する', fs.readdirSync(ai).join('・'));
-  const list = await pressThrough(app.page, '[data-dl-organize]', '出力ファイルを整理する');
-  await dialogClosed(app.page);
-  const folder = path.join(ai, fs.readdirSync(ai).find((n) => n.includes('_')) || '');
-  const latest = path.join(folder, `${doc}.pdf`);
-  ok = report(list.includes('2 件を移します') && fs.readdirSync(ai).length === 1 && fs.existsSync(latest) && fs.readFileSync(latest, 'utf8') === 'new'
-    && fs.readdirSync(path.join(folder, '旧版')).length === 1, '［出力ファイルを整理する…］で、最新版をアプリのフォルダへ、前のファイルを「旧版」へ移す', path.basename(folder)) && ok;
-  const blocked = await app.page.evaluate(() => window.dataLocationAPI.info());
+  // a 起動の後の自動の整理
+  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: legacy, cleanup: null }));
+  const app = await open(h, userData);
+  const notice = await bannerText(app.page, 'アプリごとのフォルダへ移しました');
+  const folder = appFolderOf(legacy);
+  const at = (...p) => path.join(legacy, folder || '?', ...p);
+  let ok = report(!!notice && !!folder && fs.readFileSync(at(`${doc}.pdf`), 'utf8') === 'new' && fs.readdirSync(at('旧版')).length === 1
+    && fs.readdirSync(inbox).join() === 'メモ.txt', '起動すると、「AI の出力」の判別できるファイルを直下のアプリごとのフォルダへ整理し、帯で知らせる（判別できないファイルは残す）', notice);
+  const info = await app.page.evaluate(() => window.dataLocationAPI.info());
+  ok = report(info.ai.dir === legacy && info.ai.loose === 1, '整理の後は、AI の出力の置き場所がデータの保存先で、整理する物が 1 件（判別できないファイル）', `${info.ai.dir}・${info.ai.loose} 件`) && ok;
+  await closeApp(h, app, 'page');
+
+  // b v2.2.2 で別に選んだ AI の出力の保存先を、既定に戻す
+  const ai = path.join(outside, 'AI の出力');
+  place(path.join(ai, folder || '?', '別紙.pdf'), 'extra');
+  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: legacy, cleanup: null, aiDir: ai }));
+  const custom = await open(h, userData, { MIM_DATA_FOLDER: outside });
+  await custom.page.evaluate(() => window.__test__.runCommand('dataLocation'));
+  await custom.page.waitForSelector('#dialog-root [data-dl-ai="default"]', { timeout: 15000 });
+  const noChoose = await custom.page.evaluate(() => !document.querySelector('#dialog-root [data-dl-ai="choose"]'));
+  await custom.page.click('#dialog-root [data-dlg="cancel"]');
+  await dialogClosed(custom.page);
+  ok = report(noChoose, 'v2.2.3 では［AI の出力の保存先を変更する…］を表示せず、v2.2.2 で選んだ保存先には［AI の出力の保存先を既定に戻す…］だけを表示する') && ok;
+  const text = await pressThrough(custom.page, '[data-dl-ai="default"]', 'AI の出力の保存先を既定に戻す');
+  await dialogClosed(custom.page);
+  const merged = await bannerText(custom.page, 'アプリごとのフォルダへ移しました');
+  const loc = readJson(locFile);
+  ok = report(text.includes(legacy) && !loc.aiDir && !!merged && fs.readFileSync(at('別紙.pdf'), 'utf8') === 'extra' && fs.readdirSync(inbox).join() === 'メモ.txt',
+    '［AI の出力の保存先を既定に戻す…］で、今ある出力をデータの保存先へ移し、直下のアプリごとのフォルダへ整理する', merged) && ok;
+
+  // c 1 段上のフォルダへ移す
+  const otherFile = path.join(upper, '別の業務.txt');
+  fs.writeFileSync(otherFile, 'x');
+  const blocked = await custom.page.evaluate(() => window.dataLocationAPI.info());
   ok = report(blocked.up.show && !blocked.up.ok && blocked.up.reason.includes(path.basename(otherFile)), '1 段上のフォルダに別のファイルがある時は、移せない理由を返す', blocked.up.reason) && ok;
   fs.unlinkSync(otherFile);
-  await pressThrough(app.page, '[data-dl-up]', 'データを 1 段上のフォルダへ移す');
-  const code = await h.withTimeout(app.child.exited, 120000, 'データを 1 段上へ移した後に、アプリが終わらない');
-  app.browser.disconnect();
-  const loc = readJson(locFile);
-  ok = report(code === 0 && loc.dir === upper && loc.aiDir === ai && fs.existsSync(path.join(upper, 'designs.json')) && !fs.existsSync(path.join(upper, 'AI の出力'))
-    && fs.existsSync(path.join(target, 'designs.json')) && fs.existsSync(path.join(target, 'data-moved.json')),
-  '［1 段上のフォルダへ移す…］で、データを移して終わり、前のフォルダに「移動済み」の印を置く', fs.readdirSync(upper).join('・')) && ok;
+  await pressThrough(custom.page, '[data-dl-up]', 'データを 1 段上のフォルダへ移す');
+  const code = await h.withTimeout(custom.child.exited, 120000, 'データを 1 段上へ移した後に、アプリが終わらない');
+  custom.browser.disconnect();
+  const moved = readJson(locFile);
+  ok = report(code === 0 && moved.dir === upper && fs.existsSync(path.join(upper, 'designs.json')) && fs.existsSync(path.join(upper, folder || '?', `${doc}.pdf`))
+    && fs.existsSync(path.join(legacy, 'designs.json')) && fs.existsSync(path.join(legacy, 'data-moved.json')),
+  '［1 段上のフォルダへ移す…］で、データとアプリごとのフォルダを移して終わり、前のフォルダに「移動済み」の印を置く', fs.readdirSync(upper).join('・')) && ok;
 
-  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: target, cleanup: null, aiDir: ai }));
+  // d 前のフォルダで起動する
+  fs.writeFileSync(locFile, JSON.stringify({ version: 1, dir: legacy, cleanup: null }));
   clearAsked();
   const again = await open(h, userData, { MIM_DATA_ANSWERS: JSON.stringify(['switch']), MIM_DATA_ASK_LOG: askLog });
-  const info = await again.page.evaluate(() => window.dataLocationAPI.info());
+  const after = await again.page.evaluate(() => window.dataLocationAPI.info());
   const apps = await again.page.evaluate(() => window.__test__.store.state.systems.length);
-  ok = report(asked().join() === 'moved' && info.dir === upper && info.ai.dir === ai && !info.up.show && apps === 1,
+  ok = report(asked().join() === 'moved' && after.dir === upper && after.ai.dir === upper && !after.up.show && apps === 1,
     '前のフォルダで起動すると、切り替えを聞き、［切り替える］で移した先のデータで開く', `聞いた中身 ${asked().join('・')}・アプリ ${apps} 件`) && ok;
   await closeApp(h, again, 'page');
   return ok;

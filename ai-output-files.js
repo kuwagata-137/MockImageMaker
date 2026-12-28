@@ -14,6 +14,7 @@ const F = require('./data-folder');
 const N = require('./ai-output-names');
 const R = require('./ai-output-record');
 const { placeNew, moveNew, moveUnderFreeName } = require('./ai-output-move');
+const { addFolders } = require('./ai-output-folders');
 
 const NUMBER_MAX = 999;
 const timing = { LOCKED_LIMIT_MS: 1500 }; // 開かれているファイルを移せるまで待つ時間（過ぎたら番号を付ける）
@@ -109,11 +110,14 @@ function writeOutputFile(dir, name, data, { source = null, part = '', written = 
 // ページの出力元 { kind, id, output } を、記録に書く文字にする。id がない時は null
 const sourceText = (s) => (s && [s.kind, s.id, s.output].every((v) => typeof v === 'string' && v) ? `${s.kind}:${s.id}:${s.output}` : null);
 
-// 1 回の出力（render）を書く受け口を作る。root は AI の出力のフォルダ。戻り値 { folder, files, write(name, data, fallback, part) }
-function createOutputWriter(root, { place, source } = {}) {
+// 1 回の出力（render）を書く受け口を作る。root は AI の出力の置き場所（データの保存先か、ドキュメントの AI の出力）。戻り値 { folder, files, write(name, data, fallback, part) }。
+// listFolder は、出力フォルダを一覧（ai-output-folders.js）に書く時（root がデータの保存先の時。ほかのファイルと見分けるため）
+function createOutputWriter(root, { place, source } = {}, { listFolder = false } = {}) {
   const folder = path.join(root, N.outputFolderName(place, source && source.kind, root));
   const files = [];
+  let listed = null; // 出力フォルダを一覧（ai-output-folders.js）に書いたか。最初に書く前に 1 回だけ書く（v2.2.3）
   async function write(name, data, fallback, part) {
+    if (listFolder) await (listed = listed || addFolders(root, [path.basename(folder)]));
     const written = files.map((f) => path.basename(f));
     const file = await writeOutputFile(folder, N.outputFileName(name, fallback, folder.length), data, { source: sourceText(source), part: part || '', written });
     files.push(file);

@@ -16,11 +16,10 @@ const L = require('./data-location');
 const F = require('./data-folder');
 const Moved = require('./data-moved-mark');
 const { STATE_FILE_NAME } = require('./storage');
-const { isAppRel, isSystemFile, skipCopy } = require('./data-app-files');
+const { isAppRel, isSystemFile, appFilesOf } = require('./data-app-files');
 const { knownFilesOf } = require('./data-moved-files');
 const { dropMissingOutputs } = require('./data-moved-outputs');
 const { readStateFiles } = require('./storage-read');
-const { isAiRel } = require('./data-ai-output');
 const { otherUsers, isMarkFile } = require('./data-in-use');
 const { hashOf, rebindCopy } = require('./storage-rescue');
 const { verifyCopy, stagingOf, DataLocationError } = require('./data-move');
@@ -33,7 +32,8 @@ const listNames = (names) => names.slice(0, NAMES_SHOWN).join('、') + (names.le
 
 // 前に途中で止まった時の、移す物の一覧 { entries, stateHash, stamps }（ない時は、空と null）。読めない時は例外（「一覧がない」とみなすと、
 // 移した物を戻さずに片付けてしまうため）。aiDir は、別に選んだ AI の出力のフォルダ（今の出力先なので、一覧にあっても動かさない）
-async function readPlan(staging, target, aiDir) {
+// outputs は、前のフォルダのアプリの出力フォルダの名前（小文字の Set。v2.2.3 の出力フォルダも移すため）
+async function readPlan(staging, target, aiDir, outputs = null) {
   const none = { entries: [], stateHash: null, stamps: {} };
   let text;
   try {
@@ -48,7 +48,7 @@ async function readPlan(staging, target, aiDir) {
   } catch (_) {
     return none;
   }
-  const isEntry = (n) => typeof n === 'string' && path.win32.basename(n) === n && isAppRel(n) && !(aiDir && L.samePath(aiDir, path.join(target, n)));
+  const isEntry = (n) => typeof n === 'string' && path.win32.basename(n) === n && isAppRel(n, outputs) && !(aiDir && L.samePath(aiDir, path.join(target, n)));
   return {
     entries: Array.isArray(p.entries) ? p.entries.filter(isEntry) : [],
     stateHash: typeof p.stateHash === 'string' ? p.stateHash : null,
@@ -82,7 +82,7 @@ const changedReason = (target, names, hasData) => `1 段上のフォルダ（${t
 const stateHashOf = (dir) => fsp.readFile(path.join(dir, STATE_FILE_NAME), 'utf8').then(hashOf, () => null);
 
 // 1 段上のフォルダにある物を調べ、移せない理由を返す（移せる時は ''）
-async function blockedBy({ current, target, me, aiDir }) {
+async function blockedBy({ current, target, me, aiDir, outputs }) {
   let names;
   try {
     names = await fsp.readdir(target);
@@ -92,11 +92,11 @@ async function blockedBy({ current, target, me, aiDir }) {
   const own = [path.basename(current), path.basename(stagingOf(current))];
   if (aiDir && L.samePath(path.dirname(aiDir), target)) own.push(path.basename(aiDir));
   const rest = names.filter((n) => !isSystemFile(n) && !isMarkFile(n) && !own.some((o) => o.toLowerCase() === n.toLowerCase()));
-  const others = rest.filter((n) => !isAppRel(n));
+  const others = rest.filter((n) => !isAppRel(n, outputs));
   if (others.length) return `1 段上のフォルダ（${target}）に、モックイメージメーカーの物でないファイルかフォルダがあるため、移せません（${listNames(others)}）。`;
   let plan;
   try {
-    plan = await readPlan(stagingOf(current), target, aiDir);
+    plan = await readPlan(stagingOf(current), target, aiDir, outputs);
   } catch (err) {
     return `${err.message}。`;
   }
@@ -122,11 +122,15 @@ async function usedByOthers(current, me) {
   return users.length ? `${listNames(users)}が、データの保存先を使っているため、移せません。相手がモックイメージメーカーを終了してから、もう一度開いてください。` : '';
 }
 
+// 前のフォルダのアプリの出力フォルダの名前（小文字の Set。読めない時は空）
+const outputsOf = (current) => appFilesOf(current).then((a) => new Set(a.outputs.map((n) => n.toLowerCase())), () => new Set());
+
 // 移せるかを返す。戻り値 { show（ボタンを表示するか）, ok, reason, target }。aiDir は、別に選んだ AI の出力のフォルダ（ない時は null）
 async function moveUpInfo({ current, userData, me, aiDir = null }) {
   const target = path.dirname(path.resolve(current));
   if (L.samePath(current, L.defaultDataDir(userData)) || path.basename(path.resolve(current)) !== L.DATA_FOLDER_NAME) return { show: false, ok: false, reason: '', target };
-  const reason = (await usedByOthers(current, me)) || (await blockedBy({ current, target, me, aiDir }));
+  const outputs = await outputsOf(current);
+  const reason = (await usedByOthers(current, me)) || (await blockedBy({ current, target, me, aiDir, outputs }));
   return { show: true, ok: !reason, reason, target };
 }
 
@@ -141,7 +145,7 @@ const bringBack = (target, staging, entries) => moveEntries(target, staging, [..
 
 // 前に途中で止まった移動の物を片付ける。戻し始めた後に、ほかのパソコンが追加・変更したファイルが見つかった時は、1 段上に戻して断る
 async function clearStopped({ current, target, staging, aiDir }) {
-  const plan = await readPlan(staging, target, aiDir);
+  const plan = await readPlan(staging, target, aiDir, await outputsOf(current));
   await bringBack(target, staging, plan.entries);
   const changed = await changedFiles(staging, plan, current);
   if (changed.length) {
@@ -201,7 +205,8 @@ async function moveUp({ current, userData, me, aiDir = null, onProgress }) {
   if (!info.show || !info.ok) throw new DataLocationError('cannot_move_up', info.reason || '今のデータの保存先は、1 段上のフォルダへ移せません。');
   const { target } = info;
   const staging = stagingOf(current);
-  const skip = aiDir ? (rel) => skipCopy(rel) || isAiRel(rel) : skipCopy;
+  const app = await appFilesOf(current);
+  const skip = aiDir ? (rel) => app.skipCopy(rel) || app.isOutputRel(rel) : app.skipCopy;
   try {
     await clearStopped({ current, target, staging, aiDir });
     await fsp.mkdir(staging);
@@ -229,7 +234,7 @@ async function moveUp({ current, userData, me, aiDir = null, onProgress }) {
 }
 async function undo({ current, target, staging, aiDir }) {
   await Moved.removeMoved(current);
-  await bringBack(target, staging, (await readPlan(staging, target, aiDir)).entries);
+  await bringBack(target, staging, (await readPlan(staging, target, aiDir, await outputsOf(current))).entries);
   await discardStaging(staging, current);
 }
 

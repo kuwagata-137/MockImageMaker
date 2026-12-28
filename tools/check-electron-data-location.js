@@ -1,12 +1,13 @@
 // tools/check-electron.js の場面 14（データの保存先。2026-12-21・v2.1.0 の計画外の追加）。本物の Electron のアプリをウィンドウを表示せずに起動し、次を確かめる。
 //  1. 既定の場所に見本のシステム（資料 1 つ）を置いて起動し、「ファイル > データの保存先…」のウィンドウから「データを移す」の確認のウィンドウへ進む。
-//     ［移す］で、選んだフォルダ（環境変数 MIM_DATA_FOLDER。日本語の名前のフォルダ）の中の「モックイメージメーカー」へコピーし、指し先を書いて終わる
+//     ［移す］で、選んだフォルダ（環境変数 MIM_DATA_FOLDER。日本語の名前のフォルダ。ほかのファイルがある）の直下へコピーし、指し先を書いて終わる
+//     （v2.2.3 から、中に「モックイメージメーカー」を作らない。ほかのファイルは残す）
 //     （ウィンドウを表示しない起動では再起動しない）
 //  2. 起動し直すと、新しい保存先のデータで開き、資料を読める（designs.json の名前のまま）。移す前のフォルダ（既定の場所）が消え、使っている印を置き、終了すると印を消す
 //  3. 保存先に接続できない時は、聞いて（ウィンドウを表示しない起動では MIM_DATA_ANSWERS で答える）、終了を選ぶと、データを読まずに終わる
 //  4. ほかのパソコンの新しい印がある時は聞き、終了を選ぶと終わる。開くを選ぶと開き、後から開いたほかのパソコンを帯で通知する（v2.2.2 の K2）。［既定の場所に戻す］で既定の場所へ移す。
 //     次の起動で、移す前のフォルダ（ネットワークの共有フォルダ）は削除せずに残し、最初の画面の帯で知らせる（質問 q210 の答え。検査の指摘 A2）
-//  5. ウィンドウの 3 つのボタン（AI の出力の保存先・出力ファイルの整理・1 段上への移動。v2.2.2）は check-electron-data-folders.js
+//  5. 「AI の出力」の自動の整理・AI の出力の保存先を既定に戻す・1 段上への移動（v2.2.2・v2.2.3）は check-electron-data-folders.js
 // 実際の共有フォルダには触らない（.devdata/check-dl-share の中のフォルダを、このパソコンの共有 \\localhost\<ドライブ>$\… の道で、
 // 選んだフォルダとして使う。共有の道を使えない時と、環境変数 MIM_CHECK_DL_LOCAL=1 の時は、ローカルの道で確かめる）。
 // 場面 4 は、どちらの道でも、移す前のフォルダ（既定の場所でない）を削除せずに残すことを確かめる（検査の指摘 N2）。
@@ -41,7 +42,7 @@ function shareDir() {
   }
 }
 let SHARE = SHARE_LOCAL;
-let TARGET = path.join(SHARE, 'モックイメージメーカー');
+let TARGET = SHARE;
 const ASK_LOG = path.join(ROOT, '.devdata', 'check-dl-ask.log');
 const SYS_ID = 'y-dl-check-1';
 const OTHER_FILE = '別の業務.txt';
@@ -86,8 +87,9 @@ async function moveOut(h) {
   const locFile = path.join(USER_DATA, 'data-location.json');
   const loc = fs.existsSync(locFile) ? readJson(locFile) : {};
   const copied = fs.existsSync(path.join(TARGET, 'designs.json')) && fs.readFileSync(path.join(TARGET, 'designs.json')).equals(before);
-  ok = report(code === 0 && copied && fs.existsSync(path.join(TARGET, 'files', SYS_ID, materials[0].file)),
-    '［移す］で、選んだフォルダの中の「モックイメージメーカー」へコピーして終わる（designs.json は同じ中身・資料もコピーする）', movedText(moved)) && ok;
+  ok = report(code === 0 && copied && fs.existsSync(path.join(TARGET, 'files', SYS_ID, materials[0].file))
+    && fs.existsSync(path.join(TARGET, OTHER_FILE)) && !fs.existsSync(path.join(TARGET, 'モックイメージメーカー')),
+  '［移す］で、選んだフォルダの直下へコピーして終わる（「モックイメージメーカー」を作らない・ほかのファイルは残す・designs.json は同じ中身・資料もコピーする）', movedText(moved)) && ok;
   ok = report(loc.dir === TARGET && loc.cleanup === path.join(USER_DATA, 'data') && fs.existsSync(path.join(USER_DATA, 'data', 'designs.json')),
     '指し先に新しい保存先と、再起動の後に削除する元のフォルダを書く（元のフォルダは、まだ残す）') && ok;
   return { ok, materials, moved: code === 0 };
@@ -171,8 +173,8 @@ module.exports = async function checkDataLocation(h) {
   removeTree(SHARE_ROOT);
   clearAsked();
   SHARE = shareDir();
-  TARGET = path.join(SHARE, 'モックイメージメーカー');
-  fs.writeFileSync(path.join(SHARE, OTHER_FILE), 'x'); // 空のフォルダは、そのまま保存先になる（v2.2.2）。中に「モックイメージメーカー」を作る道を確かめるため、別のファイルを置く
+  TARGET = SHARE;
+  fs.writeFileSync(path.join(SHARE, OTHER_FILE), 'x'); // ほかのファイルがあるフォルダも、そのまま保存先になる（v2.2.3）。ほかのファイルを残す道を確かめるため、別のファイルを置く
   report(true, `選んだフォルダの道: ${isNetworkPath(SHARE) ? 'このパソコンの共有（UNC）' : 'ローカル'}`);
   try {
     const first = await moveOut(h);
@@ -181,7 +183,7 @@ module.exports = async function checkDataLocation(h) {
     ok = (await reopen(h, first.materials)) && ok;
     ok = (await unreachable(h)) && ok;
     ok = (await inUseAndBack(h)) && ok;
-    ok = (await checkDataFolders(h, { userData: USER_DATA, target: TARGET, outside: path.join(path.dirname(SHARE), '出力の置き場'), appName: SYS_NAME, otherFile: path.join(SHARE, OTHER_FILE), report, askLog: ASK_LOG, asked, clearAsked })) && ok;
+    ok = (await checkDataFolders(h, { userData: USER_DATA, source: TARGET, share: SHARE, outside: path.join(path.dirname(SHARE), '出力の置き場'), appName: SYS_NAME, report, askLog: ASK_LOG, asked, clearAsked })) && ok;
     return ok;
   } finally {
     await killLeftovers();

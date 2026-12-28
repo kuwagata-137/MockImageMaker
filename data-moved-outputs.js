@@ -13,7 +13,7 @@ const L = require('./data-location');
 const F = require('./data-folder');
 const R = require('./ai-output-record');
 const Moved = require('./data-moved-mark');
-const { AI_OUTPUT_FOLDER, isAiRel, foldersOverlap, aiOutputDirOf, isOutputReachable, unreachableText } = require('./data-ai-output');
+const { AI_OUTPUT_FOLDER, isAiRel, foldersOverlap, customAiDirOf, inboxDirOf, isOutputReachable, unreachableText } = require('./data-ai-output');
 const { runOutput } = require('./ai-output-gate');
 const { knownFilesOf, outputPlace, copyChecked } = require('./data-moved-files');
 
@@ -83,10 +83,11 @@ async function assertReachable(place, to) {
 }
 
 // 前のフォルダ（設定の lateAi）に後から追加された出力を、今の AI の出力の保存先へコピーする。place は { userData, dataDir, documentsDir }。
+// データの保存先が既定の場所でない時は、保存先の中の「AI の出力」へコピーし、続けて行う自動の整理（ai-output-inbox.js）で直下のアプリごとのフォルダへ移す（v2.2.3）。
 // 戻り値は帯の通知文（知らせることがない時は null）
 async function copyLateOutputs(place) {
   const { userData } = place;
-  const to = aiOutputDirOf(place);
+  const to = customAiDirOf(place) || inboxDirOf(place);
   const from = L.readLocation(userData).lateAi;
   if (!from) return null;
   const done = {}; // コピーしたか、同じ中身があった出力の、今の大きさと更新日時

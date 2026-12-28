@@ -97,15 +97,17 @@ test('データの保存先のウィンドウ: データのあるフォルダは
   app.close();
 });
 
-test('データを移す確認のウィンドウ: 選んだフォルダの中に「モックイメージメーカー」を作る時だけ、作ることを表示する（v2.2.2）', async () => {
-  for (const makesFolder of [true, false]) {
-    const api = fakeApi({ choice: { ok: true, target: makesFolder ? TARGET : '\\\\server\\share\\共有データ', hasData: false, network: true, makesFolder } });
+test('データを移す確認のウィンドウ: 選んだフォルダに、ほかのファイルがある時だけ、ほかのファイルを残して直下に保存することを表示する。フォルダを作るとは表示しない（v2.2.3）', async () => {
+  for (const hasOthers of [true, false]) {
+    const api = fakeApi({ choice: { ok: true, target: '\\\\server\\share\\共有データ', hasData: false, network: true, hasOthers } });
     const { app, T, $, storage } = await boot(api);
     T.runCommand('dataLocation');
     await tick();
     $('[data-dl="choose"]').click();
     await tick();
-    assert.equal(/選んだフォルダの中に、フォルダ「モックイメージメーカー」を作成して保存します。/.test(text($('#dialog-root .modal'))), makesFolder);
+    const shown = text($('#dialog-root .modal'));
+    assert.equal(/選んだフォルダにある、ほかのファイルとフォルダは、動かさずに残します。データは、選んだフォルダの直下に保存します。/.test(shown), hasOthers);
+    assert.equal(/フォルダ「モックイメージメーカー」を作成/.test(shown), false);
     storage.cleanup();
     app.close();
   }

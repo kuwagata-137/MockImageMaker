@@ -1,7 +1,10 @@
 // data-ai-output.js — AI の出力のフォルダ（export_design などで AI が書くファイルの保存先）とデータの保存先（2026-12-21・v2.1.0 の計画外の追加）
 // ユーザーの言葉（2026-12-21）「ここにデータ入れるんじゃねーよって話なんだけど」。C ドライブを圧迫していたのは、ドキュメントの AI の出力のフォルダだった。
 //  - データの保存先が既定の場所の時は、今までどおり ドキュメント\モックイメージメーカー\AI の出力 に書く
-//  - データの保存先が既定の場所でない時は、<データの保存先>\AI の出力 に書く（データと一緒に移る）
+//  - データの保存先が既定の場所でない時は、データの保存先の直下に、アプリごとのフォルダ（「システム名_アプリ名」）を作って書く（データと一緒に移る）。
+//    v2.2.2 までは <データの保存先>\AI の出力 に書いていた（v2.2.3。ユーザー指示 2026-12-28「直下に各アプリのフォルダを作ってほしい。」・質問 q220 の答え「案A」）
+//  - ほかの場所から移してくる出力（ドキュメントの AI の出力・別に選んだ場所・前のフォルダ）は、いったん <データの保存先>\AI の出力（受け入れのフォルダ。inboxDirOf）に入れ、
+//    出力ファイルの整理（ai-output-inbox.js）で直下のアプリごとのフォルダへ移す
 //  - 出力先を別に選んだ時（指し先の aiDir。v2.2.2。data-ai-location.js）は、その場所に書く。データの保存先を移しても、一緒に移さない
 //    （v2.2.3 から、別の場所は選べない。v2.2.2 で選んだパソコンだけが、既定に戻すまで、その場所に書く）
 //  - moveAiOutput: 既定の場所でない保存先へ移した後に、ドキュメントに残った AI の出力を <データの保存先>\AI の出力 へ移す
@@ -22,14 +25,23 @@ const { findCopied, skipCopied, adoptRecords } = require('./ai-output-copied');
 
 const AI_OUTPUT_FOLDER = 'AI の出力';
 const documentsAiDir = (documentsDir) => path.join(documentsDir, 'モックイメージメーカー', AI_OUTPUT_FOLDER);
-// データの保存先 dataDir の時の、AI の出力の既定のフォルダ
-function defaultAiDirOf({ userData, dataDir, documentsDir }) {
-  return L.samePath(dataDir, L.defaultDataDir(userData)) ? documentsAiDir(documentsDir) : path.join(dataDir, AI_OUTPUT_FOLDER);
+const isDefaultData = ({ userData, dataDir }) => L.samePath(dataDir, L.defaultDataDir(userData));
+// データの保存先 dataDir の時の、AI の出力の既定のフォルダ（既定の場所でない時は、データの保存先そのもの）
+function defaultAiDirOf(place) {
+  return isDefaultData(place) ? documentsAiDir(place.documentsDir) : path.resolve(place.dataDir);
 }
+// ほかの場所から移してくる出力を、いったん入れるフォルダ（<データの保存先>\AI の出力。v2.2.2 までの出力の置き場所）。
+// データの保存先が既定の場所の時は、ドキュメントの AI の出力そのもの（アプリごとのフォルダが直下にあるので、受け入れのフォルダは要らない）
+function inboxDirOf(place) {
+  return isDefaultData(place) ? documentsAiDir(place.documentsDir) : path.join(place.dataDir, AI_OUTPUT_FOLDER);
+}
+// 受け入れのフォルダを、出力の置き場所の直下へ整理する必要があるか（データの保存先が既定の場所でない時）
+const hasInbox = (place) => !isDefaultData(place);
 // データの保存先と別に選んだ、AI の出力のフォルダ。選んでいない時と、選んだ場所が既定のフォルダと同じ時は null（データと一緒に移る）
 function customAiDirOf(place) {
   const { aiDir } = L.readLocation(place.userData);
-  return aiDir && !L.samePath(aiDir, defaultAiDirOf(place)) ? aiDir : null;
+  const isPreset = (dir) => L.samePath(dir, defaultAiDirOf(place)) || (hasInbox(place) && L.samePath(dir, inboxDirOf(place)));
+  return aiDir && !isPreset(aiDir) ? aiDir : null;
 }
 // AI の出力のフォルダ。AI の出力を書く場所は、この関数だけで決める。place は { userData, dataDir, documentsDir }
 const aiOutputDirOf = (place) => customAiDirOf(place) || defaultAiDirOf(place);
@@ -177,7 +189,8 @@ async function assertSameContents(from, copy, onProgress) {
 // to の中に同じ中身のファイルがある時は（アプリごとのフォルダと「旧版」も調べる。ai-output-copied.js）、コピーしない（skipped は、その数）。
 // keepSource の時は、元を削除しない（removed: false）。verify は、呼び出し側が後で元を削除する時の印（元を削除する時は、いつも全部の中身を照合する）。
 // mine は、呼び出し側が調べた from のファイルの一覧（F.listFiles の戻り値）。onProgress の形は、画面の dataStepText と合わせる
-async function moveAiOutput({ from, to, onProgress = () => {}, keepSource = false, verify = !keepSource, mine = null }) {
+// alsoIn は、to のほかに同じ中身を探す場所（ai-output-copied.js の findCopied。v2.2.3）
+async function moveAiOutput({ from, to, onProgress = () => {}, keepSource = false, verify = !keepSource, mine = null, alsoIn = null }) {
   if (await foldersOverlap(from, to)) throw new Error(SAME_FOLDER_MESSAGE);
   await fsp.mkdir(to, { recursive: true });
   await assertDifferentFolder(to, from);
@@ -185,7 +198,7 @@ async function moveAiOutput({ from, to, onProgress = () => {}, keepSource = fals
   try {
     await F.removeFolder(staging);
     const files = mine || (await F.listFiles(from, undefined, (p) => onProgress({ step: 'list', ...p })));
-    const known = await findCopied(from, to, { mine: files, verify, onProgress });
+    const known = await findCopied(from, to, { mine: files, verify, alsoIn, onProgress });
     const skip = skipCopied(files, known);
     const copied = await F.copyFolder(from, staging, { skip, onProgress });
     const [a, b] = await Promise.all([F.folderStats(from, skip), F.folderStats(staging)]);
@@ -207,6 +220,6 @@ async function moveAiOutput({ from, to, onProgress = () => {}, keepSource = fals
 }
 
 module.exports = {
-  AI_OUTPUT_FOLDER, documentsAiDir, defaultAiDirOf, customAiDirOf, aiOutputDirOf, isOutputReachable, unreachableText, makeWritable,
+  AI_OUTPUT_FOLDER, documentsAiDir, defaultAiDirOf, inboxDirOf, hasInbox, folderIn, mergeFolder, customAiDirOf, aiOutputDirOf, isOutputReachable, unreachableText, makeWritable,
   isAiRel, foldersOverlap, maybeSameFolder, moveAiOutput, counter,
 };
