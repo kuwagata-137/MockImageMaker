@@ -30,7 +30,9 @@ const { STATE_FILE_NAME } = require('./storage');
 const { ownMark } = require('./data-in-use');
 const { appFilesOf } = require('./data-app-files');
 const { moveUpInfo, moveUp } = require('./data-move-up');
-const { readMoved } = require('./data-moved-mark');
+const { readMoved, removeMoved } = require('./data-moved-mark');
+const { isAncestorMove, prepareAncestorMove, markMovedToAncestor } = require('./data-move-ancestor');
+const { rebindCopy } = require('./storage-rescue');
 const { copyLateOutputs } = require('./data-moved-outputs');
 
 const BUSY_MESSAGE = 'データの保存先を変更しています。終わるまでお待ちください。';
@@ -124,10 +126,11 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
     return answer.canceled || !answer.filePaths.length ? null : answer.filePaths[0];
   }
 
-  // 既定の場所から移す時に、一緒に移すドキュメントの AI の出力（ない時は null）。target は移す先（まだ決めていない時は null）
-  function aiFromOf(target) {
+  // 既定の場所から移す時に、一緒に移すドキュメントの AI の出力（ない時は null）。target は移す先。
+  // 移す先とドキュメントの AI の出力が重なる時（例: ドキュメント\モックイメージメーカー を選んだ時）は、一緒に移さない（apply と同じ条件）
+  async function aiFromOf(target) {
     if (customAi() || !isDefault || !fs.existsSync(docsAi())) return null;
-    return target && L.isInsidePath(target, docsAi()) ? null : docsAi();
+    return (await foldersOverlap(docsAi(), target)) ? null : docsAi();
   }
 
   async function choose(e, req) {
@@ -135,7 +138,8 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
     pending = null;
     const chosen = useDefault ? null : await askFolder(e);
     if (!useDefault && !chosen) return { ok: false, canceled: true };
-    pending = await checkTarget({ current, chosen, useDefault, userData, aiDir: customAi(), aiFrom: aiFromOf(null) });
+    const target = useDefault ? L.defaultDataDir(userData) : path.normalize(chosen); // checkTarget と同じ決め方（選んだフォルダをそのまま保存先にする）
+    pending = await checkTarget({ current, chosen, useDefault, userData, aiDir: customAi(), aiFrom: path.isAbsolute(target) ? await aiFromOf(target) : null });
     return { ok: true, target: pending.target, hasData: pending.hasData, network: L.isNetworkPath(pending.target), hasOthers: !!pending.hasOthers };
   }
 
@@ -154,15 +158,21 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
         // AI の出力の保存先を別に選んでいる時は、出力を移さない（v2.2.2）
         const custom = customAi();
         const aiFrom = !custom && isDefault && !(await foldersOverlap(docsAi(), target)) && (await F.folderStats(docsAi()).catch(() => ({ files: 0 }))).files ? docsAi() : null;
+        // 今の保存先を含むフォルダへ移す時は、ほかのパソコンが使っていないかを確かめ、移した後に前のフォルダに「移動済み」の印を書く（v2.2.3。data-move-ancestor.js）
+        const ancestor = isAncestorMove(current, target);
+        const files = ancestor ? await prepareAncestorMove(current, ownMark()) : null;
         const moved = await moveData({ from: current, to: target, onProgress: send, aiFrom, skipAi: !!custom || L.samePath(target, L.defaultDataDir(userData)) });
         // 削除前の最終確認: 複製の先とドキュメントの AI の出力が同じフォルダなら、再起動の後に削除させない（検査の指摘 N-C1）
         const cleanupAi = aiFrom && !(await maybeSameFolder(inboxDirOf(placeOf(target)), aiFrom)) ? aiFrom : null;
         try {
+          if (ancestor) await markMovedToAncestor({ current, target, me: ownMark(), files });
           L.writeLocation(userData, { dir: target, cleanup: current, cleanupAi });
         } catch (err) {
+          if (ancestor) await removeMoved(current).catch((e2) => console.warn('「移動済み」の印を削除できませんでした:', e2));
           await discardCopy(target, moved.entries); // 指し先を書けなかった時も、コピーを片付ける（次に選んだ時に、データのあるフォルダと判定させない。ほかのファイルは残す）
           throw err;
         }
+        if (ancestor) await rebindCopy(userData, current, target).catch((e2) => console.warn('保存できなかった変更のコピーを付け替えられませんでした:', e2));
       }
     }, async () => {
       if (keepFolder) await fsp.mkdir(target, { recursive: true }).catch((e2) => console.warn('選んだフォルダを作り直せませんでした:', e2));

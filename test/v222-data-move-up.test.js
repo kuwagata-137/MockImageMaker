@@ -254,8 +254,10 @@ test('「移動済み」の印があるフォルダを、データの保存先�
   await assert.rejects(checkTarget({ current: path.join(s.root, 'ほか'), chosen: s.current, userData: s.userData }), (err) => err.code === 'moved' && err.message.includes(s.parent));
   write(path.join(s.current, Moved.MOVED_FILE), '{');
   assert.equal(await Moved.readMoved(s.current), null);
-  write(path.join(s.current, Moved.MOVED_FILE), JSON.stringify({ version: 1, to: '../../..' }));
-  assert.equal(await Moved.readMoved(s.current), null, '1 段上でない場所は受け付けない');
+  write(path.join(s.current, Moved.MOVED_FILE), JSON.stringify({ version: 1, to: '../ほか' }));
+  assert.equal(await Moved.readMoved(s.current), null, '上のフォルダでない場所は受け付けない');
+  write(path.join(s.current, Moved.MOVED_FILE), JSON.stringify({ version: 1, to: '../..' }));
+  assert.equal((await Moved.readMoved(s.current)).target, path.resolve(s.current, '..', '..'), 'v2.2.3 から、2 段以上上のフォルダも受け付ける（今の保存先を含むフォルダへ移した時）');
 });
 
 test('main の受け口: info に移せるかどうかを返し、moveUp で移して再起動する。失敗した時は保存を再開する', async (t) => {

@@ -183,7 +183,7 @@ async function takeBack(to, staging, placed) {
 // 'unchecked'（印を読めず、使用中かを確認できない）・null（削除してよい）
 async function keepReason(old, me, userData) {
   const moved = await readMoved(old).catch(() => undefined); // undefined は、読めない時
-  if (moved) return { reason: 'movedUp' };
+  if (moved) return { reason: 'movedUp', target: moved.target };
   if (L.isNetworkPath(old)) return { reason: 'network' };
   if (!L.samePath(old, L.defaultDataDir(userData))) return { reason: 'notDefault' };
   const others = me ? await otherUsers(old, me, { strict: true }).catch(() => undefined) : [];
@@ -193,6 +193,9 @@ async function keepReason(old, me, userData) {
 
 // 残した時の通知文（再起動の後の最初の画面の帯に表示する。storage.js の startNotice）
 function keptNotice(old, kept) {
+  if (kept.reason === 'movedUp' && kept.target && !L.samePath(kept.target, path.dirname(path.resolve(old)))) { // 今の保存先を含むフォルダ（2 段以上上）へ移した時（v2.2.3）
+    return `データを、前のデータの保存先を含むフォルダ（${kept.target}）へ移しました。前のフォルダ（${old}）は、削除せずに残しています。同じ保存先を使う全部のパソコンを v2.2.3 に更新し、保存先の切り替えが終わった後に、エクスプローラーで削除してください（v2.2.2 以前は、前のフォルダに保存を続けます）。`;
+  }
   if (kept.reason === 'movedUp') return `データを 1 段上のフォルダへ移しました。前のフォルダ（${old}）は、削除せずに残しています。同じ保存先を使う全部のパソコンを v2.2.2 に更新し、保存先の切り替えが終わった後に、エクスプローラーで削除してください。`
     + (kept.aiDir ? `前のフォルダの「AI の出力」は、移していません。使う出力ファイルが、今の AI の出力の保存先（${kept.aiDir}）にあることを確認してから、削除してください。` : '');
   if (kept.reason === 'network') return `移す前のデータの保存先（${old}）のデータは、ほかのパソコンでも使う可能性があるため、削除せずに残しました。使わない時は、エクスプローラーで削除してください。`;

@@ -238,4 +238,4 @@ async function undo({ current, target, staging, aiDir }) {
   await discardStaging(staging, current);
 }
 
-module.exports = { moveUpInfo, moveUp };
+module.exports = { moveUpInfo, moveUp, usedByOthers };

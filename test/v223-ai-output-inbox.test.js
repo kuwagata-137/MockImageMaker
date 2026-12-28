@@ -14,7 +14,7 @@ const U = require('../data-in-use');
 const R = require('../ai-output-record');
 const { applyInbox, inboxCount } = require('../ai-output-inbox');
 const { appFilesOf } = require('../data-app-files');
-const { readFolderList, FOLDERS_FILE } = require('../ai-output-folders');
+const { readFolderList, addFolders, FOLDERS_FILE } = require('../ai-output-folders');
 const { createOutputWriter } = require('../ai-output-files');
 const { initDataLocation } = require('../data-location-main');
 const { moveData } = require('../data-move');
@@ -99,6 +99,7 @@ test('整理: 「AI の出力」の中のアプリごとのフォルダ（「旧
   const s = setup(t);
   await makeOldOutputs(s.inbox);
   write(path.join(s.dataDir, PLACE, '見積.pdf'), '直下にすでにある出力');
+  await addFolders(s.dataDir, [PLACE]); // 前の出力で作った、アプリの出力フォルダ（一覧に載っていないフォルダは、利用者のフォルダとみなす）
   const r = await applyInbox({ root: s.dataDir, inbox: s.inbox, catalog: CATALOG });
   assert.equal(r.failed.length, 0);
   assert.equal(r.merged, 2, '最新版と「旧版」（記録ファイルは数えない）');
@@ -121,6 +122,7 @@ test('整理: 全部移せた時は、空になった「AI の出力」を削除
   const s = setup(t);
   write(path.join(s.inbox, PLACE, '見積.pdf'), '前の出力');
   write(path.join(s.dataDir, PLACE, '見積.pdf'), '今の出力');
+  await addFolders(s.dataDir, [PLACE]);
   const r = await applyInbox({ root: s.dataDir, inbox: s.inbox, catalog: CATALOG });
   assert.deepEqual([r.merged, r.failed.length, r.left.length, r.removed], [1, 0, 0, true]);
   assert.equal(exists(s.inbox), false);
@@ -193,6 +195,7 @@ test('整理: 移す先の同じ名前のフォルダと、その中の「旧版
   fs.unlinkSync(path.join(s.dataDir, PLACE));
   // 入れ子の「旧版」がリンクの時は、番号を付けた別のフォルダへ入れる
   fs.mkdirSync(path.join(s.dataDir, PLACE));
+  await addFolders(s.dataDir, [PLACE]);
   fs.symlinkSync(outside, path.join(s.dataDir, PLACE, '旧版'), 'junction');
   write(path.join(s.inbox, PLACE, '旧版', '商談_20261201-100000.pdf'), 'old');
   const r2 = await applyInbox({ root: s.dataDir, inbox: s.inbox, catalog: CATALOG });

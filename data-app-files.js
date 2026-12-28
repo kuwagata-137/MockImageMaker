@@ -12,7 +12,8 @@ const { isMarkFile } = require('./data-in-use');
 const { MOVED_FILE } = require('./data-moved-mark');
 const { FOLDERS_FILE, outputFoldersOf } = require('./ai-output-folders');
 
-const APP_FOLDERS = ['files', 'ai-memory', AI_OUTPUT_FOLDER]; // 資料（materials-main.js）・AI メモリ（ai-memory-files.js）・v2.2.2 までの AI の出力
+// 資料（materials-main.js）・AI メモリ（ai-memory-files.js）・v2.2.2 までの AI の出力（受け入れのフォルダ）と、そこへ移す途中のコピーのフォルダ（data-ai-output.js の moveAiOutput）
+const APP_FOLDERS = ['files', 'ai-memory', AI_OUTPUT_FOLDER, `${AI_OUTPUT_FOLDER}（コピー中）`];
 const APP_FILES = [
   /^designs\.json(\..+)?$/i, // 保存データと、.bak・.tmp・読めなかった時の写し（storage.js）
   /^designs-not-loaded-.*\.json(\..+)?$/i, // 読み込まなかった保存データ（storage-rescue.js）
