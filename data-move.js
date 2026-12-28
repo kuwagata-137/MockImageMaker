@@ -1,5 +1,6 @@
 // data-move.js — データの保存先の変更（移す・切り替える）と、再起動の後の元のフォルダの削除（2026-12-21・v2.1.0 の計画外の追加）
-//  - checkTarget: 選んだフォルダから保存先を決める（中に designs.json があれば、そのフォルダ。なければ中に「モックイメージメーカー」を作る）
+//  - checkTarget: 選んだフォルダから保存先を決める（designs.json があるフォルダと、空のフォルダは、そのフォルダ。
+//    ほかのファイルがあるフォルダと、入れ替えられない空のフォルダは、中に「モックイメージメーカー」を作る。v2.2.2）
 //  - moveData: 今のデータのフォルダを、保存先の隣の「〇〇（コピー中）」フォルダへコピーし、ファイルの数と大きさ・designs.json の中身を
 //    照らし合わせてから、保存先の名前に変える。途中で止まったコピーは「（コピー中）」の名前のまま残るので、データのあるフォルダと判定しない
 //    （次に移す時に作り直す。2026-12-21 の検査の指摘 A1）。途中で失敗したら、コピーを消して例外を投げる（指し先は書かない）
@@ -14,8 +15,11 @@ const path = require('path');
 const fsp = fs.promises;
 const L = require('./data-location');
 const F = require('./data-folder');
+const { canReplaceEmptyFolder } = require('./data-folder-replace');
 const { STATE_FILE_NAME } = require('./storage');
-const { IN_USE_FILE, readMark, otherUserOf } = require('./data-in-use');
+const { otherUsers } = require('./data-in-use');
+const { readMoved } = require('./data-moved-mark');
+const { isAppRel, skipCopy } = require('./data-app-files'); // コピーと削除は、アプリのファイルだけを対象にする（v2.2.2）
 const { AI_OUTPUT_FOLDER, isAiRel, foldersOverlap, maybeSameFolder } = require('./data-ai-output');
 
 class DataLocationError extends Error {
@@ -29,23 +33,35 @@ const STAGING_SUFFIX = '（コピー中）';
 const stagingOf = (to) => path.join(path.dirname(to), path.basename(to) + STAGING_SUFFIX);
 const isStaging = (dir) => path.basename(path.normalize(dir).replace(/[\\/]+$/, '')).endsWith(STAGING_SUFFIX);
 const hasState = (dir) => fs.existsSync(path.join(dir, STATE_FILE_NAME));
-// コピーしないファイル（使っている印は、保存先ごとに作り直す）
-const skipCopy = (rel) => rel === IN_USE_FILE;
+
+// 選んだフォルダ chosen をそのまま保存先にするか（v2.2.2）。データのあるフォルダと、moveData で入れ替えられる空のフォルダは true。
+// 今の保存先の中のフォルダは、この後で断るので、入れ替えを試さない
+async function usesChosenFolder(chosen, current) {
+  if (hasState(chosen)) return true;
+  if (L.isInsidePath(current, chosen) || (await F.hasEntries(chosen))) return false;
+  return canReplaceEmptyFolder(chosen);
+}
 
 // 保存先を決める。chosen は選んだフォルダ、useDefault は既定の場所に戻す時。戻り値 { target, hasData }。選べない時は DataLocationError
-async function checkTarget({ current, chosen = null, useDefault = false, userData }) {
+// aiDir は、データの保存先と別に選んだ AI の出力のフォルダ（ない時は null。v2.2.2）
+async function checkTarget({ current, chosen = null, useDefault = false, userData, aiDir = null }) {
   let target = L.defaultDataDir(userData);
   if (!useDefault) {
     if (!chosen || !path.isAbsolute(chosen)) throw new DataLocationError('bad_folder', 'フォルダを選んでください。');
     if (isStaging(chosen)) throw new DataLocationError('bad_folder', `コピーの途中で止まったフォルダ（${chosen}）は選べません。その上のフォルダを選んでください。`);
     if (!(await F.isReachable(chosen))) throw new DataLocationError('unreachable', '選んだフォルダに接続できません。ネットワークの接続と、フォルダを開く権限を確認してください。');
-    target = hasState(chosen) ? path.normalize(chosen) : path.join(chosen, L.DATA_FOLDER_NAME);
+    target = (await usesChosenFolder(chosen, current)) ? path.normalize(chosen) : path.join(chosen, L.DATA_FOLDER_NAME);
   }
   if (L.samePath(target, current)) throw new DataLocationError('same', '今のデータの保存先と同じフォルダです。');
-  if (L.isInsidePath(current, target) || L.isInsidePath(target, current)) {
+  // 「〇〇\モックイメージメーカー」から、すでにデータがある「〇〇」への切り替えは許す（1 段上へ移した後と同じ配置。data-move-up.js の案内）
+  const isUpperData = hasState(target) && path.basename(path.resolve(current)) === L.DATA_FOLDER_NAME && L.samePath(path.dirname(path.resolve(current)), target);
+  if (!isUpperData && (L.isInsidePath(current, target) || L.isInsidePath(target, current))) {
     throw new DataLocationError('nested', '今のデータの保存先の中のフォルダと、今のデータの保存先を含むフォルダは選べません。');
   }
+  if (aiDir && L.isInsidePath(aiDir, target)) throw new DataLocationError('nested', 'AI の出力の保存先の中のフォルダは選べません。');
   const hasData = hasState(target);
+  const moved = hasData ? await readMoved(target) : null; // 1 段上へ移した後の、前のフォルダ（data-move-up.js）
+  if (moved && hasState(moved.target)) throw new DataLocationError('moved', `選んだフォルダのデータは、${moved.target} へ移動済みです。移動先のフォルダを選んでください。`);
   if (!hasData && (await F.hasEntries(target))) {
     throw new DataLocationError('not_empty', `保存先のフォルダ（${target}）に、モックイメージメーカーのデータでないファイルがあります。別のフォルダを選んでください。`);
   }
@@ -94,24 +110,37 @@ async function moveData({ from, to, onProgress, aiFrom = null, skipAi = false })
   } catch (err) {
     console.warn('データを移せませんでした:', err);
     await F.removeFolder(staging).catch((e) => console.warn('コピーの途中のフォルダを片付けられませんでした（次に移す時に作り直します）:', e));
-    throw new DataLocationError('copy_failed', `データを移せませんでした（${(err && err.message) || err}）。今のデータの保存先は変わっていません。`);
+    throw new DataLocationError('copy_failed', `データを移せませんでした（${F.fileErrorText(err)}）。今のデータの保存先は変わっていません。`);
   }
 }
 
-// 移す前のフォルダを残す理由。'network'（ネットワークの共有フォルダ。ほかのパソコンも使う可能性がある）・
-// 'notDefault'（既定の場所でない。ドライブ文字で開いた共有フォルダかもしれない）・'inUse'（ほかのパソコンの新しい印がある）・null（削除してよい）
+// 移す前のフォルダを残す理由。'movedUp'（1 段上のフォルダへ移した。ほかのパソコンの切り替えが終わるまで残す）・'network'（ネットワークの共有フォルダ。ほかのパソコンも使う可能性がある）・
+// 'notDefault'（既定の場所でない。ドライブ文字で開いた共有フォルダかもしれない）・'inUse'（ほかのパソコンの新しい印がある）・
+// 'unchecked'（印を読めず、使用中かを確認できない）・null（削除してよい）
 async function keepReason(old, me, userData) {
+  const moved = await readMoved(old).catch(() => undefined); // undefined は、読めない時
+  if (moved) return { reason: 'movedUp' };
   if (L.isNetworkPath(old)) return { reason: 'network' };
   if (!L.samePath(old, L.defaultDataDir(userData))) return { reason: 'notDefault' };
-  const other = me ? otherUserOf(await readMark(old), me) : null;
-  return other ? { reason: 'inUse', mark: other } : null;
+  const others = me ? await otherUsers(old, me, { strict: true }).catch(() => undefined) : [];
+  if (moved === undefined || !others) return { reason: 'unchecked' };
+  return others.length ? { reason: 'inUse', mark: others[0] } : null;
 }
 
 // 残した時の通知文（再起動の後の最初の画面の帯に表示する。storage.js の startNotice）
 function keptNotice(old, kept) {
+  if (kept.reason === 'movedUp') return `データを 1 段上のフォルダへ移しました。前のフォルダ（${old}）は、削除せずに残しています。同じ保存先を使う全部のパソコンを v2.2.2 に更新し、保存先の切り替えが終わった後に、エクスプローラーで削除してください。`
+    + (kept.aiDir ? `前のフォルダの「AI の出力」は、移していません。使う出力ファイルが、今の AI の出力の保存先（${kept.aiDir}）にあることを確認してから、削除してください。` : '');
   if (kept.reason === 'network') return `移す前のデータの保存先（${old}）のデータは、ほかのパソコンでも使う可能性があるため、削除せずに残しました。使わない時は、エクスプローラーで削除してください。`;
   if (kept.reason === 'notDefault') return `移す前のデータの保存先（${old}）のデータは、削除せずに残しました（削除するのは、既定の場所から移した時だけです）。使わない時は、エクスプローラーで削除してください。`;
+  if (kept.reason === 'unchecked') return `移す前のデータの保存先（${old}）は、ほかのパソコンが使用中かを確認できないため、削除せずに残しました。次に起動した時に、もう一度確認します。`;
   return `移す前のデータの保存先（${old}）は、${kept.mark.host} が使っているため、削除せずに残しました。`;
+}
+
+// フォルダ dir の中の、アプリのファイルだけを削除する。ほかのファイルがなければ、フォルダも削除する（v2.2.2）
+async function removeAppFiles(dir) {
+  for (const f of await F.listFiles(dir, (rel) => !isAppRel(rel))) await fsp.unlink(path.join(dir, f.rel));
+  await F.removeEmptyFolders(dir);
 }
 
 // 再起動の後に、移す前のフォルダ（指し先の cleanup）を削除する。今の保存先に designs.json がない時は、削除しない（次の起動でやり直す）。
@@ -124,10 +153,11 @@ async function finishCleanup({ userData, currentDir, me = null }) {
   if (!old) return removeAiLeft(loc, keepPointer, currentDir);
   if (L.isInsidePath(old, currentDir) || L.isInsidePath(currentDir, old)) { keepPointer(); return null; }
   const kept = await keepReason(old, me, userData);
+  if (kept && kept.reason === 'unchecked') return null;
   if (kept) { keepPointer(); return { kept: old, reason: kept.reason }; }
   if (!hasState(currentDir)) return null;
   try {
-    await F.removeFolder(old);
+    await removeAppFiles(old);
   } catch (err) {
     console.warn('移す前のデータのフォルダを削除できませんでした（次の起動でやり直します）:', err);
     return null;
@@ -158,4 +188,4 @@ async function removeAiLeft(loc, keepPointer, currentDir) {
   return r.left ? { aiRemoved: null, aiLeft: r.left } : { aiRemoved: loc.cleanupAi };
 }
 
-module.exports = { checkTarget, moveData, discardCopy, finishCleanup, keepReason, keptNotice, stagingOf, retryBusy, timing, STAGING_SUFFIX, DataLocationError };
+module.exports = { checkTarget, moveData, verifyCopy, discardCopy, finishCleanup, keepReason, keptNotice, stagingOf, retryBusy, timing, STAGING_SUFFIX, DataLocationError };

@@ -47,6 +47,7 @@ test('export_bdm: 資料の MPD を id か名前で指し、main に作らせる
   assert.deepEqual(ok(r), { system: { id: 'y1', name: '営業管理システム', updatedAt: OLD }, material: { id: 'm2', name: '受注の流れ.html' }, lanes: 2, steps: 3, edges: 2 });
   assert.deepEqual(r.render, {
     kind: 'bdm', systemId: 'y1', file: 'm2.html', name: '営業管理システム_スイムレーン.html',
+    place: { system: 'kintone', app: '営業管理システム' }, source: { kind: 'app', id: 'y1', output: 'mpd' }, // 書くフォルダの名前と出力元（v2.2.2）
     plan: {
       name: '営業管理システム', lanes: ['営業', '上長'],
       steps: [

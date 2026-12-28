@@ -20,6 +20,7 @@ const fsp = require('fs').promises;
 const { createMaterialFiles, checkSystemId, SYSTEM_ID_PATTERN } = require('./material-files');
 const { MaterialError } = require('./material-error');
 const { STATE_FILE_NAME } = require('./storage');
+const { retryBusy, BUSY_WAITS } = require('./storage-read');
 const { createBdmMaterials } = require('./bdm-materials-main');
 
 const DIALOG_FILTERS = [
@@ -57,15 +58,29 @@ function fileFailure(err) {
   return new MaterialError('read_failed', '資料のファイルを読めませんでした。');
 }
 
-// 1 つ前の保存（designs.json.bak）の systems と bizFlows（業務フロー図の元にした MPD。v2.0.0 #v2-5）から { [システムの id]: [file, …] } を作る（読めない・形が違うときは空）
-async function readPreviousGeneration(storage) {
-  let state;
-  try {
-    state = JSON.parse(await fsp.readFile(path.join(storage.dataDir(), `${STATE_FILE_NAME}.bak`), 'utf8'));
-  } catch (_) {
-    return {};
-  }
+// 起動時の資料の削除で残す資料 { [システムの id]: [file, …] }。1 つ前の保存（designs.json.bak）と、別の名前で残したデータ・保存できなかった変更のコピー
+// （storage.keptStateFiles()。v2.2.2 の K1）の資料。JSON として壊れているもの・形が違うものは数えない。
+// ファイルがない時だけ「資料なし」とする。使用中などで読めない時は、合わせて約 3 秒まで読み直し、それでも読めなければ、残す資料が分からないので例外（この起動では掃除をしない）
+async function readKeptGenerations(storage) {
   const keep = {};
+  const waits = [...BUSY_WAITS];
+  const add = async (file) => {
+    const text = await retryBusy(() => fsp.readFile(file, 'utf8'), waits).catch((err) => { if (err.code === 'ENOENT') return ''; throw err; });
+    let state;
+    try {
+      state = JSON.parse(text);
+    } catch (_) {
+      return;
+    }
+    addMaterialsOf(state, keep);
+  };
+  await add(path.join(storage.dataDir(), `${STATE_FILE_NAME}.bak`));
+  for (const file of storage.keptStateFiles ? await storage.keptStateFiles() : []) await add(file);
+  return keep;
+}
+
+// 保存データ state の systems と bizFlows（業務フロー図の元にした MPD。v2.0.0 #v2-5）の資料を、keep に追加する
+function addMaterialsOf(state, keep) {
   for (const system of Array.isArray(state && state.systems) ? state.systems : []) {
     if (!system || typeof system.id !== 'string' || !SYSTEM_ID_PATTERN.test(system.id)) continue;
     const materials = Array.isArray(system.materials) ? system.materials : [];
@@ -76,7 +91,6 @@ async function readPreviousGeneration(storage) {
     const file = flow.source && flow.source.file;
     keep[flow.id] = (keep[flow.id] || []).concat(typeof file === 'string' ? [file] : []);
   }
-  return keep;
 }
 
 // 確かめの起動で窓を出さずに入れるファイル（MIM_MATERIAL_FILES の JSON の並び）。使わないときは null
@@ -122,7 +136,12 @@ function createReadingParts() {
 // askSavePath は保存の窓（export.js の initExport の戻り値。MPD に出力するときに使う）。
 // 戻り値は { files（置き場）, finishRead(render)（AI の read_material の仕上げ）, bdmExport(req)（AI の export_bdm の仕上げ。出力する HTML を作る）}
 function initMaterials({ app, ipcMain, storage, headless = false, reader = null, bdm = null, dialog = null, askSavePath = null }) {
-  const files = createMaterialFiles({ root: path.join(storage.dataDir(), 'files') });
+  // データの保存先が移動か削除された後は、フォルダを作り直さずに断る（v2.2.2。storage.js の goneNotice）
+  const beforeAdd = async () => {
+    const notice = storage.goneNotice ? await storage.goneNotice() : null;
+    if (notice) throw new MaterialError('folder_gone', notice);
+  };
+  const files = createMaterialFiles({ root: path.join(storage.dataDir(), 'files'), beforeAdd });
   const mpd = createBdmMaterials({ files, bdm, fileFailure, unavailableMessage: UNAVAILABLE_MESSAGE, askSavePath, dataDir: storage.dataDir() });
   const checking = headless || !app.isPackaged; // 確かめの起動か
   let lastDir = null; // 前に資料を選んだフォルダ（アプリを閉じるまで覚える）
@@ -163,10 +182,10 @@ function initMaterials({ app, ipcMain, storage, headless = false, reader = null,
   ipcMain.handle('materials:read', (_e, req) => guarded(FAILED.read, async () => ({ ok: true, result: await readMaterial(req || {}) })));
   ipcMain.handle('materials:bdmPlan', (_e, req) => guarded(FAILED.read, async () => ({ ok: true, plan: await mpd.plan(req || {}) })));
   ipcMain.handle('materials:bdmExport', (e, req) => guarded(FAILED.export, () => mpd.saveExport(e, req || {})));
-  // 保存の書き込みが終わってから行う（掃除は、1 つ前の保存〔.bak〕の資料と、この起動で入れた資料〔files.sweep が控えている〕も残す）
+  // 保存の書き込みが終わってから行う（掃除は、1 つ前の保存〔.bak〕の資料と、別の名前で残したデータの資料と、この起動で入れた資料〔files.sweep が控えている〕も残す）
   ipcMain.handle('materials:sweep', (_e, req) => guarded(FAILED.cleanup, async () => {
     await storage.whenIdle();
-    return { ok: true, ...(await files.sweep(req && req.keep, await readPreviousGeneration(storage))) };
+    return { ok: true, ...(await files.sweep(req && req.keep, await readKeptGenerations(storage))) };
   }));
   ipcMain.handle('materials:removeSystem', (_e, req) => guarded(FAILED.cleanup, async () => {
     await storage.whenIdle();

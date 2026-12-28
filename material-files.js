@@ -15,6 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { retryBusy } = require('./data-folder');
 const crypto = require('crypto');
 const { detectKind, storedName, MATERIAL_MAX_BYTES } = require('./material-kind');
 const { MaterialError } = require('./material-error');
@@ -120,20 +121,21 @@ async function readKindBytes(source, name, size) {
   }
 }
 
+const BUSY_MS = 3000; // ほかのソフトがファイルを開いている間、やり直す時間の上限
 // dest.part に写してから名前を変える。失敗したら .part を消す
 async function copyIn(source, dest) {
   const part = dest + PART_SUFFIX;
   try {
-    await fsp.copyFile(source, part);
-    await fsp.rename(part, dest);
+    await retryBusy(() => fsp.copyFile(source, part), BUSY_MS);
+    await retryBusy(() => fsp.rename(part, dest), BUSY_MS);
   } catch (err) {
     tryUnlink(part);
     throw err;
   }
 }
 
-// root は <userData>/data/files。maxBytes は 1 つのファイルの大きさの上限（確かめでは小さくする）
-function createMaterialFiles({ root, maxBytes = MATERIAL_MAX_BYTES }) {
+// beforeAdd は、フォルダを作る前の確認（保存先が見つからない時は例外。materials-main.js）。root は <userData>/data/files。maxBytes は 1 つのファイルの大きさの上限（確かめでは小さくする）
+function createMaterialFiles({ root, maxBytes = MATERIAL_MAX_BYTES, beforeAdd = async () => {} }) {
   const rootDir = path.resolve(root);
   const addedThisRun = Object.create(null); // この起動で写したファイル { [システムの id]: [file, …] }（掃除で必ず残す）
   let queue = Promise.resolve();
@@ -180,6 +182,7 @@ function createMaterialFiles({ root, maxBytes = MATERIAL_MAX_BYTES }) {
   async function addAll(systemId, paths) {
     const result = { added: [], skipped: [] };
     if (!Array.isArray(paths) || !paths.length) return result;
+    await beforeAdd();
     try {
       await fsp.mkdir(path.join(rootDir, systemId), { recursive: true });
     } catch (_) {

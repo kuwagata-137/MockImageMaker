@@ -121,6 +121,23 @@ async function clickMenu(page, key, action) {
 }
 const openItemList = (page) => page.click('[data-action="toggle-item-list"]'); // 左の［アイテム］（v2.2.0）
 
+// ［点検］から［操作確認］までが、ウィンドウの幅 1280 と、アプリの最小の幅（main.js の minWidth 800）の中身の幅で、右端に全部見えるか（v2.2.2 の K8）。
+// 左の組のボタンにフォーカスを移した時は、固定した組の下に隠れない所までスクロールするか
+async function checkPinnedGroup(page, width) {
+  for (const w of [1264, 1008, 784]) {
+    await width(w);
+    const m = await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const pin = document.querySelector('#toolbar .ui-pin');
+      const seen = [...pin.querySelectorAll('button')].map((b) => { const r = box(b); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && r.left >= 0 && r.right <= innerWidth; });
+      const beside = ['#tb-move-targets', '#tb-home', '#tb-mode-hand'].map((s) => { const b = document.querySelector(s); b.focus(); const r = box(b); return r.left >= 0 && r.right <= box(pin).left + 1; });
+      document.activeElement.blur();
+      document.querySelector('#toolbar').scrollLeft = 0;
+      return { seen, beside };
+    });
+    console.log(`${m.seen.length === 4 && [...m.seen, ...m.beside].every(Boolean) ? 'OK' : 'NG'} 中の幅 ${w} で、［点検］から［操作確認］までが右端に見え、フォーカスを移した左のボタンが隠れない:`, JSON.stringify(m));
+  }
+}
 // 編集の画面のメニューバーを窓の幅ごとに撮る（q73・q74）。「揃える」「項目」はいつもたたみ、それでも入りきらない幅では横に送る。
 // headless の Chrome は横のスクロールバーを描かないので、入りきるかはログの幅（scroll が client 以下か）で確かめる
 async function shootToolbar(browser) {
@@ -162,6 +179,7 @@ async function shootToolbar(browser) {
   await page.click('#toolbar .fold-btn[data-fold="items"]');
   await shot(page, '136_メニューバー_項目の組を出した_窓の幅1920');
   await page.keyboard.press('Escape');
+  await checkPinnedGroup(page, width);
   await width(1100); // 入りきらないので横に送る
   await shot(page, '137_メニューバー_窓の幅1100_入りきらない');
   await page.close();
@@ -956,6 +974,7 @@ async function shootRevisions(browser) {
     if (wants('focus')) await require('./shoot-app-focus')(browser, { ROOT, HTML_NAME, shot }); // 欄を操作した後のフォーカス（v2.2.0 段階 4）
     if (wants('editing')) await require('./shoot-app-editing')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能（v2.2.0 段階 3）
     if (wants('editing-audit')) await require('./shoot-app-editing-audit')(browser, { ROOT, HTML_NAME, shot }); // 編集の機能の監査の指摘
+    if (wants('item-editing')) await require('./shoot-app-item-editing')(browser, { ROOT, HTML_NAME, shot }); // 項目の追加・アイテム・表・グラフ・日付の欄（v2.2.2）
     if (wants('editing-recheck')) await require('./shoot-app-editing-recheck')(browser, { ROOT, HTML_NAME, shot }); // 配置・帯・ドラッグの取り消し
     if (wants('dense')) await require('./shoot-app-dense')(browser, { ROOT, openDeskApp, OUT, VERSION });
   } finally {

@@ -46,6 +46,9 @@
 //     node tools/check-electron.js --only=save-state で、この 15 だけを動かす（main の書き直しを待つため、1 分ほどかかる）
 // 16. ドラッグ中の Alt（v2.2.0 段階 3。tools/check-electron-alt-menu.js）。押して放しても、アプリのメニューへフォーカスが移らない。
 //     node tools/check-electron.js --only=alt-menu の時だけ動かす
+// 17. 保存できなかった変更のコピー（v2.2.2 の K1。tools/check-electron-rescue.js）。書けないまま終了した後の起動で、コピーを読み込むか・選ぶか・残して通知する。
+//     node tools/check-electron.js --only=rescue の時だけ動かす
+// ポートは環境変数 MIM_CHECK_PORT（省くと 9333）、待つ時間の倍率は MIM_CHECK_SLOW（省くと 1）で変えられる。
 // 窓の × と終了は、メインプロセスを --inspect で起動し、Node の inspector から呼んで再現する。
 // 保存先は作業フォルダの .devdata/check-userData（毎回消してから始める。npm start のデータとは別）。
 'use strict';
@@ -67,7 +70,7 @@ const USER_DATA_MANUAL = path.join(ROOT, '.devdata', 'check-userData-manual'); /
 const USER_DATA_V2 = path.join(ROOT, '.devdata', 'check-userData-v2');
 const STATE_FILE_V2 = path.join(USER_DATA_V2, 'data', 'designs.json');
 const V2_STATE = require('../test/fixtures/v2-state.json').state; // 版 2 のアプリで作った見本（架空の受注管理・経費精算・出張申請）
-const PORT = 9333; // ページ（renderer）の remote debugging
+const PORT = Number(process.env.MIM_CHECK_PORT) || 9333; // ページ（renderer）の remote debugging
 const MAIN_PORT = 9334; // メインプロセスの inspector（窓の × と終了で使う）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WAIT_MS = 60000; // アプリの起動と終了を待つ時間。パソコンの負荷が高い時に 15 秒では足りなかった（2026-12-22）
@@ -122,8 +125,10 @@ async function appPage(browser) {
   throw new Error('アプリの画面が見つかりません');
 }
 
+// 待つ時間の倍率（環境変数 MIM_CHECK_SLOW）。ほかの試験が同時に動いて負荷が高い時は、終了処理が済んだ後のプロセスの終了だけで 20 秒以上かかる（2026-12-28）
+const SLOW = Number(process.env.MIM_CHECK_SLOW) || 1;
 async function withTimeout(promise, ms, label) {
-  return Promise.race([promise, sleep(ms).then(() => { throw new Error(`時間切れ: ${label}`); })]);
+  return Promise.race([promise, sleep(ms * SLOW).then(() => { throw new Error(`時間切れ: ${label}`); })]);
 }
 
 const savedDesign = () => JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).designs[0];
@@ -626,6 +631,8 @@ const checkDataLocationScene = () => require('./check-electron-data-location')({
 // 15. 保存状態表示（check-electron-save-state.js）
 const checkSaveStateScene = () => require('./check-electron-save-state')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT });
 
+// 17. 保存できなかった変更のコピー（check-electron-rescue.js）
+const checkRescueScene = () => require('./check-electron-rescue')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT });
 // 16. ドラッグ中の Alt とメニュー（check-electron-alt-menu.js）
 const checkAltMenuScene = () => require('./check-electron-alt-menu')({ launch, connect, appPage, enableTestHooks, withTimeout, sleep, PORT, MAIN_PORT, evalInMain });
 
@@ -634,6 +641,11 @@ const checkAltMenuScene = () => require('./check-electron-alt-menu')({ launch, c
     const altOk = await checkAltMenuScene();
     console.log(altOk ? 'OK' : 'NG');
     process.exit(altOk ? 0 : 1);
+  }
+  if (process.argv.includes('--only=rescue')) {
+    const rescueOk = await checkRescueScene();
+    console.log(rescueOk ? 'OK' : 'NG');
+    process.exit(rescueOk ? 0 : 1);
   }
   if (process.argv.includes('--only=save-state')) {
     const saveOk = await checkSaveStateScene();

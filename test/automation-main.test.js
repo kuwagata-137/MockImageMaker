@@ -111,11 +111,14 @@ test('AI の出力が途中で失敗したときは、書けたファイルの�
   const res = await finish({
     ok: true,
     result: {},
-    render: { kind: 'png', files: [{ name: '顧客管理_01_一覧.png', html: 'ok', width: 10, height: 10 }, { name: '顧客管理_02_詳細.png', html: 'bad', width: 10, height: 10 }] },
+    render: {
+      kind: 'png', place: { system: 'kintone', app: null }, source: { kind: 'design', id: 'd1', output: 'png' },
+      files: [{ name: '顧客管理_01_一覧.png', html: 'ok', width: 10, height: 10 }, { name: '顧客管理_02_詳細.png', html: 'bad', width: 10, height: 10 }],
+    },
   });
   assert.equal(res.ok, false);
   assert.equal(res.error.code, 'render_failed');
-  const written = path.join(dir, '顧客管理_01_一覧.png');
+  const written = path.join(dir, 'kintone_アプリ未登録', '顧客管理_01_一覧.png');
   assert.ok(fs.existsSync(written));
   assert.match(res.error.message, /描けない/);
   assert.ok(res.error.message.includes(written), res.error.message);
@@ -210,10 +213,10 @@ test('read_material の仕上げ: 資料の窓口がなければ unavailable。f
 });
 
 // ── AI の export_bdm の仕上げ（第 11 段階。render.kind 'bdm' を資料の窓口の bdmExport で作り、AI の出力のフォルダに書く）──
-const BDM_RENDER = { kind: 'bdm', systemId: 'y1', file: 'm4.html', plan: { name: '出張申請システム', lanes: ['申請者'], steps: [], edges: [] }, name: '出張申請システム_スイムレーン.html' };
+const BDM_RENDER = { kind: 'bdm', systemId: 'y1', file: 'm4.html', plan: { name: '出張申請システム', lanes: ['申請者'], steps: [], edges: [] }, name: '出張申請システム_スイムレーン.html', place: { system: 'kintone', app: '出張申請システム' }, source: { kind: 'app', id: 'y1', output: 'mpd' } };
 const bdmPage = () => ({ ok: true, result: { system: { id: 'y1', name: '出張申請システム' }, material: { id: 'm4', name: '出張申請の流れ.html' } }, render: BDM_RENDER });
 
-test('export_bdm の仕上げ: 資料の窓口の bdmExport で HTML を作り、AI の出力のフォルダに書く（同じ名前は番号を付ける）。読み直しの食い違い warnings を返事に入れる', async (t) => {
+test('export_bdm の仕上げ: 資料の窓口の bdmExport で HTML を作り、AI の出力のフォルダの中の「システム名_アプリ名」に書く（前のファイルは「旧版」へ移す。v2.2.2）。読み直しの食い違い warnings を返事に入れる', async (t) => {
   const dir = makeDir();
   t.after(() => removeDir(dir));
   const saved = process.env.MIM_AI_EXPORT_DIR;
@@ -229,8 +232,11 @@ test('export_bdm の仕上げ: 資料の窓口の bdmExport で HTML を作り�
   const second = await finish(bdmPage());
   assert.deepEqual(seen, [{ systemId: 'y1', file: 'm4.html', plan: BDM_RENDER.plan }, { systemId: 'y1', file: 'm4.html', plan: BDM_RENDER.plan }]);
   assert.equal(first.render, undefined);
-  assert.deepEqual(first.result, { system: { id: 'y1', name: '出張申請システム' }, material: { id: 'm4', name: '出張申請の流れ.html' }, files: [path.join(dir, '出張申請システム_スイムレーン.html')], folder: dir, warnings: ['作業「受付」は…'] });
-  assert.deepEqual(second.result.files, [path.join(dir, '出張申請システム_スイムレーン (2).html')]);
+  const folder = path.join(dir, 'kintone_出張申請システム');
+  const file = path.join(folder, '出張申請システム_スイムレーン.html');
+  assert.deepEqual(first.result, { system: { id: 'y1', name: '出張申請システム' }, material: { id: 'm4', name: '出張申請の流れ.html' }, files: [file], folder, warnings: ['作業「受付」は…'] });
+  assert.deepEqual(second.result.files, [file]);
+  assert.equal(fs.readdirSync(path.join(folder, '旧版')).length, 1);
   assert.equal(fs.readFileSync(first.result.files[0], 'utf8'), '<html>出力</html>');
 });
 

@@ -9,9 +9,12 @@
 :root{
   --ui-dark:#172033;--ui-dark-2:#222d45;--ui-on-dark:#e2e8f0;--ui-primary:#2563eb;--ui-primary-soft:#dbeafe;--ui-ai:#7c3aed;--ui-ai-soft:#ede9fe;
   --ui-bg:#dfe5ee;--ui-panel:#fff;--ui-line:#d7dee8;--ui-text:#1f2937;--ui-text-sub:#475569;--ui-text-weak:#64748b;
-  --ui-fs-xs:11px;--ui-fs-s:12px;--ui-fs-m:13px;--ui-fs-l:14px;--ui-fs-xl:16px;--ui-fs-xxl:20px;--ui-r-s:4px;--ui-r-m:8px;--ui-r-l:12px;
+  --ui-fs-xs:12px;--ui-fs-s:12px;--ui-fs-m:13px;--ui-fs-l:14px;--ui-fs-xl:16px;--ui-fs-xxl:20px;--ui-r-s:4px;--ui-r-m:8px;--ui-r-l:12px;
   --ui-focus:#2563eb;
 }
+/* 画面設計（.screen）、PDF と PNG の文書（.xp-doc。ページ分割を測る箱は .xp-probe）、操作確認モードの kintone の画面（.wk-page）では、
+   小さい文字を 11px のままにする（v2.2.2 の K12） */
+.screen,.xp-doc,.xp-probe,.wk-page{--ui-fs-xs:11px}
 .ui-ic{display:block;flex:none}
 /* キーボードで移動した時のフォーカスの枠。背景との明度差を 3:1 以上にするため、白い所と薄い色の所は青、濃紺の所は明るい青にし、
    塗りつぶしたボタンは内側に白い枠を付ける。画面設計（.screen）と操作確認モード（#walk-root）には使わない。
@@ -38,6 +41,9 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#0f172a;padding:9px 18px 9px 14px;border:1px solid #94a3b8;border-left:4px solid var(--ui-primary);border-radius:var(--ui-r-m);font-size:var(--ui-fs-m);box-shadow:0 6px 20px rgba(15,23,42,.3);z-index:50;max-width:80vw;pointer-events:none}
 #toast button{pointer-events:auto}
 body:has(#app .ui-strip) #toast{bottom:84px}
+/* 最初の画面では、一覧の下の行に重ならないように、上の帯（高さ 36）の下に表示する（v2.2.2 K26）。保存を止めている帯がある時は、その分だけ下げる */
+body:has(#app .home-body) #toast{top:44px;bottom:auto}
+body:has(#banner:not([hidden])):has(#app .home-body) #toast{top:84px}
 
 /* ボタン */
 .btn{display:inline-flex;align-items:center;gap:4px;padding:7px 14px;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);background:#fff;cursor:pointer;font-size:var(--ui-fs-m);white-space:nowrap}
@@ -185,7 +191,7 @@ body:has(#app .ui-strip) #toast{bottom:84px}
 .imp-design:hover{background:#f8fafc}
 .imp-design.on{background:#eff6ff;border-color:#93c5fd}
 .imp-design .nm{font-weight:700;font-size:13px}
-.imp-design .mt{font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap}
+.imp-design .mt{font-size:var(--ui-fs-xs);color:#64748b;display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap}
 .imp-items{overflow:auto;min-height:0}
 .imp-items table{border-collapse:collapse;width:100%;font-size:var(--ui-fs-s)}
 .imp-items th,.imp-items td{border-bottom:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top;line-height:1.5}
@@ -203,6 +209,7 @@ body:has(#app .ui-strip) #toast{bottom:84px}
 .modal p{font-size:var(--ui-fs-m);line-height:1.6}
 .modal .warn{color:#b91c1c;margin-top:6px}
 .modal-error{color:#dc2626;font-size:var(--ui-fs-s);margin-top:8px}
+.modal .modal-notice{margin-top:10px;padding:7px 10px;border:1px solid #fcd34d;border-radius:var(--ui-r-m);background:#fffbeb;color:#78350f} /* 入力した内容がある時の Esc の注意（v2.2.2 の K36） */
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 .field>span:first-child{font-size:var(--ui-fs-s);color:#475569;font-weight:600}
@@ -211,6 +218,8 @@ body:has(#app .ui-strip) #toast{bottom:84px}
 .field input:focus,.field textarea:focus,.target-picker select:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,.25)}
 .target-picker{display:flex;flex-direction:column;gap:6px}
 .hint{color:#64748b;font-size:var(--ui-fs-s);line-height:1.5}
+/* 誤りのある欄（v2.2.2 の K32）。フォーカスのある間も赤い枠のままにする */
+.modal .modal-body [aria-invalid=true],.modal .modal-body [aria-invalid=true]:focus{border-color:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.25)}
 
 /* ── 編集の画面 ─────────────────────────────────────── */
 /* メニューバー（ビジネスダイアグラムメーカーの .rgroup などから写した） */
@@ -298,6 +307,7 @@ body.screen-sorting .sl-item.dragging{opacity:.4}
 
 /* 画面（描いた業務アプリの画面）。中身は HTML の要素で描く */
 .screen-frame{position:relative}
+.choose-tpl{position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%) scale(calc(1/var(--stage-zoom,1)))}
 .screen{position:relative;background:#fff;box-shadow:0 1px 6px rgba(15,23,42,.22);overflow:hidden}
 .screen.grid{background-image:linear-gradient(to right,rgba(148,163,184,.22) 1px,transparent 1px),linear-gradient(to bottom,rgba(148,163,184,.22) 1px,transparent 1px);background-size:8px 8px}
 .screen-band{height:40px;background:#1f2f4f;color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;padding:0 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -988,6 +998,11 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .set-fold.f-panel-title:first-child{border-top:none}
 .kt-warn{font-size:11.5px;color:#dc2626;margin:-4px 0 8px;line-height:1.5}
 .kt-warn:empty{display:none}
+/* 表の、幅に収まらずに表示されない列の数（v2.2.2） */
+.tb-hidden{margin:0 0 10px;padding:6px 9px;border:1px solid #fcd34d;border-radius:var(--ui-r-m);background:#fffbeb;color:#92400e;font-size:var(--ui-fs-s);line-height:1.6}
+.tb-hidden:empty,.graph-notes:empty{display:none}
+.graph-notes{margin:-4px 0 10px;color:#92400e;font-size:var(--ui-fs-s);line-height:1.6;overflow-wrap:anywhere}
+.graph-notes p{margin:0 0 2px}
 .pf-multi{display:flex;flex-direction:column;gap:3px;font-size:var(--ui-fs-s)}
 .pf-multi label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .pf-out{margin-top:6px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:var(--ui-r-m);padding:7px 9px}
@@ -1025,6 +1040,8 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .ui-top .ais-toggle.new::after{content:'';position:absolute;right:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#f59e0b;border:2px solid var(--ui-dark)}
 #toolbar.ui-bar{height:44px;padding:0 10px;align-items:center;background:var(--ui-panel);border-bottom:1px solid var(--ui-line);box-shadow:none;overflow-y:hidden;scrollbar-width:thin}
 .ui-group{display:flex;align-items:center;flex:none}
+/* ツールバーの右端に固定する組（v2.2.2 の K8）。ツールバーの右の余白（10px）まで塗り、下を通る左の組が透けないようにする */
+.ui-pin{position:sticky;right:-10px;z-index:1;align-self:stretch;margin-right:-10px;padding-right:10px;background:var(--ui-panel);box-shadow:-6px 0 6px var(--ui-panel)}
 .ui-bar .rgroup{display:block;padding:0;margin:0;border:none}
 .ui-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 8px;border:none;border-radius:var(--ui-r-m);background:none;font-size:var(--ui-fs-s);color:#334155;white-space:nowrap;cursor:pointer;flex:none}
 .ui-btn:hover:not(:disabled){background:#eef2f7}
@@ -1082,11 +1099,11 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .pal-panel .pal-head,.pal-panel .pal-group.items .pal-head{height:32px;padding:0 4px;background:none;color:var(--ui-text)}
 .pal-panel .pal-head:hover{background:#f1f5f9}
 .pal-panel .pal-grid{padding:2px 0 8px}
-.pal-panel .pal-btn{height:52px;gap:4px;background:#fff;color:var(--ui-text)}
+.pal-panel .pal-btn{height:52px;gap:4px;padding:2px 0;background:#fff;color:var(--ui-text)}
 .pal-panel .pal-btn i,.pal-panel .pal-item i{display:flex;justify-content:center;color:var(--ui-text-sub)}
 .pal-panel .pal-btn:hover{background:#eff6ff}
-.pal-panel .pal-btn.by{height:auto;min-height:72px;padding:5px 2px}
-.pal-by{max-width:100%;padding:1px 4px;border-radius:var(--ui-r-s);background:#e6efff;color:#1d4ed8;font-size:var(--ui-fs-xs);line-height:1.25;overflow-wrap:anywhere} /* アイテム検索で一致した別の言葉 */
+.pal-panel .pal-btn.by{height:auto;min-height:72px;padding:5px 1px}
+.pal-by{max-width:100%;padding:1px;word-break:auto-phrase;border-radius:var(--ui-r-s);background:#e6efff;color:#1d4ed8;font-size:var(--ui-fs-xs);line-height:1.25;overflow-wrap:anywhere} /* アイテム検索で一致した別の言葉 */
 .pal-panel .pal-items{padding:2px 0 8px}
 .pal-panel .pal-group.items{border:none}
 .pal-panel .pal-item{height:28px;padding:0 8px;border-color:#e5e7eb}
@@ -1104,6 +1121,10 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .ui-shots .sl-item.active .sl-thumb{border-color:#60a5fa}
 .ui-shots .sl-name{margin-top:2px;line-height:15px;text-align:center;color:#cbd5e1}
 .ui-shots .sl-item.active .sl-name{color:#fff;font-weight:700}
+.sl-name.split{display:flex;justify-content:center;white-space:pre}
+.sl-lead{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sl-tail{flex:none}
+.ui-shots .sl-wrap.copied{width:128px} /* 「のコピー 2」の前に、元の名前の先頭も表示する */
 .ui-shots .sl-more{right:9px;top:-1px;width:24px;height:18px;font-size:var(--ui-fs-m)}
 .ui-shots .sl-wrap.drop-before::before,.ui-shots .sl-wrap.drop-after::after{right:auto;top:0;bottom:0;width:3px;height:auto;background:#60a5fa}
 .ui-shots .sl-wrap.drop-before::before{left:-6px}
@@ -1257,6 +1278,17 @@ button.side-tab:hover{background:#f8fafc}
 .pop-menu button{border:none;background:none;text-align:left;padding:7px 12px;border-radius:var(--ui-r-m);cursor:pointer;font-size:var(--ui-fs-m);display:flex;gap:8px;align-items:center}
 .pop-menu button:hover{background:#f1f5f9}
 .pop-menu button i{font-style:normal;width:18px;text-align:center;color:#1d3f6e}
+/* 項目一覧の［＋ 項目を追加する ▾］の行とメニュー（v2.2.2）。ボタンは、項目の数と説明文の長さで位置が動かないように、行の先頭に置く。
+   メニューは、欄の端で切れないようにウィンドウに対して置く（placeAddItemMenu） */
+.itable-head.item-title{flex-wrap:nowrap;margin-bottom:8px}
+.itable-head.item-title h3{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.itable-head.item-title .view-count{flex:none}
+.itable-head.item-tools{align-items:flex-start}
+.itable-head.item-tools .btn{flex:none}
+.itable-head.item-tools .hint{flex:1 1 260px;align-self:center} /* 横に入らない時は、ボタンの下の行へ移す */
+.pop-menu.add-item-pop{position:fixed;z-index:30;overflow-y:auto;overscroll-behavior:contain}
+.pop-menu.add-item-pop button{flex:none}
+.pop-menu.add-item-pop button:focus{background:var(--ui-primary-soft)}
 /* 最初の画面のシステムのまとまりの「＋ 画面設計を入れる ▾」「…」のメニュー（第 9 段階。画像 q46） */
 .pop-menu.sys-pop{right:0;top:calc(100% + 4px);min-width:260px}
 .pop-menu.sys-pop button{flex-direction:column;align-items:flex-start;gap:1px}
@@ -1365,6 +1397,7 @@ body.map-dragging .swim-over{display:none}
 .tb-pick{display:flex;flex-wrap:wrap;gap:4px}
 .tb-pick .pal-item{width:auto;flex:0 0 auto;cursor:pointer}
 .map-note{color:#64748b;font-size:var(--ui-fs-s);line-height:1.7;margin:-4px 0 4px}
+.map-note.swim-guide{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:4px 0 8px}
 .map-empty{color:#64748b;font-size:var(--ui-fs-m);padding:18px;line-height:1.7}
 .pf-banner.ref{background:#fffbeb;border:1px solid #fcd34d;color:#78350f}
 .tag.ref{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
@@ -1376,11 +1409,13 @@ body.map-dragging .swim-over{display:none}
 .lk-pair select,.lk-pair input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:4px 5px;background:#fff;font-size:var(--ui-fs-s)}
 .lk-add{border:none;background:none;color:#2563eb;cursor:pointer;font-size:var(--ui-fs-s);padding:2px 0 6px}
 .lk-add:disabled,.del-x:disabled{color:#cbd5e1;cursor:default;background:none}
+.tb-col-add{position:sticky;top:-14px;z-index:2;margin:-6px 0 0;padding-top:6px;background:#fff} /* -14px は、右のパネルの上の余白（.side-settings）の分。上に列の行がはみ出して見えないように */
+.pf-sec.locked .tb-col-add{background:#f8fafc}
 /* ステータスと操作の欄（第 8 段階。画像 q52 の案A）*/
 .pf-sub{font-size:var(--ui-fs-s);font-weight:700;color:#1d3f6e;margin:8px 0 5px;white-space:nowrap}
 .pf-sub small{font-weight:400;color:#64748b;font-size:var(--ui-fs-xs)}
 .ps-row{display:flex;align-items:center;gap:3px;margin-bottom:5px}
-.ps-row .no{width:16px;text-align:center;font-size:11px;color:#64748b;flex-shrink:0}
+.ps-row .no{width:16px;text-align:center;font-size:var(--ui-fs-xs);color:#64748b;flex-shrink:0}
 .ps-row input{flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:4px 7px;font-size:var(--ui-fs-s);background:#fff}
 .pa-card{border:1px solid #cbd5e1;border-radius:var(--ui-r-m);background:#f8fafc;padding:7px 8px 2px;margin-bottom:7px}
 .pa-top{display:flex;align-items:center;gap:3px;margin-bottom:6px}
@@ -1419,6 +1454,9 @@ body.map-dragging .swim-over{display:none}
 /* ツールバーのメニューのキーの表示（右端にそろえる） */
 .fold-list .tbtn kbd{margin-left:auto;padding-left:20px;font-family:inherit;color:var(--ui-text-weak)}
 /* 下の横並び（件数・カード・追加のボタン） */
+.lone-guide{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin:0 4px;color:var(--ui-text);font-size:var(--ui-fs-m)}
+.sys-strip .lone-guide{flex:none;gap:4px;margin:0;color:var(--ui-on-dark);font-size:var(--ui-fs-s);white-space:nowrap}
+.sys-strip .lone-guide .btn{padding:4px 10px;font-size:var(--ui-fs-s)}
 .sys-strip{align-items:center;padding-top:0}
 /* 見出し（件数）は、横に送っても左端に残す */
 .sys-strip .sys-dhead{position:sticky;left:-12px;z-index:3;align-self:stretch;align-content:center;flex:none;margin-left:-12px;padding:0 2px 0 12px;background:var(--ui-dark-2);font-size:var(--ui-fs-s);line-height:1.5;color:#cbd5e1;white-space:nowrap}
@@ -1574,7 +1612,7 @@ body.swim-dragging .swim-over{display:none}
 .sw-kinds input:checked+span{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700;box-shadow:0 0 0 1px #2563eb}
 .sw-kinds input:focus-visible+span{outline:2px solid var(--ui-focus);outline-offset:1px}
 /* 置き場と種類の 6 つのボタンは、絵を上に、文字を下にそろえる（真ん中にそろえると、文字が 2 行の「システムへの入力」だけ絵が上に寄っていた。T9 の見直し） */
-#sys-box .pal-btn,.sw-kinds span{justify-content:space-between;height:50px;padding:5px 2px 4px}
+#sys-box .pal-btn,.sw-kinds span{justify-content:space-between;height:54px;padding:5px 2px 4px}
 .sw-kinds span svg{flex:none}
 .sw-ref{border:2px solid #1d3f6e;border-radius:var(--ui-r-m);padding:9px 10px 0;margin-bottom:12px}
 .sw-ref-title{font-size:var(--ui-fs-s);font-weight:700;color:#1d3f6e;margin-bottom:8px}
@@ -1691,7 +1729,7 @@ body.swim-dragging .swim-over{display:none}
 .xp-pages{display:flex;gap:8px 18px;flex-wrap:wrap;margin-bottom:12px}
 .xp-screens{border:1px solid #cbd5e1;border-radius:var(--ui-r-m);background:#fff;padding:6px 10px;max-height:150px;overflow:auto;margin-bottom:10px}
 .xp-screens .check{margin:3px 0}
-.xp-screens .dev{color:#64748b;margin-left:8px;font-size:11px}
+.xp-screens .dev{color:#64748b;margin-left:8px;font-size:var(--ui-fs-xs)}
 .xp-sub{display:flex;align-items:center;gap:10px;font-size:var(--ui-fs-s);color:#475569;font-weight:600;margin-bottom:5px}
 .xp-sub .link-btn{font-weight:400}
 .xp-note{font-size:var(--ui-fs-s);color:#475569;line-height:1.6;margin:2px 0 10px}
@@ -1722,7 +1760,7 @@ body.swim-dragging .swim-over{display:none}
 .sa-state{font-size:var(--ui-fs-s);color:#166534;white-space:nowrap}
 .sa-state.dirty{color:#b45309;font-weight:700}
 /* 改訂履歴（第 6 段階。画像 q40c・q41・q42・q44） */
-.pop-menu.rv-menu{position:fixed;z-index:30;min-width:260px}
+.pop-menu.rv-menu{position:fixed;z-index:30;min-width:280px}
 .pop-menu.rv-menu button{flex-direction:column;align-items:flex-start;gap:1px}
 .pop-menu.rv-menu button i{color:var(--ui-text-sub)}
 .pop-menu.rv-menu b{font-size:var(--ui-fs-m);color:#0f172a;display:flex;gap:8px;align-items:center}
@@ -1763,7 +1801,20 @@ body.swim-dragging .swim-over{display:none}
 .dl-table td{padding:6px 8px;border-bottom:1px solid #e2e8f0}
 .dl-path{font-family:Consolas,'MS Gothic',monospace;font-size:var(--ui-fs-s);word-break:break-all;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);padding:6px 8px}
 .dl-path-inline{font-family:Consolas,'MS Gothic',monospace;word-break:break-all}
-.dl-buttons{display:flex;gap:8px;margin:4px 0 8px}
+.dl-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.dl-note{margin:0 0 8px;color:#b45309}
+.dl-list{max-height:min(420px,48vh);overflow-y:auto;border:1px solid #e2e8f0;border-radius:var(--ui-r-m);margin:8px 0}
+.dl-list details{border-bottom:1px solid #e2e8f0}
+.dl-list details:last-child{border-bottom:0}
+.dl-list summary{cursor:pointer;padding:8px 10px;font-weight:600;word-break:break-all}
+.dl-list summary:hover{background:#f8fafc}
+.dl-count{margin-left:10px;font-weight:400;color:#475569;white-space:nowrap}
+.dl-files{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--ui-fs-s)}
+.dl-files th{text-align:left;font-weight:600;color:#475569;background:#f8fafc}
+.dl-files th,.dl-files td{padding:5px 10px;border-top:1px solid #e2e8f0;vertical-align:top;word-break:break-all}
+.dl-files .dl-kind{width:76px;white-space:nowrap}
+.dl-tag{display:inline-block;padding:0 8px;border-radius:999px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569}
+.dl-tag.latest{border-color:#86efac;background:#dcfce7;color:#166534;font-weight:600}
 .dl-progress{margin-top:10px;font-size:var(--ui-fs-m);font-weight:600;color:#1d4ed8}
 .aic-sec h3{font-size:var(--ui-fs-m);color:#0f172a;margin:0 0 4px;display:flex;align-items:center;gap:8px}
 .aic-sec .hint{margin-top:6px;font-size:var(--ui-fs-s);color:#475569;line-height:1.65}
@@ -2532,7 +2583,7 @@ body.xp-doc .pg+.pg{break-before:page}
 // =============================================================================
 
 // ── 1. 版 ─────────────────────────────────────────────────────────────────────
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.2.2';
 // 出力する HTML（単体で開いて編集できる HTML）の材料にする、このアプリの script の文字。
 // document.currentScript は script を実行している間しか取れないので、いちばん初めに取っておく（style の文字は起動のときに取る）
 const APP_SCRIPT = document.currentScript ? document.currentScript.textContent : '';
@@ -2950,9 +3001,13 @@ function blankScreenName(design) {
   const names = new Set(design.screens.map((s) => s.name));
   for (let n = design.screens.length + 1; ; n++) if (!names.has(`画面 ${n}`)) return `画面 ${n}`;
 }
-// 複製した画面の名前（「◯◯ のコピー」、重なれば「◯◯ のコピー 2」）。長い名前でも「のコピー」と番号が切れないように、元の名前のほうを切る
-function copyScreenName(design, name) {
+// 名前の末尾の「のコピー」「のコピー 2」（続けて付いている分も含む）
+const COPY_SUFFIX = /(?: のコピー(?: \d+)?)+$/;
+// 複製した画面の名前（「◯◯ のコピー」、重なれば「◯◯ のコピー 2」）。複製した画面をさらに複製した時は、「のコピー」を続けず、番号を付け直す（v2.2.2 K34）。
+// 長い名前でも「のコピー」と番号が切れないように、元の名前のほうを切る
+function copyScreenName(design, from) {
   const names = new Set(design.screens.map((s) => s.name));
+  const name = cleanName(from).replace(COPY_SUFFIX, '') || from;
   for (let n = 1; ; n++) {
     const suffix = n === 1 ? ' のコピー' : ` のコピー ${n}`;
     const full = cleanName(name).slice(0, NAME_MAX - suffix.length).trim() + suffix;
@@ -3029,6 +3084,7 @@ function moveScreenName(ctx, pr) {
   const own = !pr.designId || pr.designId === ctx.design.id;
   const owner = own ? ctx.design : screenOwner(ctx.state, pr.designId);
   const s = owner ? owner.screens.find((x) => x.id === pr.screenId) : null;
+  if (s && isWalkTrashedPeer(owner)) return WALK_TRASHED_SCREEN;
   return s ? (own ? '' : `${owner.name} ／ `) + s.name : null;
 }
 // ── 移動先表示（v1.07 段階 1）──
@@ -3336,6 +3392,10 @@ function templateUnderId(design, afterId) {
   const u = isWindowScreen(s) ? underScreenOf(design, s) : s;
   return u ? u.id : '';
 }
+// 白紙の画面が 1 枚だけの画面設計か（［ひな形を選ぶ］を表示する条件。v2.2.2 K24）
+const isBlankStart = (design) => !!design && design.screens.length === 1 && !design.screens[0].parts.length;
+// ［ひな形を選ぶ］で選べるひな形。白紙と、ほかの画面に重ねる小さなウィンドウは除く
+const startTemplates = () => SCREEN_TEMPLATES.filter((t) => t.id !== 'blank' && !own(WIN_TEMPLATES, t.id));
 const TPL_LEFT = 32; // ひな形で部品を置く左の端
 const TPL_COL2 = 480; // 項目を 2 列で並べるときの右の列（幅 400 の部品の右に 48 空ける）
 const TPL_GAP = 24; // 項目の行の間
@@ -4014,6 +4074,8 @@ const PALETTE_WORDS = {
   tabs: ['切り替え'], image: ['写真', 'ロゴ'], link: ['URL'], icon: ['マーク'],
 };
 const TABLE_KINDS = { subtable: 'テーブル', records: 'レコード一覧', related: '関連レコード一覧' };
+// アイテム検索で「表」がこの言葉に一致した時に、置く表の種類（v2.2.2。書いていない言葉はテーブル）
+const PALETTE_TABLE_WORDS = { レコード一覧: { kind: 'records' }, 関連レコード一覧: { kind: 'related' }, かんばん: { kind: 'records', display: 'kanban' } };
 // 吹き出し（画像 q27）
 const CALLOUT_ZONE = 240; // 画面のまわりの、吹き出しを置ける範囲の幅
 const CALLOUT_MIN = 32;
@@ -5432,6 +5494,59 @@ function lookupCopyOf(design, item) {
   }
   return null;
 }
+// 項目の使用箇所（v2.2.2 の K3）。項目一覧・画面設計点検・全体検索・項目の削除の確認で使う。入力欄として置いたかだけを見る時は itemOnScreen・screensWithItem を使う。
+// partItemRefs は、画面設計 d のアイテム p が、設定の中で参照する項目 [{ place（場所の名前）, designId（項目を持つ画面設計）, refs: [{ itemId, name }] }]
+const refsOfIds = (ids) => ids.filter(Boolean).map((itemId) => ({ itemId, name: '' }));
+function partItemRefs(d, p) {
+  const pr = isObj(p.props) ? p.props : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  switch (p.type) {
+    case 'table': {
+      const cols = list(pr.columns).map((c) => c && c.ref).filter(isObj);
+      if (p.tableKind === 'related') {
+        const cond = isObj(pr.cond) ? pr.cond : {};
+        return [{ place: '関連レコード一覧', designId: isObj(pr.db) ? pr.db.designId : null, refs: [...cols, cond.from].filter(isObj) },
+          { place: '関連レコード一覧の条件', designId: d.id, refs: [cond.to].filter(isObj) }];
+      }
+      if (p.tableKind !== 'records') return []; // テーブルの列は、項目ではなく列そのもの
+      const linked = cols.filter((r) => r.itemId); // 名前だけの列は、項目につながっていない
+      return [pr.display === 'kanban' ? { place: 'かんばん', designId: d.id, refs: [...linked, ...refsOfIds([pr.laneItem, pr.sumItem])] } : { place: '列', designId: d.id, refs: linked }];
+    }
+    case 'graph': return [{ place: 'グラフ', designId: d.id, refs: refsOfIds([pr.byItem, pr.agg === 'count' ? '' : pr.aggItem]) }];
+    case 'search': return [{ place: '検索欄', designId: d.id, refs: refsOfIds(list(pr.items)) }];
+    case 'filter': return [{ place: '絞り込み欄', designId: d.id, refs: refsOfIds(list(pr.items)) }];
+    case 'recordHead': return [{ place: 'レコードの見出し', designId: d.id, refs: refsOfIds(list(pr.items)) }];
+    default: return [];
+  }
+}
+// 画面設計 x の画面で、画面設計 designId の項目 item を設定の中で使うアイテム [{ screen, part, place }]
+const partsUsingItem = (x, designId, item) => x.screens.flatMap((screen) => screen.parts.flatMap((part) => partItemRefs(x, part)
+  .filter((r) => r.designId === designId && r.refs.some((ref) => refMatches(ref, item))).map((r) => ({ screen, part, place: r.place }))));
+// この画面設計の画面での使用箇所 [{ screen, part, place }]。画面に置いたアイテムは place が ''。置いたアイテム、設定の中の順
+const itemUsesOnScreens = (d, item) => [
+  ...d.screens.flatMap((screen) => screen.parts.filter((p) => p.itemId === item.id).map((part) => ({ screen, part, place: '' }))),
+  ...partsUsingItem(d, d.id, item),
+];
+// 使用箇所の文の並び（同じ文は 1 回）。placed は、画面に置いたアイテムの書き方
+const itemUseTexts = (uses, placed = '') => [...new Set(uses.map((u) => u.screen.name + (u.place ? `の${u.place}` : placed)))];
+// 項目を削除する前に知らせる使用箇所の文。この画面設計の画面・ルックアップと、ほかの画面設計（ごみ箱の物を除く）の関連レコード一覧・ルックアップ・取り込み
+function itemUseTextsAll(state, d, item) {
+  const out = itemUseTexts(itemUsesOnScreens(d, item), 'のアイテム');
+  [d, ...state.designs.filter((x) => x.id !== d.id && !x.trashedAt)].forEach((x) => {
+    const at = x === d ? '' : `${x.name} ＞ `;
+    if (x !== d) out.push(...itemUseTexts(partsUsingItem(x, d.id, item)).map((s) => at + s));
+    x.items.forEach((k) => {
+      if (k === item) return;
+      const lk = k.lookup;
+      const from = lk && lk.db.designId === d.id && [lk.key, ...lk.copies.map((c) => c.from)].some((r) => refMatches(r, item));
+      const to = lk && x === d && lk.copies.some((c) => refMatches(c.to, item));
+      const screens = screensWithItem(x, k.id);
+      if (from || to) out.push(...(screens.length ? screens.map((s) => `${at}${s.name}のルックアップ`) : [`${at}項目「${k.name}」のルックアップ`]));
+      if (x !== d && k.link && !k.link.lost && k.link.designId === d.id && k.link.itemId === item.id) out.push(`${at}項目「${k.name}」の取り込み`);
+    });
+  });
+  return [...new Set(out)];
+}
 // 一覧表の「設定」に足すルックアップの文（画像 q22）。p は項目と合わせた部品か、項目を部品の形にしたもの
 function lookupLines({ design, state }, p) {
   const lk = p.item ? p.item.lookup : p.lookup; // 項目を一覧表から消した後の部品は、消したときのルックアップ
@@ -5846,10 +5961,15 @@ function normalizeDesign(src) {
   };
 }
 
+// 図の位置と大きさの上限（v2.2.2 K18）。絶対値がこれを超える値は、数でない値と同じように捨てて、自動の位置・大きさに戻す。
+// 値が大きすぎると、線の計算（swimRoutes・wireOverlaps）が終わらず、スイムレーン図のガイド線（80 おき）の数も膨大になるため。
+// 線の多い画面設計では図の幅が約 151 万になるので、それより十分に大きく、どの図も短時間で描ける値にしてある
+const FIGURE_LEN_MAX = 1e7;
+const figureLenOk = (v) => Number.isFinite(v) && Math.abs(v) <= FIGURE_LEN_MAX;
 // つながりの図で、ドラッグして動かした箱の位置 { 箱の鍵: { x, y } }（箱の鍵は画面設計なら 'd:id'、一覧にないデータベースなら 'x:名前'）
 function normalizeMapPos(src) {
   const out = {};
-  if (isObj(src)) Object.entries(src).forEach(([k, v]) => { if (isObj(v) && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y))) out[k] = { x: Number(v.x), y: Number(v.y) }; });
+  if (isObj(src)) Object.entries(src).forEach(([k, v]) => { if (isObj(v) && figureLenOk(Number(v.x)) && figureLenOk(Number(v.y))) out[k] = { x: Number(v.x), y: Number(v.y) }; });
   return out;
 }
 
@@ -5909,7 +6029,7 @@ function normalizeStepPos(src) {
   const out = {};
   Object.entries(src).forEach(([k, p]) => {
     if (!SWIM_ORIENTS.includes(k)) { out[k] = p; return; }
-    if (isObj(p) && Number.isFinite(p.flow) && Number.isFinite(p.cross)) out[k] = { ...p, roleId: str(p.roleId), col: swimCol(p.col) };
+    if (isObj(p) && figureLenOk(p.flow) && figureLenOk(p.cross)) out[k] = { ...p, roleId: str(p.roleId), col: swimCol(p.col) };
   });
   return Object.keys(out).length ? out : null;
 }
@@ -5924,7 +6044,7 @@ function normalizePerOrient(src, fix) {
   });
   return Object.keys(out).length ? out : null;
 }
-const swimPositive = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : null);
+const swimPositive = (v) => (figureLenOk(v) && v > 0 ? Math.round(v * 10) / 10 : null);
 // 工程の、人が決めた大きさ { w?, h? }（q151。MPD の manualW・manualH: w は幅そのもの、h は高さの下限）。数でない・0 以下は外す
 function normalizeStepSize(src) {
   return normalizePerOrient(src, (p) => {
@@ -5955,7 +6075,7 @@ function normalizeEdgeShape(src) {
 }
 // 役割のレーンの、人が決めた太さ（q153。MPD の lane.w。下限 SWIM_LANE_MIN）
 function normalizeLaneW(src) {
-  return normalizePerOrient(src, (v) => (Number.isFinite(v) ? Math.max(SWIM_LANE_MIN, Math.round(v)) : null));
+  return normalizePerOrient(src, (v) => (figureLenOk(v) ? Math.max(SWIM_LANE_MIN, Math.round(v)) : null));
 }
 // 見た目の欄（v1.03 段階 D・q160。MPD の同じ名前の欄）: 色は #rrggbb、点線は true だけ、文字の大きさは 6〜48 の整数、揃えは left・right（中央は欄なし）、
 // グループは文字（q159）。形の違う値は欄ごと外す。o を直して返す
@@ -6657,6 +6777,14 @@ function normalizeState(raw, schemaVersion) {
   return state;
 }
 
+// 保存データの、壊れている部分の名前の並び（なければ空。v2.2.2 の K37）。normalizeState は形の違う部分を空にするので、そのまま次の保存をすると、
+// 壊れたデータを空の一覧で上書きする。アプリと業務フロー図の欄は、古い形のデータにはないので、欄がない時は壊れているとみなさない。main の側の対になる検査は storage-read.js
+// 形の違う要素が混ざっているだけの時は、normalizeState がその要素だけを外して開く。要素はあるのに、読めるものが 1 つもない時は、壊れているとみなす
+const isReadableList = (v) => Array.isArray(v) && (!v.length || v.some(isObj));
+const STATE_SECTIONS = [['designs', '画面設計'], ['systems', 'アプリ'], ['bizFlows', '業務フロー図']];
+const brokenSections = (raw) => STATE_SECTIONS
+  .filter(([key]) => (key === 'designs' || key in raw) && !isReadableList(raw[key])).map(([, name]) => name);
+
 // 戻り値 { state, blockReason }。blockReason があるときは、保存を止める（データを消さないため）
 function migrate(raw) {
   if (raw == null) return { state: createInitialState(), blockReason: null };
@@ -6677,7 +6805,11 @@ function migrate(raw) {
   // 2 → 3（ステータスに id・操作・移る先の欄・図の位置・systems）は normalizeItemProps・normalizePart（withStateView）・normalizeProps・
   // normalizeDesign・normalizeState が受け持つ。ステータスの id は名前から作るので、版 2 の写しを何度直しても同じ id になる
   // 3 → 4（アプリに target）は withAppTargets が受け持つ。システムの履歴の写しは直さない（戻すときに systemFromSnapshot が今の target を使う）
-  return { state: normalizeState(v < 4 ? withAppTargets(raw) : raw, SCHEMA_VERSION), blockReason: null };
+  const broken = brokenSections(raw);
+  return {
+    state: normalizeState(v < 4 ? withAppTargets(raw) : raw, SCHEMA_VERSION),
+    blockReason: broken.length ? `保存データの一部（${broken.join('・')}）が壊れています。` : null,
+  };
 }
 // 3 → 4: target のないアプリ（systems の 1 件）に、そのアプリに入っている、ごみ箱にない画面設計の target のうち最も多いものを入れる
 // （同じ数なら、アプリの中の並び〔designIds の順〕で先の画面設計のもの。システムを書いていない画面設計は数えない。数える画面設計がなければ kintone）。
@@ -6733,12 +6865,13 @@ class FileAdapter {
     const json = stateJsonForSave(state);
     this.pending = window.storageAPI.save(json)
       .then((res) => {
-        if (!res || !res.ok) throw new Error((res && res.error) || 'わからない理由');
+        if (!res || !res.ok) throw Object.assign(new Error((res && res.error) || 'わからない理由'), { moved: !!(res && res.moved) });
         this.lastError = null;
       })
       .catch((e) => {
         this.lastError = e;
         console.error('ファイルへの保存に失敗しました:', e);
+        if (e.moved) { showBanner(SAVE_FAILED_HEAD + '。' + e.message); return; } // ほかのパソコンがデータを移した後（storage.js の refuseMoved。v2.2.2）
         showBanner(SAVE_FAILED_HEAD + '（' + (e.message || e) + '）。ディスクの空きと、データの保存先のフォルダへの接続と書き込みの権限を確認してください。変更はモックイメージメーカーの中に残っていて、保存できるようになると自動で保存します。');
       });
     return true;
@@ -6767,20 +6900,26 @@ function watchOtherTabs() {
   });
 }
 
-// 戻り値 { store, blockReason, notice }。blockReason があるときは保存を止める。notice は知らせるだけ（保存は続ける）
+// 保存データが使用中で読めない時（storage-read.js の busyError。v2.2.2）。壊れていないので、待てば読める。空の一覧が、画面設計が消えたように見えないようにする
+const BUSY_LOAD_NEXT = '画面設計は削除されていません。しばらく待ってから、モックイメージメーカーを終了して、もう一度起動してください。';
+const busyLoadReason = (message) => `保存データを読み込めませんでした（${message}）。${BUSY_LOAD_NEXT}何度起動しても読み込めない時は、データの保存先のフォルダを読み取る権限を確認してください。`;
+const busyLoadHtml = () => `<p class="empty" id="home-busy">保存データが使用中のため、一覧を表示できません。${BUSY_LOAD_NEXT}</p>`;
+
+// 戻り値 { store, blockReason, notice, loadBusy }。blockReason があるときは保存を止める。notice は知らせるだけ（保存は続ける）。loadBusy は、使用中で読めなかった印
 async function createAppStore() {
   let raw;
   let notice = null;
   try {
     if (window.storageAPI) {
       const res = await window.storageAPI.load();
-      if (!res || !res.ok) throw new Error((res && res.error) || '読み込みに失敗しました');
+      if (!res || !res.ok) throw Object.assign(new Error((res && res.error) || '読み込みに失敗しました'), { busy: !!(res && res.busy) });
       raw = res.json == null ? null : JSON.parse(res.json);
       notice = res.notice || null;
     } else {
       raw = new LocalStorageAdapter().load();
     }
   } catch (e) {
+    if (e.busy) return { store: new Store(new BlockedAdapter(), createInitialState()), blockReason: busyLoadReason(e.message), loadBusy: true };
     const reason = '保存データを読み込めませんでした（' + (e.message || e) + '）。';
     return { store: new Store(new BlockedAdapter(), createInitialState()), blockReason: reason };
   }
@@ -6792,7 +6931,7 @@ async function createAppStore() {
     return { store: new Store(new BlockedAdapter(), createInitialState()), blockReason: reason };
   }
   const { state, blockReason } = migrated;
-  if (blockReason) return { store: new Store(new BlockedAdapter(), state), blockReason };
+  if (blockReason) return { store: new Store(new BlockedAdapter(), state), blockReason: [blockReason, notice].filter(Boolean).join(' ') };
   const adapter = window.storageAPI ? new FileAdapter() : new LocalStorageAdapter();
   return { store: new Store(adapter, state), blockReason: null, notice };
 }
@@ -6859,6 +6998,7 @@ class Store {
     this.undoStack = [];
     this.redoStack = [];
     this.listeners = new Set();
+    this.loadBusy = false; // 保存データが使用中で読めず、空のまま表示しているか（v2.2.2）
     this.blockReason = null; // 保存を止めた理由（起動のときに入れる。AI の書く頼みを断る文に使う）
     this.batching = false;
     this.typingProbe = false; // 入力中の文字を、保存用の写しに反映しているか（typedStateOf）
@@ -7696,7 +7836,7 @@ const actions = {
   // 今の向きの値だけ変える（q154）。元に戻すの 1 回分。中身が変わらないとき・直せないときは false
   setLaneWidth(sysId, roleId, w) {
     const y = editableSwim(sysId);
-    if (!y || !y.roles.some((r) => r.id === roleId) || (w != null && !Number.isFinite(w))) return false;
+    if (!y || !y.roles.some((r) => r.id === roleId) || (w != null && !figureLenOk(w))) return false;
     const orient = swimOrientOf(y);
     const next = w == null ? null : Math.max(SWIM_LANE_MIN, Math.round(w));
     if (swimLaneWOf(y.roles.find((r) => r.id === roleId), orient) === next) return false;
@@ -8124,6 +8264,22 @@ const actions = {
       insertScreenAfter(dd, screen, afterId);
     });
     return screen.id;
+  },
+  // 白紙の画面が 1 枚だけの時に、その画面にひな形のアイテムを置く（v2.2.2 K24）。画面の id・吹き出し・設定は変えず、名前は「画面 1」のままの時だけひな形の名前にする
+  applyTemplate(designId, screenId, templateId) {
+    const d = findDesign(store.state, designId);
+    const src = findScreen(designId, screenId);
+    const tpl = startTemplates().find((t) => t.id === templateId);
+    if (!src || !tpl || !isBlankStart(d)) return false;
+    const name = /^画面 \d+$/.test(src.name) ? templateScreenName(d, tpl) : src.name;
+    const { screen, items } = screenFromTemplate(d, tpl.id, name);
+    const { device, width, height, parts } = screen;
+    const kind = src.kind || screen.kind;
+    const itemView = screen.itemView === 'show' ? 'show' : src.itemView;
+    return mutateScreen(designId, screenId, (s, dd) => {
+      dd.items.push(...items);
+      Object.assign(s, { name, device, width, height, parts, itemView }, kind ? { kind } : {});
+    });
   },
   // 画面を複製し、元の画面のすぐ後ろに入れる。戻り値は新しい画面の id
   duplicateScreen(designId, screenId) {
@@ -8911,13 +9067,14 @@ function showBanner(message) {
 
 let toastTimer = null;
 // stay なら、時間で消さずに出したままにする（次のお知らせで置き換えるか、endWorking で消す）
-function toast(message, { stay = false } = {}) {
+// ms は、お知らせを表示する時間（読む文が長い時は延ばす）
+function toast(message, { stay = false, ms = 3500 } = {}) {
   if (store && store.typingProbe) { typing.why = message; return; } // 入力中の文字の保存では、できない理由を通知せず、保存状態表示に出す（欄を離れた時に通知する）
   const el = $('#toast');
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toastTimer);
-  if (!stay) toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+  if (!stay) toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 // 時間のかかる出力（PDF・PNG を組む）の間のお知らせ。出したままにし、画面が描かれてから先へ進む。
 // 組む処理は重く、お知らせを出してすぐ組むと、組み終わるまで描かれず、組み終わった時にはお知らせの時間（3.5 秒）が過ぎて消えていた
@@ -8935,13 +9092,34 @@ function endWorking(message) {
   if (!el.hidden && el.textContent === message) el.hidden = true;
 }
 
+// ウィンドウの入力が、開いた時から変わったか（v2.2.2 の K36。Esc の 1 回目で注意を表示するかを決める）。使う人が変えた欄だけを、開いた時の値と比べる
+// （ほかの欄に合わせてアプリが書き換えた欄は数えない）。名前で検索する欄と絞り込みの欄（data-dlg-filter）は、保存する入力ではないので数えない
+const DIALOG_FIELDS = 'input:not([type=search]), select:not([data-dlg-filter]), textarea';
+function watchDialogInput(modal, onInput) {
+  const isCheck = (el) => el.matches('[type=checkbox], [type=radio]');
+  const valueOf = (el) => (isCheck(el) ? el.checked : el.value);
+  // 開いた後に描いた欄は、描いた時の値（HTML の属性）と比べる
+  const firstOf = (el) => (isCheck(el) ? el.defaultChecked : el.matches('select') ? ([...el.options].find((o) => o.defaultSelected) || el.options[0] || { value: '' }).value : el.defaultValue);
+  const opened = new Map([...modal.querySelectorAll(DIALOG_FIELDS)].map((el) => [el, valueOf(el)]));
+  const touched = new Set();
+  ['input', 'change'].forEach((type) => modal.addEventListener(type, (e) => {
+    if (!e.target.matches(DIALOG_FIELDS)) return;
+    touched.add(e.target);
+    onInput();
+  }));
+  return () => [...touched].some((el) => modal.contains(el) && valueOf(el) !== (opened.has(el) ? opened.get(el) : firstOf(el)));
+}
+const DIALOG_ESC_NOTICE = '入力した内容があります。もう一度 Esc を押すと、保存せずに閉じます。';
+
 // 小さな窓。OK で collect(窓) の結果（{ error } なら窓に出して閉じない）、キャンセルで null を返す。
 // 窓は 1 つだけ。開いている間は後ろの画面（#app）を inert にして、押せないようにする。
 // okHidden: OK のボタンを隠す（「閉じる」だけの窓。窓の中のボタンから OK を押した形で閉じるときに使う）
 // ボタンは Windows の決まりで、肯定（OK）を左、取りやめ（キャンセル・閉じる）を右に並べ、右下に寄せる（2026-10-14 ユーザー指示）。
 // 最初にフォーカスを当てるボタンは、並びとは別に決める（下の focus の行）
+// 入力を変えた後の Esc は、1 回目では閉じずに注意を表示し、2 回目で閉じる（v2.2.2 の K36）。okHidden の窓（保存する入力がない）と、
+// escNotice が false の窓（選択肢を 1 つ選ぶだけの窓）は、1 回で閉じる。漢字変換中の Esc は、変換だけを取り消す
 // aiPassive: 見るだけの窓（「AI とつなぐ」など）。開いている間も、AI の書く頼みを断らない（8-4 の例外）
-function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, collect, wide = false, width = null, cancelLabel = 'キャンセル', okHidden = false, aiPassive = false }) {
+function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, collect, wide = false, width = null, cancelLabel = 'キャンセル', okHidden = false, aiPassive = false, escNotice = true }) {
   if (isDialogOpen()) return Promise.resolve(null);
   return new Promise((resolve) => {
     const root = $('#dialog-root');
@@ -8951,6 +9129,7 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
           <h2>${esc(title)}</h2>
           <div class="modal-body">${body}</div>
           <p class="modal-error" hidden></p>
+          <p class="modal-notice" role="alert" hidden></p>
           <div class="modal-actions">
             <button class="btn ${okClass}" data-dlg="ok"${okHidden ? ' hidden' : ''}>${esc(okLabel)}</button>
             <button class="btn" data-dlg="cancel">${esc(cancelLabel)}</button>
@@ -8966,12 +9145,14 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
       panelFocus();
       resolve(value);
     };
-    // collect の戻り値: { error } は文を出して閉じない。{ keepOpen: true } は閉じない（保存してもウィンドウを開いたままにする時）。ほかは閉じて返す
+    // collect の戻り値: { error } は文を出して閉じない。field（誤りのある欄の要素）があれば、赤い枠を付けて入力位置を移す（v2.2.2 の K32）。{ keepOpen: true } は閉じない（保存してもウィンドウを開いたままにする時）。ほかは閉じて返す
     const done = (r) => {
+      modal.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid')); // 前の誤りの赤い枠を外す
       if (r && r.error) {
         const errEl = $('.modal-error', modal);
         errEl.textContent = r.error;
         errEl.hidden = false;
+        markInvalidField(r.field);
         return;
       }
       if (r && r.keepOpen) {
@@ -8986,9 +9167,23 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
       if (r && typeof r.then === 'function') r.then((v) => { if (modal.isConnected) done(v); }, reportPageError);
       else done(r);
     };
+    const notice = $('.modal-notice', modal);
+    let inputChanged = () => false; // init の後に決める（init が入れた値は、開いた時の値にする）
+    const onEscape = (e) => {
+      e.preventDefault();
+      if (!inputChanged()) { close(null); return; }
+      if (notice.hidden) {
+        notice.textContent = DIALOG_ESC_NOTICE;
+        notice.hidden = false;
+        if (notice.scrollIntoView) notice.scrollIntoView({ block: 'nearest' }); // 中を送れる高さのウィンドウでも、注意が見えるようにする
+        return;
+      }
+      if (!e.repeat) close(null); // キーを押し続けた時の繰り返しは、2 回目に数えない
+    };
     function onKey(e) {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); return; }
-      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      const composing = e.isComposing || e.keyCode === 229; // 漢字変換中。変換の確定と取り消しに任せる
+      if (e.key === 'Escape') { e.stopPropagation(); if (!composing) onEscape(e); return; }
+      if (e.key !== 'Enter' || composing) return;
       // ボタンの上の Enter は、ブラウザの本来の動き（そのボタンを押す）に任せる。複数行の欄では改行にする
       if (e.target && e.target.closest && e.target.closest('button, textarea')) return;
       e.preventDefault();
@@ -9003,12 +9198,24 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
     $('[data-dlg="ok"]', modal).addEventListener('click', ok);
     appEl().setAttribute('inert', '');
     if (init) init(modal);
+    if (escNotice && !okHidden) inputChanged = watchDialogInput(modal, () => { notice.hidden = true; });
     // 窓の中にフォーカスを移す。危ない操作の窓では「キャンセル」に置く（Enter の押し間違いで実行しないため）。
     // 窓が画面より高くて中を送れるときも、窓の上（題）を見せたままにする（下の端のボタンへ送らない。見直し⑥-13）
     if (!modal.contains(document.activeElement)) $(okClass === 'danger' || okHidden ? '[data-dlg="cancel"]' : '[data-dlg="ok"]', modal).focus({ preventScroll: true });
   });
 }
 const isDialogOpen = () => !!$('#dialog-root .modal-overlay');
+
+// 誤りのある欄に赤い枠を付け、入力位置を移す。入力を始めたら、赤い枠を外す
+function markInvalidField(el) {
+  if (!el) return;
+  el.setAttribute('aria-invalid', 'true');
+  const clear = () => { el.removeAttribute('aria-invalid'); ['input', 'change'].forEach((k) => el.removeEventListener(k, clear)); };
+  ['input', 'change'].forEach((k) => el.addEventListener(k, clear));
+  el.focus();
+}
+// 名前の欄の誤り（ウィンドウ m の collect の戻り値）
+const nameFieldError = (m, error = '名前を書いてください。') => ({ error, field: $('[name=name]', m) });
 
 // 作る先を選ぶ欄。「その他」を選ぶと名前を書く欄が出る。選んだ値は readTargetPicker で読む
 const OTHER_TARGET = '__other__';
@@ -9033,6 +9240,10 @@ function readTargetPicker(root) {
   if (v === OTHER_TARGET) return resolveTargetName($('.target-other', root).value) || null;
   return v.slice(2);
 }
+// readTargetPicker が null の時の誤り（ウィンドウの collect の戻り値）
+const targetFieldError = (root) => ({
+  error: '「その他」を選んだときは、システムの名前を書いてください。', field: $('.target-other', root).hidden ? $('.target-select', root) : $('.target-other', root),
+});
 function bindTargetPicker(root, onPick) {
   const sel = $('.target-select', root);
   const other = $('.target-other', root);
@@ -9347,14 +9558,42 @@ function tableHtml(p) {
 const GRAPH_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#f97316'];
 // 1 行に「分類, 値」。全角の数字は半角に直し、値の中の桁の区切り（1,200）は数に含める。値の後ろの単位（120万）は読み飛ばす。
 // 値に数字のない行は描かない（0 の棒にしない）
-function parseGraphSamples(text) {
-  return String(text || '').normalize('NFKC').split('\n').map((line) => {
-    const m = line.match(/^(.*?)[,、\t]\s*[¥$]?([-+]?\d[\d,]*(?:\.\d+)?)[^\d]*$/);
-    if (!m) return null;
-    const value = Number(m[2].replace(/,/g, ''));
-    return Number.isFinite(value) ? { label: m[1].trim(), value: Math.max(0, value) } : null;
-  }).filter(Boolean).slice(0, 24);
+const graphSampleLines = (text) => String(text || '').normalize('NFKC').split('\n');
+// 1 行の分類と値（負の値はそのまま返す）。読み取れない行は null
+function graphSampleLine(line) {
+  const m = line.match(/^(.*?)[,、\t]\s*[¥$]?([-+]?\d[\d,]*(?:\.\d+)?)[^\d]*$/);
+  if (!m) return null;
+  const value = Number(m[2].replace(/,/g, ''));
+  return Number.isFinite(value) ? { label: m[1].trim(), value } : null;
 }
+function parseGraphSamples(text) {
+  return graphSampleLines(text).map(graphSampleLine).filter(Boolean).slice(0, 24).map((d) => ({ ...d, value: Math.max(0, d.value) }));
+}
+// サンプル値のうち、書いたとおりに描かない行の説明（右のパネルに書く。v2.2.2）。負の棒は描かず、「△3」「▲3」は負の値として読まない
+const GRAPH_MINUS_MARK = /[,、\t]\s*[¥$]?\s*([△▲−])\s*[¥$]?\s*\d/;
+function graphSampleNotes(p) {
+  const single = p.props.chart === 'gauge' || p.props.chart === 'metric'; // 読み取れた 1 行目だけを表示に使う
+  const notes = [];
+  const unread = [];
+  for (const raw of graphSampleLines(p.props.samples)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const values = graphIsMulti(p) ? stackedSampleValues(line) : [graphSampleLine(line)].map((d) => d && d.value);
+    const readable = values.some((v) => v != null);
+    const mark = (line.match(GRAPH_MINUS_MARK) || [])[1];
+    const say = (s) => notes.push(`「${line}」：${s}`);
+    if (!readable && mark) say('負の値のため表示しません');
+    else if (!readable) unread.push(`「${line}」`);
+    else if (values.some((v) => v < 0)) say('負の値は 0 で表示します');
+    if (readable && mark) say(`「${mark}」は負の値として読まないため、${graphNum(graphMarkedValue(p, line, values))} で表示します`);
+    else if (readable && values.includes(null)) say('読み取れない値は 0 で表示します');
+    if (readable && single) break;
+  }
+  return unread.length ? [...notes, `読み取れない行があります：${unread.join('')}`] : notes;
+}
+// 「△」などを付けた値のうち、最初の値を、グラフで描く数
+const graphMarkedValue = (p, line, values) => (graphIsMulti(p) ? values[line.split(/[,、\t]/).slice(1).findIndex((s) => /[△▲−]/.test(s))] : values[0]) || 0;
+const graphSampleNotesHtml = (p) => graphSampleNotes(p).map((s) => `<p>${esc(s)}</p>`).join('');
 // 目盛りを 4 つに分けたとき、1 目盛りがきりのよい数（6・60・250 など）になるいちばん上の値
 function niceMax(v) {
   if (v <= 0) return 4;
@@ -9529,10 +9768,9 @@ function hbarGraphSvg(p, w, h, data) {
 // 系列の値。積み上げ棒・集合棒と、凡例の名前を 2 つ以上書いた折れ線は、1 行に「分類, 値1, 値2…」（parseStackedSamples。値に桁の区切りの , は書けない）。
 // ほかは 1 行に「分類, 値」（parseGraphSamples。「1,200」は 1 つの値）を、値が 1 つの系列にする
 const graphSeriesNames = (p) => String(p.props.series || '').split('\n').map((s) => s.trim());
+const graphIsMulti = (p) => ['stacked', 'grouped'].includes(p.props.chart) || (p.props.chart === 'line' && graphSeriesNames(p).filter(Boolean).length >= 2);
 function graphSeriesRows(p) {
-  const chart = p.props.chart;
-  const multi = chart === 'stacked' || chart === 'grouped' || (chart === 'line' && graphSeriesNames(p).filter(Boolean).length >= 2);
-  if (multi) return parseStackedSamples(p.props.samples);
+  if (graphIsMulti(p)) return parseStackedSamples(p.props.samples);
   return parseGraphSamples(p.props.samples).map((d) => ({ label: d.label, values: [d.value] }));
 }
 // 凡例の名前の並び。積み上げ棒・集合棒は値の数だけ（名前が足りない値は「値 N」）。折れ線は凡例の名前を書いた時だけ。棒グラフは出さない
@@ -9678,11 +9916,12 @@ function funnelGraphSvg(w, h, data) {
 // 積み上げ棒グラフ（2026-12-21 から集合棒グラフと、凡例の名前を 2 つ以上書いた折れ線グラフも）のサンプル値。
 // 1 行に「分類, 値1, 値2…」。区切りは半角・全角のカンマ・「、」・タブ（積み上げ棒では値に桁の区切りの , を書けない。Claude が決めた）。
 // 値の後ろの単位は読み飛ばし、数字のない値は 0。値が 1 つもない行は描かない。24 行・8 つの値まで
+// 1 行の値の並び（負の値はそのまま返す）。数字のない値は null
+const stackedSampleValues = (line) => line.split(/[,、\t]/).slice(1, 9).map((s) => { const m = s.match(/[-+]?\d+(?:\.\d+)?/); return m ? Number(m[0]) : null; });
 function parseStackedSamples(text) {
-  return String(text || '').normalize('NFKC').split('\n').map((line) => {
-    const [label, ...rest] = line.split(/[,、\t]/);
-    const values = rest.map((s) => { const m = s.match(/[-+]?\d+(?:\.\d+)?/); return m ? Math.max(0, Number(m[0])) : null; }).slice(0, 8);
-    return values.some((v) => v != null) ? { label: label.trim(), values: values.map((v) => v || 0) } : null;
+  return graphSampleLines(text).map((line) => {
+    const values = stackedSampleValues(line);
+    return values.some((v) => v != null) ? { label: line.split(/[,、\t]/)[0].trim(), values: values.map((v) => Math.max(0, v || 0)) } : null;
   }).filter(Boolean).slice(0, 24);
 }
 // 積み上げ棒グラフの描き方は、2026-12-21 に軸のあるグラフ（axisGraphSvg・stackedGraphMarks）へまとめた
@@ -10281,10 +10520,10 @@ function renderHome() {
           ${ui.homeMap ? `
           <p class="home-note">画面設計 1 つを、データベース 1 つ（ボックス）として描きます。ボックスを押すと、その画面設計を開きます。ドラッグで動かすと、その位置を覚えます。</p>
           ${homeMapHeadHtml()}
-          <div class="map-canvas" id="home-map">${mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
-          <p class="home-note" id="home-note"${ui.homeHelp ? '' : ' hidden'}>システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。業務フロー図を押すと、複数のシステムにまたがる業務の流れの図を開きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
+          <div class="map-canvas" id="home-map">${store.loadBusy ? busyLoadHtml() : mapHtml(store.state, null, store.state.settings.mapPos || {})}</div>` : `
+          <p class="home-note" id="home-note"${ui.homeHelp ? '' : ' hidden'}>システム（kintone・Salesforce など）ごとに、アプリを並べています。アプリを押すと、右にそのアプリの画面設計を並べます。「このアプリを開く」を押すとアプリの画面を開きます。システムの名前を押すと、システムの画面（アプリ相関図）を開きます。<span id="home-note-biz">${homeBizNote()}</span>業務の流れの図（スイムレーン図）は、アプリを開いて描きます。1 つの画面設計を、2 つ以上のアプリに追加できます（緑の枠）。</p>
           <div id="home-cards">${renderHomeGroups()}</div>
-          <div class="trash" id="home-trash">${renderTrash()}</div>`}
+          <div class="trash" id="home-trash">${store.loadBusy ? '' : renderTrash()}</div>`}
         </section>
       </main>
     </div>`;
@@ -10348,7 +10587,7 @@ function mapHtml(state, focusId, saved, o = {}) {
   const hOf = (k) => MAP_H + Math.ceil(roleOf[k].length / 16) * 16; // 役目の行は 1 行に 16 字ほど。行の数だけ箱を高くする
   const wires = mapWires(model);
   const pos = mapWireLayout(model, saved, wires, hOf); // 線が多く付くボックスは、線の数に合わせて縦に伸びる（v1.05）
-  const wire = mapWireRoute(model, wires, pos);
+  const wire = mapWireRoute(model, wires, pos, { clear: true });
   const nodes = model.nodes.map((n) => {
     const p = pos[n.key];
     const cur = focusId && n.key === 'd:' + focusId;
@@ -10418,7 +10657,7 @@ function mapEdgesSvg(model, pos, w, h, o = {}) {
   // ステータスの流れ（vertical）と、スイムレーン図の古い描き方の引数（under・lineAttr・extra）を渡したときは、今までの線
   if (o.vertical) return procEdgesSvg(model, pos, w, h, o); // ステータスの流れ（v1.05 段階 B）
   if (!o.under && !o.lineAttr && !o.extra) {
-    const wire = mapWireRoute(model, mapWires(model, o), pos);
+    const wire = mapWireRoute(model, mapWires(model, o), pos, { clear: !o.style }); // 描き方（style）を渡さないのは関連図だけ
     return mapWireSvg(wire, Math.ceil(Math.max(w, wire.right + 40)), Math.ceil(Math.max(h, wire.bottom + 40)), o);
   }
   const idp = o.idPrefix || 'map';
@@ -10866,8 +11105,110 @@ function wireLrMids(wires, endOf, boxes) {
   });
   return { mids, skips };
 }
+// ── 関連図の線の文字を、ほかの線と重ならない位置に置く（v2.2.2 K18）──
+// 文字の白い下地が、交わる線を途切れさせないようにする。線に重なる文字だけを動かし、重ならない文字は今までの位置のままにする。
+// 新しい位置は、自分の線に沿って、文字のある端から近い順に探す（横の線の上か下、縦の線の右か左）。空いた位置がなければ動かさない
+const WIRE_CLEAR_MAX = 1000; // 線がこの本数を超える図では行わない（計算時間を延ばさないため）
+const WIRE_ARROW = 18; // 矢印の先の長さ（線の端に空ける長さ）
+const WIRE_PAD = 2; // 線の太さの分と、文字との間（線を四角として調べる時に、両側へ広げる幅）
+const GRID_CELLS_MAX = 4000; // 四角 1 つが覆うマス目の数の上限（幅 120 のマス目で、長さ約 24 万ドットの帯まで）
+// 重なりを調べる四角（{ x, y, w, h }）を、マス目ごとに分けて覚える。線の多い図でも、近くの四角だけを調べるため。
+// 座標が安全な整数の範囲を超える四角と、覆うマス目が多すぎる四角は調べない（取り込んだデータの位置が極端に大きい時に、繰り返しが終わらなくなるため）。
+// 調べられない四角は覚えず、meeting は null を返す
+function rectGrid(size = 120) {
+  const cells = new Map();
+  const cellsOf = (r) => {
+    const ends = [r.x, r.x + r.w, r.y, r.y + r.h];
+    if (!ends.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return null; // NaN もここで外れる
+    const [x0, x1, y0, y1] = ends.map((v) => Math.floor(v / size));
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > GRID_CELLS_MAX) return null;
+    const out = [];
+    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) out.push(i * 1e6 + j);
+    return out;
+  };
+  const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return {
+    add: (r) => (cellsOf(r) || []).forEach((k) => { if (cells.has(k)) cells.get(k).push(r); else cells.set(k, [r]); }),
+    remove: (r) => (cellsOf(r) || []).forEach((k) => { cells.set(k, (cells.get(k) || []).filter((x) => x !== r)); }),
+    meeting: (r) => { const keys = cellsOf(r); return keys && keys.flatMap((k) => (cells.get(k) || []).filter((x) => meet(r, x))); },
+  };
+}
+// 線の区間の四角を、縦の線は x、横の線は y の順に並べて覚え、四角 r と重なるものを二分探索で探す（長い線は、マス目に分けると数が増えて遅いため）
+function segIndex(segs) {
+  const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const [upright, level] = [segs.filter((s) => s.w <= s.h).sort((a, b) => a.x - b.x), segs.filter((s) => s.w > s.h).sort((a, b) => a.y - b.y)];
+  const pick = (list, axis, lo, hi, r, out) => {
+    let [i, j] = [0, list.length];
+    while (i < j) { const m = (i + j) >> 1; if (list[m][axis] < lo) i = m + 1; else j = m; }
+    for (; i < list.length && list[i][axis] < hi; i++) if (meet(r, list[i])) out.push(list[i]);
+  };
+  return (r) => {
+    const out = [];
+    pick(upright, 'x', r.x - WIRE_PAD * 2, r.x + r.w, r, out);
+    pick(level, 'y', r.y - WIRE_PAD * 2, r.y + r.h, r, out);
+    return out;
+  };
+}
+// 折れ線の 1 区間を、太さの分だけ広げた四角にする
+const segRect = ([x0, y0], [x1, y1], pad) => ({ x: Math.min(x0, x1) - pad, y: Math.min(y0, y1) - pad, w: Math.abs(x1 - x0) + pad * 2, h: Math.abs(y1 - y0) + pad * 2 });
+// 帯（線に沿った細長い四角）の中で、blocks のどれとも重ならない、長さ size の所。手前（back なら奥の端）から見て最初の所の位置を返す。なければ null
+function firstGap(from, to, size, blocks, back) {
+  const spans = blocks.map(([lo, hi]) => (back ? [-hi, -lo] : [lo, hi])).sort((p, q) => p[0] - q[0]);
+  const [start, end] = back ? [-to, -from] : [from, to];
+  let at = start;
+  for (const [lo, hi] of spans) {
+    if (lo >= at + size) break;
+    at = Math.max(at, hi);
+  }
+  return at + size > end ? null : back ? -at - size : at;
+}
+// 自分の線に沿った、文字の空いた位置（文字のある端に近い区間から見る）。pts は文字のある端から始まる折れ線。矢印の先には重ねない
+function wireLabelSlot(pts, { w, h }, blocksIn) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [p, q] = [pts[i], pts[i + 1]];
+    const flat = Math.abs(p[1] - q[1]) < 1;
+    const [a, b] = flat ? [p[0], q[0]] : [p[1], q[1]];
+    const back = b < a;
+    const [head, tail] = [i === 0 ? 6 : 3, i === pts.length - 2 ? WIRE_ARROW : 3];
+    const [lo, hi] = back ? [b + tail, a - head] : [a + head, b - tail];
+    const size = flat ? w : h;
+    if (hi - lo < size) continue;
+    const slots = (flat ? [p[1] - 3 - h, p[1] + 3] : [p[0] + 6, p[0] - 6 - w]).filter((side) => side >= 2).map((side) => {
+      const band = flat ? { x: lo, y: side, w: hi - lo, h } : { x: side, y: lo, w, h: hi - lo };
+      const blocks = blocksIn(band);
+      if (!blocks) return null; // 調べられない帯には置かない
+      const at = firstGap(Math.max(2, lo), hi, size, blocks.map((r) => (flat ? [r.x, r.x + r.w] : [r.y, r.y + r.h])), back);
+      return at == null ? null : { d: Math.abs(at - (back ? hi - size : lo)), x: flat ? at : side, y: flat ? side : at };
+    }).filter(Boolean).sort((m, n) => m.d - n.d);
+    if (slots.length) return { x: slots[0].x, y: slots[0].y };
+  }
+  return null;
+}
+function clearWireLabels(labels, boxes, wires, routes) {
+  const solids = rectGrid();
+  const segs = [];
+  wires.forEach((x) => {
+    const wps = routes[x.id] ? routes[x.id].wps : [];
+    wps.slice(1).forEach((q, i) => segs.push(segRect(wps[i], q, WIRE_PAD)));
+    if (wps.length) [x.both ? wps[0] : null, wps[wps.length - 1]].filter(Boolean).forEach((p) => solids.add(segRect(p, p, 9)));
+  });
+  boxes.forEach((b) => solids.add({ x: b.x - 2, y: b.y - 1, w: b.w + 4, h: b.h + 2 }));
+  labels.forEach((l) => solids.add(l));
+  const linesIn = segIndex(segs);
+  labels.filter((l) => linesIn(l).length).forEach((l) => {
+    const wps = routes[l.wire.id].wps;
+    solids.remove(l);
+    const at = solids.meeting(l) && wireLabelSlot(l.end === 'to' ? [...wps].reverse() : wps, l, (band) => {
+      const near = solids.meeting(band);
+      return near && [...linesIn(band), ...near];
+    });
+    if (at) Object.assign(l, at);
+    solids.add(l);
+  });
+}
 // 線の道と、端の文字の置き場。戻り値 { wires, routes（線の id ごと。swimRoutes の戻り値）, labels（[{ wire, x, y, w, h, lines }]）, right, bottom（線と文字の右と下の端） }
-function mapWireRoute(model, wires, pos) {
+// clear は、関連図だけ true（ほかの線と重なる文字を、clearWireLabels で動かす。v2.2.2 K18）
+function mapWireRoute(model, wires, pos, { clear = false } = {}) {
   const { ends } = mapWireEnds(wires, pos);
   const endAt = new Map(wires.map((w) => [w, {}]));
   ends.forEach((p) => { endAt.get(p.wire)[p.end] = p; });
@@ -10898,8 +11239,9 @@ function mapWireRoute(model, wires, pos) {
       : [{ x: p.pt[0] + 6, y: yAt }, { x: p.pt[0] - 6 - tw, y: yAt }]).map((c) => ({ x: Math.max(2, c.x), y: Math.max(2, c.y), w: tw, h: th }));
     const at = cands.find((c) => !placed.some((b) => hit(c, b))) || cands[0];
     placed.push(at);
-    labels.push({ ...at, wire: p.wire, lines: p.lines });
+    labels.push({ ...at, wire: p.wire, lines: p.lines, end: p.end });
   });
+  if (clear && wires.length <= WIRE_CLEAR_MAX) clearWireLabels(labels, boxes, wires, routes);
   const pts = Object.values(routes).flatMap((r) => r.wps);
   return { wires, routes, labels,
     right: Math.max(0, ...pts.map((q) => q[0]), ...labels.map((l) => l.x + l.w)),
@@ -14382,8 +14724,11 @@ function homeTarget() {
   return appTargetOf(g ? g.target : null);
 }
 
+// 一覧の説明のうち、業務フロー図の説明。一覧に業務フロー図がある時だけ表示する（v2.2.2 K17）
+const homeBizNote = () => (liveBizFlows(store.state).length ? '業務フロー図を押すと、複数のシステムにまたがる業務の流れの図を開きます。' : '');
 // 右の欄（選んだアプリか（アプリ未登録）の画面設計）
 function renderHomeGroups() {
+  if (store.loadBusy) return `<section class="sys-block lone" aria-label="画面設計">${busyLoadHtml()}</section>`;
   const groups = homeGroups(store.state, ui.query);
   if (cleanName(ui.query) && !groups.length && !bizHomeFlows(ui.query).length) return `<p class="empty">「${esc(cleanName(ui.query))}」に当たるシステム・アプリ・画面設計はありません。</p>${searchMoreHtml(ui.query)}`;
   const cur = pickHomeGroup(groups);
@@ -14391,6 +14736,7 @@ function renderHomeGroups() {
 }
 // 左の濃紺の欄: システムとアプリの一覧と、いちばん下の［一覧の説明］（右の欄の上に説明文を表示する）
 function homeSideHtml() {
+  if (store.loadBusy) return '<p class="sys-none">保存データが使用中のため、一覧を表示できません。</p>';
   const sections = homeSections(store.state, ui.query);
   return homeSearchBoxHtml() + sysListHtml(sections, pickHomeGroup(sections.flatMap((s) => s.groups)))
     + `<button class="ui-btn home-help${ui.homeHelp ? ' on' : ''}" data-action="home-help" aria-expanded="${ui.homeHelp}" aria-controls="home-note" title="この一覧の見方と操作方法を、右の欄に表示します（もう一度押すと閉じます）">${uiIcon('help')}一覧の説明</button>`;
@@ -14457,8 +14803,13 @@ function sysBlockHtml(g) {
       <span class="sys-pop-wrap"><button class="btn small" data-action="sys-menu" data-id="${id}" aria-haspopup="menu" aria-expanded="${open('more')}" aria-label="「${esc(y.name)}」の操作" title="${window.exportAPI ? 'このアプリの操作（名前と説明を変更する・システムを変更する・アプリ設計書を出力する・削除する）' : 'このアプリの操作（名前と説明を変更する・システムを変更する・削除する）'}">…</button>${open('more') ? sysMoreMenuHtml(y) : ''}</span>
     </div>
     ${y.description ? `<p class="sys-desc">${esc(y.description)}</p>` : ''}
-    ${g.designs.length ? `<div class="cards">${g.designs.map((d) => renderCard(d, { sys: y })).join('')}</div>` : '<p class="empty">まだ画面設計が入っていません。「＋ 画面設計を追加する」から追加します。</p>'}
+    ${g.designs.length ? `<div class="cards">${g.designs.map((d) => renderCard(d, { sys: y })).join('')}</div>` : '<p class="empty">まだ画面設計が入っていません。「＋ 画面設計を追加する」から追加します。</p>' + (designsOfSystem(S, y).length ? '' : loneGuideHtml(y))}
   </section>`;
+}
+// 空のアプリに表示する、アプリ未登録の画面設計の件数と、追加するボタン（v2.2.2 K39。0 件の時は表示しない）
+function loneGuideHtml(y) {
+  const n = loneDesigns(store.state).length;
+  return n ? `<div class="lone-guide"><p>アプリ未登録の画面設計が ${n} 件あります</p><button class="btn primary" data-action="sys-add-same" data-id="${esc(y.id)}">今ある画面設計を追加する</button></div>` : '';
 }
 // 「＋ 画面設計を追加する ▾」のメニュー（画像 q46）。cls はアプリの画面で追加するクラス（' sys-fixed'。ウィンドウに対して置く）
 function sysAddMenuHtml(y, cls = '') {
@@ -14466,7 +14817,7 @@ function sysAddMenuHtml(y, cls = '') {
   return `<div class="pop-menu sys-pop${cls}" role="menu">
     <button role="menuitem" data-action="sys-add-new" data-id="${id}"><b>新しい画面設計を作る</b></button>
     <button role="menuitem" data-action="sys-add-same" data-id="${id}"><b>今ある画面設計を追加する</b><small>同じもの。編集内容は常に自動で同期する</small></button>
-    <button role="menuitem" data-action="sys-add-copy" data-id="${id}"><b>今ある画面設計を複製して追加する</b><small>別のもの。新しい id。同期しない</small></button>
+    <button role="menuitem" data-action="sys-add-copy" data-id="${id}"><b>今ある画面設計を複製して追加する</b><small>複製した画面設計を変更しても、元の画面設計は変わりません</small></button>
   </div>`;
 }
 // 「アプリ設計書を出力…」はデスクトップ版だけ（第 10 段階の後半。q76）。「システムを変更する…」は v2.0.0 #v2-2
@@ -14595,6 +14946,7 @@ function refreshCards() {
   if (!el) return;
   const keep = keepScroll(['#home-side .sys-list']);
   $('#home-side').innerHTML = homeSideHtml();
+  $('#home-note-biz').textContent = homeBizNote();
   el.innerHTML = renderHomeGroups();
   keep();
 }
@@ -14625,9 +14977,9 @@ function openNewDesignDialog({ systemId = null, target = APP_TARGET_DEFAULT } = 
     },
     collect: (m) => {
       const name = cleanName($('[name=name]', m).value);
-      if (!name) return { error: '名前を書いてください。' };
+      if (!name) return nameFieldError(m);
       const target = readTargetPicker(m);
-      if (!target) return { error: '「その他」を選んだときは、システムの名前を書いてください。' };
+      if (!target) return targetFieldError(m);
       const sel = $('[name=system]', m);
       const look = ($('[name=new-look]:checked', m) || {}).value || 'standard';
       return { name, target, look, systemId: sel && sel.value ? sel.value : null };
@@ -14669,11 +15021,11 @@ function openSystemDialog({ title, okLabel, name = '', description = '', hint = 
     },
     collect: (m) => {
       const n = cleanName($('[name=name]', m).value);
-      if (!n) return { error: '名前を書いてください。' };
+      if (!n) return nameFieldError(m);
       const out = { name: n, description: $('[name=description]', m).value };
       if (target != null) {
         out.target = readTargetPicker(m);
-        if (!out.target) return { error: '「その他」を選んだときは、システムの名前を書いてください。' };
+        if (!out.target) return targetFieldError(m);
       }
       if (!kinds) return out;
       if (systemKindOf(m) !== 'crm') return { ...out, kind: 'blank' };
@@ -14772,7 +15124,7 @@ function openAppTargetDialog(y) {
     },
     collect: (m) => {
       const target = readTargetPicker(m);
-      return target ? { target } : { error: '「その他」を選んだときは、システムの名前を書いてください。' };
+      return target ? { target } : targetFieldError(m);
     },
   });
 }
@@ -14786,8 +15138,8 @@ function openNewTargetDialog() {
     init: (m) => $('[name=name]', m).focus(),
     collect: (m) => {
       const n = cleanName($('[name=name]', m).value, TARGET_MAX);
-      if (!n) return { error: '名前を書いてください。' };
-      if (targetExists(store.state, n)) return { error: `「${n}」というシステムは、もうあります。ほかの名前を書いてください。` };
+      if (!n) return nameFieldError(m);
+      if (targetExists(store.state, n)) return nameFieldError(m, `「${n}」というシステムは、もうあります。ほかの名前を書いてください。`);
       return { name: n };
     },
   });
@@ -14822,14 +15174,14 @@ function openPickDesignsDialog(y, mode) {
   const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
   const lead = same
     ? `ほかのアプリにある画面設計を選んで、${esc(y.name)}にも並べます。選んだ画面設計の編集内容は、常に自動で同期します。`
-    : `画面設計を選んで複製し、複製を${esc(y.name)}に追加します。複製は別のもので、元の画面設計とは同期しません。`;
+    : `画面設計を選んで複製し、複製を${esc(y.name)}に追加します。複製した画面設計を変更しても、元の画面設計は変わりません。`;
   return showDialog({
     title: `${same ? '今ある画面設計を追加する' : '今ある画面設計を複製して追加する'}（${y.name}）`,
     okLabel: same ? '画面設計を追加する' : '画面設計を複製して追加する',
     width: 920,
     body: `<p class="pick-lead">${lead}</p>
       <div class="pick-bar"><input type="search" class="pick-search" placeholder="名前で検索" aria-label="名前で検索">
-        <select class="pick-sys" aria-label="アプリで絞り込む">${opt('all', 'すべてのアプリ')}${S.systems.filter((x) => !x.trashedAt).map((x) => opt('y:' + x.id, x.name)).join('')}${opt(LONE_GROUP, LONE_GROUP_NAME)}</select></div>
+        <select class="pick-sys" data-dlg-filter aria-label="アプリで絞り込む">${opt('all', 'すべてのアプリ')}${S.systems.filter((x) => !x.trashedAt).map((x) => opt('y:' + x.id, x.name)).join('')}${opt(LONE_GROUP, LONE_GROUP_NAME)}</select></div>
       <div class="pick-grid">${cards}</div>
       <p class="pick-none" hidden>${list.length ? '当たる画面設計はありません。' : 'まだ画面設計がありません。'}</p>
       <p class="pick-note"></p>`,
@@ -14914,7 +15266,7 @@ function openRenameDialog(d, label = '画面設計の名前', title = 'この画
     },
     collect: (m) => {
       const name = cleanName($('[name=name]', m).value);
-      return name ? { name } : { error: '名前を書いてください。' };
+      return name ? { name } : nameFieldError(m);
     },
   });
 }
@@ -15042,14 +15394,15 @@ function openAddToSystemDialog(d, from) {
     body: `<label class="field"><span>追加先のアプリ</span><select name="system">${systems.map(opt).join('')}</select></label>
       <div class="field"><span>追加方法</span><div class="how-pick">
         <label><input type="radio" name="how" value="move" checked><span><b>画面設計を移動する</b><small>${moveNote}</small></span></label>
-        <label><input type="radio" name="how" value="copy"><span><b>画面設計を複製して追加する（コピー）</b><small>複製が追加先のアプリに並ぶ。元の画面設計は残り、複製とは同期しない</small></span></label>
+        <label><input type="radio" name="how" value="copy"><span><b>画面設計を複製して追加する（コピー）</b><small>複製が追加先のアプリに並ぶ。<br>複製した画面設計を変更しても、元の画面設計は変わらない</small></span></label>
       </div></div>`,
     collect: (m) => {
       const y = findSystem(store.state, m.querySelector('[name="system"]').value);
       const how = m.querySelector('[name="how"]:checked').value;
-      if (!y || y.trashedAt) return { error: '追加先のアプリを選んでください。' };
+      const field = m.querySelector('[name="system"]');
+      if (!y || y.trashedAt) return { error: '追加先のアプリを選んでください。', field };
       if (how === 'move' && y.designIds.includes(d.id)) {
-        return { error: `「${d.name}」は、すでに${y.name}に入っています。ほかのアプリを選ぶか、「画面設計を複製して追加する（コピー）」を選んでください。` };
+        return { error: `「${d.name}」は、すでに${y.name}に入っています。ほかのアプリを選ぶか、「画面設計を複製して追加する（コピー）」を選んでください。`, field };
       }
       return { sysId: y.id, how };
     },
@@ -15496,7 +15849,7 @@ const stripHeadHtml = (label, n) => `<div class="sys-dhead">${label}${n ? ` <br>
 function sysScreenListHtml(y) {
   const designs = designsOfSystem(store.state, y);
   return stripHeadHtml('画面設計', designs.length)
-    + (designs.length ? designs.map(sysDesignCardHtml).join('') : '<p class="sys-dempty">まだ画面設計が入っていません。</p>')
+    + (designs.length ? designs.map(sysDesignCardHtml).join('') : loneGuideHtml(y) || '<p class="sys-dempty">まだ画面設計が入っていません。</p>')
     + `<button class="sl-add sys-add" data-action="sys-add-menu" data-id="${esc(y.id)}" aria-haspopup="menu" aria-expanded="${ui.sysMenu === 'add:' + y.id}"><span>＋ 画面設計を<br>追加する ▾</span></button>`;
 }
 // 履歴の入口の小さな字。AI が直す前の状態の行があればその数、なければ戻す前の状態などの行の数
@@ -16317,7 +16670,8 @@ function relWalkHtml(y) {
   const hh = Number((/height:(\d+)px/.exec(home) || [0, WALK_HOME_H])[1]);
   const k = Math.min(0.45, 360 / hh);
   return `<div class="itable" style="max-width:980px">${sysHead('操作確認', y)}
-    <p class="map-note">システムのホーム画面から、このシステムの全部の画面設計の画面を、実際のアプリのように押して確かめます。ホーム画面のアプリ・スペース・タブと、移動先のあるボタン・リンクの文字を押すと、その画面へ移ります。保存データは変わりません。</p>
+    <p class="map-note">システムのホーム画面から、このシステムの全部の画面設計の画面を、実際のアプリのように押して確かめます。ホーム画面のアプリ・スペース・タブと、移動先のあるボタン・リンクの文字を押すと、その画面へ移ります。保存データは変わりません。<br>
+      操作確認用 HTML には、操作確認の画面に表示する内容だけが入ります。画面設計の説明、メモ、吹き出し、改訂履歴、ボタンの「押したとき」に書いた内容、画面に表示しない項目の名前は入りません。</p>
     <div class="rel-walk"><div class="rel-walk-side"><p class="sys-sum">${esc(sum)}</p>
     <button class="btn primary" data-action="sys-walk-start" title="アプリのメニューの「表示 > 操作確認」と同じく、ホーム画面から操作確認モードを始めます">▶ 操作確認を始める</button>
     <button class="btn" data-action="sys-walk-export"${none ? ' disabled title="このシステムには画面設計がないため、出力できません"' : ' title="操作確認モードだけを行う HTML ファイルを出力します。ブラウザで開くと、ホーム画面から始まります。"'}>操作確認用 HTML を出力する</button></div>
@@ -17193,6 +17547,7 @@ async function chooseMpdAndExport(sysId) {
   const matId = await showDialog({
     title: `「${y.name}」のスイムレーン図を MPD に出力する`,
     okLabel: 'スイムレーン図を MPD に出力…',
+    escNotice: false,
     width: 640,
     body: mpdPickHtml(y),
     collect: (modal) => {
@@ -19235,10 +19590,15 @@ function mountEditor() {
         ${aiSideSlotHtml()}
       </aside>
     </div>`;
+  keepFocusBesidePin();
   initCanvasEvents($('#canvas-wrap'));
   initEditorFrame();
   updateEditor();
   refreshStandaloneBar();
+}
+// ツールバーのボタンにキーでフォーカスを移した時、右端に固定した組（.ui-pin）の下に隠れない所までスクロールする
+function keepFocusBesidePin() {
+  $('#toolbar').style.scrollPaddingRight = `${$('#toolbar .ui-pin').offsetWidth}px`;
 }
 
 // ── 編集の画面の枠（v2.2.0）: 左のアイコンの列・アイテム一覧の開閉と固定・右のパネルのタブと幅 ──
@@ -19450,6 +19810,13 @@ function initPalSearch() {
 // 名前の照合に使う形。全角と半角・大文字と小文字・ひらがなとカタカナ・空白の違いをそろえる
 const palSearchKey = (text) => String(text == null ? '' : text).normalize('NFKC').toLowerCase().replace(/\s/g, '')
   .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+// アイテム検索の文字を名前に含むか（検索していない時は true）と、名前では一致せず、別の言葉（PALETTE_WORDS）で一致した時の、その言葉
+function palHit(...names) {
+  const query = palSearchKey(ui.palQuery);
+  return !query || names.some((x) => palSearchKey(x).includes(query));
+}
+const palNamed = (type) => palHit(paletteEntry(type).name, paletteEntry(type).pal);
+const palWordOf = (type) => (palNamed(type) ? '' : (PALETTE_WORDS[type] || []).find((w) => palHit(w)) || '');
 function togglePalPin() {
   savePanelPrefs({ palPinned: !panelPrefs.palPinned, palOpen: true });
   refreshPalPanel();
@@ -19675,6 +20042,8 @@ function barMenusHtml() {
 }
 function toolbarHtml() {
   const group = (label, body) => `<div class="ui-group" role="group" aria-label="${label}">${body}</div>`;
+  // 右端に固定する組。ウィンドウの幅が狭い時は、左の組だけが横にスクロールし、この組はいつも見える（v2.2.2 の K8）
+  const pinned = (label, body) => `<div class="ui-group ui-pin" role="group" aria-label="${label}">${body}</div>`;
   const sep = '<i class="ui-sep"></i>';
   return [
     standalone ? '' : group('ファイル', `<button class="ui-btn" data-action="home" id="tb-home" title="画面設計の一覧へ戻ります">${uiIcon('back')}<span id="tb-home-label">一覧へ戻る</span></button>`) + sep,
@@ -19688,7 +20057,7 @@ function toolbarHtml() {
       + barBtn('data-screen-or-diagram data-action="zoom-in" aria-label="拡大する" title="画面や図を拡大します（Ctrl+＋・Ctrl+ホイール）"', 'plus', '')
       + barBtn('data-screen-or-diagram data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します"', 'fit', '全体') + sep + MOVE_TOGGLE_BTN),
     '<span class="spacer"></span>',
-    group('点検・改訂履歴・出力', barBtn('data-action="design-check" id="tb-check" title="画面設計点検: 移動先のないボタン・リンク、画面に置いていない項目、名前のない項目を、右のパネルに一覧で表示します（もう一度押すと閉じます）"', 'inspect', '点検')
+    pinned('点検・改訂履歴・出力', barBtn('data-action="design-check" id="tb-check" title="画面設計点検: 移動先のないボタン・リンク、画面に置いていない項目、名前のない項目を、右のパネルに一覧で表示します（もう一度押すと閉じます）"', 'inspect', '点検')
       + `<button class="ui-btn" data-action="rev-menu" id="tb-rev-arrow" aria-haspopup="menu" aria-expanded="false" title="改訂履歴のメニュー（改訂する・改訂履歴）を開きます">${uiIcon('history')}改訂履歴<span class="cv">${uiIcon('caret', 13)}</span></button>`
       + barOutputHtml() + WALK_START_BTN),
   ].join('');
@@ -19734,13 +20103,14 @@ function updateEditor({ keepSide = false } = {}) {
   else if (ui.panel === 'process' || ui.panel === 'flow') renderDiagramView(d, ui.panel);
   else renderItemsView(d);
   renderPalette(d);
-  if (!keepSide) renderSettings(d);
+  if (keepSide) refreshHiddenColumns(); else renderSettings(d);
   renderViewBand();
   renderSaveState();
   renderAiChrome();
   refreshAiSide(); // AI サイドバー（v2.0.0 #v2-6。対象の画面・送信できない理由）
   renderRevMenu();
   if (store.isViewing) lockForViewing();
+  placeAddItemMenu(); // 上の知らせの帯が出入りした時は、ボタンの位置が変わる
   if (onScreen && ui.refit) { ui.refit = false; fitScreenView(); }
 }
 
@@ -19864,15 +20234,27 @@ function mapLinkedNote(d) {
 // 開いた図と項目一覧の見出しの横に書く件数（v2.1.0 までは左の一覧の入口に書いていた）
 const viewCount = (text) => `<span class="view-count">${esc(text)}</span>`;
 
+// 縮小画像の名前。幅に入らない時は先頭の部分だけを省略し、末尾（「のコピー 2」か、最後の 2 文字〔「一覧」など〕と番号）は必ず表示する（v2.2.2 K34）
+const NAME_TAIL = /..(?: ?\d+)?$/u;
+function shotNameParts(name) {
+  const copy = COPY_SUFFIX.exec(name);
+  if (copy) return [name.slice(0, copy.index), copy[0]];
+  const tail = NAME_TAIL.exec(name);
+  return tail && tail.index > 0 ? [name.slice(0, tail.index), tail[0]] : [name, ''];
+}
+function shotNameHtml(no, name) {
+  const [head, tail] = shotNameParts(name);
+  return `<div class="sl-name split"><span class="sl-lead">${no}　${esc(head)}</span><span class="sl-tail">${esc(tail)}</span></div>`;
+}
 function screenListHtml(d) {
   // 縮小画像にマウスを乗せると右上に「…」が出る（画像 q31）。縮小画像はドラッグで並べ替える。いちばん右に「＋ 画面を足す」（画像 q29。v2.2.0 で、下の横並びにした）。
   // AI が直した画面の「AI」の印は、前の版を見ている間は出さない（前の版の縮小画像には付けない）
   const aiDot = (s) => (!store.isViewing && aiView.unseen.has(s.id) ? '<span class="ai-dot" title="AI が変更した画面です。開くと、変更したアイテムを強調します">AI</span>' : '');
   return d.screens.map((s, i) => `
-    <div class="sl-wrap" data-id="${esc(s.id)}">
+    <div class="sl-wrap${COPY_SUFFIX.test(s.name) ? ' copied' : ''}" data-id="${esc(s.id)}">
       <button class="sl-item${ui.panel === 'screen' && s.id === ui.screenId ? ' active' : ''}" data-action="select-screen" data-id="${esc(s.id)}" title="${esc(s.name)}（ドラッグで並べ替えます）">
         <div class="sl-thumb">${thumbHtml(d, s, 64, 40)}${aiDot(s)}</div>
-        <div class="sl-name">${i + 1}　${esc(s.name)}</div>
+        ${shotNameHtml(i + 1, s.name)}
       </button>
       <button class="sl-more${ui.screenMenu === s.id ? ' open' : ''}" data-action="screen-menu" data-id="${esc(s.id)}" aria-haspopup="menu" aria-expanded="${ui.screenMenu === s.id}" aria-label="「${esc(s.name)}」の画面の操作" title="この画面の操作（名前を変更する・複製する・前へ移動する・後ろへ移動する・削除する）">…</button>
     </div>`).join('')
@@ -19942,13 +20324,7 @@ function openScreen(id) {
 async function openAddScreenDialog() {
   const d = currentDesign();
   const cur = findScreen(d.id, ui.screenId) || d.screens[0];
-  const under = templateUnderId(d, cur.id);
-  const cards = SCREEN_TEMPLATES.map((t, i) => {
-    const { screen, items } = screenFromTemplate(d, t.id, templateScreenName(d, t), under);
-    const preview = { ...d, items: [...d.items, ...items] }; // 見本の項目も名前を出すため
-    return `<button type="button" class="tpl${i === 0 ? ' sel' : ''}" data-tpl="${t.id}" aria-pressed="${i === 0}">
-      <div class="th">${thumbHtml(preview, screen, 150, 80)}</div><b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`;
-  }).join('');
+  const cards = templateCardsHtml(d, SCREEN_TEMPLATES, templateUnderId(d, cur.id));
   const r = await showDialog({
     title: '画面を追加する',
     okLabel: '画面を追加する',
@@ -19957,14 +20333,7 @@ async function openAddScreenDialog() {
       <div class="tpl-grid five">${cards}</div>
       <div class="tpl-dup"><button type="button" class="btn" data-dup>❐ 今の画面（${esc(cur.name)}）を複製する</button><span>アイテムも吹き出しもそのままコピーします。</span></div>`,
     init: (m) => {
-      const pick = (b) => m.querySelectorAll('.tpl').forEach((x) => {
-        x.classList.toggle('sel', x === b);
-        x.setAttribute('aria-pressed', String(x === b));
-      });
-      m.querySelectorAll('.tpl').forEach((b) => {
-        b.addEventListener('click', () => pick(b));
-        b.addEventListener('dblclick', () => { pick(b); $('[data-dlg="ok"]', m).click(); });
-      });
+      bindTemplateCards(m);
       $('[data-dup]', m).addEventListener('click', () => { m.dataset.dup = '1'; $('[data-dlg="ok"]', m).click(); });
     },
     collect: (m) => (m.dataset.dup ? { duplicate: true } : { template: $('.tpl.sel', m).dataset.tpl }),
@@ -19974,6 +20343,43 @@ async function openAddScreenDialog() {
   const id = actions.addScreen(d.id, r.template, cur.id);
   if (id) openScreen(id);
 }
+// ひな形の札（縮小画像・名前・説明）の並び。最初の札を選んでおく
+function templateCardsHtml(d, templates, under = '') {
+  return templates.map((t, i) => {
+    const { screen, items } = screenFromTemplate(d, t.id, templateScreenName(d, t), under);
+    const preview = { ...d, items: [...d.items, ...items] }; // 見本の項目も名前を出すため
+    return `<button type="button" class="tpl${i === 0 ? ' sel' : ''}" data-tpl="${t.id}" aria-pressed="${i === 0}">
+      <div class="th">${thumbHtml(preview, screen, 150, 80)}</div><b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`;
+  }).join('');
+}
+function bindTemplateCards(m) {
+  const pick = (b) => m.querySelectorAll('.tpl').forEach((x) => {
+    x.classList.toggle('sel', x === b);
+    x.setAttribute('aria-pressed', String(x === b));
+  });
+  m.querySelectorAll('.tpl').forEach((b) => {
+    b.addEventListener('click', () => pick(b));
+    b.addEventListener('dblclick', () => { pick(b); $('[data-dlg="ok"]', m).click(); });
+  });
+}
+// 白紙の画面の真ん中の［ひな形を選ぶ］から開くウィンドウ（v2.2.2 K24）。画面は増やさず、開いている白紙の画面にアイテムを置く
+async function openChooseTemplateDialog() {
+  const d = currentDesign();
+  if (!isBlankStart(d)) return;
+  const r = await showDialog({
+    title: 'ひな形を選ぶ',
+    okLabel: 'ひな形を適用する',
+    width: 1100,
+    body: `<p style="margin-bottom:12px;color:#475569">ひな形を選んでください。開いている白紙の画面に、ひな形のアイテムを配置します。</p>
+      <div class="tpl-grid five">${templateCardsHtml(d, startTemplates())}</div>`,
+    init: bindTemplateCards,
+    collect: (m) => ({ template: $('.tpl.sel', m).dataset.tpl }),
+  });
+  if (r) actions.applyTemplate(d.id, d.screens[0].id, r.template);
+}
+// 白紙の画面が 1 枚だけの時の［ひな形を選ぶ］。画面設計（.screen）の外に重ねるため、縮小画像・PDF・PNG には入らない。前の版の表示中と、出力した HTML では表示しない
+const chooseTemplateHtml = (d) => (standalone || store.isViewing || !isBlankStart(d) ? ''
+  : `<button class="btn primary choose-tpl" data-action="choose-template" title="ひな形を選んで、この白紙の画面にアイテムを配置します">ひな形を選ぶ</button>`);
 
 function duplicateScreenAndOpen(screenId) {
   const id = actions.duplicateScreen(ui.designId, screenId);
@@ -20074,6 +20480,7 @@ function renderStage() {
           ${screenHtml(d, s, { grid: true, height: h, selected: selPartIds, gripId: store.isViewing ? null : ui.partId, marks: true, diff: info, moves: ui.moveHidden ? null : store.state })}
           <div class="screen-resize" data-drag="resize" title="ドラッグで画面の高さを変えます（8 ドットずつ。機器の 1 画面分と、いちばん下のアイテムより低くはなりません）"><span></span></div>
           <div class="screen-size">${DEVICES[s.device].label}・${s.width} × ${h}</div>
+          ${chooseTemplateHtml(d)}
         </div>
         ${calloutsHtml(s, info)}
       </div>
@@ -20115,12 +20522,28 @@ function flowOrientHtml(d) {
   return `<span class="mz-group"><button class="btn small${v ? '' : ' on'}" data-action="flow-horizontal" aria-pressed="${!v}" title="画面遷移図を横向き（左から右へ）で描きます。ドラッグで動かしたボックスは、自動で並べた位置に戻します">↔ 横向き</button>
     <button class="btn small${v ? ' on' : ''}" data-action="flow-vertical" aria-pressed="${v}" title="画面遷移図を縦向き（上から下へ）で描きます。ドラッグで動かしたボックスは、自動で並べた位置に戻します">↕ 縦向き</button></span>`;
 }
+// ステータスの流れの画面の、スイムレーン図の案内（v2.2.2 K21）。出力した HTML では、アプリの画面を開けないので表示しない
+const swimGuideHtml = () => (standalone ? ''
+  : '<p class="map-note swim-guide">業務の流れ（スイムレーン図）は、アプリの画面で描きます<button class="btn small" data-action="open-app-swimlane" title="この画面設計を追加しているアプリの、スイムレーン図を開きます">アプリを開く</button></p>');
+// ［アプリを開く］。アプリの画面から開いた画面設計はそのアプリを、そのほかは、この画面設計を追加しているアプリを開く（2 つ以上ある時は選ぶ）
+async function openAppSwimlane() {
+  const apps = systemsOf(store.state, ui.designId);
+  if (!apps.length) { toast('この画面設計は、まだアプリに追加していません。一覧の画面設計の「…」から、アプリに追加してください。'); return; }
+  const known = apps.find((y) => y.id === ui.editorFrom) || (apps.length === 1 ? apps[0] : null);
+  const id = known ? known.id : await showDialog({
+    title: 'アプリを開く',
+    okLabel: 'アプリを開く',
+    body: `<label class="field"><span>開くアプリ</span><select>${apps.map((y) => `<option value="${esc(y.id)}">${esc(y.name)}</option>`).join('')}</select></label>`,
+    collect: (m) => $('select', m).value,
+  });
+  if (id) openSystem(id, { panel: 'swimlane' });
+}
 function renderDiagramView(d, view) {
   const el = $('#db-view');
   const keep = el.dataset.view === view && $('#design-map') ? keepScroll(['#db-view', '#design-map']) : () => {};
   el.dataset.view = view;
   el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3>${viewCount(view === 'flow' ? flowEntryNote(store.state, d) : processEntryNote(d))}</div>
-    <p class="map-note">${VIEW_NOTES[view]()}</p>
+    <p class="map-note">${VIEW_NOTES[view]()}</p>${view === 'process' ? swimGuideHtml() : ''}
     <div class="map-head">${VIEW_LEGENDS[view]}<span class="spacer"></span>${view === 'flow' ? flowOrientHtml(d) : ''}<button class="btn small" data-action="view-reset" data-view="${view}" title="ドラッグで動かしたボックスを、自動で並べた位置に戻します">ボックスを自動で並べ直す</button></div>
     <div class="map-canvas" id="design-map">${viewHtml(view, store.state, d, d[VIEW_POS[view]] || {})}</div></div>`;
   applyMapZoom();
@@ -20144,7 +20567,7 @@ function renderRevMenu() {
   const r = arrow.getBoundingClientRect();
   const d = findDesign(realState(), ui.designId);
   const addNote = standalone ? '改訂は、画面設計を作ったモックイメージメーカーで行います' : `今の中身を「第 ${nextVersionNo(d)} 版」として残します`;
-  root.innerHTML = `<div class="pop-menu rv-menu" role="menu" style="left:${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - 268)))}px;top:${Math.round(r.bottom + 4)}px">
+  root.innerHTML = `<div class="pop-menu rv-menu" role="menu" style="left:${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - 288)))}px;top:${Math.round(r.bottom + 4)}px">
     <button role="menuitem" data-action="add-revision"${standalone ? ' disabled' : ''}><b><i>${uiIcon('edit')}</i>改訂する</b><small>${esc(addNote)}</small></button>
     <button role="menuitem" data-action="open-revisions"><b><i>${uiIcon('history')}</i>改訂履歴</b><small>版の一覧を開きます${standalone ? '' : '（前の版を見る・戻す）'}</small></button></div>`;
 }
@@ -20336,7 +20759,7 @@ async function deleteRevisionWithConfirm(revId) {
     okClass: 'danger',
     width: 520,
     body: `<p>その版の中身も消え、見る・戻すができなくなります。版の番号は付け直しません。</p>
-      <p style="color:#64748b;font-size:12px;margin-top:6px">削除した後でも、元に戻す（Ctrl+Z）で戻せます。</p>`,
+      <p style="color:#64748b;font-size:12px;margin-top:6px">削除した後でも、改訂履歴のウィンドウを閉じてから、元に戻す（Ctrl+Z）で戻せます。</p>`,
   });
   if (ok) actions.deleteRevision(d.id, revId);
 }
@@ -20441,36 +20864,40 @@ function editorDiff() {
 function renderItemsView(d) {
   const el = $('#db-view');
   const top = el.scrollTop;
+  // 閉じる項目追加メニューの行にあるフォーカスは外す（近い欄として表の ✕ へ移り、欄が横にスクロールするため。移す先は、閉じた処理が決める）
+  if (!ui.addItemMenu && addItemRows().includes(document.activeElement)) document.activeElement.blur();
   const focus = keepPanelFocus();
   el.innerHTML = itemTableHtml(d);
   el.scrollTop = top;
+  placeAddItemMenu();
   focus();
 }
 
 function itemTableHtml(d) {
   const rows = d.items.map((it) => {
-    const scr = screensWithItem(d, it.id).map((s) => s.name);
+    const uses = itemUseTexts(itemUsesOnScreens(d, it));
     return `<tr data-action="select-item" data-id="${esc(it.id)}"${it.id === ui.itemId ? ' class="sel"' : ''}>
       <td class="c-grip" data-drag="item-sort" title="ドラッグで並べ替えます">⋮⋮</td>
       <td>${it.name ? esc(it.name) : '<span class="none">（名前なし）</span>'}</td>
       <td>${esc(itemTypeName(it.type))}</td>
       <td class="c-set">${esc(isItemType(it.type) ? describeItem(it, { design: d, state: store.state }) : '')}</td>
       <td>${itemSourceHtml(d, it)}</td>
-      <td>${scr.length ? esc(scr.join('・')) : '<span class="none">どの画面にもない</span>'}</td>
+      <td>${uses.length ? esc(uses.join('・')) : '<span class="none">どの画面にもない</span>'}</td>
       <td class="c-del"><button class="del-x" data-action="delete-item" data-id="${esc(it.id)}" title="この項目を削除します" aria-label="「${esc(it.name)}」を削除">✕</button></td>
     </tr>`;
   }).join('');
   const body = d.items.length
-    ? `<table><thead><tr><th></th><th>項目名</th><th>項目の種類</th><th>設定</th><th>ルックアップ元・取り込み元</th><th>置いている画面</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+    ? `<table><thead><tr><th></th><th>項目名</th><th>項目の種類</th><th>設定</th><th>ルックアップ元・取り込み元</th><th>使用している場所</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
     : '<div class="itable-empty">まだ項目がありません。「＋ 項目を追加する」で追加するか、画面に入力欄のアイテムを置くと、ここに並びます。</div>';
   return `
     <div class="itable">
-      <div class="itable-head">
-        <h3>データベースの項目（${esc(d.name)}）</h3>${viewCount(`${d.items.length} 個`)}
-        <span class="hint">${store.isViewing ? '' : '行の左のつまみ（⋮⋮）をドラッグすると並べ替えられます。'}行を押すと、右のパネルに設定が出ます。</span>
-        <span class="spacer"></span>
-        <button class="btn primary small" data-action="add-item-menu" aria-expanded="${ui.addItemMenu}">＋ 項目を追加する ▾</button>
+      <div class="itable-head item-title">
+        <h3 title="${esc(d.name)}">データベースの項目（${esc(d.name)}）</h3>${viewCount(`${d.items.length} 個`)}
+      </div>
+      <div class="itable-head item-tools">
+        <button class="btn primary small" data-action="add-item-menu" aria-haspopup="menu" aria-expanded="${ui.addItemMenu}">＋ 項目を追加する ▾</button>
         ${standalone ? '' : '<button class="btn small" data-action="import-items">⇩ ほかの画面設計から項目を取り込む</button>'}
+        <span class="hint">${store.isViewing ? '' : '行の左のつまみ（⋮⋮）をドラッグすると並べ替えられます。'}行を押すと、右のパネルに設定が出ます。</span>
       </div>
       ${ui.addItemMenu ? addItemMenuHtml() : ''}
       ${body}
@@ -20505,10 +20932,44 @@ function linkSourceHtml(link, name) {
 }
 
 function addItemMenuHtml() {
-  return `<div class="pop-menu" role="menu" style="right:18px;top:50px">${itemMenuTypes().map((type) => {
+  return `<div class="pop-menu add-item-pop" role="menu" aria-label="追加する項目の種類">${itemMenuTypes().map((type) => {
     const t = partType(type);
     return `<button role="menuitem" data-action="add-item" data-type="${type}"><i>${t.icon}</i>${esc(t.name)}</button>`;
   }).join('')}</div>`;
+}
+const addItemOpener = () => $('#db-view [data-action="add-item-menu"]');
+const addItemRows = () => [...document.querySelectorAll('#db-view .add-item-pop [role="menuitem"]')];
+// メニューを、ボタンの直下に左をそろえて置く。右の端からはみ出す時は内側へ寄せ、下に入らない時は高さを縮めて、メニューの中をスクロールする
+function placeAddItemMenu() {
+  const menu = $('#db-view .add-item-pop');
+  const opener = addItemOpener();
+  if (!menu || !opener) return;
+  const M = 8;
+  const r = opener.getBoundingClientRect();
+  const top = Math.round(Math.max(M, r.bottom + 4));
+  Object.assign(menu.style, {
+    left: `${Math.round(Math.max(M, Math.min(r.left, window.innerWidth - menu.offsetWidth - M)))}px`, top: `${top}px`, maxHeight: `${Math.max(120, window.innerHeight - top - M)}px` });
+}
+// 開いた時は最初の行、閉じた時は開いたボタンへフォーカスを移す（キーだけで選べるように）
+function setAddItemMenu(open) {
+  ui.addItemMenu = open;
+  updateEditor();
+  const to = open ? addItemRows()[0] : addItemOpener();
+  if (to) to.focus({ preventScroll: true });
+}
+// メニューを開いている間のキー（↑↓・Home・End で行を移動し、Esc と Tab で閉じる。Enter はブラウザが行のボタンを押す）。使ったキーなら true
+function onAddItemMenuKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.key === 'Tab') { setAddItemMenu(false); return true; } // 開いたボタンから、次の欄へ移る
+  if (e.key !== 'Escape' && e.target && e.target.closest && e.target.closest('input, textarea, select')) return false;
+  const rows = addItemRows();
+  const at = rows.indexOf(document.activeElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[e.key];
+  if (to === undefined && e.key !== 'Escape') return false;
+  e.preventDefault();
+  if (e.key === 'Escape') setAddItemMenu(false);
+  else if (rows.length) rows[(to + rows.length) % rows.length].focus();
+  return true;
 }
 
 // いくつか選んだときは、全体を囲む点線の枠と、基準（最初に選んだもの）の「基準」の札を付ける
@@ -20581,22 +21042,23 @@ function calloutHandleHtml(s) {
 function renderPalette(d) {
   const box = $('#side-box');
   const top = box.scrollTop;
+  // アイテムを置いて「データベースの項目」の行が増えた分だけスクロール位置を直し、一覧の見える位置を保つ（v2.2.2）。
+  // ほかの画面設計を開いた時・検索の言葉を変えた時・組を開閉した時は、並びそのものが変わるため直さない
+  const shown = JSON.stringify([d.id, ui.palQuery, ui.paletteClosed]);
+  const typeTop = () => { const g = box.querySelector('.pal-group:not(.items)'); return g ? g.offsetTop : null; };
+  const before = box.dataset.shown === shown ? typeTop() : null;
   // アイテム検索で絞り込んでいる間は、一致した組だけを開いて並べる（閉じた組の中のアイテムも見つかるように。組は開閉できない見出しにする）
   const query = palSearchKey(ui.palQuery);
-  const hit = (...names) => !query || names.some((x) => palSearchKey(x).includes(query));
   const head = (id, name, n, open) => (query ? `<div class="pal-head">${esc(name)}<span class="n">${n}</span></div>`
     : `<button class="pal-head" data-action="toggle-palette" data-id="${id}" aria-expanded="${open}">${open ? '▼' : '▶'} ${esc(name)}<span class="n">${n}</span></button>`);
-  // 名前では一致せず、別の言葉（PALETTE_WORDS）で一致した時の、その言葉
-  const named = (type) => hit(paletteEntry(type).name, paletteEntry(type).pal);
-  const wordOf = (type) => (named(type) ? '' : (PALETTE_WORDS[type] || []).find((w) => hit(w)) || '');
   const btn = (type) => {
     const t = paletteEntry(type);
-    const word = wordOf(type);
+    const word = palWordOf(type);
     const tip = type === 'callout' ? '吹き出し（アイテムの上にドラッグ＆ドロップすると、そのアイテムに接続する。押すと、選んでいるアイテムに接続して置く）' : `${t.name}（画面へドラッグして置く。押すと、見えている所の真ん中に置く）`;
     return `<button class="pal-btn${word ? ' by' : ''}" data-action="add-part" data-type="${type}" title="${esc(tip)}"><i>${paletteIcon(type, 18)}</i>${esc(t.pal || t.name)}${word ? `<small class="pal-by">${esc(word)}</small>` : ''}</button>`;
   };
   const sc = currentScreen();
-  const items = d.items.filter((it) => isItemType(it.type) && hit(it.name));
+  const items = d.items.filter((it) => isItemType(it.type) && palHit(it.name));
   const placed = (it) => oncePerScreen(it.type) && itemOnScreen(sc, it.id);
   const itemBtn = (it) => {
     const name = esc(it.name || '（名前なし）');
@@ -20609,13 +21071,15 @@ function renderPalette(d) {
   const itemGroup = query && !items.length ? ''
     : `<div class="pal-group items">${head('items', 'データベースの項目', items.length, itemsOpen)}${itemsOpen ? `<div class="pal-items">${itemList}</div>` : ''}</div>`;
   const typeGroups = PALETTE_GROUPS.map((g) => {
-    const types = g.types.filter((type) => named(type) || wordOf(type));
+    const types = g.types.filter((type) => palNamed(type) || palWordOf(type));
     if (!types.length) return '';
     const open = !!query || !ui.paletteClosed[g.id];
     return `<div class="pal-group">${head(g.id, g.name, types.length, open)}${open ? `<div class="pal-grid">${types.map(btn).join('')}</div>` : ''}</div>`;
   }).join('');
   box.innerHTML = itemGroup + typeGroups || `<p class="pal-none" role="status">「${esc(ui.palQuery.trim())}」を名前に含む項目とアイテムはありません。</p>`;
-  box.scrollTop = top;
+  box.dataset.shown = shown;
+  const after = before == null ? null : typeTop();
+  box.scrollTop = top + (after == null ? 0 : after - before);
 }
 
 // 右の欄の下。部品を選んでいるときはその部品の設定、選んでいないときは画面設計の情報と画面の設定。
@@ -20638,6 +21102,7 @@ function renderSettings(d) {
   else renderScreenSettings(d, el);
   el.querySelectorAll('input[data-mixed]').forEach((x) => { x.indeterminate = true; }); // 選んだアイテムで値が違うチェックボックス（設定一括変更）
   el.dataset.key = key;
+  refreshHiddenColumns();
   el.scrollTop = top;
   if (store.isViewing) lockForViewing();
   focus();
@@ -20968,13 +21433,13 @@ const lookupFrozen = (p) => !!standalone && !!p.item && !!p.item.lookup && !!p.i
 function itemSectionHtml(d, p, { locked = false, withType = false, note = 'どの画面でも同じ' } = {}) {
   const t = partType(p.type);
   const typeFields = p.type === 'table' ? '' : partTypeFieldsHtml(p);
-  const used = p.item ? screensWithItem(d, p.item.id).map((s) => s.name) : [];
+  const used = p.item ? itemUseTexts(itemUsesOnScreens(d, p.item)) : [];
   // データベースの項目とステータスの流れ（withType）では、枠が 1 つしかないので、編集の画面とは別に開閉を覚える
   return `
     <fieldset class="pf-sec ${locked ? 'locked' : 'item'}"${locked ? ' disabled' : ''}>
       ${settingFoldHtml(withType ? 'itemOnly' : 'item', { title: `${locked ? '🔒 ' : ''}項目の設定<small>${esc(note)}</small>`, cls: 'pf-sec-head', value: `${p.label || '名前なし'}${p.required ? '・必須' : ''}` }, `
       <div class="pf-sec-body">
-        ${p.item ? `<div class="pf-used">この項目を置いている画面: <b>${used.length ? esc(used.join('・')) : 'なし'}</b></div>` : ''}
+        ${p.item ? `<div class="pf-used">この項目を使用している場所: <b>${used.length ? esc(used.join('・')) : 'なし'}</b></div>` : ''}
         ${pfText('label', '項目名', p.label)}
         ${withType && isInputType(p.type) ? (lookupFrozen(p)
     ? `<div class="field"><span>項目の種類</span><div class="hint">${esc(partTypeName(p.type))}（ルックアップの元がこの HTML に入っていないため、変えられません）</div></div>`
@@ -21177,10 +21642,11 @@ function calloutSettingsHtml(c) {
 }
 
 // データベースの項目の一覧表で項目を選んだときの右の欄（画像 q20 の 4）
+const itemPanelTitle = (p) => `選んだ項目の設定（${p.label || '名前なし'}）`;
 function itemSettingsHtml(d, p) {
   const linked = !!p.item.link;
   return `
-    <div class="panel-title">選んだ項目の設定（${esc(p.label || '名前なし')}）</div>
+    <div class="panel-title">${esc(itemPanelTitle(p))}</div>
     ${linked ? linkBannerHtml(p.item) : ''}
     ${itemSectionHtml(d, p, { withType: true, locked: linked, note: linked ? '元の画面設計の中身' : 'どの画面でも同じ' })}
     <div class="pf-del"><button class="btn small danger-text" data-action="delete-item" data-id="${esc(p.id)}">この項目を削除する</button></div>`;
@@ -21223,6 +21689,7 @@ function graphFieldsHtml(p) {
     + (single ? '' : pfRow(pfSelect('props.byItem', '分類する項目', pr.byItem, [['', '（なし）'], ...items]), pfText('props.byUnit', '分け方', pr.byUnit, { placeholder: '例: 月ごと' })))
     + pfRow(pfSelect('props.agg', '集計方法', pr.agg, Object.entries(AGG_NAMES).map(([k, n]) => [k, k === 'count' ? '件数' : n])), pfSelect('props.aggItem', '集計する項目', pr.aggItem, [['', '（なし）'], ...items]))
     + pfArea('props.samples', 'サンプル値', pr.samples, { hint: GRAPH_SAMPLE_HINTS[pr.chart] || '（1 行に「分類, 値」を 1 組）', rows: 6 })
+    + `<div class="graph-notes" id="graph-sample-notes" role="status">${graphSampleNotesHtml(p)}</div>`
     + (pr.chart === 'gauge' ? pfText('props.target', '目標の値', pr.target, { hint: '（メーターの右の端）', placeholder: '例: 5,000' }) : '')
     + (GRAPH_SERIES_CHARTS.includes(pr.chart) ? pfArea('props.series', '凡例の名前', pr.series, { hint: '（色ごとの名前。1 行に 1 つ。値1・値2 の順）', rows: 3 }) : '')
     + pfText('props.unit', '値の単位', pr.unit, { placeholder: '例: 万円' })
@@ -21753,7 +22220,7 @@ function tableSettingsHtml(p, t) {
   const d = currentDesign();
   const kind = `<div class="field">${pfLabel('表の中身')}<div class="seg">${Object.entries(TABLE_KINDS).map(([k, n]) =>
     `<label><input type="radio" name="tb-kind" value="${k}" data-tb="kind"${p.tableKind === k ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
-  const title = `<div class="panel-title">選んだアイテムの設定（${p.no != null ? `番号 ${p.no}・` : ''}表（${TABLE_KINDS[p.tableKind]}））</div>`;
+  const title = `<div class="panel-title">選んだアイテムの設定（${p.no != null ? `番号 ${p.no}・` : ''}表（${TABLE_KINDS[p.tableKind]}））</div><p class="tb-hidden" id="tb-hidden-cols" role="status"></p>`;
   // 項目の設定の枠を直せないテーブル（取り込んだ表・項目を一覧表から消した後の表）は、列を選ぶボタンを、この画面だけの設定にも出す
   const lockedCols = p.tableKind === 'subtable' && (!p.item || !!p.item.link);
   const here = hereSectionHtml(p, `<label class="field"><span>サンプルの行数</span><input type="number" min="1" max="20" data-tb="rows" value="${(p.view || {}).rows || 3}"></label>
@@ -21865,7 +22332,30 @@ function tableColumnsEditorHtml(p, isItem) {
       ? `<label class="field"><span>列を追加する</span><select data-tb="addCol"><option value="">（${esc(src.name)}の項目から選ぶ）</option>${src.items.filter((it) => (isInputType(it.type) || it.type === 'status') && !used.has(it.id)).map((it) => `<option value="${esc(it.id)}">${esc(it.name)}</option>`).join('')}</select></label>`
       : '<label class="field"><span>列を追加する</span><input type="text" data-tb="addColName" placeholder="元の項目の名前を書く"></label>';
   }
-  return `<div class="field" style="margin-bottom:4px">${pfLabel('列', '（押すと、その列の設定とサンプル値）')}</div>${rows || '<p class="hint" style="margin-bottom:6px">列がまだありません。</p>'}${add}`;
+  // 列を追加する欄は、続けて追加しても位置が動かないように、列の並びより上に置き、列が多い時も欄の上に残す（v2.2.2）
+  return `<div class="tb-cols"><div class="field" style="margin-bottom:4px">${pfLabel('列', '（押すと、その列の設定とサンプル値）')}</div><div class="tb-col-add">${add}</div>${rows || '<p class="hint" style="margin-bottom:6px">列がまだありません。</p>'}</div>`;
+}
+
+// 表の列のうち、表の幅に収まらずに表示されない右の列 { hidden: 全部が見えない列の数, cut: 途中で切れる列の名前 }（v2.2.2）。
+// 列の実際の幅は中の文字でも変わるため、計算せずに、描いた画面設計の見出しのセルの位置から数える。el は表のアイテムの要素。表の枠線の分（CUT_GAP）の外れは数えない
+function hiddenTableColumns(el, names) {
+  const wrap = el && el.querySelector('.ptbl-wrap');
+  const heads = wrap ? [...wrap.querySelectorAll('.ptbl th')].slice(-names.length) : [];
+  if (!names.length || heads.length !== names.length) return { hidden: 0, cut: '' };
+  const CUT_GAP = 3 * ui.zoom;
+  const edge = wrap.getBoundingClientRect().right;
+  const rects = heads.map((th) => th.getBoundingClientRect());
+  const cutAt = rects.findIndex((r) => r.left < edge - CUT_GAP && r.right > edge + CUT_GAP);
+  return { hidden: rects.filter((r) => r.left >= edge - CUT_GAP && r.right > edge + CUT_GAP).length, cut: cutAt < 0 ? '' : names[cutAt] };
+}
+// 右のパネルの、表示されない列の数の文。画面設計を描いた後に書く（updateEditor と renderSettings の終わり）
+function refreshHiddenColumns() {
+  const note = $('#tb-hidden-cols');
+  if (!note) return;
+  const p = currentPart();
+  const el = p && [...document.querySelectorAll('#stage .screen .part')].find((x) => x.dataset.partId === p.id);
+  const { hidden, cut } = hiddenTableColumns(el, p ? (p.columns || []).map((c) => c.name) : []);
+  note.textContent = `${cut ? `「${cut}」の列は、途中で切れます。` : ''}${hidden ? `右の ${hidden} 列は、画面設計と出力では表示されません。` : ''}`;
 }
 
 // 選んだ列の見本の値と幅（この画面だけ）
@@ -21995,10 +22485,15 @@ function onPartFieldChange(el) {
   if (out) out.textContent = subjectSettingText(now) || '（まだありません）';
   if (key === 'props.options') refreshChoiceInitial(now.props.options);
   if (key === 'props.lines') refreshTreeCurrent(now);
+  if (key === 'props.samples' || key === 'props.series') { const box = $('#graph-sample-notes'); if (box) box.innerHTML = graphSampleNotesHtml(now); } // 描かない値の説明（v2.2.2）
   if (key === 'props.tabs') { const box = $('#pf-tab-targets'); if (box) box.innerHTML = moveTabTargetsHtml(now); } // タブを押した時に開く画面（v2.1.0 の受入修正）
   if (key === 'props.tiles') { const box = $('#pf-tile-targets'); if (box) box.innerHTML = moveTileTargetsHtml(now); } // タイルも同じ
   // 項目名を変えたときは、項目の一覧表と部品の箱の名前も合わせる（右の欄は描き直さない）
-  if (key === 'label' && ui.panel === 'items') renderItemsView(currentDesign());
+  if (key === 'label' && ui.panel === 'items') {
+    renderItemsView(currentDesign());
+    const title = $('#side-settings > .panel-title'); // 見出しの名前も合わせる（v2.2.2）
+    if (title) title.textContent = itemPanelTitle(now);
+  }
   if (key === 'label') renderPalette(currentDesign());
 }
 
@@ -22299,6 +22794,18 @@ function onTableColumnAction(action, id) {
   }
   if (isItem) actions.updateItem(ui.designId, p.item.id, { props: { columns: cols } });
   else actions.updatePart(ui.designId, s.id, p.id, { props: { columns: cols } });
+  if (action === 'tb-col-add') { revealNewColumn(); focusSideField('[data-tb="col.name"]'); } // 続けて名前を入力できるように（v2.2.2）
+}
+// 追加した列の設定が右のパネルの下の端から出る時は、その列を［＋ 列を追加する］のすぐ下まで送る。ボタンはパネルの上の端に残るので（.tb-col-add）、
+// 少しずつ何度も送らず、続けて追加する間はボタンの位置が動かない
+function revealNewColumn() {
+  const box = $('#side-settings');
+  const row = $('#side-settings .tb-cols .pal-item.on');
+  const bar = $('#side-settings .tb-col-add');
+  const name = $('#side-settings [data-tb="col.name"]');
+  if (!row || !bar || !name) return;
+  if (name.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom - 8) return;
+  box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - bar.offsetHeight - 8;
 }
 
 // 絞り込みの欄の変更（data-fl）と、↑↓✕
@@ -22430,6 +22937,7 @@ function applyZoom() {
   const stage = $('#stage');
   if (!stage) return;
   stage.style.transform = `scale(${ui.zoom})`;
+  stage.style.setProperty('--stage-zoom', ui.zoom); // ［ひな形を選ぶ］を、倍率にかかわらず同じ大きさで表示する
   syncZoomSpacer();
   updateZoomLabel();
 }
@@ -22759,6 +23267,7 @@ function initCanvasEvents(wrap) {
   wrap.addEventListener('mousedown', (ev) => {
     if (ev.button !== 0 || isMouseChord(ev)) return; // 左右のボタンの同時押しは、onEditorChord（app の mousedown）で受ける
     if (ev.target.closest('[data-drag="resize"]')) { if (!store.isViewing) startResize(ev, wrap); return; }
+    if (ev.target.closest('.choose-tpl')) return; // 範囲選択と手のひらの移動を始めず、ボタンとして押せるようにする
     if (ui.mode !== 'hand' && store.isViewing) { onViewModeMouseDown(ev); return; }
     if (ui.mode !== 'hand') { onSelectModeMouseDown(ev); return; }
     ev.preventDefault();
@@ -23274,10 +23783,25 @@ function dropPlace(done, ev) {
 function addPartAt(type, at, itemId = null, opts = {}) {
   leavePalSearch();
   const sid = currentScreen().id;
-  const id = itemId ? actions.addItemPart(ui.designId, sid, itemId, at, opts) : actions.addPart(ui.designId, sid, type, at, opts);
+  const id = itemId ? actions.addItemPart(ui.designId, sid, itemId, at, opts) : addSearchedPart(sid, type, at, opts);
   if (!id) return;
   selectPart(id);
   uncoverPlaced([...document.querySelectorAll('#stage .part')].find((e) => e.dataset.partId === id));
+}
+
+// 種類からアイテムを置く。アイテム検索で「レコード一覧」などの言葉に一致した表は、その種類にして置く（v2.2.2。1 回の変更にし、テーブルの項目は残さない）
+function addSearchedPart(sid, type, at, opts) {
+  const add = () => actions.addPart(ui.designId, sid, type, at, opts);
+  const word = type === 'table' ? palWordOf(type) : '';
+  if (!own(PALETTE_TABLE_WORDS, word)) return add();
+  const { kind, display } = PALETTE_TABLE_WORDS[word];
+  return store.batch(() => {
+    const id = add();
+    if (!id) return id;
+    actions.setTableKind(ui.designId, sid, id, kind);
+    if (display) actions.updatePart(ui.designId, sid, id, { props: { display } });
+    return id;
+  }).result;
 }
 
 // 部品の箱のボタンを押しただけのときは、窓に見えている画面の真ん中に置く
@@ -23322,7 +23846,13 @@ function addItemOfType(type) {
   ui.addItemMenu = false;
   ui.panel = 'items';
   const id = actions.addItem(ui.designId, type);
-  if (id) selectItem(id);
+  if (!id) return;
+  selectItem(id);
+  // 続けて名前を入力できるように、項目名の欄を選択した状態にする（v2.2.2）。右のパネルは［設定］にし、閉じている区分は、その時だけ開く
+  showAiTab(false);
+  leaveCheckList();
+  revealSetting('[data-pf="label"]');
+  focusSideField('[data-pf="label"]');
 }
 
 // ほかのモックから項目を取り込む窓（画像 q21）。左で元のモック（ごみ箱にない、ほかの画面設計）を選び、右で項目に印を付ける
@@ -23423,19 +23953,23 @@ function openLinkSource(itemId) {
   updateEditor();
 }
 
-// 項目を消す。画面に置いてあるときは、部品が残って固定されることを確かめてから消す
+// 項目を消す。使用している場所があるときは、場所を並べて確かめてから消す（画面に置いた部品は、残って固定される）
+const ITEM_USES_MAX = 10; // 確認のウィンドウに並べる使用箇所の上限
 async function deleteItemWithConfirm(itemId) {
   const d = currentDesign();
   const item = findItem(d, itemId);
   if (!item) return;
-  const scr = screensWithItem(d, itemId).map((s) => s.name);
-  if (scr.length) {
+  const uses = itemUseTextsAll(store.state, d, item);
+  if (uses.length) {
+    const scr = screensWithItem(d, itemId).map((s) => s.name);
+    const more = uses.length - ITEM_USES_MAX;
     const ok = await showDialog({
       title: '項目の削除',
       okLabel: '項目を削除する',
       okClass: 'danger',
       body: `<p>項目一覧から「${esc(item.name)}」を削除します。</p>
-        <p class="warn">${esc(scr.join('・'))}の画面にあるアイテムは残り、削除したときの項目名と設定で固定されます（選んだアイテムの設定の「この項目を項目一覧に戻す」で戻せます）。</p>`,
+        <p>「${esc(item.name)}」を使用している場所: <b>${esc(uses.slice(0, ITEM_USES_MAX).join('、'))}</b>${more > 0 ? `（ほか ${more} か所）` : ''}</p>
+        ${scr.length ? `<p class="warn">${esc(scr.join('・'))}の画面にあるアイテムは残り、削除したときの項目名と設定で固定されます（選んだアイテムの設定の「この項目を項目一覧に戻す」で戻せます）。</p>` : ''}`,
     });
     if (!ok) return;
   }
@@ -24959,6 +25493,7 @@ function pickWalkRoute(d, what, routes, fallback, why = WALK_ROUTE_NO_VALUE) {
     title: WALK_ROUTE_TITLE,
     body: `<p>${esc(what)}の移動先は、条件で分かれます。${esc(why)}</p><div class="wk-picks">${rows.map(row).join('')}</div>`,
     okLabel: '移動',
+    escNotice: false,
     collect: (m) => {
       const c = m.querySelector('input[name="wk-route"]:checked');
       return c && rows[Number(c.value)] ? rows[Number(c.value)].r : { error: '進む条件を選んでください。' };
@@ -25074,7 +25609,7 @@ function walkRefTarget(state, ref, lost = '移動先の画面が見つかりま�
   if (s) return { msg: `画面設計「${owner.name}」はごみ箱にあるため、その画面へは移りません` };
   const peer = !owner && standalone ? standalone.screenPeers.find((x) => x.id === ref.designId) : null;
   const ps = peer && peer.screens.find((x) => x.id === ref.screenId);
-  if (ps) return { msg: `画面設計「${peer.name}」の画面「${ps.name}」へ移ります（この HTML には入っていません）` };
+  if (ps) return { msg: `${isWalkTrashedPeer(peer) ? WALK_TRASHED_SCREEN : `画面設計「${peer.name}」の画面「${ps.name}」`}へ移ります（この HTML には入っていません）` };
   return { msg: lost };
 }
 // システムの操作確認（ホーム画面から始めた時。walk.home）で、範囲の外のシステムの画面設計の画面 s へ移る時は、移らずに知らせる（{ msg }）。
@@ -25305,6 +25840,7 @@ function pickWalkAction(d, p, acts) {
     title: `操作「${name}」の条件`,
     body: `<p>${named ? '同じ名前で条件の違う操作' : 'このボタンで実行する操作'}が ${acts.length} 個あります。今のレコードに合う条件を選んでください。</p><div class="wk-picks">${acts.map(row).join('')}</div>`,
     okLabel: name,
+    escNotice: false,
     collect: (m) => {
       const c = m.querySelector('input[name="wk-act"]:checked');
       return (c && acts.find((a) => a.id === c.value)) || { error: '条件を選んでください。' };
@@ -25386,7 +25922,7 @@ function walkDesignAt(id, sk = '') {
   const d = walkDesign(id);
   if (!d) {
     const peer = standalone ? standalone.screenPeers.find((x) => x.id === id) : null;
-    return { msg: peer ? `画面設計「${peer.name}」は、この HTML には入っていません` : 'この画面設計は、この試作品には入っていません' };
+    return { msg: peer ? `${isWalkTrashedPeer(peer) ? WALK_TRASHED_DESIGN : `画面設計「${peer.name}」`}は、この HTML には入っていません` : 'この画面設計は、この試作品には入っていません' };
   }
   // 今の画面の帯の鉛筆・［編集］・［＋］・［新規］は、今の画面の編集移動先・追加移動先を先に使う（2026-12-17。walkMovesOf の walkKindRef と同じ）
   const from = walk && !walk.page && walk.designId === d.id ? walkScreen(walk) : null;
@@ -25737,6 +26273,9 @@ function walkInputBox(d, s, p, el, kind) {
     const time = r.type === 'datetime' && (!v || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(v));
     inp.type = day ? 'date' : time ? 'datetime-local' : 'text';
     if (r.type === 'number') inp.inputMode = 'decimal';
+    // ブラウザがカレンダーの印を表示する欄では、アプリの絵の印（📅・🕒）を外す（v2.2.2。日付でない値を文字で入力する欄には残す）
+    const mark = day || time ? el.querySelector('.pbox > .pr') : null;
+    if (mark) mark.remove();
   }
   inp.value = r.type === 'datetime' ? String(v).replace(' ', 'T') : String(v);
   inp.placeholder = String(p.sample || '').trim() || String(p.placeholder || '').trim() || PART_TYPES[r.type].ph || '';
@@ -26041,15 +26580,20 @@ function walkLostReason(scope, inScope, srcs, d, s) {
   if (kind === 'detail') return `画面種別が詳細の画面へは、レコード一覧の行から移りますが、たどり着ける画面に、この画面設計のレコード一覧がありません`;
   return 'どの画面からも移動先が付いていません';
 }
+// 文 t に、画面の名前 name（「画面の名前」・画面の名前＋「画面」）があるか
+function walkTextNames(t, name) {
+  const v = String(t == null ? '' : t);
+  return v.includes(`「${name}」`) || v.includes(`${name}画面`) || v.includes(`${name}の画面`);
+}
 // 範囲の画面の説明文に、画面 s の名前（「画面の名前」・画面の名前＋「画面」）があるアイテム { d, s, p }。ない時は null
 function walkNameMention(scope, d, s) {
   const name = String(s.name || '').trim();
   if (!name) return null;
-  const hit = (t) => { const v = String(t == null ? '' : t); return v.includes(`「${name}」`) || v.includes(`${name}画面`) || v.includes(`${name}の画面`); };
+  const hit = (t) => walkTextNames(t, name);
   for (const x of scope.designs) {
     for (const sc of x.screens) {
       if (x.id === d.id && sc.id === s.id) continue;
-      const p = sc.parts.find((q) => (q.type === 'desc' && hit(q.label)) || (hasMoveTarget(q) && hit(q.props.action)));
+      const p = sc.parts.find((q) => (q.type === 'desc' && hit(q.label)) || (hasMoveTarget(q) && (hit(q.props.action) || walkOutHasMention(q, d.id, s.id))));
       if (p) return { d: x, s: sc, p };
     }
   }
@@ -27934,7 +28478,9 @@ function systemDocPlan(y, state, P, { included, per, notePages, swimPages = 1, a
   return { ...plan, coverChunks, descCut, roleMax };
 }
 
-// PNG にする文書（画面ごとに 1 つ。ページの枠なし・縮めない・まわりに白の余白）。戻り値 [{ name, html, width, height }]。
+// 画面の PNG のファイルの名前。i は画面の順番（0 から）
+const screenPngName = (d, s, i) => `${safeFileName(d.name)}_${pad2(i + 1)}_${safeFileName(s.name, '画面')}.png`;
+// PNG にする文書（画面ごとに 1 つ。ページの枠なし・縮めない・まわりに白の余白）。戻り値 [{ name, html, width, height, screenId }]。
 // diffRevId（比べる版の行の id）を渡すと、違いの札と削除した部品を入れる。parts（{ table, callouts }）は screenComposite へ渡す。
 // parts.moveTargets が false なら、移動先表示の札を描かない（既定は描く。v1.07 段階 1）
 function exportPngDocs(d, state, screenIds = null, diffRevId = null, parts = {}) {
@@ -27946,7 +28492,7 @@ function exportPngDocs(d, state, screenIds = null, diffRevId = null, parts = {})
     const info = df ? df.result.screens[s.id] : null;
     const comp = screenComposite(d, s, 'g' + (i + 1), measured, info && { info, label: df.label }, shape);
     const { width, height, html } = pngScreenDoc(`${d.name} ／ ${s.name}`, comp);
-    return { name: `${safeFileName(d.name)}_${pad2(i + 1)}_${safeFileName(s.name, '画面')}.png`, width, height, html };
+    return { name: screenPngName(d, s, i), width, height, html, screenId: s.id };
   });
 }
 // 画面の PNG にする文書の骨組み（まわりに白の余白）。comp は screenComposite の戻り値。戻り値 { width, height, html }
@@ -28422,37 +28968,337 @@ const buildStandaloneHtml = (d, state, opts = {}) => standaloneHtml(d.name, stan
 
 // ── 操作確認用 HTML（v2.1.0。v2.1.0_開発計画.md の 2-4）──
 // システム 1 つの範囲の画面設計とアプリを埋め込み、開くとホーム画面から操作確認モードで始まる HTML。編集・保存はできない（MemoryAdapter）。
-// 画面設計は改訂履歴の行と版の写しを外し、アプリは名前と画面設計の並びだけを入れる（説明・役割・スイムレーン図・資料・設計ノート・履歴は入れない）。
-// アプリはホーム画面の並び（アプリ相関図のレーンの順）で入れる（レーンの並びの記録は入れないので、systems の順がそのまま並びになる）。
-// 範囲の外の画面設計の名前と画面（移動先表示と同じ screenPeers の形）は、範囲の画面設計のボタンとリンクの文字の移動先だけを入れる
+// 受け取った人は、ファイルの中身を開くと、画面に表示されない文字も読める。そのため、操作確認に必要な欄だけを新しく組み立てて入れる（walkOut で始まる関数。v2.2.2 の K5）。
+// 元のデータを写して欄を外す形にしない: 後から欄を追加した時に、許可した欄の一覧（WALK_OUT_*）に書かない限り入らないようにするため。
+//   入れないもの: 説明・メモ・吹き出し・改訂履歴・役割・スイムレーン図・資料・設計ノート・履歴・作成日時と更新日時・取り込み元・kintone のフィールドコードと計算式・
+//   入力の制限（最大文字数など）・レコード一覧の並び順などの設定・アプリが知らない欄。
+//   表示する時だけ入れるもの: 項目の名前（walkOutUses）・ステータスの操作の名前と役割と条件（walkOutActions）・範囲外の画面設計の名前（walkOutPeers）。
+//   値の代わりに id を入れるもの: 「押したとき」の文（文に名前がある画面の id。actionScreens）。
+// アプリはホーム画面の並び（アプリ相関図のレーンの順）で入れる（レーンの並びの記録は入れないので、systems の順がそのまま並びになる）
 const WALK_EMBED_FORMAT = 'mockimagemaker-walkthrough';
-function walkPayload(state, target) {
-  const scope = walkScope(state, target);
+const WALK_TRASHED_DESIGN = 'ほかの画面設計';
+const WALK_TRASHED_SCREEN = 'ほかの画面設計の画面';
+// アイテムの種類ごとの、入れる設定（props）。移動先の欄は walkOutMoves、表は walkOutTableProps、ステータスは walkOutStatusProps で入れる
+const WALK_OUT_CHOICE = ['options', 'initial', 'dir'];
+const WALK_OUT_PROPS = {
+  number: ['unit'], calc: ['unit'], dropdown: ['options', 'initial'], radio: WALK_OUT_CHOICE, checkbox: WALK_OUT_CHOICE,
+  button: ['style'], graph: ['chart', 'samples', 'unit', 'target', 'series', 'yTitle', 'xTitle', 'period'],
+  search: ['button'], filter: ['items', 'values'], pager: ['perPage', 'total', 'showCount'], tabs: ['tabs', 'current'], icon: ['icon', 'color'], frame: ['color'],
+  recordHead: ['kind', 'name', 'color', 'items', 'values'], activity: ['samples', 'buttons', 'months'], tree: ['lines', 'current', 'folder'],
+  calendar: ['mode', 'today', 'hours', 'samples'], mail: ['color', 'from', 'to', 'subject', 'body', 'toolbar'], hero: ['title', 'sub', 'search', 'ph'],
+  tileMenu: ['tiles'], articles: ['rows', 'desc', 'more'], chat: ['lines', 'me', 'head', 'ph'],
+};
+// 名前（label）を画面に描かない種類（既定の名前にする）
+const WALK_OUT_NO_LABEL = ['search', 'filter', 'pager', 'tabs', 'divider', 'icon', 'recordHead', 'tree', 'hero', 'tileMenu', 'steps'];
+const walkOutPlain = (v) => ['string', 'number', 'boolean'].includes(typeof v);
+// o の欄 keys のうち、文字・数・真偽と、その並びだけを写す（入れ子のデータは写さない）
+const walkOutPick = (o, keys) => Object.fromEntries(keys.filter((k) => isObj(o) && (walkOutPlain(o[k]) || Array.isArray(o[k])))
+  .map((k) => [k, Array.isArray(o[k]) ? o[k].filter(walkOutPlain) : o[k]]));
+const walkOutProps = (type, props) => walkOutPick(props, own(WALK_OUT_PROPS, type) ? WALK_OUT_PROPS[type] : []);
+
+// ── 移動先の欄（画面設計と画面は id だけ。画面を選んでいない移動先は、移らないので入れない）──
+const walkOutRef = (r) => (moveFieldIsBack(r) ? moveFieldBackRef() : moveFieldTarget(r));
+const walkOutRoutes = (list) => moveFieldRouteList(list).filter((r) => r.back || r.screenId);
+// ボタン・リンク・グラフの移動先と通知文。mentions は「押したとき」の文に名前がある画面の id（walkOutMentions）
+function walkOutMoves(pr, mentions) {
+  const routes = walkOutRoutes(pr.routes);
+  const url = String(pr.url == null ? '' : pr.url).trim();
+  return {
+    ...(pr.to === 'back' ? { to: 'back' } : pr.to === 'url' && url ? { to: 'url', url: clipText(url, WALK_URL_MAX) }
+      : pr.to === 'screen' && str(pr.screenId) ? { to: 'screen', designId: str(pr.designId), screenId: str(pr.screenId) } : {}),
+    ...(routes.length ? { routes } : {}), ...(str(pr.notice).trim() ? { notice: str(pr.notice) } : {}), ...(pr.noAction === true ? { noAction: true } : {}),
+    ...(mentions.length ? { actionScreens: mentions } : {}),
+  };
+}
+// 「押したとき」の文に名前がある、範囲の画面の id（walkScreenKey の並び）。たどり着けない画面の理由（walkNameMention）を、文を入れずに調べるため
+function walkOutMentions(scope, text) {
+  if (!String(text == null ? '' : text).trim()) return [];
+  return scope.designs.flatMap((d) => d.screens.filter((s) => String(s.name || '').trim() && walkTextNames(text, String(s.name).trim())).map((s) => walkScreenKey(d.id, s.id)));
+}
+const walkOutHasMention = (p, designId, screenId) => Array.isArray(p.props.actionScreens) && p.props.actionScreens.includes(walkScreenKey(designId, screenId));
+function walkOutRowTo(pr) {
+  if (moveFieldRowByValue(pr)) { const list = walkOutRoutes(pr.rowTo); return list.length ? { rowTo: list } : {}; }
+  const one = walkOutRef(moveFieldRowOne(pr));
+  return one ? { rowTo: one } : {};
+}
+// タブ・タイル・ツリーの移動先（ツリーは、今ある行の分だけ）
+function walkOutPartMoves(p) {
+  const pr = p.props || {};
+  if (p.type === 'tabs') return { tabTargets: moveFieldTabs(pr).map(walkOutRef), tabRoutes: moveFieldTabRoutesValue(moveFieldTabRoutes(pr).map(walkOutRoutes)) };
+  if (p.type === 'tileMenu') return { tileTargets: moveFieldTiles(pr).map(walkOutRef) };
+  if (p.type !== 'tree') return {};
+  const paths = new Set(parseTreeLines(pr.lines).map((r) => r.path));
+  return { lineTargets: Object.fromEntries(Object.entries(moveFieldLineTargets(pr)).filter(([k, r]) => paths.has(k) && r.screenId)) };
+}
+// 列ボタン（今ある列 ids の分だけ）
+function walkOutColButtons(pr, ids) {
+  const list = Object.entries(moveFieldColButtons(pr)).filter(([id, b]) => ids.has(id) && moveColButtonSet(b))
+    .map(([id, b]) => [id, { to: b.to, ...(b.to === 'screen' ? { designId: b.designId, screenId: b.screenId } : {}), notice: b.notice, ...(b.routes ? { routes: walkOutRoutes(b.routes) } : {}) }]);
+  return list.length ? { colButtons: Object.fromEntries(list) } : {};
+}
+
+// ── 項目の使いみち ──
+// 項目ごとに、画面での使いみち（'field' 入力欄・表として置いた。'name' 名前を表示する。'options' 選択肢を表示する。'unit' 単位を表示する。'states' ステータスの名前を表示する）を調べる。
+// 使いみちのない項目は、画面に表示されないので、種類だけを入れて名前を空にする（並びの順番で決まる見本の値があるため、項目の数と順番は変えない）
+function walkOutUses(state, scope) {
+  const uses = new Map(scope.designs.map((d) => [d.id, new Map()]));
+  const add = (d, id, ...what) => {
+    const map = d && id && uses.get(d.id);
+    if (map) map.set(id, new Set([...(map.get(id) || []), ...what]));
+  };
+  scope.designs.forEach((d) => {
+    d.screens.forEach((s) => s.parts.forEach((p) => walkOutPartUses(state, d, s, p, add)));
+    const first = d.items.find((it) => it.type === 'text1'); // レコードの題名（walkKtRecordTitle）は、見本の値がない時に、最初の文字（1 行）の項目の名前
+    const banded = scope.look !== 'standard' || lookOf(d).id !== 'standard';
+    if (first && banded && !walkItemSamples(d, 0).length && ['detail', 'add', 'edit'].some((k) => screenOfKind(d, k))) add(d, first.id, 'name');
+  });
+  return uses;
+}
+function walkOutPartUses(state, d, s, p, add) {
+  const pr = isObj(p.props) ? p.props : {};
+  const item = p.itemId ? findItem(d, p.itemId) : null;
+  if (p.type === 'status' || p.type === 'steps') add(d, item && item.id, 'states', ...(p.type === 'status' && !(p.view && p.view.showWord === false) ? ['name'] : []));
+  else if (item) add(d, item.id, 'field', 'name', 'options', 'unit');
+  // ルックアップで一緒に写される項目の薄い字「（〇〇から自動で入る）」
+  const copy = item && !item.lookup && !String(p.sample || '').trim() && !String(p.placeholder || '').trim() ? lookupCopyOf(d, item) : null;
+  if (copy) add(d, copy.key.id, 'name');
+  if (p.type === 'filter') (pr.items || []).forEach((id) => add(d, id, 'name'));
+  if (p.type === 'recordHead') (pr.items || []).forEach((id) => add(d, id, 'name', 'options', 'states'));
+  if (p.type === 'table') walkOutColumnUses(state, d, p, add);
+}
+// 表の列に表示する項目。列の名前と同じ名前の項目は、値のない欄の見本の値（walkTableRows）と、行のレコードのステータス（walkRecordRows）に使う
+function walkOutColumnUses(state, d, p, add) {
+  const src = walkOutColumnDesign(state, d, p);
+  const view = p.view || {};
+  const blank = (c) => Array.from({ length: view.rows || 0 }, (_, i) => ((view.samples || {})[c.id] || [])[i]).some((v) => !String(v == null ? '' : v).trim());
+  const kanban = isKanbanPart(p);
+  const refs = p.tableKind === 'subtable' ? [] : ((p.props || {}).columns || []);
+  refs.forEach((c) => { if (src && c.ref) add(src, c.ref.itemId, 'name', ...(kanban ? ['options', 'unit', 'states'] : [])); });
+  tableColumns(p.tableKind === 'subtable' ? resolvePart(d, p) : p, { design: d, state }).forEach((c) => {
+    [d, src].forEach((x) => {
+      const it = x && c.name ? x.items.find((i) => i.name === c.name) : null;
+      if (it) add(x, it.id, 'name', ...(blank(c) ? ['options'] : []), ...(it.type === 'status' ? ['states'] : []));
+    });
+  });
+}
+// 表の列の項目を持つ画面設計（関連レコード一覧はつないだ画面設計。ごみ箱の物も返す）
+const walkOutColumnDesign = (state, d, p) => (p.tableKind === 'related' ? (p.props && p.props.db && p.props.db.designId ? findDesign(state, p.props.db.designId) : null) : p.tableKind === 'records' ? d : null);
+
+// ── ステータスの操作 ──
+// 画面設計 d の操作を実行できる文字（ボタンの文字と、d のレコードを並べた表の列の名前・見本の値）。walkActionMatch で操作と比べる
+function walkOutActLabels(state, scope, d) {
+  const out = new Set(d.screens.flatMap((s) => s.parts.filter(walkActsOnPress).map((p) => String(p.label || '').trim())));
+  scope.designs.forEach((x) => x.screens.forEach((s) => s.parts.forEach((p) => {
+    if (p.type !== 'table' || !MOVE_COL_TABLE_KINDS.includes(p.tableKind) || walkRowDesign(x, p) !== d.id) return;
+    tableColumns(p, { design: x, state }).forEach((c) => {
+      const it = x.items.find((i) => i.name === c.name);
+      const pr = it && isObj(it.props) ? it.props : {};
+      [c.name, ...(((p.view || {}).samples || {})[c.id] || []), ...(Array.isArray(pr.options) ? pr.options : []), ...stateNames(pr.states)].forEach((v) => out.add(walkBtnText(v)));
+    });
+  })));
+  out.delete('');
+  return [...out];
+}
+// 操作の並び。名前・ボタンの文字は操作を実行できる時、条件は条件を選ぶウィンドウに並ぶ時、役割は「次の作業者」として表示する時だけ入れる
+function walkOutActions(state, scope, d, actions) {
+  const labels = walkOutActLabels(state, scope, d);
+  const groups = labels.map((l) => actions.filter((a) => walkActionMatch(a, l) && a.from && a.to));
+  const asked = new Set(groups.flatMap((g) => g.filter((a) => g.some((b) => b !== a && b.from === a.from))));
+  const auto = d.screens.some((s) => walkAutoScreen(d, s));
+  const saves = (a) => str(a.button).trim() === WALK_SAVE_BUTTON && d.screens.some((s) => ['add', 'edit'].includes(screenKindOf(s)));
+  const runs = new Set([...groups.flat(), ...actions.filter((a) => a.to && ((auto && walkIsAutoAction(a)) || saves(a)))]);
+  const reached = new Set([...runs].map((a) => a.to));
+  return actions.map((a) => {
+    const named = labels.includes(String(a.name || '').trim()) || asked.has(a) || (auto && walkIsAutoAction(a));
+    const button = str(a.button).trim();
+    return {
+      id: a.id, from: a.from, to: a.to, name: named ? a.name : '', ...(button && (labels.includes(button) || saves(a)) ? { button } : {}),
+      ...(walkIsAutoAction(a) ? { auto: true } : {}), ...(moveFieldTarget(a.after) ? { after: moveFieldTarget(a.after) } : {}),
+      ...(reached.has(a.from) && str(a.role).trim() ? { role: a.role } : {}), ...(asked.has(a) && str(a.cond).trim() ? { cond: a.cond } : {}),
+    };
+  });
+}
+// ステータスの項目の設定。ステータスの名前は、画面に表示するか、操作を実行できる時だけ入れる（ほかは「ステータス 1」の形。未処理の件数に使うので数は変えない）
+function walkOutStatusProps(state, scope, d, props, use) {
+  const actions = walkOutActions(state, scope, d, props.actions || []);
+  const shown = use.has('states') || use.has('options') || actions.some((a) => a.name || a.button);
+  return { states: (props.states || []).map((s, i) => ({ id: s.id, name: shown ? s.name : `ステータス ${i + 1}` })), actions };
+}
+
+// ── 項目 ──
+// 見た目が変わる kintone の種類（値が自動で入る種類と、組織選択・グループ選択）
+const walkOutKintone = (d, it) => {
+  const t = it.kintone && isKintoneDesign(d) ? kintoneTypeOf(it) : '';
+  return (own(KINTONE_TYPES, t) && KINTONE_TYPES[t].auto) || t === 'ORGANIZATION_SELECT' || t === 'GROUP_SELECT' ? { kintone: { type: t } } : {};
+};
+// ルックアップは、元の画面設計と項目の id だけ（名前だけの参照は、今の項目の id に直す）
+function walkOutLookup(scope, d, lk) {
+  const src = lk.db.designId ? scope.designs.find((x) => x.id === lk.db.designId) : null;
+  const key = src ? src.items.find((x) => refMatches(lk.key, x)) : null;
+  return { db: { designId: src ? src.id : null }, key: { itemId: key ? key.id : null },
+    copies: lk.copies.flatMap((c) => d.items.filter((x) => refMatches(c.to, x)).map((x) => ({ to: { itemId: x.id } }))) };
+}
+const walkOutColumn = (c) => ({ id: c.id, name: c.name, type: c.type, required: c.required === true });
+function walkOutItem(state, scope, uses, d, it) {
+  const use = (uses.get(d.id) && uses.get(d.id).get(it.id)) || new Set();
+  const pr = isObj(it.props) ? it.props : {};
+  const props = it.type === 'status' ? walkOutStatusProps(state, scope, d, pr, use) : walkOutItemProps(it, pr, use);
+  return {
+    id: it.id, type: it.type, name: use.has('name') ? it.name : '', props,
+    ...(use.has('field') && it.required ? { required: true } : {}), ...(use.has('field') ? walkOutKintone(d, it) : {}),
+    ...(it.lookup ? { lookup: walkOutLookup(scope, d, it.lookup) } : {}),
+  };
+}
+function walkOutItemProps(it, pr, use) {
+  if (it.type === 'table') return use.has('field') ? { columns: (pr.columns || []).map(walkOutColumn), ...walkOutRowTo(pr) } : { columns: [] };
+  const all = walkOutProps(it.type, pr);
+  const keep = (k) => use.has('field') || (k === 'options' && use.has('options')) || (k === 'unit' && use.has('unit'));
+  const value = use.has('field') && VALUE_MOVE_TOS.includes(pr.to) ? walkOutMoves({ to: pr.to, designId: pr.designId, screenId: pr.screenId }, []) : {}; // 値移動先
+  return { ...Object.fromEntries(Object.entries(all).filter(([k]) => keep(k))), ...value,
+    ...(use.has('field') && !it.lookup && str(pr.notice).trim() ? { notice: str(pr.notice) } : {}) };
+}
+
+// ── アイテム ──
+// 列の名前を表示する参照。項目が見つかる時は id だけ、見つからない時（範囲外の画面設計の項目など）は名前だけ
+function walkOutColumnRefs(state, scope, d, p) {
+  const src = walkOutColumnDesign(state, d, p);
+  const inScope = !!src && scope.designs.some((x) => x.id === src.id);
+  return ((p.props || {}).columns || []).map((c) => {
+    const it = src && c.ref.itemId ? findItem(src, c.ref.itemId) : null;
+    return { id: c.id, ref: it && inScope ? { itemId: it.id } : { name: it ? it.name : c.ref.name } };
+  });
+}
+function walkOutTableProps(state, scope, d, p) {
+  const pr = p.props || {};
+  if (p.tableKind === 'subtable') return p.itemId && findItem(d, p.itemId) ? null : { columns: (pr.columns || []).filter(isObj).map(walkOutColumn), ...walkOutRowTo(pr) };
+  const db = p.tableKind === 'related' ? walkOutDb(state, scope, pr.db, !isTilesPart(p)) : null;
+  return { ...walkOutPick(pr, ['display', 'color', 'noNew', 'laneItem', 'sumItem']), ...(db ? { db } : {}), columns: walkOutColumnRefs(state, scope, d, p),
+    ...walkOutRowTo(pr), ...walkOutColButtons(pr, new Set((pr.columns || []).map((c) => c.id))) };
+}
+// 関連レコード一覧の元の画面設計。名前は、範囲外の画面設計（と、一覧にないデータベース）の名前を表の見出しに表示する時だけ
+function walkOutDb(state, scope, db, named) {
+  if (!isObj(db)) return null;
+  const src = db.designId ? findDesign(state, db.designId) : null;
+  const inScope = !!src && scope.designs.some((x) => x.id === src.id);
+  return { designId: db.designId, ...(named && !inScope ? { name: src && src.trashedAt ? WALK_TRASHED_DESIGN : src ? src.name : db.name } : {}) };
+}
+// 表の見本の値。描く行の分だけ。描かない行の値は、ホーム画面とパンくずに表示するレコードの名前（walkItemSamples の初めの数件）だけ
+function walkOutTableView(scope, d, p) {
+  const v = p.view || {};
+  const ids = tableColumnIdSet(d, p) || new Set(((p.props || {}).columns || []).map((c) => c.id));
+  const texts = d.items.filter((it) => it.type === 'text1').slice(0, 2);
+  const names = texts.map((it, n) => new Set(walkItemSamples(d, n).slice(0, scope.look === 'salesforce' ? SF_DEALS_MAX : 1)));
+  const refOf = (id) => (p.tableKind === 'records' ? ((p.props || {}).columns || []).find((c) => c.id === id) : null);
+  const cells = (id, list) => {
+    const c = refOf(id);
+    const n = c && c.ref ? texts.findIndex((it) => it.id === c.ref.itemId) : -1;
+    const out = list.map((x, i) => (i < v.rows || (n >= 0 && names[n].has(String(x).trim())) ? String(x) : ''));
+    while (out.length && !out[out.length - 1]) out.pop();
+    return out;
+  };
+  const pick = (o, fn) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([id]) => ids.has(id)).map(([id, x]) => [id, fn(id, x)]));
+  return { rows: v.rows, samples: pick(v.samples, (id, x) => cells(id, Array.isArray(x) ? x : [])), widths: pick(v.widths, (_, x) => Number(x)) };
+}
+// 入力欄のサンプル値と薄い字。サンプル値のある欄と、作った見本の値で埋まる画面（追加・編集の画面と、小さなウィンドウの下に重ねる画面を除く）では、薄い字を表示しないので入れない
+function walkOutFieldTexts(d, s, p) {
+  const r = resolvePart(d, p);
+  if (r.type === 'file') return {};
+  if (r.type === 'radio' || r.type === 'checkbox') return { sample: choiceSampleValues(r).join('、') };
+  const sample = str(p.sample);
+  const filled = !walkScreenInputKind(s) && !windowsOver(d, s).length && !!walkSampleOf(String(r.label || '').trim(), r.type, 0, r.ktType, r.props || {});
+  return { sample, ...(sample.trim() || filled ? {} : { placeholder: str(p.placeholder) }) };
+}
+function walkOutPart(state, scope, d, s, p) {
+  const base = { id: p.id, type: p.type, x: p.x, y: p.y, w: p.w, h: p.h };
+  const t = partType(p.type);
+  const viewers = partViewers(p);
+  if (!t) return base; // 知らない種類のアイテムは、種類の名前の箱だけを描く
+  const field = isInputType(p.type);
+  const item = p.itemId && isItemPart(p) ? findItem(d, p.itemId) : null;
+  const props = p.type === 'table' ? walkOutTableProps(state, scope, d, p) : item ? null : walkOutOwnProps(scope, p);
+  return {
+    ...base, ...(p.itemId ? { itemId: p.itemId } : {}), ...(viewers.length ? { viewers } : {}),
+    ...(field ? { labelPos: p.labelPos, ...walkOutFieldTexts(d, s, p) } : {}), ...(p.type === 'search' ? { placeholder: str(p.placeholder) } : {}),
+    ...(p.type === 'table' ? { tableKind: p.tableKind, view: walkOutTableView(scope, d, p) } : {}),
+    ...(p.type === 'status' || p.type === 'steps' ? { view: walkOutPick(p.view, ['current', 'showWord']) } : {}),
+    ...(item ? {} : { ...(WALK_OUT_NO_LABEL.includes(p.type) ? {} : { label: str(p.label) }), ...(field && p.required ? { required: true } : {}), ...(field && p.lookup ? { lookup: {} } : {}) }),
+    ...(props ? { props } : {}),
+  };
+}
+// 項目を指していないアイテム（ボタン・見出しなど、項目を削除した後に残ったアイテム）の設定
+function walkOutOwnProps(scope, p) {
+  const pr = isObj(p.props) ? p.props : {};
+  const moves = hasMoveTarget(p) ? walkOutMoves(pr, walkOutMentions(scope, pr.action)) : {};
+  const states = Array.isArray(pr.states) && (p.type === 'status' || p.type === 'steps') // 項目を削除した後に残ったステータスの表示・進捗バー
+    ? { states: pr.states.map((s) => ({ id: s.id, name: s.name })), actions: (pr.actions || []).map((a) => ({ id: a.id, name: '', from: a.from, to: a.to })) } : {};
+  return { ...walkOutProps(p.type, pr), ...moves, ...walkOutPartMoves(p), ...states };
+}
+
+// ── 画面・画面設計・アプリ ──
+function walkOutScreen(state, scope, d, s) {
+  const ov = isWindowScreen(s) ? { overlay: walkOutPick(s.overlay, ['under', 'pos', 'w', 'h', 'foot']) } : {};
+  return {
+    ...walkOutPick(s, ['id', 'name', 'kind', 'device', 'height', 'showHeader', 'itemView']), ...ov,
+    ...(isPortalScreen(s) ? walkOutPick(s, ['headerKind', 'portalMenu']) : {}),
+    ...Object.fromEntries(Object.entries(BAND_TO_FIELDS).filter(([sk]) => bandToScreen(d, s, sk)).map(([, k]) => [k, s[k]])),
+    parts: s.parts.map((p) => walkOutPart(state, scope, d, s, p)),
+  };
+}
+function walkOutDesign(state, scope, uses, d) {
+  const look = lookOf(d).id;
+  // ヘッダーのタブは、操作確認ではナビゲーションバーに替わる。替わらない画面（スマホ・タブレットと、小さなウィンドウの下に重ねる画面）がある時だけ入れる
+  const tabs = look === 'salesforce' && d.screens.some((s) => (s.showHeader && s.device !== 'pc') || isWindowScreen(s));
+  return {
+    id: d.id, name: d.name, look, target: d.target === scope.target || d.target === 'kintone' ? d.target : '', // ほかの値は、見た目にも範囲にも関係しない
+    ...(tabs ? walkOutPick(d, ['bandTabs']) : {}), ...(d.screens.some(isPortalScreen) && d.portal ? { portal: walkOutPick(d.portal, ['site', 'menu', 'button']) } : {}),
+    items: d.items.map((it) => walkOutItem(state, scope, uses, d, it)),
+    screens: d.screens.map((s) => walkOutScreen(state, scope, d, s)),
+  };
+}
+// アプリ。ナビゲーションバーのタブは Salesforce、スペースの関連リンクは kintone の画面だけに表示する。閲覧者の選択肢は、アイテムの表示対象の名前から作る（walkViewerNames）
+function walkOutApp(state, scope, a) {
+  const y = findSystem(state, a.id);
+  const links = (list) => list.map((t) => ({ name: str(t.name), designId: str(t.designId), screenId: str(t.screenId) }));
+  return { id: y.id, name: y.name, target: y.target, designIds: a.designs.map((d) => d.id),
+    ...(y.navTabs && scope.look === 'salesforce' ? { navTabs: links(y.navTabs) } : {}), ...(y.spaceLinks && scope.look === 'kintone' ? { spaceLinks: links(y.spaceLinks) } : {}) };
+}
+// 範囲外の移動先（ボタンとリンクの文字）の画面設計。移動先になっている画面だけの名前を入れる（押した時の通知に表示するため）。ごみ箱の画面設計は、名前を入れない
+function walkOutPeers(state, scope) {
   const ids = new Set(scope.designs.map((d) => d.id));
-  const designs = scope.designs.map((d) => {
-    const c = withoutSnapshots(d);
-    c.revisions = [];
-    refreshRefNames(c, state);
-    return c;
-  });
-  const systems = scope.apps.map((a) => {
-    const y = findSystem(state, a.id);
-    // 役割は入れない。帯の「閲覧者」の選択肢は、アイテムの表示対象の名前から作る（walkViewerNames。2026-12-17）
-    return { id: y.id, name: y.name, target: y.target, createdAt: y.createdAt, updatedAt: y.updatedAt, designIds: a.designs.map((d) => d.id),
-      ...(y.navTabs ? { navTabs: clone(y.navTabs) } : {}), // ナビゲーションバーに追加するタブ（2 回目の受入検査の直し）
-      ...(y.spaceLinks ? { spaceLinks: clone(y.spaceLinks) } : {}) }; // kintone のスペースの関連リンク（2 回目の受入検査の直し）
-  });
   const peers = new Map();
   scope.designs.forEach((d) => d.screens.forEach((s) => s.parts.forEach((p) => {
     const t = moveTargetOf(p, d.id);
-    if (!t || ids.has(t.designId) || peers.has(t.designId)) return;
-    const x = findDesign(state, t.designId);
-    if (x) peers.set(x.id, { id: x.id, name: x.name, screens: x.screens.map((sc) => ({ id: sc.id, name: sc.name })), refs: [], ...(x.trashedAt ? { trashed: true } : {}) });
+    const x = t && !ids.has(t.designId) ? findDesign(state, t.designId) : null;
+    if (!x) return;
+    const trashed = !!x.trashedAt;
+    if (!peers.has(x.id)) peers.set(x.id, { id: x.id, name: trashed ? '' : x.name, screens: [], refs: [], ...(trashed ? { trashed: true } : {}) });
+    const peer = peers.get(x.id);
+    const sc = x.screens.find((q) => q.id === t.screenId);
+    if (sc && !peer.screens.some((q) => q.id === sc.id)) peer.screens.push({ id: sc.id, name: trashed ? '' : sc.name });
   })));
+  return [...peers.values()];
+}
+// 名前だけで指定した元のデータベース（ルックアップと関連レコード一覧）を、範囲の画面設計だけの中で接続した写しを作る。
+// 範囲の外にも同じ名前の画面設計があると、アプリでは接続先が決まらない。出力した HTML では範囲の 1 つに決まるので、名前を入れずに id で移動できるようにする
+function walkOutState(state, target) {
+  const ids = new Set(walkScope(state, target).designs.map((d) => d.id));
+  const designs = state.designs.map((d) => (ids.has(d.id) ? clone({ ...d, revisions: [] }) : d));
+  const inScope = { designs: designs.filter((d) => ids.has(d.id)) };
+  relinkFreeDbs(inScope);
+  syncLinkedItems(inScope); // 接続したルックアップを、取り込んだ項目にも写す
+  return { ...state, designs };
+}
+function walkPayload(source, target) {
+  const state = walkOutState(source, target);
+  const scope = walkScope(state, target);
+  const uses = walkOutUses(state, scope);
   return {
-    format: WALK_EMBED_FORMAT, schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION, exportedAt: nowIso(), target, label: scope.label,
-    data: { schemaVersion: SCHEMA_VERSION, settings: { customTargets: builtinTarget(target) ? [] : [target], mapPos: {} }, designs, systems },
-    screenPeers: [...peers.values()],
+    format: WALK_EMBED_FORMAT, schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION, target, label: scope.label,
+    data: {
+      schemaVersion: SCHEMA_VERSION, settings: { customTargets: builtinTarget(target) ? [] : [target], mapPos: {} },
+      designs: scope.designs.map((d) => walkOutDesign(state, scope, uses, d)), systems: scope.apps.map((a) => walkOutApp(state, scope, a)),
+    },
+    screenPeers: walkOutPeers(state, scope),
   };
 }
 const walkHtmlTitle = (target) => `${targetLabel(target)}_操作確認`;
@@ -28481,6 +29327,8 @@ function createWalkStore(payload, fail) {
   return { store: new Store(new MemoryAdapter(), migrated.state), blockReason: migrated.blockReason, failed: false };
 }
 const isWalkOnly = () => !!(standalone && standalone.walkOnly);
+// 操作確認用 HTML で、範囲外の移動先（screenPeers）のうち、ごみ箱の画面設計か。画面設計と画面の名前の代わりに、一般的な文を表示する（v2.2.2 の K5）
+const isWalkTrashedPeer = (peer) => isWalkOnly() && !!peer && peer.trashed === true;
 
 // HTML の文字を保存する（ブラウザ）。Chrome・Edge は保存の窓で場所と名前を選ぶ（文字を先に作ってから窓を開き、すぐ書く。
 // 引継書 7-1: 選んだファイルは書くまで空になり、書き込みの許可は押してから約 5 秒しか求められない）。ほかのブラウザはダウンロード
@@ -28658,6 +29506,8 @@ function baseDiffPick() {
     + '表紙の次に、その版からの変更点の一覧のページを入れます。</small></span></label>';
 }
 // pdfOnly: 単体で開いた HTML の、PDF だけの出力のウィンドウ（PDF・HTML・PNG の札を出さない）
+// スイムレーン図はアプリの図なので、画面設計の出力には入らない（v2.2.2 の K11）。出力した HTML の中（pdfOnly）にはアプリの画面がないので、書かない
+const EXPORT_SWIMLANE_NOTE = 'スイムレーン図は入りません。アプリの画面の［出力］から、アプリ設計書（PDF）で出力します。';
 function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   const o = exportOpts;
   const kinds = EXPORT_KINDS.map(([k, ic, name, note]) => {
@@ -28696,10 +29546,11 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
     </div>`;
   if (pdfOnly) return pdfBox;
   return `<div class="xp-kinds">${kinds}</div>
+    <p class="xp-note">${esc(EXPORT_SWIMLANE_NOTE)}</p>
     ${pdfBox}
     <div class="xp-box" data-xbox="html"${kind === 'html' ? '' : ' hidden'}>
       <p class="xp-note">画面設計 1 つ分（画面 ${d.screens.length} つ・項目 ${d.items.length} 個）を、モックイメージメーカーごと 1 つの HTML ファイルにします。<br>
-        受け取った人は、ブラウザ（Chrome・Edge など）で開いて、見る・変更する・保存し直すことができます。</p>
+        受け取った人は、ブラウザ（Chrome・Edge など）で開いて、見る・変更する・保存し直すことができます。画面設計の説明、項目のメモ、吹き出し、改訂履歴の改訂内容も入ります。</p>
       <p class="xp-note">ほかの画面設計から取り込んだ項目は、今の中身のコピーを入れます（受け取った人は変更できません）。<br>
         変更して返してもらった HTML は、最初の画面の「追加・取り込み」の「HTML を取り込む」で取り込めます。</p>
       ${moveTargetsPick('data-xmove', o.moveTargets)}
@@ -28786,8 +29637,11 @@ async function openExportDialog(designId) {
   }
   return runExport(d.id, r);
 }
+// 保存先に書き込めない時は、確認することを書いた文だけを出す（v2.2.2 の K15。文は export.js の ExportWriteError）
+const toastWriteFailed = (res) => toast(res.error, { ms: 10000 });
 function reportExport(res, what) {
   if (!res || res.canceled) return;
+  if (res.writeFailed) { toastWriteFailed(res); return; }
   if (!res.ok) { toast(`${what} を出力できませんでした（${res.error || 'わからない理由'}）。`); return; }
   toast(res.count > 1 ? `${res.count} 枚の ${what} を出力しました（${res.dir}）。` : `${what} を出力しました（${res.path}）。`);
 }
@@ -28984,7 +29838,8 @@ async function runSystemDoc(sysId, r) {
     const cur = findSystem(store.state, sysId) || y; // 描かれるのを待つ間に直っていれば、直した中身で組む
     const doc = exportSystemDocument(cur, store.state, r);
     const res = await api.savePdf({ name: `${safeFileName(cur.name, 'アプリ')}_アプリ設計書.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi }, open: !!r.openAfter });
-    if (res && !res.canceled) toast(res.ok ? `アプリ設計書（PDF）を出力しました（${res.path}）。` : `アプリ設計書（PDF）を出力できませんでした（${res.error || 'わからない理由'}）。`);
+    if (res && res.writeFailed) toastWriteFailed(res);
+    else if (res && !res.canceled) toast(res.ok ? `アプリ設計書（PDF）を出力しました（${res.path}）。` : `アプリ設計書（PDF）を出力できませんでした（${res.error || 'わからない理由'}）。`);
     return res;
   } finally {
     endWorking(working);
@@ -29123,6 +29978,7 @@ function openImportConfirmDialog(cur, inc, payload) {
   return showDialog({
     title: `「${inc.name}」を取り込みますか？`,
     okLabel: 'HTML を取り込む',
+    escNotice: false,
     okClass: 'danger',
     width: 560,
     body: `<p>一覧${cur.trashedAt ? 'の「ごみ箱」' : ''}にある画面設計「${esc(cur.name)}」から出力した HTML です。</p>
@@ -29534,6 +30390,7 @@ function searchIndexOf(state, hereId) {
   const keys = new Map(); // 同じ名前（「一覧」「登録する」など）の照合の形を 1 回だけ作る
   const keyOf = (name) => { if (!keys.has(name)) keys.set(name, palSearchKey(name)); return keys.get(name); };
   const out = [];
+  // at.owner はアプリ名（ほかの画面設計の画面・項目などの行。v2.2.2 K16）。表示だけに使い、照合には使わない（見つかる範囲を変えないため）
   const add = (kind, name, place, group, at) => { if (cleanName(name)) out.push({ kind, name: cleanName(name), key: keyOf(name), place, group, ...at }); };
   if (!standalone) {
     homeSections(state).filter((s) => s.target).forEach((s) => add('target', s.label, '', 'system', { target: s.target }));
@@ -29553,18 +30410,22 @@ function searchDesignRows(state, d, group, add) {
   order.forEach((s) => s.parts.forEach((p) => { if (p.itemId) at.set(p.itemId, [...(at.get(p.itemId) || []), { screenId: s.id, partId: p.id, name: s.name }]); }));
   // この画面設計の行は、画面名だけを書く（画面設計の名前は、組の見出しに書いてある）
   const place = group === 'here' ? '' : d.name;
+  const owner = group === 'here' ? '' : apps;
   const spot = (text) => (group === 'here' ? text : SEARCH_AT + text);
-  d.screens.forEach((s) => add('screen', s.name, place, group, { designId: d.id, screenId: s.id }));
+  d.screens.forEach((s) => add('screen', s.name, place, group, { designId: d.id, owner, screenId: s.id }));
   d.items.forEach((it) => {
-    const [first, ...rest] = at.get(it.id) || [];
+    const [placed, ...rest] = at.get(it.id) || [];
+    // 画面に置いていない項目は、列・グラフなどで使用している場所を書き、その場所を開く（v2.2.2 の K3）
+    const [used] = placed ? [] : itemUsesOnScreens(d, it);
+    const first = placed || (used ? { screenId: used.screen.id, partId: used.part.id, name: itemUseTexts([used])[0] } : null);
     const text = first ? first.name + (rest.length ? ` ほか ${rest.length} 画面` : '') : '画面に置いていません';
-    const go = { designId: d.id, itemId: it.id, itemType: it.type, spot: spot(text), ...(first ? { screenId: first.screenId, partId: first.partId } : {}) };
+    const go = { designId: d.id, owner, itemId: it.id, itemType: it.type, spot: spot(text), ...(first ? { screenId: first.screenId, partId: first.partId } : {}) };
     add('item', it.name, place, group, go);
     if (it.type === 'table' && isObj(it.props) && Array.isArray(it.props.columns)) it.props.columns.forEach((c) => add('item', c.name, place, group, { ...go, spot: spot(`${text}（テーブル「${it.name}」の列）`) }));
   });
   d.screens.forEach((s) => s.parts.forEach((p) => {
     const kind = p.type === 'frame' ? 'heading' : p.type; // グループ枠の見出しも、見出しとして検索する
-    if (kind === 'button' || kind === 'link' || kind === 'heading') add(kind, String(p.label == null ? '' : p.label), place, group, { designId: d.id, screenId: s.id, partId: p.id, spot: spot(s.name) });
+    if (kind === 'button' || kind === 'link' || kind === 'heading') add(kind, String(p.label == null ? '' : p.label), place, group, { designId: d.id, owner, screenId: s.id, partId: p.id, spot: spot(s.name) });
   }));
 }
 // 一致した行を、同じ名前 → 先頭が同じ名前 → 途中に含む名前 → 空白で区切った語を全部含む行、その中では種類の順に並べる（同じ順の行は、目録の順のまま）。
@@ -29594,7 +30455,7 @@ function searchGroupsOf(hits) {
 function searchRowHtml(h, i, on) {
   const icon = h.kind === 'item' ? paletteIcon(h.itemType === 'table' || !own(PALETTE_ICONS, h.itemType) ? 'table' : h.itemType, 16)
     : own(SEARCH_ICONS, h.kind) ? uiIcon(SEARCH_ICONS[h.kind]) : paletteIcon(h.kind, 16);
-  return `<div class="gs-row${on ? ' on' : ''}" role="option" id="gs-row-${i}" data-i="${i}" aria-selected="${on}">${icon}<span class="gs-text"><b>${esc(h.name)}</b><small><span>${esc(h.place)}</span><span class="spot">${esc(h.spot || '')}</span></small></span><span class="gs-kind">${SEARCH_KINDS[h.kind]}</span></div>`;
+  return `<div class="gs-row${on ? ' on' : ''}" role="option" id="gs-row-${i}" data-i="${i}" aria-selected="${on}">${icon}<span class="gs-text"><b>${esc(h.name)}</b><small><span>${esc(h.owner ? `${h.owner} › ${h.place}` : h.place)}</span><span class="spot">${esc(h.spot || '')}</span></small></span><span class="gs-kind">${SEARCH_KINDS[h.kind]}</span></div>`;
 }
 const SEARCH_GUIDE = '<p class="gs-none">システム・アプリ・画面設計・業務フロー図の名前と、画面名・項目名・ボタンとリンクの文字・見出しを検索します。</p>';
 const SEARCH_GUIDE_STANDALONE = '<p class="gs-none">この画面設計の名前と、画面名・項目名・ボタンとリンクの文字・見出しを検索します。</p>';
@@ -29607,7 +30468,7 @@ async function openGlobalSearch(query = '') {
     const text = $('#gs-input', m).value;
     if (!index) index = searchIndexOf(store.state, ui.view === 'editor' ? ui.designId : null);
     const groups = searchGroupsOf(searchHitsOf(index, text));
-    const same = (h) => (keepRow && rows[at] ? rows[at].name === h.name && rows[at].kind === h.kind && rows[at].place === h.place && rows[at].spot === h.spot : false);
+    const same = (h) => (keepRow && rows[at] ? rows[at].name === h.name && rows[at].kind === h.kind && rows[at].place === h.place && rows[at].owner === h.owner && rows[at].spot === h.spot : false);
     const next = groups.flatMap((g) => g.rows);
     at = Math.max(0, next.findIndex(same));
     rows = next;
@@ -29791,7 +30652,7 @@ function designCheckRows(state, d) {
     kind, via: '', at: col, key: `${kind}|${it.id}|${col || ''}`, title, reason, todo, screen, screenId: screen ? screen.id : null, partId: part ? part.id : null, itemId: it.id, part, label: it.name, item: it, more: 0,
   });
   d.items.forEach((it) => {
-    if (!screensWithItem(d, it.id).length) itemRow('unplaced', it, cleanName(it.name) || `${itemTypeName(it.type)}（名前なし）`, `${itemTypeName(it.type)}の項目です。どの画面にも置いていません。`, CHECK_UNPLACED_TODO, { screen: null, part: null });
+    if (!itemUsesOnScreens(d, it).length) itemRow('unplaced', it, cleanName(it.name) || `${itemTypeName(it.type)}（名前なし）`, `${itemTypeName(it.type)}の項目です。どの画面にも置いていません。`, CHECK_UNPLACED_TODO, { screen: null, part: null });
   });
   d.items.forEach((it) => {
     const where = at(it);
@@ -30069,13 +30930,14 @@ function runCommand(cmd, arg) {
     case 'toggleSettingFold': toggleSettingFold(arg); return true;
     case 'addItemMenu':
       if (ui.panel !== 'items') Object.assign(ui, { panel: 'items', partId: null });
-      ui.addItemMenu = !ui.addItemMenu;
-      updateEditor();
+      setAddItemMenu(!ui.addItemMenu);
       return true;
     case 'deleteItem': if (ui.panel === 'items' && ui.itemId) deleteItemWithConfirm(ui.itemId).catch(reportPageError); return true;
     case 'importItems': if (!standalone) openImportDialog().catch(reportPageError); return true;
     case 'deselectItem': if (ui.panel === 'items') selectItem(null); return true;
     case 'addScreen': openAddScreenDialog().catch(reportPageError); return true;
+    case 'chooseTemplate': openChooseTemplateDialog().catch(reportPageError); return true;
+    case 'openAppSwimlane': if (!standalone) openAppSwimlane().catch(reportPageError); return true;
     case 'prevScreen': case 'nextScreen': stepScreen(cmd === 'nextScreen' ? 1 : -1); return true;
     case 'gotoScreen': gotoScreenNo(arg); return true;
   }
@@ -30115,7 +30977,7 @@ function runCommand(cmd, arg) {
 }
 
 // 前の版を見ている間にも使える命令（見る・選ぶ・移る・拡大縮小と、今の中身に戻ってから行う命令）
-const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'importHtml', 'newDesign', 'newSystem', 'newTarget', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'openScreenPanel', 'showSettingsTab', 'showAiTab', 'toggleSettingFold', 'prevScreen', 'nextScreen', 'gotoScreen',
+const VIEW_OK_COMMANDS = ['undo', 'redo', 'goHome', 'backToSystem', 'openAppSwimlane', 'importHtml', 'newDesign', 'newSystem', 'newTarget', 'addRevision', 'openRevisions', 'openItems', 'openMap', 'openProcess', 'openFlow', 'openScreenPanel', 'showSettingsTab', 'showAiTab', 'toggleSettingFold', 'prevScreen', 'nextScreen', 'gotoScreen',
   'zoomIn', 'zoomOut', 'zoomReset', 'zoomFit', 'modeSelect', 'modeHand', 'deselectPart', 'deselectItem', 'selectAll', 'copyPart', 'aiConnect', 'toggleMoveTargets', 'startWalkthrough',
   'globalSearch', 'designCheck', 'showCheckTab', 'endCheck', 'openCheckRow', 'nextCheckRow'];
 
@@ -30162,7 +31024,7 @@ const ACTION_COMMANDS = {
   'select-all': 'selectAll', 'number-on': 'numberOn', 'number-off': 'numberOff', 'delete-many': 'deletePart',
   'open-screen': 'openScreenPanel', 'toggle-item-list': 'toggleItemList', 'pin-item-list': 'pinItemList', 'show-settings-tab': 'showSettingsTab', 'show-ai-tab': 'showAiTab', // 編集の画面の枠（v2.2.0）
   'design-check': 'designCheck', 'show-check-tab': 'showCheckTab', 'next-check-row': 'nextCheckRow', 'end-check': 'endCheck', // 画面設計点検（v2.2.0 段階 4）
-  'add-screen': 'addScreen', 'duplicate-screen': 'duplicateScreen', 'delete-screen': 'deleteScreen',
+  'add-screen': 'addScreen', 'choose-template': 'chooseTemplate', 'open-app-swimlane': 'openAppSwimlane', 'duplicate-screen': 'duplicateScreen', 'delete-screen': 'deleteScreen',
   'add-revision': 'addRevision', 'open-revisions': 'openRevisions', 'ai-connect': 'aiConnect',
   new: 'newDesign', 'new-system': 'newSystem', 'new-target': 'newTarget', // new-system は新しいアプリ（コードの名前のまま）・new-target は新しいシステム（v2.0.0 #v2-2）
   ...Object.fromEntries([...ALIGN_BUTTONS, ...SIZE_BUTTONS].map(([cmd, action]) => [action, cmd])),
@@ -30473,13 +31335,7 @@ function onKeyDown(e) {
   }
   // メニューを Esc で閉じた時は、開いたボタンへフォーカスを戻す（キーだけの操作が続けられるように）
   if (e.key === 'Escape' && ui.revMenu) { closeRevMenu(); $('#tb-rev-arrow').focus(); return; }
-  if (e.key === 'Escape' && ui.view === 'editor' && ui.addItemMenu) {
-    ui.addItemMenu = false;
-    updateEditor();
-    const opener = $('#db-view [data-action="add-item-menu"]');
-    if (opener) opener.focus();
-    return;
-  }
+  if (ui.view === 'editor' && ui.addItemMenu && onAddItemMenuKey(e)) return;
   if (e.key === 'Escape' && ui.foldMenu) {
     const key = ui.foldMenu;
     closeFoldMenu();
@@ -34407,6 +35263,15 @@ function aiHomeSize(html) {
   return { cw: Math.ceil(parseFloat(el && el.style.width)) || WALK_HOME_W, ch: Math.ceil(parseFloat(el && el.style.height)) || WALK_HOME_H };
 }
 const AI_EXPORT_FORMATS = ['pdf', 'html', 'png'];
+// 出力のファイルを分けるための名前 place と、出力元 source（v2.2.2）。main は、place からフォルダ「システム名_アプリ名」を決め、source の id と種類で、
+// 前のファイルが同じ画面設計・アプリ・システムの出力かを確かめてから「旧版」へ移す（ai-output-files.js）。フォルダの場所は、ページからは渡さない。
+// 画面設計が 2 つ以上のアプリに入っている時は、最初のアプリ。どのアプリにも入っていない時の app は null（フォルダ名は「アプリ未登録」）
+function aiDesignOutput(S, d, output) {
+  const app = systemsOf(S, d.id)[0] || null;
+  return { place: { system: targetLabel(app ? app.target : d.target), app: app ? app.name : null }, source: { kind: 'design', id: d.id, output } };
+}
+const aiAppOutput = (y, output) => ({ place: { system: targetLabel(y.target), app: y.name }, source: { kind: 'app', id: y.id, output } });
+const aiTargetOutput = (target, output) => ({ place: { system: targetLabel(target), app: null }, source: { kind: 'target', id: target, output } });
 // 出力する。設定は出力の窓と同じ（PDF: 用紙・向き・表紙・つながりの図・項目の一覧表、PDF と PNG: 画面・設定一覧〔settings。v1.04〕、全部: 違いの印を付ける版）
 async function aiExportDesign(args) {
   aiFlushBeforeRead();
@@ -34422,16 +35287,17 @@ async function aiExportDesign(args) {
     diffRevId = r.id;
   }
   const base = safeFileName(d.name);
+  const at = aiDesignOutput(S, d, format);
   const moveTargets = args.moveTargets !== false; // 移動先表示の札（v1.07 段階 1。既定は描く。HTML は開いたときに札を隠すか）
   const result = { design: aiDesignBrief(d), format, moveTargets, ...(diffRevId ? { diffWith: revisionTitle(findRevision(d, diffRevId)) } : {}) };
   if (format === 'html') {
-    return new AiRendered(result, { kind: 'files', files: [{ name: `${base}.html`, text: buildStandaloneHtml(d, S, { diffRevId, moveTargets }) }] });
+    return new AiRendered(result, { kind: 'files', ...at, files: [{ name: `${base}.html`, text: buildStandaloneHtml(d, S, { diffRevId, moveTargets }) }] });
   }
   if (format === 'png') {
     const settings = args.settings !== false;
     const docs = exportPngDocs(d, S, screenIds, diffRevId, { ...(settings ? {} : { table: false }), moveTargets });
     if (!docs.length) throw aiBad('出力する画面を 1 つ以上選んでください。');
-    return new AiRendered({ ...result, screens: docs.length, settings }, { kind: 'png', files: docs.map(({ name, html, width, height }) => ({ name, html, width, height })) });
+    return new AiRendered({ ...result, screens: docs.length, settings }, { kind: 'png', ...at, files: docs.map(({ name, html, width, height, screenId }) => ({ name, html, width, height, part: screenId })) });
   }
   const { paper, orient } = aiPaperOrient(args);
   const opts = {
@@ -34443,7 +35309,7 @@ async function aiExportDesign(args) {
   const doc = exportDocument(d, S, opts);
   return new AiRendered(
     { ...result, paper, orient, pages: doc.total, cover: opts.cover, map: opts.map, items: opts.items, process: opts.process, flow: opts.flow, settings: opts.settings },
-    { kind: 'pdf', files: [{ name: `${base}.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi } }] },
+    { kind: 'pdf', ...at, files: [{ name: `${base}.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi } }] },
   );
 }
 // PDF の用紙と向き（export_design・export_system_doc。既定は A4 の横。スライドは横だけ）
@@ -34468,7 +35334,7 @@ async function aiExportSystemDoc(args) {
   if (!doc.pages.length) throw aiBad('出力するページが 1 つもありません。');
   return new AiRendered(
     { system: aiSystemBrief(y), format: 'pdf', paper, orient, pages: doc.total, included: doc.included, designs: doc.designs },
-    { kind: 'pdf', files: [{ name: `${safeFileName(y.name, 'アプリ')}_アプリ設計書.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi } }] },
+    { kind: 'pdf', ...aiAppOutput(y, 'pdf'), files: [{ name: `${safeFileName(y.name, 'アプリ')}_アプリ設計書.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi } }] },
   );
 }
 // スイムレーン図を MPD に出力する（export_bdm。第 11 段階。設計書の 11-3）。資料の MPD を元に、中の図だけを今のスイムレーン図に入れ替えた HTML を、
@@ -34486,7 +35352,7 @@ function aiExportBdm(args) {
   if (!plan.steps.length) throw aiBad(mpdNoStepsText(y));
   return new AiRendered(
     { system: aiSystemBrief(y), material: { id: m.id, name: m.name }, lanes: plan.lanes.length, steps: plan.steps.length, edges: plan.edges.length, ...(dropped ? { droppedSteps: dropped } : {}) },
-    { kind: 'bdm', systemId: y.id, file: m.file, plan, name: `${safeFileName(y.name, 'アプリ')}_スイムレーン.html` },
+    { kind: 'bdm', ...aiAppOutput(y, 'mpd'), systemId: y.id, file: m.file, plan, name: `${safeFileName(y.name, 'アプリ')}_スイムレーン.html` },
   );
 }
 // 操作確認用 HTML を出力する（export_walkthrough。v2.1.0 段階 D。v2.1.0_開発計画.md の 2-5）。システムの画面の［操作確認用 HTML を出力する］と同じ HTML（buildWalkHtml）を、
@@ -34582,7 +35448,7 @@ async function aiExportWalkthrough(args) {
       target: scope.label, format: 'html', apps: scope.apps.map((a) => ({ id: a.id, name: a.name, designs: a.designs.length })),
       unassigned: scope.lone.length, designs: scope.designs.length,
     },
-    { kind: 'files', files: [{ name: `${safeFileName(walkHtmlTitle(target))}.html`, text: buildWalkHtml(S, target) }] },
+    { kind: 'files', ...aiTargetOutput(target, 'walkthrough'), files: [{ name: `${safeFileName(walkHtmlTitle(target))}.html`, text: buildWalkHtml(S, target) }] },
   );
 }
 
@@ -35103,6 +35969,7 @@ function aiEntriesHtml() {
 
 // ── データの保存先（2026-12-21・v2.1.0 の計画外の追加。デスクトップ版だけ。main の data-location-main.js）──
 // アプリのメニュー「ファイル > データの保存先…」で開く。今の保存先と大きさを表示し、［保存先を変更する…］［既定の場所に戻す］で保存先を決める。
+// v2.2.2 から、データを 1 段上のフォルダへ移すこと・AI の出力の保存先を別に選ぶこと・今までの出力ファイルをアプリごとに分けることもできる（質問 q219）。
 // 決めた保存先にデータがなければ「データを移す」、あれば「データの保存先を切り替える」の確認のウィンドウを開き、肯定するとデータを移して（切り替えて）再起動する。
 // 移している間は、ページの保存を止め（BlockedAdapter）、AI の書き込む依頼も断る（store.blockReason）。失敗したら元に戻す
 let dataMoving = false;
@@ -35114,15 +35981,24 @@ function dataSizeText(bytes) {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 const dataLocationFail = (res) => (res && res.error && res.error.message) || 'データの保存先を変更できませんでした。';
+// フォルダの構成を変えるボタン（v2.2.2）。1 段上へ移すボタンは、保存先のフォルダ名が「モックイメージメーカー」の時だけ表示する（info.up.show）
+function dataFolderButtonsHtml({ up, ai }) {
+  return [
+    up && up.show ? `<button class="btn" data-dl-up${up.ok ? '' : ' disabled'}>1 段上のフォルダへ移す…</button>` : '',
+    ai ? '<button class="btn" data-dl-ai="choose">AI の出力の保存先を変更する…</button>' : '',
+    ai && ai.custom ? '<button class="btn" data-dl-ai="default">AI の出力の保存先を既定に戻す…</button>' : '',
+    ai ? `<button class="btn" data-dl-organize${ai.loose ? '' : ' disabled'}>出力ファイルを整理する…</button>` : '',
+  ].join('');
+}
 function dataLocationBodyHtml(info) {
   const kind = info.isDefault ? '既定の場所（このパソコンのアプリのデータのフォルダ）' : info.network ? '選んだフォルダ（ネットワークの共有フォルダ）' : '選んだフォルダ';
   return `
-    <p>画面設計のデータ・資料のファイル・AI の出力を保存するフォルダです（既定の場所の時は、AI の出力をドキュメントに保存します）。保存先を変更すると、モックイメージメーカーを再起動します。</p>
+    <p>画面設計のデータ・資料のファイル・AI の出力を保存するフォルダです（既定の場所の時は、AI の出力をドキュメントに保存します）。AI の出力の保存先は、別に選べます。データの保存先を変更すると、モックイメージメーカーを再起動します。</p>
     <table class="dl-table">
       <tr><th>今の保存先</th><td><div class="dl-path">${esc(info.dir)}</div><div class="hint">${esc(kind)}</div></td></tr>
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
       <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
-      ${info.ai ? `<tr><th>AI の出力</th><td>${esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
+      ${info.ai ? `<tr><th>AI の出力</th><td>${info.ai.missing ? '見つかりません' : info.ai.unreachable ? '接続できません' : esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
       <tr><th>合計</th><td>${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}</td></tr>
       ${info.aiLeft ? `<tr><th>ドキュメントに残っている AI の出力</th><td>${esc(`${info.aiLeft.files} 件・${dataSizeText(info.aiLeft.bytes)}`)}<div class="dl-path-inline hint">${esc(info.aiLeft.dir)}</div></td></tr>` : ''}
     </table>
@@ -35130,7 +36006,11 @@ function dataLocationBodyHtml(info) {
       <button class="btn" data-dl="choose">保存先を変更する…</button>
       <button class="btn" data-dl="default"${info.isDefault ? ' disabled' : ''}>既定の場所に戻す</button>
       ${info.aiLeft ? '<button class="btn" data-dl-ai="move">AI の出力を保存先へ移す…</button>' : ''}
+      ${dataFolderButtonsHtml(info)}
     </div>
+    ${info.ai && !info.ai.loose ? `<p class="hint">${info.ai.missing ? 'AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を変更する…］で、移動した後のフォルダを選んでください。' : info.ai.unreachable ? 'AI の出力の保存先に接続できないため、［出力ファイルを整理する…］を押せません。' : '「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。'}</p>` : ''}
+    ${info.up && info.up.reason ? `<p class="dl-note">${esc(info.up.reason)}</p>` : ''}
+    <div class="dl-progress" id="dl-progress" hidden></div>
     <div class="hint">既定の場所: <span class="dl-path-inline">${esc(info.defaultDir)}</span></div>`;
 }
 async function openDataLocationDialog() {
@@ -35139,8 +36019,7 @@ async function openDataLocationDialog() {
   const res = await api.info();
   if (!res || !res.ok) { toast(dataLocationFail(res)); return; }
   if (isDialogOpen()) return;
-  let picked = null; // 保存先を決めたら、このウィンドウを閉じてから確認のウィンドウを開く
-  let moveAi = false; // ［AI の出力を保存先へ移す…］を押したら、このウィンドウを閉じてから確認のウィンドウを開く
+  let next = null; // 押したボタンの確認のウィンドウを開く関数。このウィンドウを閉じてから開く
   await showDialog({
     title: 'データの保存先',
     width: 640,
@@ -35149,20 +36028,30 @@ async function openDataLocationDialog() {
     body: dataLocationBodyHtml(res),
     init: (modal) => {
       const errEl = $('.modal-error', modal);
-      modal.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', async () => {
+      const go = (open) => { next = open; $('[data-dlg="cancel"]', modal).click(); };
+      const on = (sel, fn) => modal.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
+      // main に聞いた結果で、確認のウィンドウを開く。聞いている間は、ボタンを押せないようにする
+      const ask = async (call, open) => {
         errEl.hidden = true;
-        const r = await api.choose(b.dataset.dl === 'default');
-        if (!modal.isConnected || (r && r.canceled)) return;
+        const free = [...modal.querySelectorAll('.dl-buttons button:not(:disabled)')];
+        free.forEach((b) => { b.disabled = true; });
+        const r = await call();
+        if (!modal.isConnected) return;
+        free.forEach((b) => { b.disabled = false; });
+        $('#dl-progress', modal).hidden = true;
+        if (r && r.canceled) return;
         if (!r || !r.ok) { errEl.textContent = dataLocationFail(r); errEl.hidden = false; return; }
-        picked = r;
-        $('[data-dlg="cancel"]', modal).click();
-      }));
-      const ai = $('[data-dl-ai]', modal);
-      if (ai) ai.addEventListener('click', () => { moveAi = true; $('[data-dlg="cancel"]', modal).click(); });
+        go(() => open(r));
+      };
+      on('[data-dl]', (b) => ask(() => api.choose(b.dataset.dl === 'default'), (r) => confirmDataLocation(res, r)));
+      on('[data-dl-ai="move"]', () => go(() => confirmMoveAiOutput(res)));
+      on('[data-dl-ai="choose"]', () => ask(() => api.chooseAi(false), confirmAiLocation));
+      on('[data-dl-ai="default"]', () => ask(() => api.chooseAi(true), confirmAiLocation));
+      on('[data-dl-up]', () => go(() => confirmMoveUp(res)));
+      on('[data-dl-organize]', () => ask(() => planOutputFiles(modal), confirmOrganize));
     },
   });
-  if (picked) await confirmDataLocation(res, picked);
-  else if (moveAi) await confirmMoveAiOutput(res);
+  if (next) await next();
 }
 // ドキュメントに残っている AI の出力を、データの保存先の「AI の出力」へ移す確認のウィンドウ（2026-12-21。元を削除するので最初のフォーカスは［キャンセル］）
 function confirmMoveAiOutput(info) {
@@ -35178,30 +36067,178 @@ function confirmMoveAiOutput(info) {
       <div class="dl-progress" id="dl-progress" hidden></div>`,
     collect: async (modal) => {
       if (dataMoving) return { keepOpen: true };
-      dataMoving = true;
-      const buttons = [...modal.querySelectorAll('.modal-actions button')];
-      buttons.forEach((b) => { b.disabled = true; });
-      const progress = $('#dl-progress', modal);
-      progress.hidden = false;
-      progress.textContent = 'AI の出力を移しています…';
-      window.dataLocationAPI.onProgress((p) => {
-        progress.textContent = `コピーしています… ${p.done}／${p.total} 件（${dataSizeText(p.bytes)}／${dataSizeText(p.totalBytes)}）`;
-      });
-      const res = await window.dataLocationAPI.moveAi();
-      dataMoving = false;
-      buttons.forEach((b) => { b.disabled = false; });
+      const res = await runDataTask(modal, 'AI の出力を移しています…', () => window.dataLocationAPI.moveAi());
       if (!res || !res.ok) return { error: dataLocationFail(res) };
       toast(res.removed ? `AI の出力（${res.files} 件）を移しました。` : `AI の出力（${res.files} 件）を移しました。元のフォルダ（${res.from}）を削除できなかったため、エクスプローラーで削除してください。`);
       return true;
     },
   });
 }
+const dataCopyText = (p) => `コピーしています… ${p.done}／${p.total} 件（${dataSizeText(p.bytes)}／${dataSizeText(p.totalBytes)}）`;
+// AI の出力の保存先を変更する時・移す時の進み具合。step は main の段階（data-ai-output.js の moveAiOutput）。どの段階も「何件中の何件」を表示する
+const DATA_STEP_TEXT = {
+  list: 'ファイルの一覧を調べています',
+  check: 'コピーしたファイルの中身を照合しています',
+  merge: 'コピーしたファイルを新しい場所に入れています',
+  remove: '前の場所のファイルを削除しています',
+};
+const dataStepText = (p) => {
+  const label = p.comparing ? '新しい場所にあるファイルと比べています' : DATA_STEP_TEXT[p.step];
+  return label ? `${label}… ${p.done}／${p.total} 件` : dataCopyText(p);
+};
+// main の処理 call を実行し、終わるまでウィンドウのボタンを止めて、進み具合を表示する。戻り値は main の返事
+async function runDataTask(modal, message, call, progressText = dataStepText) {
+  dataMoving = true;
+  const buttons = [...modal.querySelectorAll('.modal-actions button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  const progress = $('#dl-progress', modal);
+  progress.hidden = false;
+  progress.textContent = message;
+  window.dataLocationAPI.onProgress((p) => { progress.textContent = progressText(p); });
+  try {
+    return await call();
+  } finally {
+    dataMoving = false;
+    buttons.forEach((b) => { b.disabled = false; });
+    progress.hidden = true;
+  }
+}
+const NETWORK_COPY_HINT = '<p class="hint">ネットワークの共有フォルダへコピーするため、時間がかかります。コピーが終わるまで、モックイメージメーカーを終了しないでください。</p>';
+
+// AI の出力の保存先を変更する確認のウィンドウ（v2.2.2。再起動は要らない）。前の場所から削除するのは、ドキュメントの時だけ（plan.removesOld）
+function confirmAiLocation(plan) {
+  const size = `${plan.files} 件・${dataSizeText(plan.bytes)}`;
+  const copy = plan.fromUnreachable ? `<p>今の保存先（${esc(plan.from)}）に接続できないため、今ある出力はコピーしません。</p>`
+    : !plan.files ? ''
+      : `<p>今ある出力（${esc(size)}）を、新しい場所へコピーします。新しい場所に同じ中身のファイルがある時は、コピーしません。同じ名前で中身が違うファイルは「名前 (2)」のように名前を変えて入れます。${plan.removesOld
+        ? `コピーしてファイルの数と大きさを照らし合わせた後、前の場所（${esc(plan.from)}）の出力を削除します。`
+        : `前の場所（${esc(plan.from)}）の出力は、削除せずに残します。同じ保存先を使う全部のパソコンで、AI の出力の保存先の変更が終わった後に、エクスプローラーで削除できます。`}</p>`;
+  return showDialog({
+    title: plan.isDefault ? 'AI の出力の保存先を既定に戻す' : 'AI の出力の保存先を変更する',
+    width: 600,
+    okLabel: plan.isDefault ? '戻す' : '変更する',
+    okClass: plan.removesOld ? 'danger' : 'primary',
+    body: `<p>これからの AI の出力を、次のフォルダに保存します。</p>
+      <div class="dl-path">${esc(plan.target)}</div>
+      ${copy}
+      <p>この設定は、このパソコンだけに適用します。同じ保存先を使うほかのパソコンでも、それぞれ変更してください。［出力ファイルを整理する…］は、全部のパソコンで変更した後に、1 台だけで行ってください。</p>
+      ${plan.network && plan.files ? NETWORK_COPY_HINT : ''}
+      <div class="dl-progress" id="dl-progress" hidden></div>`,
+    collect: async (modal) => {
+      if (dataMoving) return { keepOpen: true };
+      const res = await runDataTask(modal, 'AI の出力の保存先を変更しています…', () => window.dataLocationAPI.applyAi());
+      if (!res || !res.ok) return { error: dataLocationFail(res) };
+      toast(`AI の出力の保存先を変更しました。${res.skipped ? `すでにある ${res.skipped} 件は、コピーしませんでした。` : ''}${plan.removesOld && !res.removed ? `前の場所（${res.from}）に、削除できなかった出力があります。` : ''}`);
+      return true;
+    },
+  });
+}
+
+// データを 1 段上のフォルダへ移す確認のウィンドウ（v2.2.2）。前のフォルダを削除しないので、危ない操作ではない
+function confirmMoveUp(info) {
+  const aiInside = info.ai && !info.ai.custom && info.ai.files;
+  return showDialog({
+    title: 'データを 1 段上のフォルダへ移す',
+    width: 640,
+    okLabel: '移す',
+    body: `<p>今のデータ（${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}）を、次のフォルダへ移します。移した後、モックイメージメーカーを再起動します。</p>
+      <div class="dl-path">${esc(info.up.target)}</div>
+      <p>前のフォルダ（${esc(info.dir)}）は、削除せずに残します。同じ保存先を使う全部のパソコンを v2.2.2 に更新し、保存先の切り替えが終わった後に、エクスプローラーで削除してください。</p>
+      <p><strong>移す前に、同じ保存先を使う全部のパソコンのモックイメージメーカーを v2.2.2 に更新し、終了してください。</strong>v2.2.1 以前は、移した後も前のフォルダに保存を続けます。v2.2.2 は、次に起動した時に、保存先の切り替えを案内します。</p>
+      <p>この操作は、1 台のパソコンだけで行ってください。出力ファイルを整理する時は、先に、全部のパソコンで AI の出力の保存先を変更し、1 台で［出力ファイルを整理する…］を行ってください。</p>
+      ${aiInside ? '<p class="dl-note">AI の出力も、このフォルダへ一緒に移します。AI の出力を別のフォルダに保存する時は、先に［AI の出力の保存先を変更する…］で変更してください。</p>' : ''}
+      ${info.network ? NETWORK_COPY_HINT : ''}
+      <div class="dl-progress" id="dl-progress" hidden></div>`,
+    collect: (modal) => applyDataLocation(modal, () => window.dataLocationAPI.moveUp()),
+  });
+}
+
+// 出力ファイルの整理（v2.2.2）。main に渡す、今のデータから作る出力の名前の一覧 [{ name, place, source, part }]。
+// main は、名前の一致する物が 1 つだけの時に、直下のファイルをその物の出力と判別する（ai-output-identify.js）。
+// 同じ名前の別の物を見分けるため、ごみ箱の画面設計とアプリも入れる。アプリ設計書は、前の版の名前（システム設計書・説明書）も入れる
+function aiOutputCatalog(S) {
+  const list = [];
+  S.designs.forEach((d) => {
+    const base = safeFileName(d.name);
+    ['pdf', 'html'].forEach((format) => list.push({ name: `${base}.${format}`, ...aiDesignOutput(S, d, format) }));
+    d.screens.forEach((s, i) => list.push({ name: screenPngName(d, s, i), ...aiDesignOutput(S, d, 'png'), part: s.id }));
+  });
+  S.systems.forEach((y) => {
+    const base = safeFileName(y.name, 'アプリ');
+    ['アプリ設計書', 'システム設計書', '説明書'].forEach((kind) => list.push({ name: `${base}_${kind}.pdf`, ...aiAppOutput(y, 'pdf') }));
+    list.push({ name: `${base}_スイムレーン.html`, ...aiAppOutput(y, 'mpd') });
+  });
+  const targets = [...BUILTIN_TARGETS.map((t) => t.id), ...S.settings.customTargets, ...S.systems.map((y) => y.target), ...S.designs.map((d) => d.target)];
+  [...new Set(targets.filter(Boolean))].forEach((t) => list.push({ name: `${safeFileName(walkHtmlTitle(t))}.html`, ...aiTargetOutput(t, 'walkthrough') }));
+  return list;
+}
+function planOutputFiles(modal) {
+  const progress = $('#dl-progress', modal);
+  progress.hidden = false;
+  progress.textContent = '出力ファイルを調べています…';
+  window.dataLocationAPI.onProgress((p) => { progress.textContent = `${p.step === 'namesakes' ? '分け先のフォルダにある HTML を調べています' : '出力ファイルを調べています'}… ${p.done}／${p.total} 件`; });
+  return window.dataLocationAPI.organizePlan(aiOutputCatalog(store.state));
+}
+const outputCountText = (files) => {
+  const latest = files.filter((f) => f.latest).length;
+  return [latest ? `最新版 ${latest} 件` : '', files.length > latest ? `旧版 ${files.length - latest} 件` : ''].filter(Boolean).join('、');
+};
+// フォルダ 1 つ分の一覧。開くと、移動前と移動後の場所を全部表示する。main は古い物から並べるので、最新版が上になるように逆に並べる
+function organizeFolderHtml({ folder, files }) {
+  const rows = [...files].reverse().map((f) => `<tr><td class="dl-kind"><span class="dl-tag${f.latest ? ' latest' : ''}">${f.latest ? '最新版' : '旧版'}</span></td><td>${esc(f.from)}</td><td>${esc(f.to)}</td></tr>`);
+  return `<details><summary>${esc(folder)}<span class="dl-count">${files.length} 件（${outputCountText(files)}）</span></summary>
+    <table class="dl-files"><thead><tr><th class="dl-kind">区分</th><th>移動前</th><th>移動後</th></tr></thead><tbody>${rows.join('')}</tbody></table></details>`;
+}
+const outputReasonHtml = (files) => `<table class="dl-files"><thead><tr><th>ファイル</th><th>理由</th></tr></thead><tbody>${files.map((f) => `<tr><td>${esc(f.name)}</td><td>${esc(f.reason)}</td></tr>`).join('')}</tbody></table>`;
+
+async function confirmOrganize(plan) {
+  const files = plan.folders.flatMap((f) => f.files);
+  let failed = null; // 移せなかったファイル。このウィンドウを閉じてから、結果のウィンドウで知らせる
+  await showDialog({
+    title: '出力ファイルを整理する',
+    width: 900,
+    okLabel: '整理する',
+    okHidden: !files.length,
+    cancelLabel: files.length ? 'キャンセル' : '閉じる',
+    body: `${files.length
+      ? `<p>「AI の出力」（${esc(plan.root)}）の直下にあるファイルを、アプリごとのフォルダに分けます。${files.length} 件を移します（${outputCountText(files)}）。ファイルは削除しません。</p>
+         <p class="hint">同じ画面設計・アプリの出力が 2 つ以上ある時は、更新日時が最も新しいファイルを最新版として残し、ほかは「旧版」のフォルダへ移します。フォルダ名を押すと、移動前と移動後の場所（「AI の出力」からの場所）を表示します。</p>`
+      : `<p>「AI の出力」（${esc(plan.root)}）の直下に、移すファイルはありません。</p>`}
+      ${files.length || plan.left.length ? `<div class="dl-list">${plan.folders.map(organizeFolderHtml).join('')}${plan.left.length
+      ? `<details><summary>動かさずに残すファイル<span class="dl-count">${plan.left.length} 件</span></summary>${outputReasonHtml(plan.left)}</details>` : ''}</div>` : ''}
+      <div class="dl-progress" id="dl-progress" hidden></div>`,
+    collect: async (modal) => {
+      if (dataMoving) return { keepOpen: true };
+      const res = await runDataTask(modal, '出力ファイルを整理しています…', () => window.dataLocationAPI.organize(), (p) => `出力ファイルを整理しています… ${p.done}／${p.total} 件`);
+      if (!res || !res.ok) {
+        $('[data-dlg="ok"]', modal).disabled = true; // main の一覧は 1 回だけ使える。続きは、一覧を作り直してから
+        return { error: dataLocationFail(res) };
+      }
+      if (res.failed.length) failed = res;
+      else toast(`出力ファイル ${res.latest + res.old} 件を整理しました。`);
+      return true;
+    },
+  });
+  if (failed) await showOrganizeResult(failed);
+}
+function showOrganizeResult({ latest, old, failed }) {
+  return showDialog({
+    title: '整理の結果',
+    width: 760,
+    okHidden: true,
+    cancelLabel: '閉じる',
+    body: `<p>出力ファイル ${latest + old} 件を整理しました。次の ${failed.length} 件は、動かしていません。ファイルを閉じてから、もう一度［出力ファイルを整理する…］を押すと、残りを整理できます。</p>
+      <div class="dl-list">${outputReasonHtml(failed)}</div>`,
+  });
+}
+
 // 確認のウィンドウ。移す時は危ない操作なので、最初のフォーカスを［キャンセル］に置く（okClass 'danger'）
 function confirmDataLocation(info, picked) {
   const move = !picked.hasData;
   const body = move
-    ? `<p>今のデータ（画面設計のデータと資料${info.isDefault && info.ai && info.ai.files ? '・ドキュメントの AI の出力' : ''}。${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}）を、次のフォルダへ移します。</p>
+    ? `<p>今のデータ（画面設計のデータと資料${info.isDefault && info.ai && info.ai.files && !info.ai.custom ? '・ドキュメントの AI の出力' : ''}。${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}）を、次のフォルダへ移します。</p>
        <div class="dl-path">${esc(picked.target)}</div>
+       ${picked.makesFolder ? '<p class="hint">選んだフォルダの中に、フォルダ「モックイメージメーカー」を作成して保存します。</p>' : ''}
        ${info.network
     ? `<p>移した後、モックイメージメーカーを再起動します。元のフォルダ（${esc(info.dir)}）はネットワークの共有フォルダで、ほかのパソコンでも使う可能性があるため、元のフォルダのデータは残します。</p>`
     : info.isDefault
@@ -35220,7 +36257,8 @@ function confirmDataLocation(info, picked) {
     collect: (modal) => applyDataLocation(modal),
   });
 }
-async function applyDataLocation(modal) {
+// データを移す（切り替える）。call は main の処理（既定は、選んだ保存先への変更）。成功すると、main が再起動する
+async function applyDataLocation(modal, call = () => window.dataLocationAPI.apply()) {
   if (dataMoving) return { keepOpen: true };
   dataMoving = true;
   const prev = { adapter: store.adapter, reason: store.blockReason };
@@ -35231,10 +36269,8 @@ async function applyDataLocation(modal) {
   const progress = $('#dl-progress', modal);
   progress.hidden = false;
   progress.textContent = 'データの保存先を変更しています…';
-  window.dataLocationAPI.onProgress((p) => {
-    progress.textContent = `コピーしています… ${p.done}／${p.total} 件（${dataSizeText(p.bytes)}／${dataSizeText(p.totalBytes)}）`;
-  });
-  const res = await window.dataLocationAPI.apply();
+  window.dataLocationAPI.onProgress((p) => { progress.textContent = dataCopyText(p); });
+  const res = await call();
   if (res && res.ok) {
     progress.textContent = 'モックイメージメーカーを再起動します…';
     return { keepOpen: true };
@@ -35247,10 +36283,37 @@ async function applyDataLocation(modal) {
   if (!modal.isConnected) toast(dataLocationFail(res));
   return { error: dataLocationFail(res) };
 }
+// ほかのパソコンが、同じデータの保存先を使い始めた時（v2.2.2 の K2）。保存は止めず、帯で通知する。前の帯の通知（保存の停止など）は消さずに、後ろに続ける
+let joinedNotice = '';
+function onOtherUserJoined(notice) {
+  joinedNotice = joinedNotice ? joinedNotice + ' ' + notice : notice;
+  const el = $('#banner');
+  showBanner(el.hidden ? notice : el.textContent + ' ' + notice);
+}
+
+// データの保存先のフォルダが移動か削除された時（main が 10 分ごとに確認する）。戻った時は notice が null。保存の失敗の帯は、同じ案内が入っているので置き換えない（v2.2.2）
+let folderGoneNotice = '';
+function onDataFolder(notice) {
+  const el = $('#banner');
+  if (!el.hidden && el.textContent.startsWith(SAVE_FAILED_HEAD)) return;
+  if (notice) {
+    folderGoneNotice = notice;
+    showBanner([notice, joinedNotice].filter(Boolean).join(' '));
+    return;
+  }
+  if (!folderGoneNotice || !el.textContent.startsWith(folderGoneNotice)) return;
+  folderGoneNotice = '';
+  el.hidden = true;
+  if (joinedNotice) showBanner(joinedNotice);
+}
+
 // 保存に失敗した変更を、main が書き直せた時（データの保存先に接続し直せた時）。保存の失敗の帯を閉じて知らせる
 function onSaveRecovered() {
   const el = $('#banner');
-  if (el && !el.hidden && el.textContent.startsWith(SAVE_FAILED_HEAD)) el.hidden = true;
+  if (el && !el.hidden && el.textContent.startsWith(SAVE_FAILED_HEAD)) {
+    el.hidden = true;
+    if (joinedNotice) showBanner(joinedNotice);
+  }
   if (saveState.kind === 'failed') setSaveState('saved');
   toast('データの保存先に接続し直し、保存できなかった変更を保存しました。');
 }
@@ -36902,13 +37965,14 @@ function bindGlobalEvents() {
   window.addEventListener('resize', () => {
     fitTopBand();
     showRailTip(null);
-    if (ui.view === 'editor') { syncZoomSpacer(); closeCtxMenu(); closeScreenMenu(); closeRevMenu(); closeFoldMenu(); }
+    if (ui.view === 'editor') { syncZoomSpacer(); closeCtxMenu(); closeScreenMenu(); closeRevMenu(); closeFoldMenu(); placeAddItemMenu(); }
     if (ui.view === 'system') { closeSysMenu(); closeSysDesignMenu(); closeFoldMenu(); }
     // 操作確認モードの画面の倍率は、ウィンドウの大きさを変えても変えない（v2.1.0 の受入修正。前は欄に収まる倍率に合わせ直していた）
   });
   // 画面の一覧（システムの画面では左の欄）を送ったときは、「…」のメニューを閉じる（「…」から離れるため。scroll は泡立たないので、捕まえる側で受ける）
   document.addEventListener('scroll', (e) => {
     keepPageStill(e.target);
+    if (e.target && e.target.id === 'db-view') placeAddItemMenu();
     if (e.target && e.target.id === 'screen-list') closeScreenMenu();
     // 窓の幅が狭くてメニューバーを横に送ったときは、メニューバーから出したものを閉じる（ボタンから離れるため）
     if (e.target && e.target.id === 'toolbar') { closeRevMenu(); closeFoldMenu(); }
@@ -36944,6 +38008,7 @@ async function boot() {
   const created = embedded ? createStandaloneStore(embedded) : await createAppStore();
   store = created.store;
   store.blockReason = created.blockReason || null;
+  store.loadBusy = !!created.loadBusy;
   if (embedded) {
     document.body.classList.add('sa-mode'); // ブラウザのメニューから印刷したときの案内文を、単体で開いた HTML 用にする（@media print）
     if (created.blockReason) showBanner(created.blockReason + (created.failed ? '' : ' この HTML は、新しい版のモックイメージメーカーで開いてください。'));
@@ -36956,6 +38021,12 @@ async function boot() {
   watchOtherTabs();
   if (window.menuAPI) window.menuAPI.onCommand(runCommand);
   if (window.storageAPI && typeof window.storageAPI.onRecovered === 'function') window.storageAPI.onRecovered(onSaveRecovered); // 2026-12-21
+  if (window.storageAPI && typeof window.storageAPI.onJoined === 'function') window.storageAPI.onJoined(onOtherUserJoined);
+  if (window.storageAPI && typeof window.storageAPI.onFolder === 'function') window.storageAPI.onFolder(onDataFolder);
+  if (window.dataLocationAPI && typeof window.dataLocationAPI.copyLateOutputs === 'function') {
+    // 前のデータのフォルダに後から追加された AI の出力のコピー（main が裏で行う。v2.2.2）。終わったら帯で知らせる
+    window.dataLocationAPI.copyLateOutputs().then((r) => { if (r && r.ok && r.notice) onOtherUserJoined(r.notice); }).catch(() => {});
+  }
   if (window.materialsAPI && typeof window.materialsAPI.onSaveDialog === 'function') window.materialsAPI.onSaveDialog(onMaterialSaveDialog);
   if (!embedded) renderHome();
   else if (isWalkOnly()) { if (!created.failed) startSystemWalk(standalone.target); } // 操作確認用 HTML（v2.1.0）は、ホーム画面から始める
@@ -37000,7 +38071,7 @@ function exposeForTest() {
     revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
     SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind, walkDesignAt, walkRowDesign,
-    walkReach, walkScreenKey, walkListSummary, walkGoTo, walkAtOf: () => walkAt(walk),
+    walkReach, walkDeadEndsOf, walkScreenKey, walkListSummary, walkGoTo, walkAtOf: () => walkAt(walk),
     walkMovesOf, walkLinksOf, walkLostReasons, walkMatchRoute, walkBandLook, appFlowModelOf: (sys) => appFlowModel(store.state, sys),
     SWIM_KINDS, createSystemData, normalizeSystem, findSystem, systemsOf, designsOfSystem, loneDesigns, withAppTargets, appTargetOf, targetExists, APP_TARGET_DEFAULT,
     MATERIAL_KINDS, MATERIAL_KIND_NAMES, normalizeMaterials, isLegacyMaterial, fmtMaterialSize,
@@ -37016,11 +38087,11 @@ function exposeForTest() {
     SWIM_LANE_MIN, SWIM_SIZE_MIN, swimSizeOf, swimShapeOf, swimLaneWOf, swimLabelCenter, polyAt, polyProject, swimSnap, swimPlaceSnap, swimLaneAt, swimPartnerTargets, swimGapAdjustOf, swimGapEdge, swimWithGroup, swimFramesOf, SWIM_FRAME_MIN, SWIM_HEX,
     arrangeSwimView, swimDrawn: () => swimDrawn,
     relationId, isRelationId, relationOwner, relationRecord, findSwim, swimShownOwner, RELATION_CONTENT_KEYS, REL_PANELS, newSystemWithDialog,
-    mapWires, mapWireEnds, mapWireLayout, mapWireRoute, mapEdgesSvg, WIRE_PITCH,
+    clearWireLabels, mapWires, mapWireEnds, mapWireLayout, mapWireRoute, mapEdgesSvg, WIRE_PITCH,
     FLOW_THUMB_W, FLOW_THUMB_H, flowBoxH, withoutFlowThumbs, wiresWithin,
     appFlowModel, appFlowHtml, appFlowLayout, appFlowFrames, appMapModel, appMapHtml, appViewImageDoc, isAppDiagramPanel, AFLOW_COLORS, AFLOW_PAD, AFLOW_HEAD, DOC_SYSTEM_PAGES,
     SYSTEM_CONTENT_KEYS, systemContentOf, systemContent, systemContentFrom, normalizeSystemRevision, systemRevisionRow, systemFromSnapshot, systemChangeCount, notesChangeCount, aiOnlyNotesChanged,
-    aiDispatch, AI_TOOLS, AI_TEXT_LIMITS, AI_WRITING_RULES, aiPage, aiState: () => aiState(), imeComposing: () => imeComposing, setDragForTest: (v) => { drag = v; },
+    aiDispatch, aiOutputCatalog, AI_TOOLS, AI_TEXT_LIMITS, AI_WRITING_RULES, aiPage, aiState: () => aiState(), imeComposing: () => imeComposing, setDragForTest: (v) => { drag = v; },
     aiView, AI_ROWS_MAX, AI_GLOW_MS, AI_CLIENT_NAMES, aiChipText,
     KINTONE_TYPES, kintoneChoices, kintoneTypeOf, kintoneCodeOf, kintoneCodeOk, kintoneCodes, isKintoneDesign,
     WINDOW_POS, windowRect, partBounds, clampGroupMove, HEADER_KINDS, PORTAL_BAND, portalOf, bandHeight, templateUnderId,
@@ -37028,7 +38099,7 @@ function exposeForTest() {
     moveBadgeText, moveBadgeHtml, moveBadgePlan, moveBadgeWidth, toggleMoveTargets, MOVE_BADGE_URL_MAX,
     startWalkthrough, endWalkthrough, walkBack, walkTarget, walkScale, walkState: () => walk, WALK_GUIDE, WALK_MIN_SCALE,
     // システム全体の操作確認モードと操作確認用 HTML（v2.1.0）
-    startSystemWalk, walkHome, walkScope, walkHomeHtml, walkHomeAt, pressWalkGo, walkPayload, buildWalkHtml, exportWalkthrough, WALK_EMBED_FORMAT,
+    startSystemWalk, walkHome, walkScope, walkHomeHtml, walkHomeAt, pressWalkGo, walkPayload, buildWalkHtml, exportWalkthrough, WALK_EMBED_FORMAT, WALK_OUT_PROPS,
     isWalkOnly: () => isWalkOnly(),
     standaloneInfo: () => standalone, appScript: () => APP_SCRIPT, appStyle: () => APP_STYLE,
     BROWSER_PDF_NOTE, PRINT_FRAME_ID, printDocInBrowser, setBrowserPrint: (fn) => { browserPrint = fn || printDocInBrowser; },

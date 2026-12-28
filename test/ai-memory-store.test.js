@@ -241,6 +241,34 @@ test('書き込み中の印を削除できない時: 待つ上限で busy にし
   assert.ok(tries > 0 && tries <= waitMs / retryMs + 2, `${tries} 回`);
 });
 
+// ほかの書き込みが .lock を削除している間は、.lock を作れずに EPERM になる（Windows の削除待ち）。待った時間の合計ではなく、EPERM が続いた時間で、権限がないかを判定する
+test('書き込みの順番を待った後の一時的な EPERM: 失敗にせず、登録する。EPERM が続く時は、権限がないとみなして早く知らせる', async (t) => {
+  const { dataDir, open } = setup(t);
+  const lock = path.join(dataDir, 'ai-memory', '.lock');
+  const isLock = (file, opts) => path.basename(String(file)) === '.lock' && opts && opts.flag === 'wx';
+  const memory = open({ lock: CALM });
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  fs.writeFileSync(lock, JSON.stringify({ host: 'other-pc', pid: 1, token: 'x', count: 0 })); // ほかのパソコンが書いている
+  const t0 = Date.now();
+  let denied = 0;
+  let always = false;
+  patch('writeFile', (real, file, body, opts) => {
+    if (!isLock(file, opts)) return real(file, body, opts);
+    if (always) return failWith('EPERM');
+    if (Date.now() - t0 < CALM.busyMs * 2 || denied) return real(file, body, opts);
+    denied += 1;
+    fs.unlinkSync(lock); // 相手が書き終わり、削除待ちになった
+    return failWith('EPERM');
+  });
+  await memory.add({ scope: 'common', text: '待った後の決まり' });
+  assert.equal(denied, 1);
+  assert.deepEqual(texts(await memory.list()), ['待った後の決まり']);
+  always = true;
+  const t1 = Date.now();
+  await assert.rejects(memory.add({ scope: 'common', text: 'y' }), { code: 'EPERM' });
+  assert.ok(Date.now() - t1 >= CALM.busyMs && Date.now() - t1 < CALM.waitMs / 4, `${Date.now() - t1} ms`);
+});
+
 test('一時的に開けないファイル: やり直して読む。開けないままの時は、送信の前に知らせ、削除の対象にしない', async (t) => {
   const { ipc, rulesDir, memory } = setup(t);
   fill(rulesDir, 2);

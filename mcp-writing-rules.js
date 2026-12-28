@@ -8,7 +8,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { dataDirOf } = require('./data-location');
+const { fileErrorText } = require('./data-folder');
+const { dataDirOf, defaultDataDir, samePath } = require('./data-location');
+const { folderGoneText } = require('./storage-folder-gone');
+const { readSettings, writeSettings } = require('./settings-file');
 
 const WRITING_RULES_FILE = 'writing-rules.json';
 const MAX_RULES = 30; // 追加ルールの数の上限（Claude が決めた。手引きが長くなりすぎないように）
@@ -30,7 +33,7 @@ function parseWritingRules(text) {
 function readWritingRules(userData) {
   if (!userData) return [];
   try {
-    const data = JSON.parse(fs.readFileSync(rulesFile(userData), 'utf8'));
+    const data = JSON.parse(readSettings(rulesFile(userData)));
     const rules = Array.isArray(data && data.rules) ? data.rules : [];
     return rules.filter((r) => typeof r === 'string' && r.trim()).map((r) => r.trim()).slice(0, MAX_RULES);
   } catch (_) {
@@ -42,15 +45,13 @@ function readWritingRules(userData) {
 function saveWritingRules(userData, text) {
   const parsed = parseWritingRules(text);
   if (parsed.error) return { ok: false, error: parsed.error };
+  const dir = dataDirOf(userData); // 選んだ保存先のフォルダは、作り直さない（起動の時に、必ずある）
+  if (!samePath(dir, defaultDataDir(userData)) && !fs.existsSync(dir)) return { ok: false, error: folderGoneText(dir, false) };
   try {
-    const file = rulesFile(userData);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, rules: parsed.rules }, null, 2), 'utf8');
-    fs.renameSync(tmp, file);
+    writeSettings(rulesFile(userData), { version: 1, rules: parsed.rules });
     return { ok: true, rules: parsed.rules };
   } catch (e) {
-    return { ok: false, error: `追加ルールを保存できませんでした（${(e && e.message) || e}）。` };
+    return { ok: false, error: `追加ルールを保存できませんでした（${fileErrorText(e)}）。` };
   }
 }
 

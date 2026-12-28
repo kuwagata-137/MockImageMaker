@@ -47,11 +47,14 @@ async function readDesignNames(dataDir, designId) {
 }
 
 // dataDir: データのフォルダ。mustExist: 既定の場所でない保存先の時は true（接続できない時に、空のメモリとして扱わない）。
+// goneNotice: 保存先が移動か削除された時の案内文を返す（storage.js。作り直さずに断る）。
 // beforeNames: 画面名と項目名を読む前に待つ処理（保存の終わり）。onChange(kind): 内容が変わった時に呼ぶ
-function createMemory({ dataDir, mustExist = false, beforeNames = async () => {}, onChange = () => {}, now, lock }) {
+function createMemory({ dataDir, mustExist = false, goneNotice = async () => null, beforeNames = async () => {}, onChange = () => {}, now, lock }) {
   let frozen = false;
   let chain = Promise.resolve();
   async function checkFolder() {
+    const notice = await goneNotice();
+    if (notice) throw new MemoryError('folder_gone', notice);
     if (!mustExist) return;
     const ok = await fsp.stat(dataDir).then((s) => s.isDirectory(), () => false);
     if (!ok) throw new MemoryError('unreachable', 'データの保存先に接続できません。ネットワークの接続を確認してください。');

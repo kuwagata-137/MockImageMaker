@@ -81,12 +81,13 @@ test('選んだ保存先に接続できない時は、空のデータで始め�
   assert.match(r.error, /データの保存先に接続できません/);
 });
 
-test('保存先の決め方: 中に「モックイメージメーカー」を作る。データのあるフォルダはそのまま。同じ・中・含む・ほかのファイルがあるフォルダは選べない', async (t) => {
+test('保存先の決め方: ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る。データのあるフォルダはそのまま。同じ・中・含む・ほかのファイルがあるフォルダは選べない', async (t) => {
   const userData = tmpDir(t);
   const current = path.join(userData, 'data');
   seedData(current);
   const chosen = path.join(userData, '共有', '共有データ');
   fs.mkdirSync(chosen, { recursive: true });
+  write(path.join(chosen, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
   assert.deepEqual(await checkTarget({ current, chosen, userData }), { target: path.join(chosen, 'モックイメージメーカー'), hasData: false });
   const other = path.join(userData, 'ほかの保存先');
   write(path.join(other, 'designs.json'), STATE);
@@ -126,7 +127,7 @@ test('移す流れ: 途中でコピーできなかったら、コピーの途中
   let n = 0;
   fs.promises.copyFile = async (...args) => { n += 1; if (n === 3) throw Object.assign(new Error('ネットワークが切れた'), { code: 'ENETUNREACH' }); return orig(...args); };
   t.after(() => { fs.promises.copyFile = orig; });
-  await assert.rejects(moveData({ from, to }), (e) => e.code === 'copy_failed' && /ネットワークが切れた/.test(e.message) && /変わっていません/.test(e.message));
+  await assert.rejects(moveData({ from, to }), (e) => e.code === 'copy_failed' && /エラー番号 ENETUNREACH/.test(e.message) && /変わっていません/.test(e.message));
   fs.promises.copyFile = orig;
   assert.equal(fs.existsSync(to), false, 'コピーの途中のフォルダを消す');
   assert.equal(fs.readFileSync(path.join(from, 'designs.json'), 'utf8'), STATE);

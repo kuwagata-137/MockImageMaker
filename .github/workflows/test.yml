@@ -1,9 +1,14 @@
 # 自動テスト。push と PR で npm test（node --test と jsdom）を動かす（CheckListMaker の test.yml から写した）。
+# Linux で全部の試験を実行し、Windows では、保存・名前付きパイプ・AI サイドバーの試験を実行する（v2.2.2。アプリは Windows 用のため）。
 name: test
 
 on:
   push:
   pull_request:
+
+# 試験はリポジトリを読むだけなので、書き込み権限を渡さない
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -21,3 +26,51 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: テスト
         run: npm test
+
+  # 対象の試験の一覧は、test/ci-workflow.test.js が点検する（Windows だけで実行する試験を追加した時は、ここにも追加する）
+  test-windows:
+    runs-on: windows-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PUPPETEER_SKIP_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 依存を入れる（package-lock.json のとおり）
+        run: npm ci --no-audit --no-fund
+      - name: 保存・名前付きパイプ・AI サイドバーのテスト
+        shell: bash
+        run: >-
+          node --test
+          test/storage.test.js
+          test/v222-storage-stop.test.js
+          test/v222-storage-shape.test.js
+          test/v222-storage-rescue.test.js
+          test/v222-storage-folder-gone.test.js
+          test/v222-busy-retry.test.js
+          test/v222-folder-gone-writers.test.js test/v222-read-failure-keeps-data.test.js
+          test/v222-storage-busy.test.js
+          test/v222-in-use-marks.test.js
+          test/data-location.test.js
+          test/data-location-main.test.js
+          test/data-location-safety.test.js
+          test/data-ai-output.test.js
+          test/v222-data-folder-choice.test.js
+          test/v222-ai-output-files.test.js
+          test/v222-ai-output-location.test.js
+          test/v222-ai-output-organize.test.js
+          test/v222-ai-output-no-loss.test.js
+          test/v222-ai-output-speed.test.js
+          test/v222-ai-output-folder-gone.test.js
+          test/v222-data-move-up.test.js
+          test/v222-moved-changes.test.js
+          test/materials-main.test.js
+          test/material-files.test.js
+          test/automation.test.js
+          test/automation-main.test.js
+          test/automation-tray.test.js
+          test/mcp.test.js
+          test/ai-sidebar-main.test.js
+          test/ai-memory-sidebar.test.js

@@ -3,7 +3,7 @@
 // アプリは窓を出さない（MIM_HEADLESS=1）。入口がアプリを起動するときの文は MIM_APP_CMD で差し替え、メインプロセスの inspector を開ける
 // （窓の × は、check-electron と同じく BrowserWindow.close() を inspector から呼んで再現する。ページの window.close() は close の知らせを通らないため）。
 //  A. 最初の頼みで、アプリを --background で起動する（かかった時間を出す）。画面設計を作って部品を並べると、designs.json に残る。
-//     画面の画像は長い辺が 1568 以下の PNG。出力（PDF・PNG・HTML）は MIM_AI_EXPORT_DIR に書き、同じ名前には番号を付ける。
+//     画面の画像は長い辺が 1568 以下の PNG。出力（PDF・PNG・HTML）は MIM_AI_EXPORT_DIR に書き、中を「システム名_アプリ名」に分け、前のファイルは「旧版」へ移す（v2.2.2）。
 //     道具は 45 個。edit_process でステータスと操作を書き、移る先を持つボタンを並べると、get_flow で読め、get_view_image は PNG（長い辺が 1568 以下。第 8 段階）。
 //     システムを作って役割・画面設計・スイムレーンを書くと、get_system・list_systems で読め、designs.json に残り、スイムレーン図の画像は PNG（第 9 段階）。
 //     そのアプリのシステム（Salesforce）の操作確認用 HTML を export_walkthrough で MIM_AI_EXPORT_DIR に書け、画面設計のないシステムは断られ、
@@ -209,7 +209,7 @@ async function phaseA() {
   check('A. kintone の欄を書け、get_kintone_app が kintone の MCP サーバーに渡す形を返す（第 13 段階）',
     kt.systemFields.length === 1 && kt.systemFields[0].code === 'applicant' && !!kt.properties['申請日'] && kt.layout.length >= 2 && kt.howTo.some((l) => l.includes('kintone-add-form-fields')),
     `properties ${Object.keys(kt.properties).join('・')} ／ systemFields ${kt.systemFields.map((f) => f.code).join('・')} ／ layout ${kt.layout.length} 行`);
-  // 画面の画像（PNG。長い辺を 1568 までに縮める）と出力（決めたフォルダへ。同じ名前には番号を付ける）
+  // 画面の画像（PNG。長い辺を 1568 までに縮める）と出力（決めたフォルダの中の「システム名_アプリ名」へ。前のファイルは「旧版」へ移す。v2.2.2）
   const img = await client.callTool({ name: 'get_screen_image', arguments: { design: made.id, screen: made.firstScreen.id } });
   const im = img.content.find((c) => c.type === 'image');
   const buf = im ? Buffer.from(im.data, 'base64') : Buffer.alloc(0);
@@ -221,8 +221,9 @@ async function phaseA() {
   const html = await tool(client, 'export_design', { design: made.id, format: 'html' });
   const names = [pdf1, pdf2, png, html].map((r) => r.files.map((f) => path.basename(f)).join('・'));
   const head = (f, n) => fs.readFileSync(f).subarray(0, n).toString();
-  check('A. 出力は決めたフォルダに書き、同じ名前のファイルには番号を付ける',
-    pdf1.folder === EXPORT_DIR && names[0] === '出張申請（確かめ）.pdf' && names[1] === '出張申請（確かめ） (2).pdf' && head(pdf1.files[0], 4) === '%PDF'
+  const old = path.join(pdf1.folder, '旧版');
+  check('A. 出力は決めたフォルダの中の「システム名_アプリ未登録」に書き、前のファイルを「旧版」へ移す',
+    path.dirname(pdf1.folder) === EXPORT_DIR && /_アプリ未登録$/.test(pdf1.folder) && names[0] === '出張申請（確かめ）.pdf' && names[1] === names[0] && fs.existsSync(old) && fs.readdirSync(old).length === 1 && head(pdf1.files[0], 4) === '%PDF'
       && png.files.length === 1 && head(png.files[0], 4).slice(1) === 'PNG' && /mim-embedded/.test(fs.readFileSync(html.files[0], 'utf8')),
     names.join('、'));
   // 第 14 段階: 入口の形のまま、グループ枠・縦に重ねる形・レコードの見出しのボタンでレコードの画面を並べ、get_screen の inFrame と get_kintone_app のグループを読む
@@ -371,7 +372,7 @@ async function checkWalkthrough(client, ys) {
   const file = wt.files && wt.files[0];
   const text = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   check('A. export_walkthrough は、決めたフォルダに Salesforce_操作確認.html を書き、中に操作確認用 HTML の埋め込みの形がある（v2.1.0 段階 D）',
-    wt.folder === EXPORT_DIR && wt.files.length === 1 && path.basename(file) === 'Salesforce_操作確認.html' && /"format":"mockimagemaker-walkthrough"/.test(text)
+    wt.folder === path.join(EXPORT_DIR, 'Salesforce_システム全体') && wt.files.length === 1 && path.basename(file) === 'Salesforce_操作確認.html' && /"format":"mockimagemaker-walkthrough"/.test(text)
       && wt.target === 'Salesforce' && wt.designs === 1 && wt.apps.length === 1 && wt.apps[0].id === ys.id,
     `${(wt.files || []).map((f) => path.basename(f)).join('・')} ／ アプリ ${(wt.apps || []).length}・画面設計 ${wt.designs}`);
   const none = await client.callTool({ name: 'export_walkthrough', arguments: { target: 'Claude で作るアプリ' } });

@@ -3,6 +3,8 @@
 // main の窓口（preload.js の dataLocationAPI）は身代わりで、保存先の場所は架空のもの（\\server\share\…）。
 //  1 既定の場所のウィンドウ ／ 2 データを移す（確認のウィンドウ）／ 3 コピーしている途中 ／ 4 ネットワークの共有フォルダを使っている時のウィンドウ ／ 5 データの保存先を切り替える ／
 //  6 ネットワークの共有フォルダから既定の場所へ移す（元のフォルダのデータは残す。質問 q210 の答え）
+//  7 フォルダの構成を変えるボタン ／ 8 1 段上のフォルダへ移す ／ 9 1 段上のフォルダへ移せない理由と、AI の出力の保存先に接続できない時 ／ 10 AI の出力の保存先を変更する ／
+//  11 出力ファイルを整理する（閉じた一覧）／ 12 同じ一覧を開いた形 ／ 13 整理の結果（v2.2.2。質問 q219）
 // 画像の名前は v<版>_データの保存先_<番号>_<場面>.png。Chrome のプロファイルは作業フォルダの .devdata/chrome-profile に置く（tools/shoot.js と同じ）。
 'use strict';
 
@@ -38,6 +40,9 @@ async function openApp(browser, scene) {
     window.dataLocationAPI = {
       info: async () => s.info,
       choose: async () => s.choice,
+      chooseAi: async () => s.aiChoice,
+      organizePlan: async () => s.organizePlan,
+      organize: async () => s.organized,
       onProgress: (cb) => { window.__dlProgress = cb; },
       apply: () => new Promise(() => { window.__dlProgress({ done: 48, total: 132, bytes: 21 * 1024 * 1024, totalBytes: 58 * 1024 * 1024 }); }), // コピーしている途中のまま止める
     };
@@ -50,6 +55,71 @@ async function openApp(browser, scene) {
 const INFO_DEFAULT = { ok: true, dir: DEFAULT_DIR, isDefault: true, defaultDir: DEFAULT_DIR, network: false, designsBytes: 3.4 * MB, materials: { files: 128, bytes: 54 * MB }, total: { files: 132, bytes: 58 * MB } };
 const INFO_SHARE = { ...INFO_DEFAULT, dir: SHARE_DIR, isDefault: false, network: true };
 
+// v2.2.2 の 3 つのボタンの場面。1 段深いフォルダに、AI の出力が直下に並んでいる共有フォルダ
+const DEEP_DIR = `${SHARE_DIR.replace(/[^\\]+$/, '')}画面設計のデータ\\モックイメージメーカー`;
+const PARENT_DIR = DEEP_DIR.replace(/\\[^\\]+$/, '');
+const AI_INSIDE = { dir: `${DEEP_DIR}\\AI の出力`, files: 312, bytes: 1240 * MB, custom: false, unreachable: false, loose: 311 };
+const INFO_DEEP = { ...INFO_SHARE, dir: DEEP_DIR, total: { files: 444, bytes: 1298 * MB }, ai: AI_INSIDE, up: { show: true, ok: true, reason: '', target: PARENT_DIR } };
+const INFO_BLOCKED = {
+  ...INFO_DEEP,
+  ai: { ...AI_INSIDE, dir: '\\\\server\\share\\共有データ\\AI の出力', files: 0, bytes: 0, custom: true, unreachable: true, loose: 0 },
+  up: { ...INFO_DEEP.up, ok: false, reason: `1 段上のフォルダ（${PARENT_DIR}）に、モックイメージメーカーの物でないファイルかフォルダがあるため、移せません（会議資料.xlsx、打合せメモ）。` },
+};
+const AI_CHOICE = { ok: true, target: '\\\\server\\share\\共有データ\\AI の出力', isDefault: false, from: AI_INSIDE.dir, fromUnreachable: false, files: 312, bytes: 1240 * MB, removesOld: false, network: true };
+// 番号違いの出力 count 個の一覧（古い順。最後が最新版）
+const series = (folder, base, ext, count) => Array.from({ length: count }, (_, i) => {
+  const latest = i === count - 1;
+  const from = i ? `${base} (${i + 1}).${ext}` : `${base}.${ext}`;
+  return { from, to: latest ? `${folder}\\${base}.${ext}` : `${folder}\\旧版\\${base}_202612${String(i % 28 + 1).padStart(2, '0')}-1030${String(i % 60).padStart(2, '0')}.${ext}`, latest };
+});
+const ORGANIZE_PLAN = {
+  ok: true, root: AI_INSIDE.dir,
+  folders: [
+    { folder: 'kintone_顧客管理', files: [...series('kintone_顧客管理', '顧客台帳', 'html', 4), ...series('kintone_顧客管理', '顧客台帳', 'pdf', 3), ...series('kintone_顧客管理', '顧客管理_アプリ設計書', 'pdf', 2)] },
+    { folder: 'kintone_備品貸出', files: series('kintone_備品貸出', '貸出申請', 'html', 38) },
+    { folder: 'kintone_アプリ未登録', files: series('kintone_アプリ未登録', '訪問メモ', 'pdf', 1) },
+    { folder: 'Salesforce_システム全体', files: series('Salesforce_システム全体', 'Salesforce_操作確認', 'html', 29) },
+  ],
+  left: [{ name: '打合せメモ.txt', reason: '名前が一致する画面設計・アプリ・システムが、今のデータにないため、判別できません' },
+    { name: '申請.pdf', reason: '同じ名前の別の画面設計かアプリの出力の可能性があり、判別できません' }],
+};
+const ORGANIZED = { ok: true, latest: 5, old: 71, failed: [{ name: '貸出申請 (38).html', reason: 'ほかのアプリで開かれているか、移す権限がないため、移せませんでした' }] };
+
+async function openWindow(browser, info) {
+  const page = await openApp(browser, { info, aiChoice: AI_CHOICE, organizePlan: ORGANIZE_PLAN, organized: ORGANIZED });
+  await page.evaluate(() => window.__test__.runCommand('dataLocation'));
+  await page.waitForSelector('#dialog-root .dl-buttons');
+  return page;
+}
+const waitTitle = (page, title) => page.waitForFunction((t) => (document.querySelector('#dialog-root .modal h2') || {}).textContent === t, {}, title);
+
+async function shootFolderScenes(browser) {
+  let page = await openWindow(browser, INFO_DEEP);
+  await shot(page, '7_フォルダの構成を変えるボタン');
+  await page.click('#dialog-root [data-dl-up]');
+  await waitTitle(page, 'データを 1 段上のフォルダへ移す');
+  await shot(page, '8_1段上のフォルダへ移す');
+  await page.close();
+  page = await openWindow(browser, INFO_BLOCKED);
+  await shot(page, '9_1段上のフォルダへ移せない理由');
+  await page.close();
+  page = await openWindow(browser, INFO_DEEP);
+  await page.click('#dialog-root [data-dl-ai="choose"]');
+  await waitTitle(page, 'AI の出力の保存先を変更する');
+  await shot(page, '10_AIの出力の保存先を変更する');
+  await page.close();
+  page = await openWindow(browser, INFO_DEEP);
+  await page.click('#dialog-root [data-dl-organize]');
+  await waitTitle(page, '出力ファイルを整理する');
+  await shot(page, '11_出力ファイルを整理する');
+  await page.click('#dialog-root .dl-list summary');
+  await shot(page, '12_出力ファイルを整理する_開いた一覧');
+  await page.click('#dialog-root [data-dlg="ok"]');
+  await waitTitle(page, '整理の結果');
+  await shot(page, '13_整理の結果');
+  await page.close();
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await puppeteer.launch({
@@ -59,7 +129,7 @@ const INFO_SHARE = { ...INFO_DEFAULT, dir: SHARE_DIR, isDefault: false, network:
     args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
   });
   try {
-    let page = await openApp(browser, { info: INFO_DEFAULT, choice: { ok: true, target: SHARE_DIR, hasData: false, network: true } });
+    let page = await openApp(browser, { info: INFO_DEFAULT, choice: { ok: true, target: SHARE_DIR, hasData: false, network: true, makesFolder: true } });
     await page.evaluate(() => window.__test__.runCommand('dataLocation'));
     await page.waitForSelector('#dialog-root [data-dl="choose"]');
     await shot(page, '1_既定の場所');
@@ -84,6 +154,8 @@ const INFO_SHARE = { ...INFO_DEFAULT, dir: SHARE_DIR, isDefault: false, network:
     await page.click('#dialog-root [data-dl="default"]');
     await page.waitForFunction(() => /データを移す/.test((document.querySelector('#dialog-root .modal h2') || {}).textContent || ''));
     await shot(page, '6_共有フォルダから移す');
+    await page.close();
+    await shootFolderScenes(browser);
   } finally {
     await browser.close();
   }

@@ -97,6 +97,20 @@ test('データの保存先のウィンドウ: データのあるフォルダは
   app.close();
 });
 
+test('データを移す確認のウィンドウ: 選んだフォルダの中に「モックイメージメーカー」を作る時だけ、作ることを表示する（v2.2.2）', async () => {
+  for (const makesFolder of [true, false]) {
+    const api = fakeApi({ choice: { ok: true, target: makesFolder ? TARGET : '\\\\server\\share\\共有データ', hasData: false, network: true, makesFolder } });
+    const { app, T, $, storage } = await boot(api);
+    T.runCommand('dataLocation');
+    await tick();
+    $('[data-dl="choose"]').click();
+    await tick();
+    assert.equal(/選んだフォルダの中に、フォルダ「モックイメージメーカー」を作成して保存します。/.test(text($('#dialog-root .modal'))), makesFolder);
+    storage.cleanup();
+    app.close();
+  }
+});
+
 test('ブラウザで開いた時（窓口がない時）は、データの保存先のウィンドウを開かない', async () => {
   const app = bootApp({});
   const T = await app.api();

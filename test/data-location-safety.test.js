@@ -43,6 +43,7 @@ test('A1: コピーの途中で接続が切れて片付けもできない時、�
   seed(from);
   const chosen = path.join(userData, 'share');
   fs.mkdirSync(chosen);
+  write(path.join(chosen, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
   const first = await checkTarget({ current: from, chosen, userData });
   const orig = { copyFile: fs.promises.copyFile, unlink: fs.promises.unlink, rmdir: fs.promises.rmdir };
   const cut = () => { throw Object.assign(new Error('ネットワークが切れた'), { code: 'ENETUNREACH' }); };
@@ -74,6 +75,7 @@ test('A1: コピーの後に指し先を書けなかった時も、コピーを�
   initDataLocation({ app, ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } }, storage, holder: { stop: async () => {} }, headless: true, restart: () => {} });
   const parent = path.join(userData, '共有');
   fs.mkdirSync(parent);
+  write(path.join(parent, 'メモ.txt'), 'x'); // ほかのファイルがあるフォルダは、中に「モックイメージメーカー」を作る（空のフォルダは v222-data-folder-choice.test.js。v2.2.2）
   process.env.MIM_DATA_FOLDER = parent;
   t.after(() => { delete process.env.MIM_DATA_FOLDER; });
   const c = await handlers['dataLocation:choose']({}, { useDefault: false });

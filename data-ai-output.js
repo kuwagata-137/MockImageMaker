@@ -2,8 +2,10 @@
 // ユーザーの言葉（2026-12-21）「ここにデータ入れるんじゃねーよって話なんだけど」。C ドライブを圧迫していたのは、ドキュメントの AI の出力のフォルダだった。
 //  - データの保存先が既定の場所の時は、今までどおり ドキュメント\モックイメージメーカー\AI の出力 に書く
 //  - データの保存先が既定の場所でない時は、<データの保存先>\AI の出力 に書く（データと一緒に移る）
+//  - 出力先を別に選んだ時（指し先の aiDir。v2.2.2。data-ai-location.js）は、その場所に書く。データの保存先を移しても、一緒に移さない
 //  - moveAiOutput: 既定の場所でない保存先へ移した後に、ドキュメントに残った AI の出力を <データの保存先>\AI の出力 へ移す
-//    （「（コピー中）」のフォルダへコピーし、数と大きさを照らし合わせてから入れる。同じ名前のファイルは「名前 (2).拡張子」にする。最後に元を削除する）
+//    （移す先に同じ中身がないファイルだけを「（コピー中）」のフォルダへコピーし、数と大きさを照らし合わせてから入れる。同じ名前のフォルダは中身を統合し、
+//    同じ名前のファイルは「名前 (2).拡張子」にする。最後に元を削除する）
 'use strict';
 
 const fs = require('fs');
@@ -12,12 +14,39 @@ const crypto = require('crypto');
 const fsp = fs.promises;
 const L = require('./data-location');
 const F = require('./data-folder');
+const R = require('./ai-output-record');
+const { moveUnderFreeName } = require('./ai-output-move');
+const { numberedName } = require('./ai-output-names');
+const { findCopied, skipCopied, adoptRecords } = require('./ai-output-copied');
 
 const AI_OUTPUT_FOLDER = 'AI の出力';
 const documentsAiDir = (documentsDir) => path.join(documentsDir, 'モックイメージメーカー', AI_OUTPUT_FOLDER);
-// データの保存先 dataDir の時の、AI の出力のフォルダ
-function aiOutputDirOf({ userData, dataDir, documentsDir }) {
+// データの保存先 dataDir の時の、AI の出力の既定のフォルダ
+function defaultAiDirOf({ userData, dataDir, documentsDir }) {
   return L.samePath(dataDir, L.defaultDataDir(userData)) ? documentsAiDir(documentsDir) : path.join(dataDir, AI_OUTPUT_FOLDER);
+}
+// データの保存先と別に選んだ、AI の出力のフォルダ。選んでいない時と、選んだ場所が既定のフォルダと同じ時は null（データと一緒に移る）
+function customAiDirOf(place) {
+  const { aiDir } = L.readLocation(place.userData);
+  return aiDir && !L.samePath(aiDir, defaultAiDirOf(place)) ? aiDir : null;
+}
+// AI の出力のフォルダ。AI の出力を書く場所は、この関数だけで決める。place は { userData, dataDir, documentsDir }
+const aiOutputDirOf = (place) => customAiDirOf(place) || defaultAiDirOf(place);
+// AI の出力のフォルダ dir に書けるか（接続できるか）。
+//  - 別に選んだフォルダは、選んだ時に必ず作るので、フォルダがある時だけ true（移動か削除の後に作り直すと、出力が 2 か所に分かれるため）
+//  - 既定のフォルダは、まだ作っていない時があるので、上のフォルダに接続できればよい。ドキュメントの既定のフォルダは、いつも作れるとみなす
+async function isOutputReachable(place, dir, ms) {
+  const custom = customAiDirOf(place);
+  if (custom && L.samePath(dir, custom)) return F.isReachable(dir, ms);
+  if (L.samePath(dir, documentsAiDir(place.documentsDir))) return true;
+  return (await Promise.all([F.isReachable(dir, ms), F.isReachable(path.dirname(dir), ms)])).some(Boolean);
+}
+// isOutputReachable が false の時に、利用者と AI に見せる理由と対処。上のフォルダがある時は、移動か削除と案内する。戻り値 { reason（「〜ない」の形）, state（文の形）, action（対処） }
+async function unreachableText(dir) {
+  if (await F.isReachable(path.dirname(dir))) {
+    return { reason: `AI の出力の保存先（${dir}）が見つからない`, state: `AI の出力の保存先（${dir}）が見つかりません`, action: 'フォルダを移動したか削除した可能性があります。元の場所に戻すか、［データの保存先…］で、移動した後のフォルダを AI の出力の保存先に選んでください。' };
+  }
+  return { reason: `AI の出力の保存先（${dir}）に接続できない`, state: `AI の出力の保存先（${dir}）に接続できません`, action: 'ネットワークの接続を確認してください。' };
 }
 // データのフォルダの中の相対の名前 rel が、AI の出力のフォルダの中か
 const isAiRel = (rel) => rel === AI_OUTPUT_FOLDER || rel.startsWith(AI_OUTPUT_FOLDER + path.sep);
@@ -70,46 +99,113 @@ async function assertDifferentFolder(to, from) {
   if (r === 'same') throw new Error(SAME_FOLDER_MESSAGE);
 }
 
-// 同じ名前があれば「名前 (2).拡張子」「名前 (3).拡張子」…（automation.js の writeUnique と同じ付け方）
-function uniqueName(dir, name) {
-  if (!fs.existsSync(path.join(dir, name))) return name;
-  const ext = path.extname(name);
-  const base = name.slice(0, name.length - ext.length);
-  for (let n = 2; ; n += 1) {
-    const next = `${base} (${n})${ext}`;
-    if (!fs.existsSync(path.join(dir, next))) return next;
+// フォルダ dir を作り、ファイルを書けるかを確かめる
+async function makeWritable(dir) {
+  await fsp.mkdir(dir, { recursive: true });
+  const probe = path.join(dir, `.write-check-${process.pid}`);
+  await fsp.writeFile(probe, '', { flag: 'wx' });
+  await F.retryBusy(() => fsp.unlink(probe));
+  return { files: 0, bytes: 0 };
+}
+
+// フォルダ dst の中の、name のフォルダ（なければ作る）。同じ名前のファイルがある時は、番号を付けたフォルダを作る
+async function folderIn(dst, name) {
+  for (let n = 1; ; n += 1) {
+    const dir = path.join(dst, numberedName(name, n));
+    try {
+      await fsp.mkdir(dir);
+      return dir;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      if ((await fsp.stat(dir)).isDirectory()) return dir;
+    }
   }
 }
 
-// from（ドキュメントの AI の出力）を to（<データの保存先>\AI の出力）へ移す。戻り値 { files, bytes, removed }。
+// フォルダ src の中身を、フォルダ dst（すでにある）へ移す（v2.2.2。「システム名_アプリ名」と「旧版」のフォルダを統合する）。同じ名前のファイルは上書きしない。
+// 出力の記録ファイルは、移した後の名前で dst の記録に入れる。読めない記録は削除せず、空いている名前で dst に移す。最後に src を削除する。戻り値は、移したファイルの数（記録ファイルを含む）。onMoved() は 1 つ移すごとに呼ぶ
+async function mergeFolder(src, dst, onMoved = () => {}) {
+  let count = 0;
+  await R.withFolderLock(dst, async () => {
+    const names = new Map(); // 移したファイルの、元の名前 → 移した後の名前
+    const entries = await fsp.readdir(src, { withFileTypes: true });
+    for (const e of entries) if (e.isDirectory()) count += await mergeFolder(path.join(src, e.name), await folderIn(dst, e.name), onMoved);
+    const files = entries.filter((e) => !e.isDirectory()).map((e) => e.name);
+    const taken = new Set((await fsp.readdir(dst)).map((n) => n.toLowerCase()));
+    const isTaken = (name) => taken.has(name.toLowerCase());
+    async function place(name) {
+      count += 1;
+      if (name !== R.RECORD_FILE) {
+        const from = path.join(src, name);
+        const same = isTaken(name) && (await F.sameContent(from, path.join(dst, name)));
+        if (same) await F.retryBusy(() => fsp.unlink(from));
+        names.set(name, same ? name : await moveUnderFreeName({ file: from, dir: dst, name }));
+      }
+      onMoved();
+    }
+    await F.eachLimit(files.filter((n) => !isTaken(n)), place);
+    for (const name of files.filter(isTaken)) await place(name); // 番号を付けるファイルは、空いている番号が決まるように 1 つずつ
+    const record = path.join(src, R.RECORD_FILE);
+    if (await R.mergeRecord(src, dst, names)) await fsp.unlink(record).catch((err) => { if (err.code !== 'ENOENT') throw err; });
+    else await moveUnderFreeName({ file: record, dir: dst, name: R.RECORD_FILE });
+  });
+  await F.retryBusy(() => fsp.rmdir(src));
+  return count;
+}
+
+// 1 件終わるごとに呼ぶと、段階 step の進み具合を知らせる関数
+function counter(step, total, onProgress) {
+  let done = 0;
+  return () => { done += 1; onProgress({ step, done, total }); };
+}
+// 元を削除する前に、コピーした全部のファイルの中身を、元のファイルと照合する。違う時は例外
+async function assertSameContents(from, copy, onProgress) {
+  const files = await F.listFiles(copy);
+  const count = counter('check', files.length, onProgress);
+  await F.eachLimit(files, async (f) => {
+    if (!(await F.sameContent(path.join(from, f.rel), path.join(copy, f.rel)))) throw new Error(`コピーしたファイル（${f.rel}）の中身が、元のファイルと違います`);
+    count();
+  });
+}
+
+// from（ドキュメントの AI の出力）を to（<データの保存先>\AI の出力）へ移す。戻り値 { files, bytes, skipped, removed }。
 // 照らし合わせまでに失敗したら「（コピー中）」を消して例外（元はそのまま）。元の削除に失敗した時は removed: false。
 // 共有フォルダの名前の変更は、つかまれて失敗することがあるので retryBusy でやり直す。前に途中で失敗して入れ終わったファイル
 // （to に同じ名前で中身〔バイト〕も同じファイルがある）は、入れ直さずにコピーを削除する（「(2)」の複製を作らない。検査の指摘 B1）。
 // 同じ名前で中身が違うファイルは、今までどおり「名前 (2)」で入れる（大きさだけで同じとみなすと、元のファイルを失うため）
-async function moveAiOutput({ from, to, onProgress }) {
+// to の中に同じ中身のファイルがある時は（アプリごとのフォルダと「旧版」も調べる。ai-output-copied.js）、コピーしない（skipped は、その数）。
+// keepSource の時は、元を削除しない（removed: false）。verify は、呼び出し側が後で元を削除する時の印（元を削除する時は、いつも全部の中身を照合する）。
+// mine は、呼び出し側が調べた from のファイルの一覧（F.listFiles の戻り値）。onProgress の形は、画面の dataStepText と合わせる
+async function moveAiOutput({ from, to, onProgress = () => {}, keepSource = false, verify = !keepSource, mine = null }) {
   if (await foldersOverlap(from, to)) throw new Error(SAME_FOLDER_MESSAGE);
   await fsp.mkdir(to, { recursive: true });
   await assertDifferentFolder(to, from);
   const staging = to + '（コピー中）';
   try {
     await F.removeFolder(staging);
-    const copied = await F.copyFolder(from, staging, { onProgress });
-    const [a, b] = await Promise.all([F.folderStats(from), F.folderStats(staging)]);
+    const files = mine || (await F.listFiles(from, undefined, (p) => onProgress({ step: 'list', ...p })));
+    const known = await findCopied(from, to, { mine: files, verify, onProgress });
+    const skip = skipCopied(files, known);
+    const copied = await F.copyFolder(from, staging, { skip, onProgress });
+    const [a, b] = await Promise.all([F.folderStats(from, skip), F.folderStats(staging)]);
     if (a.files !== b.files || a.bytes !== b.bytes) throw new Error(`ファイルの数と大きさが合いません（元 ${a.files} 件・${a.bytes} バイト、コピー ${b.files} 件・${b.bytes} バイト）`);
+    if (verify) await assertSameContents(from, staging, onProgress);
     await fsp.mkdir(to, { recursive: true });
-    for (const name of await fsp.readdir(staging)) {
-      const src = path.join(staging, name);
-      if (await F.sameContent(src, path.join(to, name))) await F.retryBusy(() => fsp.unlink(src));
-      else await F.retryBusy(() => fsp.rename(src, path.join(to, uniqueName(to, name))));
-    }
-    await F.retryBusy(() => fsp.rmdir(staging));
+    const merged = await mergeFolder(staging, to, counter('merge', copied.files, onProgress));
+    if (merged !== copied.files) throw new Error(`コピーしたファイルの一部が見つかりません（コピー ${copied.files} 件、入れたファイル ${merged} 件）`);
+    await adoptRecords(from, to, known);
+    const result = { ...copied, skipped: known.size };
+    if (keepSource) return { ...result, removed: false };
     await assertDifferentFolder(to, from); // 元を削除する前の最終確認
-    const removed = await F.removeFolder(from).then(() => true, (err) => { console.warn('ドキュメントの AI の出力を削除できませんでした:', err); return false; });
-    return { ...copied, removed };
+    const removed = await F.removeFolder(from, counter('remove', files.length, onProgress)).then(() => true, (err) => { console.warn('ドキュメントの AI の出力を削除できませんでした:', err); return false; });
+    return { ...result, removed };
   } catch (err) {
     await F.removeFolder(staging).catch(() => {});
     throw err;
   }
 }
 
-module.exports = { AI_OUTPUT_FOLDER, documentsAiDir, aiOutputDirOf, isAiRel, foldersOverlap, maybeSameFolder, moveAiOutput };
+module.exports = {
+  AI_OUTPUT_FOLDER, documentsAiDir, defaultAiDirOf, customAiDirOf, aiOutputDirOf, isOutputReachable, unreachableText, makeWritable,
+  isAiRel, foldersOverlap, maybeSameFolder, moveAiOutput, counter,
+};

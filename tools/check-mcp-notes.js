@@ -184,7 +184,7 @@ async function checkSystemDocTool(client, env, info) {
   const file = (j.files || [])[0] || '';
   const head = file && fs.existsSync(file) ? fs.readFileSync(file).subarray(0, 4).toString() : '';
   check('E. export_system_doc: 決めたフォルダに <アプリの名前>_アプリ設計書.pdf を書き、返事のページ数・入れたページ（表紙・スイムレーン図・設計ノート）が合う',
-    !r.isError && j.folder === EXPORT_DIR && path.basename(file) === `${SYSTEM_NAME}_アプリ設計書.pdf` && head === '%PDF'
+    !r.isError && j.folder === path.join(EXPORT_DIR, `kintone_${SYSTEM_NAME}`) && path.basename(file) === `${SYSTEM_NAME}_アプリ設計書.pdf` && head === '%PDF'
       && j.pages === 3 && JSON.stringify(j.included) === JSON.stringify({ systemCover: true, appFlow: false, appMap: false, swimlane: true, notes: true }) && Array.isArray(j.designs) && j.designs.length === 0,
     r.isError ? brief(r) : `${path.basename(file)}（${head}）・${j.pages} ページ・${JSON.stringify(j.included)}`);
   const g = await callRaw(client, 'get_notes', { system: SYSTEM_ID });

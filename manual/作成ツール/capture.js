@@ -804,6 +804,34 @@ const selectBizStep = (text) => T((tx) => {
 // ============================================================
 //  章ごとの撮影
 // ============================================================
+// 「データの保存先」の章の見本。ネットワークの共有フォルダの、1 段深いフォルダを保存先にした形
+function dataFolderSample() {
+  const MB = 1024 * 1024;
+  const parent = ['', '', 'server', 'share', '共有データ'].join('\\');
+  const dir = parent + '\\モックイメージメーカー';
+  const folder = 'kintone_出張管理';
+  const move = (from, to, latest) => ({ from, to: `${folder}\\${latest ? '' : '旧版\\'}${to}`, latest });
+  const info = {
+    ok: true, dir, isDefault: false, network: true, defaultDir: '%APPDATA%\\MockImageMaker\\data',
+    designsBytes: 3.4 * MB, materials: { files: 24, bytes: 18 * MB }, total: { files: 34, bytes: 36.4 * MB }, aiLeft: null,
+    ai: { dir: dir + '\\AI の出力', files: 7, bytes: 15 * MB, custom: false, unreachable: false, loose: 7 },
+    up: { show: true, ok: true, reason: '', target: parent },
+  };
+  const files = [ // 古い順。画面には、新しい順で表示される
+    move('出張申請.pdf', '出張申請_20261201-103000.pdf', false),
+    move('出張申請 (2).pdf', '出張申請_20261208-141500.pdf', false),
+    move('出張申請 (3).pdf', '出張申請.pdf', true),
+    move('出張管理_アプリ設計書.pdf', '出張管理_アプリ設計書.pdf', true),
+  ];
+  const plan = {
+    ok: true, root: info.ai.dir,
+    folders: [{ folder, files }, { folder: 'kintone_システム全体', files: [{ from: 'kintone_操作確認.html', to: 'kintone_システム全体\\kintone_操作確認.html', latest: true }] }],
+    left: [{ name: '打合せメモ.txt', reason: '名前が一致する画面設計・アプリ・システムが、今のデータにないため、判別できません' },
+      { name: '申請.pdf', reason: '同じ名前の別の画面設計かアプリの出力の可能性があり、判別できません' }],
+  };
+  return { info, plan };
+}
+
 const CHAPTERS = {
   // 2 章 最初の画面（v2.0.0 #v2-2: システム → アプリ → 画面設計 の一覧）
   async home() {
@@ -905,7 +933,17 @@ const CHAPTERS = {
     await click({ sel: '.modal .btn', text: '画面設計を作って開く' });
     await page.waitForFunction(() => window.__test__.ui.view === 'editor');
     await sleep(300);
-    await shot('new_step3');
+    await rest();
+    await shot('new_step3', { anno: [{ box: '.choose-tpl', n: 1, pad: 4, at: 'l' }] });
+    // 白紙の画面の［ひな形を選ぶ］から開くウィンドウ（v2.2.2 の K24）。ひな形「一覧」を選んだところ
+    await click('.choose-tpl');
+    await sleep(300);
+    await click('.modal .tpl[data-tpl="list"]');
+    await shotTall('new_template', { clip: '.modal', pad: 12, anno: [
+      { box: '.modal .tpl[data-tpl="list"]', n: 1, pad: 2, at: 'tl' },
+      { box: '.modal [data-dlg="ok"]', n: 2, pad: 3, at: 'l' },
+    ] }, 1100);
+    await closeDlg();
   },
   // 3 章 画面設計を描く
   async editor() {
@@ -1043,10 +1081,11 @@ const CHAPTERS = {
     // 3.5 データベースの項目の一覧表
     await run('openItems');
     await sleep(300);
+    await rest();
     await shot('ed_items', { anno: [
       { box: edRail('open-items'), n: 1, pad: 0, at: 'tr' },
-      { box: { sel: '#db-view button', text: '項目を追加する' }, n: 2, pad: 2, at: 'l', bdx: -12 },
-      { box: { sel: '#db-view button', text: 'ほかの画面設計から項目を取り込む' }, n: 3, pad: 2, at: 'r', bdx: 12 },
+      { box: { sel: '#db-view button', text: '項目を追加する' }, n: 2, pad: 2, at: 'b', bdy: 8 }, // v2.2.2 の K10 で、見出しの下の行の左端に移った
+      { box: { sel: '#db-view button', text: 'ほかの画面設計から項目を取り込む' }, n: 3, pad: 2, at: 'b', bdy: 8 }, // 右に置くと、説明文の先頭の文字に重なる
     ] });
     // 3.6 ルックアップ: 項目の一覧表で「社員番号」を選んだときの右の欄
     await T(() => { const t = window.__test__; const d = t.currentDesign(); t.selectItem(d.items.find((i) => i.name === '社員番号').id); });
@@ -1182,8 +1221,8 @@ const CHAPTERS = {
     await shotTall('rec_tiles_set', { clip: [{ sel: '#side-settings .field', text: '表の名前' }, { sel: '#side-settings .field', text: 'アイコンの色' }], pad: 12 });
     await run('deselectPart');
     await openDesignAt('顧客管理', '契約書の一覧', { zoom: 1 });
-    await scrollCanvasTo(part(ids.tree), 24);
-    await shot('rec_tree', { clip: part(ids.tree), pad: 24 }); // 左の外の上の赤い番号も入れる
+    await scrollCanvasTo(part(ids.tree), 56);
+    await shot('rec_tree', { clip: [part(ids.tree), part(ids.tree) + ' .pno-out'], pad: 16 }); // 左の外の上の赤い番号も入れる
   },
   // 3.12 かんばんとダッシュボードを描く（第 15 段階）: ひな形「商談のかんばん」「ホームのダッシュボード」の画面と、かんばんの設定、カレンダー（月・週）、メールの作成欄
   async dash() {
@@ -1315,6 +1354,7 @@ const CHAPTERS = {
       { box: edRail('open-process'), n: 1, pad: 0, at: 'tr' },
       { box: '#db-view', n: 2, pad: -4, bdx: 16, bdy: 16 },
       { box: '#side-settings', n: 3, pad: -4, at: 'tr', bdx: -16, bdy: 16 },
+      { box: '#db-view [data-action="open-app-swimlane"]', n: 4, pad: 2, at: 'r', bdx: 12 }, // v2.2.2 の K21
     ] });
     // 画面の移り方
     await run('openFlow');
@@ -1618,7 +1658,7 @@ const CHAPTERS = {
     await rest();
     await shot('rel_walk', { anno: [
       { box: sysRail('walk'), n: 1, pad: 0, at: 'tr' },
-      { box: '#sys-view [data-action="sys-walk-start"]', n: 2, pad: 3, at: 'tl' },
+      { box: '#sys-view [data-action="sys-walk-start"]', n: 2, pad: 3, at: 'l' }, // 上に置くと、v2.2.2 の K5 で追加した説明文に重なり、下に置くと、縮小画像の枠の線に重なる
       { box: '#sys-view [data-action="sys-walk-export"]', n: 3, pad: 3, at: 'tr' },
       { box: '#sys-view .rel-walk-thumb', n: 4, pad: 2, at: 'tl' },
     ] });
@@ -1796,10 +1836,10 @@ const CHAPTERS = {
       { box: '#ais-toggle', n: 1, pad: 1, at: 'l', bdx: -10 },
       { box: ['#side-tab-settings', '#side-tab-ai'], n: 2, pad: -2, at: 'l' },
       { box: ['.ais-target-cap', '#ais-target-btn'], n: 3, pad: 2, at: 'l', bdx: -10 },
-      { box: '.ais-target-ops', n: 4, pad: 2, at: 'b', bdy: 8 },
+      { box: '.ais-target-ops', n: 4, pad: 2, at: 'l', bdx: -14 },
       { box: '#ais-log', n: 5, pad: -3, at: 'l' },
-      { box: '#ais-text', n: 6, pad: 2, at: 'r' },
-      { box: '#ais-mode', n: 7, pad: 2, at: 'b' },
+      { box: '#ais-text', n: 6, pad: 2, at: 'r', bdx: -20 },
+      { box: '#ais-mode', n: 7, pad: 2, at: 'r', bdx: 14 },
       { box: '#ais-send', n: 8, pad: 2, at: 'l', bdx: -14 },
     ] });
     // 対象の選び直し（アイテム「行き先」を選んだところ）
@@ -1844,7 +1884,7 @@ const CHAPTERS = {
     const added = await partId('出張申請', '新規申請', '宿泊先');
     await shot('ai_side_done', { anno: [
       { box: '#ai-bands', n: 1, pad: 0, at: 'b', bdx: -120, bdy: 4 },
-      { box: `#stage .part[data-part-id="${added}"]`, n: 2, pad: 10, at: 'tr' }, // 紫の枠が見えるよう、赤い枠を離す
+      { box: [`#stage .part[data-part-id="${added}"]`, `#stage .part[data-part-id="${added}"] .ai-tag`], n: 2, pad: 8, at: 'tr' }, // 紫の枠と「AI が追加した」が見えるよう、赤い枠を離す
       { box: '#ais-log .ais-changes', n: 3, pad: 3, at: 'l' },
       { box: '#ais-log [data-action="ais-undo"]', n: 4, pad: 2, at: 'l', bdx: -12 },
       { box: '#ais-log [data-action="ais-fix"]', n: 5, pad: 2, at: 'r', bdx: 14 },
@@ -1886,6 +1926,34 @@ const CHAPTERS = {
       { box: ['#ais-state .ais-chip', '#ais-state .ais-desc'], n: 1, pad: 2, at: 'tr', bdx: -14, bdy: 14 },
       { box: '#ais-state [data-action="ai-side-recheck"]', n: 2, pad: 3, at: 'r', bdx: 14 },
     ] });
+  },
+
+  // 11.5 データの保存先のウィンドウ（v2.2.2）。main の窓口は身代わりで、保存先の場所は架空のもの。ファイルは読まない・動かさない
+  async datafolder() {
+    await open();
+    await sampleAll();
+    await clearAiMarks();
+    await T((s) => {
+      window.dataLocationAPI = { info: async () => s.info, organizePlan: async () => s.plan, onProgress() {} };
+    }, dataFolderSample());
+    await run('dataLocation');
+    await page.waitForSelector('.modal .dl-buttons');
+    await rest();
+    await shot('data_folder', { clip: '.modal', pad: 12, anno: [
+      { box: '.modal [data-dl-ai="choose"]', n: 1, pad: 2, at: 'l', bdx: -14 },
+      { box: '.modal [data-dl-organize]', n: 2, pad: 2, at: 'r', bdx: 14 },
+      { box: '.modal [data-dl-up]', n: 3, pad: 2, at: 'r', bdx: 14 },
+    ] });
+    await click('.modal [data-dl-organize]');
+    await page.waitForSelector('.modal .dl-list summary');
+    await click({ sel: '.modal .dl-list summary', i: 0 });
+    await rest();
+    await shot('data_organize', { clip: '.modal', pad: 12, anno: [
+      { box: { sel: '.modal .dl-list summary', i: 0 }, n: 1, pad: 0, at: 'r', bdx: -20 },
+      { box: { sel: '.modal .dl-files th', i: 0 }, n: 2, pad: 0, at: 'l', bdx: -10 },
+      { box: { sel: '.modal .dl-list summary', text: '動かさずに残すファイル' }, n: 3, pad: 0, at: 'r', bdx: -20 },
+    ] });
+    await closeDlg();
   },
 
   // 10 章 ベンダーの方へ
