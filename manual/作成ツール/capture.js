@@ -804,17 +804,20 @@ const selectBizStep = (text) => T((tx) => {
 // ============================================================
 //  章ごとの撮影
 // ============================================================
-// 「データの保存先」の章の見本。ネットワークの共有フォルダの、1 段深いフォルダを保存先にした形
+// 「データの保存先」の章の見本。v2.2.2 で作った、ネットワークの共有フォルダの中の「モックイメージメーカー」フォルダを保存先にした形。
+// v2.2.3 から、AI の出力はデータの保存先の直下のアプリごとのフォルダに置く（ai.dir は保存先そのもの）。v2.2.2 の「AI の出力」フォルダ（ai.inbox）が、
+// 自動で整理されずに残っている状態（ほかのパソコンが同じ保存先を使っていた時など）にして、［出力ファイルを整理する…］を押せるようにする
 function dataFolderSample() {
   const MB = 1024 * 1024;
   const parent = ['', '', 'server', 'share', '共有データ'].join('\\');
   const dir = parent + '\\モックイメージメーカー';
+  const inbox = 'AI の出力';
   const folder = 'kintone_出張管理';
-  const move = (from, to, latest) => ({ from, to: `${folder}\\${latest ? '' : '旧版\\'}${to}`, latest });
+  const move = (from, to, latest) => ({ from: `${inbox}\\${from}`, to: `${folder}\\${latest ? '' : '旧版\\'}${to}`, latest });
   const info = {
     ok: true, dir, isDefault: false, network: true, defaultDir: '%APPDATA%\\MockImageMaker\\data',
-    designsBytes: 3.4 * MB, materials: { files: 24, bytes: 18 * MB }, total: { files: 34, bytes: 36.4 * MB }, aiLeft: null,
-    ai: { dir: dir + '\\AI の出力', files: 7, bytes: 15 * MB, custom: false, unreachable: false, loose: 7 },
+    designsBytes: 3.4 * MB, materials: { files: 24, bytes: 18 * MB }, total: { files: 41, bytes: 40.6 * MB }, aiLeft: null,
+    ai: { dir, files: 16, bytes: 19.2 * MB, custom: false, unreachable: false, missing: false, loose: 8, inbox: `${dir}\\${inbox}` },
     up: { show: true, ok: true, reason: '', target: parent },
   };
   const files = [ // 古い順。画面には、新しい順で表示される
@@ -824,8 +827,9 @@ function dataFolderSample() {
     move('出張管理_アプリ設計書.pdf', '出張管理_アプリ設計書.pdf', true),
   ];
   const plan = {
-    ok: true, root: info.ai.dir,
-    folders: [{ folder, files }, { folder: 'kintone_システム全体', files: [{ from: 'kintone_操作確認.html', to: 'kintone_システム全体\\kintone_操作確認.html', latest: true }] }],
+    ok: true, root: dir, inbox: info.ai.inbox,
+    merges: [{ folder: 'kintone_経費精算', files: 6 }],
+    folders: [{ folder, files }, { folder: 'kintone_システム全体', files: [{ from: `${inbox}\\kintone_操作確認.html`, to: 'kintone_システム全体\\kintone_操作確認.html', latest: true }] }],
     left: [{ name: '打合せメモ.txt', reason: '名前が一致する画面設計・アプリ・システムが、今のデータにないため、判別できません' },
       { name: '申請.pdf', reason: '同じ名前の別の画面設計かアプリの出力の可能性があり、判別できません' }],
   };
@@ -1945,12 +1949,14 @@ const CHAPTERS = {
     ] });
     await click('.modal [data-dl-organize]');
     await page.waitForSelector('.modal .dl-list summary');
-    await click({ sel: '.modal .dl-list summary', i: 0 });
+    await click({ sel: '.modal .dl-list summary', text: 'kintone_出張管理' });
     await rest();
+    // 区分の見出しは、開いたフォルダの表だけにある（アプリごとのフォルダの表には区分がない）
     await shot('data_organize', { clip: '.modal', pad: 12, anno: [
-      { box: { sel: '.modal .dl-list summary', i: 0 }, n: 1, pad: 0, at: 'r', bdx: -20 },
-      { box: { sel: '.modal .dl-files th', i: 0 }, n: 2, pad: 0, at: 'l', bdx: -10 },
-      { box: { sel: '.modal .dl-list summary', text: '動かさずに残すファイル' }, n: 3, pad: 0, at: 'r', bdx: -20 },
+      { box: { sel: '.modal .dl-list summary', text: 'アプリごとのフォルダ' }, n: 1, pad: 0, at: 'r', bdx: -20 },
+      { box: { sel: '.modal .dl-list summary', text: 'kintone_出張管理' }, n: 2, pad: 0, at: 'r', bdx: -20 },
+      { box: { sel: '.modal .dl-files th.dl-kind', i: 0 }, n: 3, pad: 0, at: 'l', bdx: -10 },
+      { box: { sel: '.modal .dl-list summary', text: '動かさずに残すファイル' }, n: 4, pad: 0, at: 'r', bdx: -20 },
     ] });
     await closeDlg();
   },
