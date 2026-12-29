@@ -15,6 +15,7 @@ const N = require('./ai-output-names');
 const R = require('./ai-output-record');
 const { placeNew, moveNew, moveUnderFreeName } = require('./ai-output-move');
 const { appFolderIn } = require('./data-ai-output');
+const { recordOld, expireOld } = require('./ai-output-old');
 
 const NUMBER_MAX = 999;
 const timing = { LOCKED_LIMIT_MS: 1500 }; // 開かれているファイルを移せるまで待つ時間（過ぎたら番号を付ける）
@@ -35,18 +36,21 @@ async function makeFolder(dir) {
   if ((await fsp.lstat(dir)).isSymbolicLink()) throw new Error(`フォルダ（${dir}）は、ほかの場所を指すリンクです`);
 }
 
-// 前のファイルを「旧版」へ移す。戻り値は移した場所。移せない時（開かれている・「旧版」を作れない）は null
-async function moveToOld(dir, name) {
+// 前のファイルを「旧版」へ移し、record の old に記録する（保存期限の判定に使う。v2.3.0）。entry は前のファイルの記録。戻り値は移した場所。移せない時（開かれている・「旧版」を作れない）は null
+async function moveToOld(dir, name, record, entry) {
   const file = path.join(dir, name);
   const oldDir = path.join(dir, N.OLD_FOLDER);
+  let old = null;
   try {
     await makeFolder(oldDir);
     const stamped = stampedName(name, (await fsp.stat(file)).mtime);
-    return path.join(oldDir, await moveUnderFreeName({ file, dir: oldDir, name: stamped, limitMs: timing.LOCKED_LIMIT_MS }));
+    old = path.join(oldDir, await moveUnderFreeName({ file, dir: oldDir, name: stamped, limitMs: timing.LOCKED_LIMIT_MS }));
   } catch (err) {
     console.warn('前の出力を「旧版」へ移せませんでした（番号を付けて保存します）:', err);
+    return null;
   }
-  return null;
+  await recordOld(record, entry, old).catch((err) => console.warn('「旧版」へ移したファイルを記録できませんでした（自動では削除しません）:', err));
+  return old;
 }
 
 // name か、番号を付けた名前で保存する。戻り値 { name, locked（移せなかったファイルの名前） }
@@ -60,7 +64,7 @@ async function saveAtFreeName({ dir, name, tmp, record, source, written }) {
       const entry = R.findEntry(record, candidate);
       const own = !!source && !!entry && entry.source === source && !written.some((w) => R.sameName(w, candidate)) && (await R.isUnchanged(dir, entry));
       if (!own) continue;
-      old = await moveToOld(dir, candidate);
+      old = await moveToOld(dir, candidate, record, entry);
       if (!old) { locked.push(candidate); continue; }
     }
     try {
@@ -80,7 +84,7 @@ async function moveOtherNames({ dir, record, source, part, saved }) {
   const others = record.files.filter((f) => f.source === source && (f.part || '') === part && !R.sameName(f.name, saved.name) && !saved.locked.includes(f.name));
   for (const f of others) {
     if (!(await R.isUnchanged(dir, f))) continue;
-    if (await moveToOld(dir, f.name)) R.removeEntry(record, f.name);
+    if (await moveToOld(dir, f.name, record, f)) R.removeEntry(record, f.name);
   }
 }
 
@@ -98,6 +102,7 @@ function writeOutputFile(dir, name, data, { source = null, part = '', written = 
       if (source) {
         await moveOtherNames({ dir, record, source, part, saved });
         R.putEntry(record, { name: saved.name, source, part, hash: R.hashOf(data), size, mtimeMs });
+        await expireOld(dir, record);
         await R.writeRecord(dir, record);
       }
       return path.join(dir, saved.name);

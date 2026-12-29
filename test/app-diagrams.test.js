@@ -186,7 +186,7 @@ test('アプリ画面遷移図の向き: 最初は縦向き。横向きにする
   assert.deepEqual([plain(n1.flowPos), plain(n1.mapPos), 'flowOrientation' in n1], [{}, {}, false]);
   const n2 = api.normalizeSystem({ id: 'y-b', name: 'B', flowOrientation: 'horizontal', flowPos: { 's:a/b': { x: 1, y: 2 }, bad: 3 }, mapPos: { 'd:a': { x: 8, y: 16 } } }, []);
   assert.deepEqual([plain(n2.flowPos), plain(n2.mapPos), n2.flowOrientation], [{ 's:a/b': { x: 1, y: 2 } }, { 'd:a': { x: 8, y: 16 } }, 'horizontal']);
-  assert.equal(api.SCHEMA_VERSION, 4, 'データの形の版は 4 のまま');
+  assert.equal(api.SCHEMA_VERSION, 5, 'データの形の版は 5（v2.3.0 で、履歴ファイルのために上げた）');
 });
 
 test('アプリ画面遷移図のボックスを押すと、その画面設計のその画面を開く。灰色のボックスは、その画面設計を開く', async (t) => {

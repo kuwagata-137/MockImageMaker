@@ -20,7 +20,7 @@ const PDF_ORIENT = z.enum(['landscape', 'portrait']).optional().describe('PDF �
 // 移動先表示（get_screen_image・export_design・export_system_doc。v1.07 段階 1）。説明は道具ごとに付ける
 const MOVE_TARGETS = z.boolean().optional();
 // 出力し直した時の、前のファイルの扱い（v2.2.2。ai-output-files.js）。出力の 4 つのツールの説明に入れる
-const OLD_OUTPUT_NOTE = '同じ画面設計・アプリ・システムから出力し直すと、前のファイルを、同じフォルダの「旧版」へ日時付きの名前で移す（前のファイルが開かれている時と、同じ名前の別のファイルがある時は、番号を付ける）。';
+const OLD_OUTPUT_NOTE = '同じ画面設計・アプリ・システムから出力し直すと、前のファイルを、同じフォルダの「旧版」へ日時付きの名前で移す（前のファイルが開かれている時と、同じ名前の別のファイルがある時は、番号を付ける）。「旧版」のファイルは、新しい 3 件を残し、移して 30 日を過ぎたものを、次の出力の時に自動で削除する（v2.3.0）。';
 // システム（kintone・Salesforce のような製品の単位）の欄 target（create_design・update_design・create_system・update_system。v2.0.0 #v2-2）。
 // 値の中身（組み込みの名前か id・ほかの名前）は、ページの「AI の窓口」が resolveTargetName で読み替える
 const TARGET_VALUES = '"kintone"・"Salesforce"・"Claude で作るアプリ" か、ほかの名前。get_catalog の targets';

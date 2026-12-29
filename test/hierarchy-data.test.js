@@ -76,7 +76,7 @@ test('版 3 → 版 4: アプリの target は、入っている、ごみ箱に�
   const { api } = await boot(t);
   const { state, blockReason } = api.migrate(v3State());
   assert.equal(blockReason, null);
-  assert.equal(state.schemaVersion, 4);
+  assert.equal(state.schemaVersion, 5);
   const targets = Object.fromEntries(state.systems.map((y) => [y.id, y.target]));
   assert.deepEqual(targets, {
     'y-trip': 'kintone', 'y-tie': 'salesforce', 'y-custom': CUSTOM, 'y-empty': 'kintone', 'y-trashonly': 'kintone', 'y-none': 'kintone',
@@ -99,7 +99,7 @@ test('版 3 → 版 4: アプリの target は、入っている、ごみ箱に�
 
 test('版 3 → 版 4: 起動したときに保存データを移し替え、どのアプリにも入っていない画面設計はそのまま残す', async (t) => {
   const { S, sys } = await boot(t);
-  assert.equal(S().schemaVersion, 4);
+  assert.equal(S().schemaVersion, 5);
   assert.equal(sys('y-custom').target, CUSTOM);
   assert.equal(S().designs.find((d) => d.id === 'd-daily').target, 'kintone');
   assert.equal(S().systems.some((y) => y.designIds.includes('d-daily')), false);

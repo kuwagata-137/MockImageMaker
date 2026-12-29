@@ -1,7 +1,7 @@
 {
   "name": "mockimagemaker",
   "productName": "MockImageMaker",
-  "version": "2.2.3",
+  "version": "2.3.0",
   "private": true,
   "description": "モックイメージメーカー — 業務アプリの画面設計（モック）を描いてベンダーと共有するデスクトップアプリ",
   "main": "main.js",
@@ -40,11 +40,13 @@
       "output": "dist"
     },
     "files": [
-      "mock_v2.2.3.html",
+      "mock_v2.3.0.html",
       "main.js",
       "preload.js",
       "storage.js",
       "storage-queue.js",
+      "storage-history*.js",
+      "storage-migrate-v5.js",
       "storage-read.js",
       "storage-rescue.js",
       "storage-rescue-choice.js",
@@ -64,6 +66,7 @@
       "data-location-questions.js",
       "data-location-main.js",
       "data-ai-*.js",
+      "data-old-output-main.js",
       "ai-output-*.js",
       "export.js",
       "automation-protocol.js",

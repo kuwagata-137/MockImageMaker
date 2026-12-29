@@ -9,8 +9,8 @@ contextBridge.exposeInMainWorld('storageAPI', {
   available: true,
   // 画面設計の一覧全体を読む。戻り値は { ok, json: 文字列か null, notice: 帯に出す知らせか null } か { ok: false, error }
   load: () => ipcRenderer.invoke('storage:load'),
-  // 画面設計の一覧全体（JSON の文字列）を書く。戻り値は { ok } か { ok: false, error }
-  save: (json) => ipcRenderer.invoke('storage:save', json),
+  // 画面設計の一覧全体を書く。payload は { json, owners, snapshots }（storage-history-payload.js の冒頭）。戻り値は { ok } か { ok: false, error }
+  save: (payload) => ipcRenderer.invoke('storage:save', payload),
   // 保存に失敗した変更を、main が書き直せた時の通知を受け取る（データの保存先に接続し直せた時。2026-12-21）
   onRecovered: (cb) => {
     ipcRenderer.removeAllListeners('storage:recovered');
@@ -54,6 +54,10 @@ contextBridge.exposeInMainWorld('dataLocationAPI', {
   organizePlan: (catalog) => ipcRenderer.invoke('dataLocation:organizePlan', { catalog }),
   // 作った一覧のとおりに移す。戻り値 { ok, latest, old, merged, failed: [{ name, reason }], left }
   organize: () => ipcRenderer.invoke('dataLocation:organize'),
+  // 「旧版」のファイルの一覧を作る（削除しない。v2.3.0）。戻り値 { ok, root, folders: [{ folder, files: [{ name, size, mtimeMs }], others }] }
+  oldPlan: () => ipcRenderer.invoke('dataLocation:oldPlan'),
+  // 一覧のうち、選んだフォルダ（名前の配列）の「旧版」のファイルを削除する。戻り値 { ok, files, bytes, failed: [{ name, reason }] }
+  removeOld: (folders) => ipcRenderer.invoke('dataLocation:removeOld', { folders }),
   // ドキュメントに残っている AI の出力を、今の AI の出力のフォルダへ移す（ドキュメントに出力していない時）
   moveAi: () => ipcRenderer.invoke('dataLocation:moveAi'),
   // データをコピーしている間の進み具合 { done, total, bytes, totalBytes } を受け取る（整理の時は bytes がない）

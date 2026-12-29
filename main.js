@@ -33,7 +33,7 @@ const { prepareDataLocation, createAsker, joinedNotice } = require('./data-locat
 const { folderGoneText } = require('./storage-folder-gone');
 const { initDataLocation } = require('./data-location-main');
 
-const APP_HTML = 'mock_v2.2.3.html';
+const APP_HTML = 'mock_v2.3.0.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';

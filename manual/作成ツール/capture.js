@@ -817,7 +817,7 @@ function dataFolderSample() {
   const info = {
     ok: true, dir, isDefault: false, network: true, defaultDir: '%APPDATA%\\MockImageMaker\\data',
     designsBytes: 3.4 * MB, materials: { files: 24, bytes: 18 * MB }, total: { files: 41, bytes: 40.6 * MB }, aiLeft: null,
-    ai: { dir, files: 16, bytes: 19.2 * MB, custom: false, unreachable: false, missing: false, loose: 8, inbox: `${dir}\\${inbox}` },
+    ai: { dir, files: 16, bytes: 19.2 * MB, custom: false, unreachable: false, missing: false, loose: 8, inbox: `${dir}\\${inbox}`, old: { files: 9, bytes: 11.4 * MB } },
     up: { show: true, ok: true, reason: '', target: parent },
   };
   const files = [ // 古い順。画面には、新しい順で表示される
@@ -833,7 +833,12 @@ function dataFolderSample() {
     left: [{ name: '打合せメモ.txt', reason: '名前が一致する画面設計・アプリ・システムが、今のデータにないため、判別できません' },
       { name: '申請.pdf', reason: '同じ名前の別の画面設計かアプリの出力の可能性があり、判別できません' }],
   };
-  return { info, plan };
+  const old = (name, day, size) => ({ name: `${name[0]}_202612${day}-103000.${name[1]}`, size: size * MB, mtimeMs: new Date(2026, 11, Number(day), 10, 30).getTime() });
+  const oldPlan = { ok: true, root: dir, folders: [
+    { folder, files: [old(['出張申請', 'pdf'], '08', 1.2), old(['出張申請', 'pdf'], '01', 1.1), old(['出張管理_アプリ設計書', 'pdf'], '01', 2.3)], others: 1 },
+    { folder: 'kintone_経費精算', files: ['09', '08', '07', '04', '03', '02'].map((d) => old(['経費精算', 'html'], d, 1.1)), others: 0 },
+  ] };
+  return { info, plan, oldPlan };
 }
 
 const CHAPTERS = {
@@ -1938,14 +1943,15 @@ const CHAPTERS = {
     await sampleAll();
     await clearAiMarks();
     await T((s) => {
-      window.dataLocationAPI = { info: async () => s.info, organizePlan: async () => s.plan, onProgress() {} };
+      window.dataLocationAPI = { info: async () => s.info, organizePlan: async () => s.plan, oldPlan: async () => s.oldPlan, onProgress() {} };
     }, dataFolderSample());
     await run('dataLocation');
     await page.waitForSelector('.modal .dl-buttons');
     await rest();
     await shot('data_folder', { clip: '.modal', pad: 12, anno: [
-      { box: '.modal [data-dl-organize]', n: 2, pad: 2, at: 'r', bdx: 14 },
+      { box: '.modal [data-dl-organize]', n: 2, pad: 2, at: 'l', bdx: -10 },
       { box: '.modal [data-dl-up]', n: 1, pad: 2, at: 'r', bdx: 14 },
+      { box: '.modal [data-dl-old]', n: 3, pad: 2, at: 'r', bdx: 14 },
     ] });
     await click('.modal [data-dl-organize]');
     await page.waitForSelector('.modal .dl-list summary');
@@ -1957,6 +1963,19 @@ const CHAPTERS = {
       { box: { sel: '.modal .dl-list summary', text: 'kintone_出張管理' }, n: 2, pad: 0, at: 'r', bdx: -20 },
       { box: { sel: '.modal .dl-files th.dl-kind', i: 0 }, n: 3, pad: 0, at: 'l', bdx: -10 },
       { box: { sel: '.modal .dl-list summary', text: '動かさずに残すファイル' }, n: 4, pad: 0, at: 'r', bdx: -20 },
+    ] });
+    await closeDlg();
+    await run('dataLocation');
+    await page.waitForSelector('.modal [data-dl-old]');
+    await click('.modal [data-dl-old]');
+    await page.waitForSelector('.modal [data-old-all]');
+    await click({ sel: '.modal .dl-list summary', text: 'kintone_出張管理' });
+    await click('.modal [data-old-folder="kintone_出張管理"]');
+    await rest();
+    await shot('data_old', { clip: '.modal', pad: 12, anno: [
+      { box: '.modal .dl-all', n: 1, pad: 0, at: 'r', bdx: -20 },
+      { box: { sel: '.modal .dl-list summary', text: 'kintone_出張管理' }, n: 2, pad: 0, at: 'r', bdx: -20 },
+      { box: '.modal #dl-old-count', n: 3, pad: 2, at: 'r', bdx: -20 },
     ] });
     await closeDlg();
   },

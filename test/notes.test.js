@@ -63,9 +63,9 @@ async function boot(t, state = sampleState()) {
 const notesOf = (sys, id) => plain(sys(id).notes);
 
 // ── 定数 ──
-test('定数: 段階の鍵と順・段階の名前・進捗・文の上限。SCHEMA_VERSION は 4（設計ノートでは上げていない。v2.0.0 でアプリの target のために上げた）', async (t) => {
+test('定数: 段階の鍵と順・段階の名前・進捗・文の上限。SCHEMA_VERSION は 5（設計ノートでは上げていない。v2.3.0 で履歴ファイルのために上げた）', async (t) => {
   const { api } = await boot(t);
-  assert.equal(api.SCHEMA_VERSION, 4);
+  assert.equal(api.SCHEMA_VERSION, 5);
   assert.deepEqual(plain(api.NOTE_STAGES), ['read', 'flow', 'items', 'screens', 'docs']);
   assert.deepEqual(plain(api.NOTE_STAGE_NAMES), {
     read: '① 資料から読み取る', flow: '② 業務の流れ', items: '③ データベースの項目', screens: '④ 画面', docs: '⑤ アプリ設計書と出力',

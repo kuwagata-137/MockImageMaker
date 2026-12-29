@@ -84,7 +84,7 @@ function bootApp({ storage = null, localStorage = null, url = 'https://localhost
       window.storageAPI = {
         available: true,
         load: () => storage.ipc('storage:load'),
-        save: (json) => storage.ipc('storage:save', json),
+        save: (payload) => storage.ipc('storage:save', payload),
       };
       window.menuAPI = { onCommand: (cb) => { menu.handler = cb; } };
     },

@@ -5,6 +5,7 @@
 //  6 ネットワークの共有フォルダから既定の場所へ移す（元のフォルダのデータは残す。質問 q210 の答え）
 //  7 フォルダの構成を変えるボタン ／ 8 1 段上のフォルダへ移す ／ 9 1 段上のフォルダへ移せない理由と、AI の出力の保存先に接続できない時 ／ 10 AI の出力の保存先を変更する ／
 //  11 出力ファイルを整理する（閉じた一覧）／ 12 同じ一覧を開いた形 ／ 13 整理の結果（v2.2.2。質問 q219）
+//  14 旧版の件数とボタン ／ 15 旧版を削除する（フォルダを選んだ形）／ 16 削除の結果（v2.3.0 段階 5。--only=old で、この 3 つだけを撮る）
 // 画像の名前は v<版>_データの保存先_<番号>_<場面>.png。Chrome のプロファイルは作業フォルダの .devdata/chrome-profile に置く（tools/shoot.js と同じ）。
 'use strict';
 
@@ -17,7 +18,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const HTML_NAME = PKG.build.files.find((f) => f.endsWith('.html'));
 const VERSION = HTML_NAME.replace(/^mock_v|\.html$/g, '');
-const OUT = path.resolve(process.argv[2] || path.join(ROOT, 'screenshots'));
+const OUT = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(ROOT, 'screenshots'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MB = 1024 * 1024;
 const DEFAULT_DIR = 'C:\\Users\\（ユーザー名）\\AppData\\Roaming\\MockImageMaker\\data';
@@ -43,6 +44,8 @@ async function openApp(browser, scene) {
       chooseAi: async () => s.aiChoice,
       organizePlan: async () => s.organizePlan,
       organize: async () => s.organized,
+      oldPlan: async () => s.oldPlan,
+      removeOld: async () => s.oldRemoved,
       onProgress: (cb) => { window.__dlProgress = cb; },
       apply: () => new Promise(() => { window.__dlProgress({ done: 48, total: 132, bytes: 21 * 1024 * 1024, totalBytes: 58 * 1024 * 1024 }); }), // コピーしている途中のまま止める
     };
@@ -85,8 +88,32 @@ const ORGANIZE_PLAN = {
 };
 const ORGANIZED = { ok: true, latest: 5, old: 71, failed: [{ name: '貸出申請 (38).html', reason: 'ほかのアプリで開かれているか、移す権限がないため、移せませんでした' }] };
 
+// 「旧版」の一覧（v2.3.0 段階 5）
+const oldFiles = (base, ext, count, size) => Array.from({ length: count }, (_, i) => ({ name: `${base}_202612${String(28 - i % 28).padStart(2, '0')}-1030${String(i % 60).padStart(2, '0')}.${ext}`, size: size * MB, mtimeMs: Date.UTC(2026, 11, 28 - i % 28, 1, 30) }));
+const OLD_PLAN = { ok: true, root: PARENT_DIR, folders: [
+  { folder: 'kintone_顧客管理', files: [...oldFiles('顧客台帳', 'html', 3, 4.2), ...oldFiles('顧客管理_アプリ設計書', 'pdf', 2, 9.5)], others: 1 },
+  { folder: 'kintone_備品貸出', files: oldFiles('貸出申請', 'html', 37, 3.1), others: 0 },
+  { folder: 'Salesforce_システム全体', files: oldFiles('Salesforce_操作確認', 'html', 28, 12.4), others: 0 },
+] };
+const allOld = OLD_PLAN.folders.flatMap((f) => f.files);
+const INFO_OLD = { ...INFO_SHARE, dir: PARENT_DIR, total: { files: 444, bytes: 1298 * MB }, ai: { ...AI_INSIDE, dir: PARENT_DIR, loose: 0, inbox: `${PARENT_DIR}\\AI の出力`, old: { files: allOld.length, bytes: allOld.reduce((n, f) => n + f.size, 0) } } };
+const OLD_REMOVED = { ok: true, files: 41, bytes: 145 * MB, failed: [{ name: 'kintone_備品貸出\\旧版\\貸出申請_20261228-103000.html', reason: '削除できませんでした（ほかのアプリが使用しています）' }] };
+async function shootOldScenes(browser) {
+  const page = await openWindow(browser, INFO_OLD);
+  await shot(page, '14_旧版の件数とボタン');
+  await page.click('#dialog-root [data-dl-old]');
+  await waitTitle(page, '旧版を削除する');
+  await page.click('#dialog-root .dl-list summary');
+  for (const n of [1, 2]) await page.click(`#dialog-root .dl-list details:nth-child(${n}) [data-old-folder]`);
+  await shot(page, '15_旧版を削除する');
+  await page.click('#dialog-root [data-dlg="ok"]');
+  await waitTitle(page, '削除の結果');
+  await shot(page, '16_削除の結果');
+  await page.close();
+}
+
 async function openWindow(browser, info) {
-  const page = await openApp(browser, { info, aiChoice: AI_CHOICE, organizePlan: ORGANIZE_PLAN, organized: ORGANIZED });
+  const page = await openApp(browser, { info, aiChoice: AI_CHOICE, organizePlan: ORGANIZE_PLAN, organized: ORGANIZED, oldPlan: OLD_PLAN, oldRemoved: OLD_REMOVED });
   await page.evaluate(() => window.__test__.runCommand('dataLocation'));
   await page.waitForSelector('#dialog-root .dl-buttons');
   return page;
@@ -124,6 +151,8 @@ async function shootFolderScenes(browser) {
     args: ['--no-sandbox', '--proxy-server=direct://', '--proxy-bypass-list=*'],
   });
   try {
+    await shootOldScenes(browser);
+    if (process.argv.includes('--only=old')) return;
     let page = await openApp(browser, { info: INFO_DEFAULT, choice: { ok: true, target: SHARE_DIR, hasData: false, network: true, makesFolder: true } });
     await page.evaluate(() => window.__test__.runCommand('dataLocation'));
     await page.waitForSelector('#dialog-root [data-dl="choose"]');
