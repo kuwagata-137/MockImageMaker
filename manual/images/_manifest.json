@@ -151,8 +151,14 @@
  },
  "data_folder": {
   "file": "data_folder.png",
-  "w": 664,
-  "h": 530,
+  "w": 668,
+  "h": 578,
+  "dsf": 2
+ },
+ "data_old": {
+  "file": "data_old.png",
+  "w": 924,
+  "h": 450,
   "dsf": 2
  },
  "data_organize": {
