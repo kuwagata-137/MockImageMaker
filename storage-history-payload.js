@@ -7,14 +7,52 @@
 //  - text   designs.json に書く中身（写しの所は、履歴ファイルへの参照）
 //  - files  履歴ファイルの名前 → 写しの並び
 //  - full() 写しを含む 1 つの JSON（保存できなかった変更のコピー。1 ファイルで復元できるようにする）
+// splitJob は、写しを含む 1 つの JSON（起動の時に読み込んだコピー）を、main の中で job に分ける。
 'use strict';
 
 const { snapshotEntry, historyFileName, historyRef } = require('./storage-history');
+const { KNOWN_SCHEMA_VERSION, versionOfText } = require('./storage-read');
 
 const SNAPSHOT_NO_RE = /\{"\$mimSnapshot":(\d+)\}/g; // mock_v*.html の SNAP_REF_RE と同じにする
 
-// 写しを分けずに、そのまま書く job（保存できなかった変更のコピーを読み込んだ時）
+// 写しを分けずに、そのまま書く job
 const plainJob = (text) => ({ text, files: new Map(), full: () => text });
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// mock_v*.html の shortHash と同じ（アプリ相関図の履歴ファイルの名前を、ページの保存と同じにするため）
+function shortHash(text) {
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+    b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+}
+// 履歴の行を持つ対象 [{ name, x }]（mock_v*.html の historyOwners と同じ名前を付ける）
+function historyOwners(state) {
+  const list = (kind, xs) => (Array.isArray(xs) ? xs : []).filter(isObj).map((x) => ({ name: `${kind}-${x.id}`, x }));
+  const targets = isObj(state.settings) && isObj(state.settings.targets) ? Object.entries(state.settings.targets) : [];
+  return [...list('design', state.designs), ...list('system', state.systems), ...list('biz', state.bizFlows),
+    ...targets.filter(([, x]) => isObj(x)).map(([t, x]) => ({ name: `relation-${shortHash(t)}`, x }))].filter(({ x }) => Array.isArray(x.revisions));
+}
+// 写しを含む JSON を job に分ける。版 4 までのデータは、履歴ファイルを使わない形なので分けない（次の保存で、控えを作ってから移行する）
+function splitJob(fullText) {
+  if (versionOfText(fullText) !== KNOWN_SCHEMA_VERSION) return plainJob(fullText);
+  const state = JSON.parse(fullText);
+  const files = new Map();
+  for (const { name, x } of historyOwners(state)) {
+    const rows = x.revisions.filter((r) => isObj(r) && isObj(r.snapshot) && !isObj(r.snapshot.$mimHistory)); // 読めなかった写しの参照は、そのまま残す
+    if (!rows.length) continue;
+    const entries = rows.map((r) => snapshotEntry(JSON.stringify(r.snapshot)));
+    const file = historyFileName(name, entries);
+    files.set(file, entries);
+    rows.forEach((r, i) => { r.snapshot = JSON.parse(historyRef(file, entries[i].key)); });
+  }
+  return { text: JSON.stringify(state), files, full: () => fullText };
+}
 
 const isPayload = (p) => !!p && typeof p.json === 'string' && !!p.json && Array.isArray(p.owners) && Array.isArray(p.snapshots);
 
@@ -50,4 +88,4 @@ function createPayloadReader() {
   };
 }
 
-module.exports = { isPayload, plainJob, createPayloadReader };
+module.exports = { isPayload, plainJob, splitJob, createPayloadReader };

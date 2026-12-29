@@ -2,7 +2,7 @@
 // 役割:
 //  - 画面設計の一覧全体を <userData>/data/designs.json に読み書きする
 //  - 履歴の行の写しは、designs.json から分離して、履歴ファイルに保存する（storage-history.js・storage-history-payload.js。v2.3.0）。
-//    履歴ファイルを先に書き、書き終えてから designs.json を置き換える
+//    履歴ファイルを先に書き、書き終えてから designs.json を置き換える。参照されなくなった履歴ファイルは、起動の後に削除する（storage-history-sweep.js）
 //  - 版 4 までのデータは、最初の保存の直前に、控えを作ってから版 5 に移行する（storage-migrate-v5.js。v2.3.0）
 //  - 書き込みは tmp に書いてから置き換える。直前の世代を .bak に残す
 //  - 本体が読めない・一部が壊れている時は .bak を読む（読めない本体は別の名前で残す）。どちらも読めなければ { ok: false } を返し、ページは保存を止める
@@ -32,7 +32,8 @@ const { chooseRescue } = require('./storage-rescue-choice');
 const { createSaveQueue } = require('./storage-queue');
 const { writeHistoryFiles, inflateHistory, lostNotice } = require('./storage-history');
 const { createMigration, backupFiles, removeOldBackups } = require('./storage-migrate-v5');
-const { isPayload, plainJob, createPayloadReader } = require('./storage-history-payload');
+const { sweepHistory } = require('./storage-history-sweep');
+const { isPayload, splitJob, createPayloadReader } = require('./storage-history-payload');
 const { STATE_FILE_NAME, KNOWN_SCHEMA_VERSION, retryBusy, isWritableText, readJsonFile, readStateFiles } = require('./storage-read');
 
 const RETRY_MS = 30000; // 保存に失敗した中身を書き直す間隔
@@ -97,6 +98,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   // どこで落ちても「前の版か新しい版のどちらか」が必ず読める。
   // job は storage-history-payload.js の jobOf の戻り値
   async function writeState(job) {
+    await sweeping;
     if (!isDefaultDir) await refuseMoved(job);
     await refuseGone(job);
     const hash = hashOf(job.text);
@@ -161,7 +163,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   function loadRescue(copy) {
     if (!rescueUsed) {
       rescueUsed = copy;
-      if (isWritableText(copy.text)) enqueue(plainJob(copy.text)).catch(() => {}); // 失敗したら、ほかの保存と同じように 30 秒ごとに書き直す
+      if (isWritableText(copy.text)) enqueue(splitJob(copy.text)).catch(() => {}); // 失敗したら、ほかの保存と同じように 30 秒ごとに書き直す
     }
     const newest = queue.newest();
     return newest ? newest.full() : copy.text;
@@ -183,7 +185,25 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     onRecovered,
     isFrozen: () => frozen,
   });
-  const { enqueue, whenIdle } = queue;
+  const { enqueue } = queue;
+
+  // 起動の後の片付け（データと履歴ファイルを全部読めた時だけ呼ぶ）: 期限を過ぎた移行前の控えと、参照されない履歴ファイルを削除する。
+  // 履歴ファイルを調べている間は、保存を待たせる（調べた後に、削除するファイルへの参照を保存しないように）
+  const listKept = async () => [...(await keptStateFiles(userData, dir)), ...(await backupFiles(dir))];
+  let sweeping = Promise.resolve();
+  let cleaning = Promise.resolve();
+  async function cleanUp() {
+    await removeOldBackups(dir).catch((err) => console.warn('移行前の控えを削除できませんでした:', err));
+    await queue.whenIdle();
+    if (frozen || queue.newest() !== null) return;
+    sweeping = sweepHistory({ dir, listKept }).catch((err) => console.warn('参照されない履歴ファイルを削除しませんでした（次の起動でやり直します）:', err));
+    await sweeping;
+  }
+  // 並んでいる書き込みと、起動の後の片付けが終わるのを待つ
+  async function whenIdle(timeoutMs = 0) {
+    if (!timeoutMs) await cleaning;
+    return queue.whenIdle(timeoutMs);
+  }
 
   ipcMain.handle('storage:load', async () => {
     const rescue = await resolveRescue();
@@ -196,7 +216,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       blocked = await migration.blockedNotice(r.version);
       if (blocked) return { ok: true, json: r.json, notice: [r.notice, ...(rescue.use ? [RESCUE_LATER] : rescue.notices), startNotice].filter(Boolean).join(' ') || null, blocked };
       const { text: json, lost } = await inflateHistory(dir, rescue.use && !rescueSaved ? loadRescue(rescue.use) : r.json);
-      if (r.version >= KNOWN_SCHEMA_VERSION && !lost.size) removeOldBackups(dir).catch((err) => console.warn('移行前の控えを削除できませんでした:', err));
+      if (r.version === KNOWN_SCHEMA_VERSION && !r.notice && !lost.size) cleaning = cleanUp();
       lost.forEach((reason, name) => { if (reason === 'broken') brokenHistory.add(name); });
       const notice = [r.notice, lostNotice(lost), ...rescue.notices, startNotice].filter(Boolean).join(' ') || null;
       return { ok: true, json, notice };
@@ -242,7 +262,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     goneNotice,
     resolveRescue,
     flushRescue,
-    keptStateFiles: async () => [...(await keptStateFiles(userData, dir)), ...(await backupFiles(dir))],
+    keptStateFiles: listKept,
     freeze: () => { frozen = true; },
     unfreeze: () => { frozen = false; },
     hasUnsaved: () => queue.unsaved() !== null,

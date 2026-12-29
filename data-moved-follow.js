@@ -14,7 +14,7 @@ const fsp = require('fs').promises;
 const L = require('./data-location');
 const Moved = require('./data-moved-mark');
 const { sameContent, hasEntries } = require('./data-folder');
-const { knownFilesOf, copyLateFiles, isMaterial } = require('./data-moved-files');
+const { knownFilesOf, copyLateFiles, isMaterial, isHistory } = require('./data-moved-files');
 const { skipCopy } = require('./data-app-files');
 const { AI_OUTPUT_FOLDER, isAiRel } = require('./data-ai-output');
 const { STATE_FILE_NAME, retryBusy, readJsonFile, readStateFiles } = require('./storage-read');
@@ -87,7 +87,8 @@ function filesNotice(dir, { copied, conflicts }) {
   const notices = [];
   if (copied.length) {
     const isMemory = (rel) => /^ai-memory[\\/]/i.test(rel);
-    const counts = [['資料', copied.filter(isMaterial)], ['AI メモリ', copied.filter(isMemory)], ['そのほかのファイル', copied.filter((rel) => !isMaterial(rel) && !isMemory(rel))]];
+    const counts = [['資料', copied.filter(isMaterial)], ['AI メモリ', copied.filter(isMemory)], ['履歴ファイル', copied.filter(isHistory)],
+      ['そのほかのファイル', copied.filter((rel) => !isMaterial(rel) && !isMemory(rel) && !isHistory(rel))]];
     notices.push(`前のフォルダのファイル（${counts.filter(([, list]) => list.length).map(([name, list]) => `${name} ${list.length} 件`).join('、')}）を、移した先のフォルダにコピーしました。`);
   }
   if (conflicts.length) {

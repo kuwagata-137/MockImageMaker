@@ -2,7 +2,7 @@
 //  - checkTarget: 選んだフォルダを、そのまま保存先にする（v2.2.3。ユーザー指示 2026-12-28「保存先のディレクトリとして『モックイメージメーカー』ってディレクトリ作るのやめてほしい」。
 //    v2.2.2 までは、ほかのファイルがあるフォルダの中に「モックイメージメーカー」を作っていた）。designs.json がない時は、ほかのファイルがあっても、そのフォルダへデータを移す。
 //    ほかのファイルは動かさず、消さない。アプリのファイルと同じ名前の物がある時は、上書きせずに断る。今のデータの保存先を含むフォルダも選べる（データの保存先の中のフォルダは選べない）
-//  - moveData: 今のデータのフォルダのアプリのファイル（data-app-files.js）を、コピーのフォルダ（「〇〇（コピー中）」）へコピーし、ファイルの数と大きさ・designs.json の中身を
+//  - moveData: 今のデータのフォルダのアプリのファイル（data-app-files.js）を、コピーのフォルダ（「〇〇（コピー中）」）へコピーし、ファイルの数と大きさ・designs.json と履歴ファイルの中身を
 //    照らし合わせてから、保存先に入れる。保存先がない・入れ替えられる空のフォルダの時は、隣のコピーのフォルダの名前を保存先の名前に変える。
 //    ほかの時は、保存先の中にコピーのフォルダを作り、1 つずつ保存先へ移す（designs.json を最後に移す）。
 //    途中で止まったコピーは、データのあるフォルダと判定しない（次に移す時に作り直す。2026-12-21 の検査の指摘 A1）。途中で失敗したら、コピーを消して例外を投げる（指し先は書かない）
@@ -19,6 +19,7 @@ const L = require('./data-location');
 const F = require('./data-folder');
 const { canReplaceEmptyFolder } = require('./data-folder-replace');
 const { STATE_FILE_NAME } = require('./storage');
+const { HISTORY_FOLDER } = require('./storage-history');
 const { otherUsers } = require('./data-in-use');
 const { readMoved } = require('./data-moved-mark');
 const { appFilesOf, isSystemFile } = require('./data-app-files'); // コピーと削除は、アプリのファイルだけを対象にする（v2.2.2）
@@ -100,6 +101,13 @@ async function verifyCopy(from, copy, skip) {
   if (!hasState(from)) return;
   const [x, y] = await Promise.all([fsp.readFile(path.join(from, STATE_FILE_NAME)), fsp.readFile(path.join(copy, STATE_FILE_NAME))]);
   if (!x.equals(y)) throw new Error(`${STATE_FILE_NAME} の中身が合いません`);
+  await verifyHistoryCopy(path.join(from, HISTORY_FOLDER), path.join(copy, HISTORY_FOLDER));
+}
+// 履歴ファイルの中身を 1 件ずつ照合する（designs.json には参照しか残らず、壊れたコピーからは履歴を復元できないため。v2.3.0）
+async function verifyHistoryCopy(from, copy) {
+  await F.eachLimit(await F.listFiles(from), async ({ rel }) => {
+    if (!(await F.sameContent(path.join(from, rel), path.join(copy, rel)))) throw new Error(`履歴ファイル ${rel} の中身が合いません`);
+  });
 }
 
 // 移したコピーを片付ける（指し先を書けなかった時。先に「（コピー中）」の名前に戻し、消せずに残ってもデータのあるフォルダと判定させない）。

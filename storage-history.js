@@ -121,12 +121,14 @@ async function verifyHistoryFiles(dir, files, broken) {
   });
   if (failed.length) throw new Error(`作成した履歴ファイル ${failed.length} 件を照合できないため、保存していません。`);
 }
+// text が参照する履歴ファイルの名前の並び
+const historyFilesIn = (text) => [...new Set([...text.matchAll(HISTORY_REF_RE)].map((m) => m[1]))];
 // designs.json の中身 text の参照を、写しに置き換える。戻り値 { text, lost }。lost は、読めなかった履歴ファイル（名前 → 理由）。
 // 使用中のファイルは、合わせて約 3 秒まで待って読み直す
 async function inflateHistory(dir, text) {
   const lost = new Map();
   if (text === null) return { text, lost };
-  const names = [...new Set([...text.matchAll(HISTORY_REF_RE)].map((m) => m[1]))];
+  const names = historyFilesIn(text);
   if (!names.length) return { text, lost };
   const waits = [...BUSY_WAITS];
   const files = new Map();
@@ -155,4 +157,4 @@ function lostNotice(lost) {
   return `履歴ファイル ${lost.size} 件を読み込めませんでした（${detail}）。現在の画面設計は開けますが、該当する履歴の行は、表示することも戻すこともできません。${next}`;
 }
 
-module.exports = { HISTORY_FOLDER, compressData, decompressData, snapshotEntry, historyFileName, historyRef, writeHistoryFiles, verifyHistoryFiles, inflateHistory, lostNotice };
+module.exports = { HISTORY_FOLDER, compressData, decompressData, snapshotEntry, historyFileName, historyRef, writeHistoryFiles, verifyHistoryFiles, historyFilesIn, inflateHistory, lostNotice };
