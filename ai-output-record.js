@@ -4,6 +4,7 @@
 //  - 形: { version: 1, files: [{ name, source, part, hash, size, mtimeMs }] }。source は出力元（「design:画面設計の id:pdf」など）、part は PNG の画面の id。
 //    利用者が置き換えたファイル・書き換えたファイルを、size（大きさ）と mtimeMs（更新日時）で見分ける。全文を読まないため（v2.2.2 の処理時間の短縮）。
 //    更新日時だけが違う時は、hash（中身の SHA-256）で確かめる。出力ファイルの整理で書いた記録の hash は空で、更新日時が違えば確かめられない
+//  - old: 「旧版」へ移したファイルの記録 [{ name, source, part, hash, size, mtimeMs, movedAt }]（v2.3.0。保存期限の判定に使う。ai-output-old.js）
 //  - 記録がない・壊れている・読めない時は、どのファイルも確かめられないので、番号を付けて保存することになる（ai-output-files.js）
 //  - 読めない時と、新しい版の記録の時は、書き換えない（writable: false）
 'use strict';
@@ -21,22 +22,23 @@ const nameKey = (name) => name.toLowerCase(); // Windows のファイル名は�
 const sameName = (a, b) => nameKey(a) === nameKey(b);
 const isEntry = (f) => !!f && ['name', 'source', 'hash'].every((k) => typeof f[k] === 'string') && path.win32.basename(f.name) === f.name;
 
-// 記録を読む。戻り値 { files, writable }
+// 記録を読む。戻り値 { files, old, writable }
 async function readRecord(dir) {
   let text;
   try {
     text = await fsp.readFile(path.join(dir, RECORD_FILE), 'utf8');
   } catch (err) {
-    return { files: [], writable: err.code === 'ENOENT' };
+    return { files: [], old: [], writable: err.code === 'ENOENT' };
   }
   let data;
   try {
     data = JSON.parse(text);
   } catch (_) {
-    return { files: [], writable: true }; // 壊れた記録は作り直す
+    return { files: [], old: [], writable: true }; // 壊れた記録は作り直す
   }
-  if (data && data.version > RECORD_VERSION) return { files: [], writable: false };
-  return { files: (data && Array.isArray(data.files) ? data.files : []).filter(isEntry), writable: true };
+  if (data && data.version > RECORD_VERSION) return { files: [], old: [], writable: false };
+  const entries = (key) => (data && Array.isArray(data[key]) ? data[key] : []).filter(isEntry);
+  return { files: entries('files'), old: entries('old'), writable: true };
 }
 
 // 記録を書く（一時ファイルに書いてから置き換える）。書けない時は、次の出力で番号が付くだけなので、出力は続ける
@@ -44,8 +46,9 @@ async function writeRecord(dir, record) {
   if (!record.writable) return;
   const file = path.join(dir, RECORD_FILE);
   const tmp = `${file}.${process.pid}.tmp`;
+  const old = record.old && record.old.length ? { old: record.old } : {};
   try {
-    await fsp.writeFile(tmp, JSON.stringify({ version: RECORD_VERSION, files: record.files }, null, 2), 'utf8');
+    await fsp.writeFile(tmp, JSON.stringify({ version: RECORD_VERSION, files: record.files, ...old }, null, 2), 'utf8');
     await F.retryBusy(() => fsp.rename(tmp, file), 3000);
   } catch (err) {
     console.warn('AI の出力の記録を書けませんでした:', err);
@@ -66,6 +69,11 @@ function putEntry(record, entry) {
   removeEntry(record, entry.name);
   record.files.push(entry);
 }
+const removeOldEntry = (record, name) => { record.old = record.old.filter((f) => !sameName(f.name, name)); };
+function putOld(record, entry) {
+  removeOldEntry(record, entry.name);
+  record.old.push(entry);
+}
 // 記録したファイルが、書いた時の中身のまま残っているか。大きさと更新日時が記録と同じなら、中身を読まない
 async function isUnchanged(dir, entry) {
   const file = path.join(dir, entry.name);
@@ -78,6 +86,7 @@ async function isUnchanged(dir, entry) {
 }
 
 // フォルダ src の記録を、フォルダ dst の記録に入れる。names は、移したファイルの名前（Map。元の名前 → 移した後の名前）。
+// src の old は引き継がない（「旧版」のファイルは統合で名前が変わることがあるため。記録がなければ、自動では削除しない。v2.3.0）。
 // 戻り値は、src の記録を読めたか（読めない時と新しい版の記録の時は false。呼び出し側は、src の記録を削除しない）
 async function mergeRecord(src, dst, names) {
   const from = await readRecord(src);
@@ -101,4 +110,4 @@ function withFolderLock(dir, task) {
   return done;
 }
 
-module.exports = { RECORD_FILE, hashOf, sameName, readRecord, writeRecord, updateRecord, findEntry, removeEntry, putEntry, isUnchanged, mergeRecord, withFolderLock };
+module.exports = { RECORD_FILE, hashOf, sameName, readRecord, writeRecord, updateRecord, findEntry, removeEntry, putEntry, putOld, removeOldEntry, isUnchanged, mergeRecord, withFolderLock };

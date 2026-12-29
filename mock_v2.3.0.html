@@ -1812,6 +1812,10 @@ body.swim-dragging .swim-over{display:none}
 .dl-files{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--ui-fs-s)}
 .dl-files th{text-align:left;font-weight:600;color:#475569;background:#f8fafc}
 .dl-files th,.dl-files td{padding:5px 10px;border-top:1px solid #e2e8f0;vertical-align:top;word-break:break-all}
+.dl-list summary input,.dl-all input{margin:0 8px 0 4px;vertical-align:middle}
+.dl-all{display:block;padding:0 0 0 10px;font-weight:600}
+.dl-files .dl-size{width:90px;white-space:nowrap}
+.dl-files .dl-date{width:150px;white-space:nowrap}
 .dl-files .dl-kind{width:76px;white-space:nowrap}
 .dl-tag{display:inline-block;padding:0 8px;border-radius:999px;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569}
 .dl-tag.latest{border-color:#86efac;background:#dcfce7;color:#166534;font-weight:600}
@@ -9222,7 +9226,7 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
       e.preventDefault();
       // 名前で探す欄の Enter は、探すだけで肯定にしない。肯定のボタンを押せないときも肯定にしない（T9 の見直し。入れる窓で、
       // 探してから Enter を押すと、選んでいた画面設計を入れて窓が閉じていた・何も選んでいないと誤りの文が出ていた）
-      if (e.target && e.target.matches && e.target.matches('input[type="search"]')) return;
+      if (e.target && e.target.matches && e.target.matches('input[type="search"], input[data-no-enter]')) return; // data-no-enter は、削除する物を選ぶチェックボックス（v2.3.0）
       if ($('[data-dlg="ok"]', modal).disabled) return;
       ok();
     }
@@ -36022,6 +36026,7 @@ function dataFolderButtonsHtml({ up, ai }) {
     up && up.show ? `<button class="btn" data-dl-up${up.ok ? '' : ' disabled'}>1 段上のフォルダへ移す…</button>` : '',
     ai && ai.custom ? '<button class="btn" data-dl-ai="default">AI の出力の保存先を既定に戻す…</button>' : '',
     ai ? `<button class="btn" data-dl-organize${ai.loose ? '' : ' disabled'}>出力ファイルを整理する…</button>` : '',
+    ai && ai.old ? `<button class="btn" data-dl-old${ai.old.files ? '' : ' disabled'}>旧版を削除する…</button>` : '',
   ].join('');
 }
 function dataLocationBodyHtml(info) {
@@ -36033,6 +36038,7 @@ function dataLocationBodyHtml(info) {
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
       <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
       ${info.ai ? `<tr><th>AI の出力</th><td>${info.ai.missing ? '見つかりません' : info.ai.unreachable ? '接続できません' : esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
+      ${info.ai && info.ai.old ? `<tr><th>旧版</th><td>${esc(`${info.ai.old.files} 件・${dataSizeText(info.ai.old.bytes)}`)}<div class="hint">AI の出力のうち、「旧版」フォルダにある前のファイルです</div></td></tr>` : ''}
       <tr><th>合計</th><td>${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}</td></tr>
       ${info.aiLeft ? `<tr><th>ドキュメントに残っている AI の出力</th><td>${esc(`${info.aiLeft.files} 件・${dataSizeText(info.aiLeft.bytes)}`)}<div class="dl-path-inline hint">${esc(info.aiLeft.dir)}</div></td></tr>` : ''}
     </table>
@@ -36083,6 +36089,7 @@ async function openDataLocationDialog() {
       on('[data-dl-ai="default"]', () => ask(() => api.chooseAi(true), confirmAiLocation));
       on('[data-dl-up]', () => go(() => confirmMoveUp(res)));
       on('[data-dl-organize]', () => ask(() => planOutputFiles(modal), confirmOrganize));
+      on('[data-dl-old]', () => ask(() => api.oldPlan(), confirmRemoveOld));
     },
   });
   if (next) await next();
@@ -36288,6 +36295,78 @@ function showOrganizeResult({ latest, old, merged = 0, failed }) {
     okHidden: true,
     cancelLabel: '閉じる',
     body: `<p>出力ファイル ${latest + old + merged} 件を整理しました。次の ${failed.length} 件は、動かしていません。ファイルを閉じてから、もう一度［出力ファイルを整理する…］を押すと、残りを整理できます。</p>
+      <div class="dl-list">${outputReasonHtml(failed)}</div>`,
+  });
+}
+
+// 「旧版」のファイルの削除（v2.3.0）。フォルダごとに選ぶ。提出した資料が入っている可能性があるため、最初はどのフォルダも選ばない。
+// 削除したファイルは戻せないので、最初のフォーカスは［キャンセル］に置き（okClass 'danger'）、チェックボックスの Enter では削除しない（data-no-enter）
+function oldFolderHtml({ folder, files }) {
+  const rows = files.map((f) => `<tr><td>${esc(f.name)}</td><td class="dl-date">${esc(fmtDateTime(new Date(f.mtimeMs).toISOString()))}</td><td class="dl-size">${esc(dataSizeText(f.size))}</td></tr>`);
+  return `<details><summary><input type="checkbox" data-no-enter data-old-folder="${esc(folder)}" aria-label="${esc(folder)}">${esc(folder)}<span class="dl-count">${files.length} 件・${esc(dataSizeText(sumSize(files)))}</span></summary>
+    <table class="dl-files"><thead><tr><th>ファイル</th><th class="dl-date">更新日時</th><th class="dl-size">大きさ</th></tr></thead><tbody>${rows.join('')}</tbody></table></details>`;
+}
+const sumSize = (files) => files.reduce((n, f) => n + f.size, 0);
+const checkedOldFolders = (modal) => [...modal.querySelectorAll('[data-old-folder]:checked')].map((el) => el.dataset.oldFolder);
+function bindOldFolders(modal, folders) {
+  const all = $('[data-old-all]', modal);
+  const boxes = [...modal.querySelectorAll('[data-old-folder]')];
+  const show = () => {
+    const names = checkedOldFolders(modal);
+    const files = folders.filter((f) => names.includes(f.folder)).flatMap((f) => f.files);
+    $('[data-dlg="ok"]', modal).disabled = !files.length;
+    $('#dl-old-count', modal).textContent = files.length ? `削除するファイル: ${files.length} 件・${dataSizeText(sumSize(files))}` : '削除するフォルダを選んでください。';
+    all.checked = names.length === boxes.length;
+    all.indeterminate = names.length > 0 && !all.checked;
+  };
+  all.addEventListener('change', () => { boxes.forEach((b) => { b.checked = all.checked; }); show(); });
+  boxes.forEach((b) => b.addEventListener('change', show));
+  show();
+}
+async function confirmRemoveOld(plan) {
+  const folders = plan.folders.filter((f) => f.files.length);
+  const others = plan.folders.reduce((n, f) => n + f.others, 0);
+  let failed = null;
+  await showDialog({
+    title: '旧版を削除する',
+    width: 900,
+    okLabel: '削除する',
+    okClass: 'danger',
+    okHidden: !folders.length,
+    cancelLabel: folders.length ? 'キャンセル' : '閉じる',
+    escNotice: false,
+    body: `${folders.length ? `<p>選んだフォルダの「旧版」にあるファイルを削除します。最新版のファイルは削除しません。</p>
+      <p class="dl-note"><strong>削除したファイルは、元に戻せません。</strong>提出した資料など、保管が必要なファイルは、先に別のフォルダへ移してください。</p>
+      <label class="dl-all"><input type="checkbox" data-no-enter data-old-all>すべてのフォルダを選ぶ</label>
+      <div class="dl-list">${folders.map(oldFolderHtml).join('')}</div>
+      <p id="dl-old-count" aria-live="polite"></p>` : '<p>「旧版」フォルダに、削除できるファイルはありません。</p>'}
+      ${others ? `<p class="hint">「旧版」フォルダにあるほかのファイル ${others} 件は、モックイメージメーカーが付けた日時がファイル名にないため、削除しません。</p>` : ''}
+      <div class="dl-progress" id="dl-progress" hidden></div>`,
+    init: (modal) => { if (folders.length) bindOldFolders(modal, folders); },
+    collect: async (modal) => {
+      if (dataMoving) return { keepOpen: true };
+      const names = checkedOldFolders(modal);
+      if (!names.length) return { error: '削除するフォルダを選んでください。' };
+      modal.querySelectorAll('[data-no-enter]').forEach((b) => { b.disabled = true; });
+      const res = await runDataTask(modal, '旧版を削除しています…', () => window.dataLocationAPI.removeOld(names), (p) => `旧版を削除しています… ${p.done}／${p.total} 件`);
+      if (!res || !res.ok) {
+        $('[data-dlg="ok"]', modal).disabled = true; // main の一覧は 1 回だけ使える
+        return { error: dataLocationFail(res) };
+      }
+      if (res.failed.length) failed = res;
+      else toast(`旧版のファイル ${res.files} 件（${dataSizeText(res.bytes)}）を削除しました。`);
+      return true;
+    },
+  });
+  if (failed) await showRemoveOldResult(failed);
+}
+function showRemoveOldResult({ files, bytes, failed }) {
+  return showDialog({
+    title: '削除の結果',
+    width: 760,
+    okHidden: true,
+    cancelLabel: '閉じる',
+    body: `<p>旧版のファイル ${files} 件（${esc(dataSizeText(bytes))}）を削除しました。次の ${failed.length} 件は、削除していません。もう一度［旧版を削除する…］を押すと、残りを削除できます。</p>
       <div class="dl-list">${outputReasonHtml(failed)}</div>`,
   });
 }

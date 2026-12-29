@@ -101,6 +101,19 @@ module.exports = async function checkDataFolders(h, { userData, source, share, o
   const apps = await again.page.evaluate(() => window.__test__.store.state.systems.length);
   ok = report(asked().join() === 'moved' && after.dir === upper && after.ai.dir === upper && !after.up.show && apps === 1,
     '前のフォルダで起動すると、切り替えを聞き、［切り替える］で移した先のデータで開く', `聞いた中身 ${asked().join('・')}・アプリ ${apps} 件`) && ok;
+
+  // e 「旧版」のファイルを削除する（v2.3.0）。利用者のファイルと最新版は残す
+  const oldDir = path.join(upper, folder || '?', '旧版');
+  place(path.join(oldDir, '提出.txt'), '利用者');
+  await again.page.evaluate(() => window.__test__.runCommand('dataLocation'));
+  await again.page.waitForSelector('#dialog-root [data-dl-old]:not(:disabled)', { timeout: 15000 });
+  await again.page.click('#dialog-root [data-dl-old]');
+  await again.page.waitForSelector('#dialog-root [data-old-all]', { timeout: 15000 });
+  await again.page.click('#dialog-root [data-old-all]');
+  await again.page.click('#dialog-root [data-dlg="ok"]');
+  await dialogClosed(again.page);
+  ok = report(fs.readdirSync(oldDir).join() === '提出.txt' && fs.existsSync(path.join(upper, folder || '?', `${doc}.pdf`)),
+    '［旧版を削除する…］で、「旧版」の日時付きの名前のファイルだけを削除する（利用者のファイルと最新版は残す）', fs.readdirSync(oldDir).join('・')) && ok;
   await closeApp(h, again, 'page');
   return ok;
 };

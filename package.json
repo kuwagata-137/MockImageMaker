@@ -66,6 +66,7 @@
       "data-location-questions.js",
       "data-location-main.js",
       "data-ai-*.js",
+      "data-old-output-main.js",
       "ai-output-*.js",
       "export.js",
       "automation-protocol.js",

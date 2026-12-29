@@ -54,6 +54,10 @@ contextBridge.exposeInMainWorld('dataLocationAPI', {
   organizePlan: (catalog) => ipcRenderer.invoke('dataLocation:organizePlan', { catalog }),
   // 作った一覧のとおりに移す。戻り値 { ok, latest, old, merged, failed: [{ name, reason }], left }
   organize: () => ipcRenderer.invoke('dataLocation:organize'),
+  // 「旧版」のファイルの一覧を作る（削除しない。v2.3.0）。戻り値 { ok, root, folders: [{ folder, files: [{ name, size, mtimeMs }], others }] }
+  oldPlan: () => ipcRenderer.invoke('dataLocation:oldPlan'),
+  // 一覧のうち、選んだフォルダ（名前の配列）の「旧版」のファイルを削除する。戻り値 { ok, files, bytes, failed: [{ name, reason }] }
+  removeOld: (folders) => ipcRenderer.invoke('dataLocation:removeOld', { folders }),
   // ドキュメントに残っている AI の出力を、今の AI の出力のフォルダへ移す（ドキュメントに出力していない時）
   moveAi: () => ipcRenderer.invoke('dataLocation:moveAi'),
   // データをコピーしている間の進み具合 { done, total, bytes, totalBytes } を受け取る（整理の時は bytes がない）

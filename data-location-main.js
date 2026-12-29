@@ -26,6 +26,7 @@ const { pauseOutputs } = require('./ai-output-gate');
 const { looseFiles } = require('./ai-output-organize');
 const { inboxCount } = require('./ai-output-inbox');
 const { initAiLocation } = require('./data-ai-location-main');
+const { initOldOutput } = require('./data-old-output-main');
 const { STATE_FILE_NAME } = require('./storage');
 const { ownMark } = require('./data-in-use');
 const { appFilesOf } = require('./data-app-files');
@@ -92,7 +93,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
     const app = await appFilesOf(current).catch(() => null);
     const skipData = (rel) => !app || app.skipCopy(rel) || (custom && app.isOutputRel(rel));
     const aiStats = () => (inbox ? F.folderStats(current, (rel) => !app || !app.isOutputRel(rel)) : F.folderStats(aiDir));
-    const [up, loose, designsBytes, materials, data, ai, left] = await Promise.all([
+    const [up, loose, designsBytes, materials, data, ai, left, old] = await Promise.all([
       moveUpInfo(upArgs()),
       unreachable ? 0 : (inbox ? inboxCount(inbox) : looseFiles(aiDir).then((l) => l.length)).catch(() => 0),
       sizeOf(path.join(current, STATE_FILE_NAME)),
@@ -100,6 +101,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
       F.folderStats(current, skipData),
       unreachable ? { files: 0, bytes: 0 } : aiStats().catch(() => ({ files: 0, bytes: 0 })),
       noLeft ? null : F.folderStats(docsAi()).catch(() => null),
+      unreachable ? null : oldStats().catch(() => null),
     ]);
     const total = isDefault && !custom ? { files: data.files + ai.files, bytes: data.bytes + ai.bytes } : data;
     return {
@@ -109,7 +111,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
       network: L.isNetworkPath(current),
       designsBytes,
       materials,
-      ai: { dir: aiDir, ...ai, custom, unreachable, missing, loose, inbox }, // inbox は、整理する「AI の出力」（既定の場所の時と、別に選んでいる時は null）
+      ai: { dir: aiDir, ...ai, custom, unreachable, missing, loose, inbox, old }, // old は「旧版」のファイルの数と大きさ（数えられない時は null。v2.3.0）。 inbox は、整理する「AI の出力」（既定の場所の時と、別に選んでいる時は null）
       aiLeft: left && left.files ? { dir: docsAi(), ...left } : null,
       total,
       up,
@@ -222,6 +224,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
   }
   const progressTo = (e) => (p) => { if (e && e.sender && !e.sender.isDestroyed()) e.sender.send('dataLocation:progress', p); };
 
+  const { oldStats } = initOldOutput({ ipcMain, placeOf: () => placeOf(current), aiDir: () => aiDirOf(current), exclusive, progressTo, guarded });
   const { autoOrganize } = initAiLocation({ ipcMain, userData, placeOf: () => placeOf(current), docsAi, me: ownMark, exclusive, progressTo, guarded });
   ipcMain.handle('dataLocation:info', () => guarded(async () => ({ ok: true, ...(await info()) })));
   ipcMain.handle('dataLocation:choose', (e, req) => guarded(() => choose(e, req)));
