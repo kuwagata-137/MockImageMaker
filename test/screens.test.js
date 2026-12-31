@@ -351,8 +351,10 @@ test('リンクの「移る画面」には、開いている画面を出さな�
   const link = api.actions.addPart(id, s1, 'link', { x: 0, y: 200 });
   api.actions.updatePart(id, s1, link, { props: { to: 'screen' } });
   api.selectPart(link);
-  const opts = $$(app, '[data-pf="props.screenId"] option').map((o) => o.value);
-  assert.deepEqual(opts, ['', s2]);
+  // v2.3.1 の B3: この画面設計の画面は、［移動先］の選択欄に直接並ぶ（値は「screen:画面の id」）。画面を選んでいない時は、下の［画面］の欄を表示しない
+  const opts = $$(app, '[data-pf="props.to"] option').map((o) => o.value).filter((v) => v.startsWith('screen:'));
+  assert.deepEqual(opts, ['screen:', `screen:${s2}`], '先頭は「（画面を選んでください）」。開いている画面は並べない');
+  assert.equal($(app, '[data-pf="props.screenId"]'), null);
 });
 
 test('保存して開き直しても、画面の順番と中身が残る', async (t) => {

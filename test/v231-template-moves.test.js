@@ -121,3 +121,75 @@ test('見本のアプリ（CRM）の画面のボタンは、今までどおり�
   const detail = customer.screens.find((s) => s.name === '顧客の詳細');
   assert.deepEqual(plain(detail.parts.filter((p) => p.type === 'button' && ['編集', '削除'].includes(p.label)).map((p) => p.props.to)), ['', '']);
 });
+
+// ── 段階監査の指摘 ──
+// 移動先の画面を削除すると、ボタンには to: 'screen' が残り、画面の id だけが空になる（前からの動作）。この形も、移動先なしと同じに扱う
+test('移動先の画面を削除した後、ひな形で同じ画面種別の画面を作り直すと、もう一度設定される', async (t) => {
+  const { api, id, design, screenNamed, toOf, byDialog } = await boot(t);
+  await byDialog('chooseTemplate', 'list');
+  await byDialog('addScreen', 'input');
+  assert.equal(toOf('一覧', '＋ 新規登録'), '入力');
+  api.actions.deleteScreen(id, screenNamed('入力').id);
+  const p = screenNamed('一覧').parts.find((x) => x.label === '＋ 新規登録');
+  assert.deepEqual(plain([p.props.to, p.props.designId, p.props.screenId]), ['screen', '', ''], '削除した後の形（保存データの動作は変えない）');
+  await byDialog('addScreen', 'input');
+  assert.equal(toOf('一覧', '＋ 新規登録'), '入力');
+  assert.deepEqual(plain(design().screens.map((s) => s.name)), ['一覧', '入力']);
+});
+
+test('利用者が（なし）に戻したボタンは、関係のない画面を追加しても、再び設定されない', async (t) => {
+  const { api, id, screenNamed, toOf, byDialog, toast } = await boot(t);
+  await byDialog('chooseTemplate', 'list');
+  await byDialog('addScreen', 'input');
+  await byDialog('addScreen', 'detail');
+  const input = screenNamed('入力');
+  api.actions.updatePart(id, input.id, input.parts.find((x) => x.label === '保存').id, { props: { to: '', designId: '', screenId: '' } });
+  assert.equal(toOf('入力', '保存'), '（なし）');
+  await byDialog('addScreen', 'graph');
+  assert.equal(toOf('入力', '保存'), '（なし）', '詳細の画面は前からあるため、設定しない');
+  assert.equal(toast(), '');
+});
+
+test('条件別移動先・通知文・「ステータスを進めない」のあるボタンは、移動先が（なし）でも変更しない', async (t) => {
+  const { api, id, design, screenNamed, byDialog } = await boot(t);
+  await byDialog('chooseTemplate', 'detail');
+  const detail = screenNamed('詳細');
+  const [edit, del] = ['編集', '削除'].map((l) => detail.parts.find((x) => x.label === l));
+  api.actions.updatePart(id, detail.id, edit.id, { props: { routes: [{ when: '課長', designId: '', screenId: '' }] } });
+  api.actions.updatePart(id, detail.id, del.id, { props: { notice: '削除しました。' } });
+  const extra = api.actions.addPart(id, detail.id, 'button', { x: 600, y: 600 });
+  api.actions.updatePart(id, detail.id, extra, { label: '編集', props: { noAction: true } });
+  const before = JSON.stringify(screenNamed('詳細').parts);
+  await byDialog('addScreen', 'input');
+  await byDialog('addScreen', 'list');
+  assert.equal(JSON.stringify(screenNamed('詳細').parts), before);
+  assert.deepEqual(plain(design().screens.map((s) => s.name)), ['詳細', '入力', '一覧']);
+});
+
+test('［やり直す］1 回で、追加した画面と、設定した移動先の全部が戻る', async (t) => {
+  const { api, toOf, byDialog, design } = await boot(t);
+  await byDialog('chooseTemplate', 'list');
+  await byDialog('addScreen', 'input');
+  await byDialog('addScreen', 'detail');
+  api.runCommand('undo');
+  assert.deepEqual([design().screens.length, toOf('入力', '保存')], [2, '（なし）']);
+  api.runCommand('redo');
+  assert.deepEqual(plain(design().screens.map((s) => s.name)), ['一覧', '入力', '詳細']);
+  assert.deepEqual([toOf('入力', '保存'), toOf('詳細', '編集'), toOf('詳細', '削除'), toOf('一覧', '＋ 新規登録')], ['詳細', '入力', '一覧', '入力']);
+});
+
+test('通知は、ウィンドウを開いた時に消す（ウィンドウの上に重ならない。通知のない次の追加の後に残らない）', async (t) => {
+  const { api, $, byDialog, toast } = await boot(t);
+  await byDialog('chooseTemplate', 'list');
+  await byDialog('addScreen', 'input');
+  assert.match(toast(), /^前に作成したボタン/);
+  api.runCommand('addScreen');
+  await waitFor(() => $('.modal'), { label: '画面を追加する' });
+  assert.equal(toast(), '', 'ウィンドウを開いた時に消える');
+  $('.modal [data-dlg="cancel"]').click();
+  await waitFor(() => !$('.modal'), { label: '閉じる' });
+  await byDialog('addScreen', 'detail');
+  assert.match(toast(), /^前に作成したボタン「保存」/, '次の通知は表示する');
+  await byDialog('addScreen', 'graph');
+  assert.equal(toast(), '', '通知のない追加の後に、前の通知が残らない');
+});
