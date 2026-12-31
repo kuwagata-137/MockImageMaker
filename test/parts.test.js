@@ -55,7 +55,7 @@ test('アイテム一覧: 7 つの組に 36 種類のアイテムと吹き出し
   assert.equal($$(app, '.pal-btn').length, 37);
 });
 
-test('アイテムを置く: 押すと帯の下に置き、番号が付き、選んだ状態になる。続けて押すとずらして置く', async (t) => {
+test('アイテムを置く: 押すと帯の下に置き、番号が付き、選んだ状態になる。続けて押すと、重ならない位置まで下へずらして置く（v2.3.1 の A3）', async (t) => {
   const { app, api, parts, add, partEl } = await bootEditor(t);
   const a = add('text1');
   assert.deepEqual(plain([a.x, a.y, a.w, a.h, a.no, a.label]), [0, 40, 320, 64, 1, '項目名']);
@@ -64,7 +64,7 @@ test('アイテムを置く: 押すと帯の下に置き、番号が付き、選
   assert.equal($$(app, `#stage .part.sel .grip`).length, 8, '縁のつまみが 8 つ');
   assert.match($(app, '#side-settings .panel-title').textContent, /番号 1・テキスト（1行）/);
   const b = add('text1');
-  assert.deepEqual([b.x, b.y, b.no], [16, 56, 2], '同じ位置には重ねない');
+  assert.deepEqual([b.x, b.y, b.no], [0, 120, 2], '前に置いたアイテムの下の端から 16 下に置く');
   const h = add('heading');
   assert.equal(h.no, null, '見出しには番号を付けない');
   assert.equal(add('divider').no, null, '区切り線にも付けない');
@@ -78,6 +78,8 @@ test('アイテムを置く: 押すと帯の下に置き、番号が付き、選
 test('置いたアイテムの見た目: 入力のヒント・サンプル値・必須の印・単位・選択肢・ボタンの番号は左の外', async (t) => {
   const { api, add, partEl, screen } = await bootEditor(t);
   const ids = ['text1', 'number', 'dropdown', 'radio', 'checkbox', 'button', 'file', 'calc'].map((type) => add(type).id);
+  // 押して置いたアイテムは、左の端に縦に並ぶ（v2.3.1 の A3）。ボタンの番号を左の外に描くのは、左に 28 以上の空きがある時なので、ボタンだけ位置を指定して置く
+  ids[5] = api.actions.addPart(api.ui.designId, screen().id, 'button', { x: 480, y: 600 });
   const el = (i) => partEl(ids[i]);
   assert.equal(el(0).querySelector('.pph').textContent, '文字列');
   assert.equal(el(2).querySelector('.pph').textContent, '選択してください');
@@ -250,7 +252,7 @@ test('ツールバーのメニュー: 「画面」「編集」「配置」「項
   const group = (k) => $(app, `#toolbar .rgroup[data-fold="${k}"]`);
   const isOpen = (k) => group(k).classList.contains('open') && fold(k).getAttribute('aria-expanded') === 'true';
   assert.deepEqual($$(app, '#toolbar [role="group"][aria-label]:not(.fold-pop), #tb-pager').map((e) => e.getAttribute('aria-label')),
-    ['ファイル', '履歴', '画面', '編集', '配置', '項目', 'モード', '表示', '点検・改訂履歴・出力', '画面の移動']);
+    ['ファイル', '履歴', '画面', '編集', '配置', '項目', 'モード', '倍率', '表示', '点検・改訂履歴・出力', '画面の移動']);
   assert.deepEqual($$(app, '#toolbar .rgroup[data-fold="screen"] .fold-pop button').map((b) => [b.dataset.action, b.textContent.trim()]),
     [['add-screen', '画面を追加する'], ['duplicate-screen', '画面を複製する'], ['delete-screen', '画面を削除する']]);
   assert.match(fold('align').textContent, /配置/);

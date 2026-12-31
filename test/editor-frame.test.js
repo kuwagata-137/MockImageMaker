@@ -286,7 +286,7 @@ test('縮めたアイテム一覧の帯: 画面設計を横に送ると消える
   assert.equal($('#pal-panel').hidden, true);
 });
 
-test('縮めたアイテム一覧の帯: 0.15 秒重ねると開く。検索の文字は残し、マウスが離れても閉じない。入力欄にフォーカスがある時は開かない。Esc は選択が先で、画面設計を押すと消える', async (t) => {
+test('縮めたアイテム一覧の帯: 0.15 秒重ねると開く。検索の文字は残し、マウスが離れても閉じない。入力欄にフォーカスがある時も開き、フォーカスは動かさない（v2.3.1 の B2）。Esc は選択が先で、画面設計を押すと消える', async (t) => {
   const { app, T, $, click, fire, key } = await boot(t);
   fakeLayout(app);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -330,10 +330,13 @@ test('縮めたアイテム一覧の帯: 0.15 秒重ねると開く。検索の�
   await wait(200);
   assert.deepEqual(state(), [false, false], '帯に縮めていない時は、重ねても開かない');
   await fold();
-  $('#side-settings [data-pf="label"]').focus();
+  const nameField = $('#side-settings [data-pf="label"]');
+  nameField.focus();
   hover(edge, 'mouseenter');
   await wait(200);
-  assert.deepEqual(state(), [false, true], '入力欄にフォーカスがある時');
+  assert.deepEqual([state(), app.document.activeElement === nameField], [[true, false], true], '入力欄にフォーカスがある時も開く。フォーカスは検索欄へ移さない（v2.3.1 の B2）');
+  hover(edge, 'mouseleave');
+  await fold();
   app.document.activeElement.blur();
   key('Escape');
   assert.deepEqual([state(), T.ui.sel.length], [[false, true], 0], '選択を外すのが先');
