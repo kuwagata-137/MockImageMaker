@@ -178,17 +178,20 @@ test('ボタンの移動先の欄: なし・画面・URL。画面を選ぶと、
   const b = add('button');
   const props = () => api.currentScreen().parts.find((p) => p.id === b.id).props;
   const opts = (sel) => plain($$(app, `#side-settings ${sel} option`).map((o) => o.textContent));
-  assert.deepEqual(opts('[data-pf="props.to"]'), ['（なし）', '画面', '前の画面に戻る', 'URL を書く']); // 前の画面に戻る（v2.1.0 の受入修正）
+  assert.deepEqual(opts('[data-pf="props.to"]'), ['（なし）', '2 一覧', '前の画面に戻る', 'ほかの画面設計の画面…', 'URL を書く']); // 前の画面に戻る（v2.1.0 の受入修正）。この画面設計の画面を直接並べる（v2.3.1 の B3。開いている画面は出さない）
   assert.equal(side('[data-pf="props.designId"]'), null);
   setValue(side('[data-pf="props.to"]'), 'screen');
   assert.deepEqual(opts('[data-pf="props.designId"]'), ['この画面設計（顧客管理）', '経費精算', '売上管理']);
-  assert.deepEqual(opts('[data-pf="props.screenId"]'), ['（選んでください）', '一覧の画面'], '開いている画面は出さない');
+  assert.deepEqual(opts('[data-pf="props.screenId"]'), ['（選んでください）', '2 一覧'], '開いている画面は出さない');
   setValue(side('[data-pf="props.screenId"]'), s2);
   assert.deepEqual(plain([props().to, props().designId, props().screenId]), ['screen', '', s2]);
+  // この画面設計の画面を選ぶと、選択欄は 1 つに戻る（v2.3.1 の B3）。「ほかの画面設計の画面…」を選ぶと、2 つの選ぶ欄を表示する
+  assert.equal(side('[data-pf="props.designId"]'), null);
+  setValue(side('[data-pf="props.to"]'), 'screen');
   // 画面設計を選び直すと、画面は「（選んでください）」に戻る
   setValue(side('[data-pf="props.designId"]'), B);
   assert.deepEqual(plain([props().designId, props().screenId]), [B, '']);
-  assert.deepEqual(opts('[data-pf="props.screenId"]'), ['（選んでください）', '精算の入力の画面']);
+  assert.deepEqual(opts('[data-pf="props.screenId"]'), ['（選んでください）', '1 精算の入力']);
   const bs = api.store.state.designs.find((x) => x.id === B).screens[0].id;
   setValue(side('[data-pf="props.screenId"]'), bs);
   assert.match(side('#pf-out').textContent, /移動先＝経費精算 ／ 精算の入力の画面/);

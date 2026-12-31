@@ -251,7 +251,26 @@
      "widths": {}
     },
     "props": {
-     "columns": [],
+     "columns": [
+      {
+       "ref": {
+        "itemId": "項目名 1",
+        "name": "項目名 1"
+       }
+      },
+      {
+       "ref": {
+        "itemId": "項目名 2",
+        "name": "項目名 2"
+       }
+      },
+      {
+       "ref": {
+        "itemId": "項目名 3",
+        "name": "項目名 3"
+       }
+      }
+     ],
      "sort": "",
      "perPage": "20",
      "limit": "5",
@@ -290,7 +309,20 @@
     }
    }
   ],
-  "newItems": []
+  "newItems": [
+   {
+    "name": "項目名 1",
+    "type": "text1"
+   },
+   {
+    "name": "項目名 2",
+    "type": "date"
+   },
+   {
+    "name": "項目名 3",
+    "type": "dropdown"
+   }
+  ]
  },
  "graph/none": {
   "height": 800,
@@ -391,7 +423,26 @@
      "widths": {}
     },
     "props": {
-     "columns": [],
+     "columns": [
+      {
+       "ref": {
+        "itemId": "項目名 1",
+        "name": "項目名 1"
+       }
+      },
+      {
+       "ref": {
+        "itemId": "項目名 2",
+        "name": "項目名 2"
+       }
+      },
+      {
+       "ref": {
+        "itemId": "項目名 3",
+        "name": "項目名 3"
+       }
+      }
+     ],
      "sort": "",
      "perPage": "20",
      "limit": "5",
@@ -434,7 +485,20 @@
     }
    }
   ],
-  "newItems": []
+  "newItems": [
+   {
+    "name": "項目名 1",
+    "type": "text1"
+   },
+   {
+    "name": "項目名 2",
+    "type": "date"
+   },
+   {
+    "name": "項目名 3",
+    "type": "dropdown"
+   }
+  ]
  },
  "steps/none": {
   "height": 800,

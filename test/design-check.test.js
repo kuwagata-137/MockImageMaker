@@ -43,6 +43,7 @@ const LISTED = [
   ['移動先のないボタン・リンク', '2', ['承認 ＞ 差し戻す', '承認 ＞ 規程を見る']],
   ['画面に置いていない項目', '1', ['数量']],
   ['名前のない項目', '2', ['承認 ＞ 5 テキスト（1行）', '承認 ＞ 6 日付']],
+  ['設定が途中の項目とアイテム', '0', []], // v2.3.1 の A7 で追加した種類
 ];
 
 test('［点検］で、点検結果を種類ごとに右のパネルに表示する。もう一度押すと閉じる', async (t) => {
@@ -109,7 +110,7 @@ test('0 件の時は、問題がないことと、点検した種類を表示す
   click('#tb-check');
   assert.equal($('#side-check .ck-title').textContent, '点検結果 0 件');
   assert.match($('#side-check .ck-ok').textContent, /問題は見つかりませんでした/);
-  assert.deepEqual([...$('#side-check').querySelectorAll('.ck-ok li')].map((e) => e.textContent), ['移動先のないボタン・リンク', '画面に置いていない項目', '名前のない項目']);
+  assert.deepEqual([...$('#side-check').querySelectorAll('.ck-ok li')].map((e) => e.textContent), ['移動先のないボタン・リンク', '画面に置いていない項目', '名前のない項目', '設定が途中の項目とアイテム']);
   T.openDesign('d1');
   assert.equal(T.ui.check, null, 'ほかの画面設計を開くと、点検を終える');
 });
@@ -208,7 +209,7 @@ test('AI のツール check_design: 画面の点検結果と同じ中身を返�
   const r = plain(await T.aiDispatch('check_design', { design: '備品申請' }, { session: 's', client: 'claude-code' }));
   assert.equal(r.ok, true, JSON.stringify(r.error));
   assert.deepEqual(r.result.design, { id: 'd1', name: '備品申請' });
-  assert.deepEqual(r.result.summary, { total: 5, deadEnds: 2, unplacedItems: 1, unnamedItems: 2 });
+  assert.deepEqual(r.result.summary, { total: 5, deadEnds: 2, unplacedItems: 1, unnamedItems: 2, incomplete: 0 });
   assert.deepEqual(r.result.deadEnds[0], { screen: { id: 's2', name: '承認' }, item: { id: 'b2', type: 'button', label: '差し戻す' }, reason: 'このボタンには移動先がありません', todo: '移動先を選びます。画面を移らない時は、通知文を入力すると一覧から消えます。' });
   assert.deepEqual(r.result.unplacedItems.map((x) => [x.id, x.name, x.type]), [['i2', '数量', 'number']]);
   assert.deepEqual(r.result.unnamedItems.map((x) => [x.id, x.name, x.screen && x.screen.name]), [['i3', '', '承認'], ['i4', '項目名', '承認']]);
