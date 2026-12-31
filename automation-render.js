@@ -23,8 +23,13 @@ const IMAGE_SCALE = 2; // 小さい画面（スマホなど）は 2 倍まで細
 
 class UnwritableOutput extends Error {}
 
-// materials は materials-main.js の initMaterials の戻り値（{ files, finishRead }）。ないときの資料を読む頼みは unavailable
-function createRenderFinisher({ app, renderer, headless = false, materials = null }) {
+// 「旧版」の期限を過ぎたファイルを、出力の時に自動で削除した時の、返事の欄と画面の通知（v2.3.1 の D4。削除した時だけ）。
+// 期限の数値は ai-output-old.js の KEEP_MS（30 日）
+const removedOldText = (n) => `「旧版」フォルダにある、30 日を過ぎたファイル ${n} 件を削除しました。`;
+
+// materials は materials-main.js の initMaterials の戻り値（{ files, finishRead }）。ないときの資料を読む頼みは unavailable。
+// notify(文) は、アプリの画面に通知を表示する関数（automation-main.js。省くと表示しない）
+function createRenderFinisher({ app, renderer, headless = false, materials = null, notify = null }) {
   const fixedDir = () => ((headless || !app.isPackaged) && process.env.MIM_AI_EXPORT_DIR ? path.resolve(process.env.MIM_AI_EXPORT_DIR) : null);
   const placeOf = (userData) => ({ userData, dataDir: L.dataDirOf(userData), documentsDir: app.getPath('documents') });
   const exportDir = () => fixedDir() || aiOutputDirOf(placeOf(app.getPath('userData')));
@@ -45,6 +50,18 @@ function createRenderFinisher({ app, renderer, headless = false, materials = nul
         + '保存先は、モックイメージメーカーの［ファイル］の［データの保存先…］で変更できます。');
     }
     return createOutputWriter(root, render, { listFolder: hasInbox(place) && !customAiDirOf(place) }); // データの保存先の直下に書く時は、出力フォルダを一覧に書く（v2.2.3）
+  }
+
+  // 出力 out で「旧版」のファイルを自動で削除した時に、返事に足す欄（削除していない時は空）。画面にも通知する（通知できなくても、出力は成功にする）
+  function removedOldOf(out) {
+    const n = out.expired;
+    if (!n) return {};
+    try {
+      if (notify) notify(`AI がファイルを出力しました。${removedOldText(n)}`);
+    } catch (err) {
+      console.warn('「旧版」のファイルを削除した通知を表示できませんでした:', err);
+    }
+    return { removedOld: { files: n, note: removedOldText(n) } };
   }
 
   async function makeFile(kind, f) {
@@ -84,7 +101,7 @@ function createRenderFinisher({ app, renderer, headless = false, materials = nul
     try {
       const out = await openWriter(render);
       await out.write(render.name, Buffer.from(r.html, 'utf8'), 'export.html');
-      return { ...rest, result: { ...rest.result, files: out.files, folder: out.folder, warnings: r.warnings } };
+      return { ...rest, result: { ...rest.result, files: out.files, folder: out.folder, warnings: r.warnings, ...removedOldOf(out) } };
     } catch (err) {
       if (err instanceof UnwritableOutput) return { ok: false, error: { code: 'render_failed', message: err.message } };
       return { ok: false, error: { code: 'render_failed', message: `ファイルを書けませんでした（${F.fileErrorText(err)}）。` } };
@@ -111,7 +128,7 @@ function createRenderFinisher({ app, renderer, headless = false, materials = nul
       const out = await openWriter(render);
       files = out.files;
       for (const f of render.files || []) await out.write(f.name, await makeFile(render.kind, f), 'export', f.part);
-      return { ...rest, result: { ...rest.result, files, folder: out.folder } };
+      return { ...rest, result: { ...rest.result, files, folder: out.folder, ...removedOldOf(out) } };
     } catch (err) {
       if (err instanceof UnwritableOutput) return { ok: false, error: { code: 'render_failed', message: err.message } };
       const written = files.length ? `途中まで書けたファイル（${files.length} 個）は残しています: ${files.join('、')}` : '';

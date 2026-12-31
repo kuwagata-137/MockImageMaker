@@ -86,7 +86,7 @@ function createSibling(t, e) {
       const state = JSON.parse(r.json);
       state.schemaVersion = 5;
       state.designs[1].name = name;
-      return handlers['storage:save'](null, { json: JSON.stringify(state), owners: [], snapshots: [] });
+      return handlers['storage:save'](null, { json: JSON.stringify(state), mark: 'ab'.repeat(16), owners: [], snapshots: [] }); // mark は写しの印の乱数（v2.3.1 の D1）
     },
   };
 }

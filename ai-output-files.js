@@ -89,8 +89,9 @@ async function moveOtherNames({ dir, record, source, part, saved }) {
 }
 
 // data を dir に保存し、書いたファイルの場所を返す。source は出力元の文字（ない時は、どのファイルも「旧版」へ移さず、記録もしない）、
-// part は 1 回の出力の中の区別（PNG の画面の id）、written は同じ依頼で書いたファイルの名前（「旧版」へ移さない）
-function writeOutputFile(dir, name, data, { source = null, part = '', written = [] } = {}) {
+// part は 1 回の出力の中の区別（PNG の画面の id）、written は同じ依頼で書いたファイルの名前（「旧版」へ移さない）。
+// onExpired(件数) は、「旧版」の期限を過ぎたファイルを自動で削除した時だけ呼ぶ（v2.3.1 の D4）
+function writeOutputFile(dir, name, data, { source = null, part = '', written = [], onExpired = null } = {}) {
   return R.withFolderLock(dir, async () => {
     await makeFolder(dir);
     const tmp = path.join(dir, `.mim-output-${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`);
@@ -102,8 +103,9 @@ function writeOutputFile(dir, name, data, { source = null, part = '', written = 
       if (source) {
         await moveOtherNames({ dir, record, source, part, saved });
         R.putEntry(record, { name: saved.name, source, part, hash: R.hashOf(data), size, mtimeMs });
-        await expireOld(dir, record);
+        const expired = await expireOld(dir, record);
         await R.writeRecord(dir, record);
+        if (expired && onExpired) onExpired(expired);
       }
       return path.join(dir, saved.name);
     } finally {
@@ -115,22 +117,24 @@ function writeOutputFile(dir, name, data, { source = null, part = '', written = 
 // ページの出力元 { kind, id, output } を、記録に書く文字にする。id がない時は null
 const sourceText = (s) => (s && [s.kind, s.id, s.output].every((v) => typeof v === 'string' && v) ? `${s.kind}:${s.id}:${s.output}` : null);
 
-// 1 回の出力（render）を書く受け口を作る。root は AI の出力の置き場所（データの保存先か、ドキュメントの AI の出力）。戻り値 { folder, files, write(name, data, fallback, part) }。
+// 1 回の出力（render）を書く受け口を作る。root は AI の出力の置き場所（データの保存先か、ドキュメントの AI の出力）。戻り値 { folder, files, expired, write(name, data, fallback, part) }。
+// expired は、この出力で、「旧版」から自動で削除したファイルの数（v2.3.1 の D4）
 // listFolder は、root がデータの保存先の時。出力フォルダを data-ai-output.js の appFolderIn で用意する（一覧〔ai-output-folders.js〕に書き、
 // 同じ名前の利用者のフォルダがある時は「名前 (2)」にする。v2.2.3 の点検の指摘 重要 3）。folder は、最初に書いた後は、実際に書いたフォルダ
 function createOutputWriter(root, { place, source } = {}, { listFolder = false } = {}) {
   let folder = path.join(root, N.outputFolderName(place, source && source.kind, root));
   const files = [];
   let ready = null; // 書くフォルダを用意したか。最初に書く前に 1 回だけ用意する（v2.2.3）
+  let expired = 0;
   const prepare = async () => { folder = await appFolderIn(root, path.basename(folder)); };
   async function write(name, data, fallback, part) {
     if (listFolder) await (ready = ready || prepare());
     const written = files.map((f) => path.basename(f));
-    const file = await writeOutputFile(folder, N.outputFileName(name, fallback, folder.length), data, { source: sourceText(source), part: part || '', written });
+    const file = await writeOutputFile(folder, N.outputFileName(name, fallback, folder.length), data, { source: sourceText(source), part: part || '', written, onExpired: (n) => { expired += n; } });
     files.push(file);
     return file;
   }
-  return { get folder() { return folder; }, files, write };
+  return { get folder() { return folder; }, get expired() { return expired; }, files, write };
 }
 
 module.exports = { createOutputWriter, writeOutputFile, stampedName, makeFolder, sourceText, timing };

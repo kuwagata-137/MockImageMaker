@@ -48,6 +48,7 @@
       "storage-history*.js",
       "storage-migrate-v5.js",
       "storage-read.js",
+      "storage-replaced.js",
       "storage-rescue.js",
       "storage-rescue-choice.js",
       "storage-own-copy.js",

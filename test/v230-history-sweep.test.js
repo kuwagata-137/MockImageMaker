@@ -96,9 +96,10 @@ test('起動の後に削除し、削除した履歴ファイルは、同じ履�
   Date.now = realNow;
   assert.ok(!names(dir).includes(old));
   const refs = JSON.parse(full('前の履歴'));
-  refs.designs[0].revisions[0].snapshot = { $mimSnapshot: 1 };
+  const mark = 'ab'.repeat(16); // 印の乱数（v2.3.1 の D1）
+  refs.designs[0].revisions[0].snapshot = { $mimSnapshot: `${mark}-1` };
   refs.settings.targets.kintone.revisions = [];
-  assert.deepEqual(await h['storage:save'](null, { json: JSON.stringify(refs), owners: [{ name: 'design-d1', nos: [1] }], snapshots: [[1, JSON.stringify({ id: 'd1', name: '前の履歴' })]] }), { ok: true });
+  assert.deepEqual(await h['storage:save'](null, { json: JSON.stringify(refs), mark, owners: [{ name: 'design-d1', nos: [1] }], snapshots: [[1, JSON.stringify({ id: 'd1', name: '前の履歴' })]] }), { ok: true });
   assert.ok(names(dir).includes(old));
 });
 

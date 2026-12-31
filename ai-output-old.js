@@ -38,12 +38,14 @@ function dueOf(group, now) {
 }
 
 // 出力フォルダ dir の「旧版」から、期限を過ぎたファイルを削除し、record の old を直す（記録ファイルは、呼び出し側が書く）。
-// 削除できないファイルは記録に残し、次の出力の時にやり直す。失敗しても出力は続ける
+// 削除できないファイルは記録に残し、次の出力の時にやり直す。失敗しても出力は続ける。
+// 戻り値は、削除した件数（利用者に通知する。v2.3.1 の D4。利用者が先に削除していて、記録から外しただけのファイルは数えない）
 async function expireOld(dir, record, now = Date.now()) {
   const groups = Object.values(Object.groupBy(record.old, (e) => `${e.source}\n${e.part || ''}`)).filter((g) => dueOf(g, now).length);
-  if (!groups.length) return;
+  if (!groups.length) return 0;
+  let removed = 0;
   try {
-    if (!(await isRealFolder(oldDirOf(dir)))) return;
+    if (!(await isRealFolder(oldDirOf(dir)))) return 0;
     for (const group of groups) {
       const own = [];
       for (const e of group) { // 利用者が削除・変更・移動したファイルは、記録から外す（残す 3 件にも数えない）
@@ -53,11 +55,13 @@ async function expireOld(dir, record, now = Date.now()) {
       for (const e of dueOf(own, now)) {
         await unlinkOld(dir, e.name);
         R.removeOldEntry(record, e.name);
+        removed += 1;
       }
     }
   } catch (err) {
     console.warn('期限を過ぎた「旧版」のファイルを削除できませんでした（次の出力の時にやり直します）:', err);
   }
+  return removed;
 }
 
 // ── 手動の削除 ──

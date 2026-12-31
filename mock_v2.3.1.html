@@ -37,6 +37,12 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 
 /* 保存を止めているときの帯・お知らせ */
 #banner{background:#fef2f2;color:#991b1b;border-bottom:1px solid #fecaca;padding:8px 16px;font-size:var(--ui-fs-m);font-weight:600}
+/* 帯の中のボタン（v2.3.1 の D2）。文字は data-label から描く（帯の文を textContent で読む処理に、ボタンの文字を混ぜないため） */
+#banner .banner-btn{margin-left:12px;padding:2px 10px;border:1px solid #fca5a5;border-radius:var(--ui-r-m);background:#fff;color:#991b1b;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+#banner .banner-btn::after{content:attr(data-label)}
+#banner .banner-btn:hover{background:#fee2e2}
+.rep-cmp tbody th{width:150px}
+.rep-cmp td{vertical-align:top}
 /* 通知の本体は、押しても下のボタンに通す（通知の中にボタンがある時は、そのボタンだけを押せる）。下に濃紺の横並びがある画面では、横並び（高さ 72）より上に表示する。白地にして、横並びと見分ける */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#0f172a;padding:9px 18px 9px 14px;border:1px solid #94a3b8;border-left:4px solid var(--ui-primary);border-radius:var(--ui-r-m);font-size:var(--ui-fs-m);box-shadow:0 6px 20px rgba(15,23,42,.3);z-index:50;max-width:80vw;pointer-events:none}
 #toast button{pointer-events:auto}
@@ -1026,6 +1032,7 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .check input{margin-top:3px}
 .check .nb{white-space:nowrap}
 .check small.sub{display:block;color:#64748b;font-size:var(--ui-fs-xs);font-weight:400}
+.check small.sub.xp-warn{color:#c2410c;line-height:1.6}
 
 /* ── 編集の画面の枠（v2.2.0。画像 q217・q216）── 上の帯・ツールバー・左のアイコンの列・アイテム一覧・下の縮小画像の横並び・右のパネル。
    色は :root の --ui-*。アプリ・システム・業務フロー図の画面が使う .brandbar・#toolbar・.screen-list・.side-panel は変えず、ui- のクラスで上書きする */
@@ -1371,6 +1378,7 @@ body.sorting,body.sorting *{cursor:grabbing!important}
 .map-canvas{position:relative;background:#fff;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);overflow:auto}
 .map-inner{position:relative}
 .map-inner svg{position:absolute;left:0;top:0;pointer-events:none}
+.map-inner svg.mw-stale{opacity:.35}
 .mnode{position:absolute;background:#fff;border:1.5px solid #94a3b8;border-radius:8px;padding:8px 12px;cursor:grab;user-select:none;overflow:hidden}
 .mnode:hover{border-color:#2563eb;box-shadow:0 2px 10px rgba(15,23,42,.12)}
 .mnode b{display:block;font-size:14px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6881,6 +6889,7 @@ class FileAdapter {
       .then((res) => {
         if (!res || !res.ok) throw Object.assign(new Error((res && res.error) || 'わからない理由'), { moved: !!(res && res.moved) });
         this.lastError = null;
+        if (res.replaced) onOthersReplaced(res.replaced); // ほかのパソコンが保存した内容を置き換えた（main が、置き換える前の内容を残した。v2.3.1 の D2）
       })
       .catch((e) => {
         this.lastError = e;
@@ -6920,9 +6929,11 @@ const BUSY_LOAD_NEXT = '画面設計は削除されていません。しばら�
 const busyLoadReason = (message) => `保存データを読み込めませんでした（${message}）。${BUSY_LOAD_NEXT}何度起動しても読み込めない時は、データの保存先のフォルダを読み取る権限を確認してください。`;
 const busyLoadHtml = () => `<p class="empty" id="home-busy">保存データが使用中のため、一覧を表示できません。${BUSY_LOAD_NEXT}</p>`;
 
-// 戻り値 { store, blockReason, notice, loadBusy }。blockReason があるときは保存を止める。notice は知らせるだけ（保存は続ける）。loadBusy は、使用中で読めなかった印
+// 戻り値 { store, blockReason, notice, loadBusy, replaced }。blockReason があるときは保存を止める。notice は知らせるだけ（保存は続ける）。loadBusy は、使用中で読めなかった印。
+// replaced は、どちらの内容を使用するかを、まだ選んでいない残したファイル（v2.3.1 の D2。onOthersReplaced）
 async function createAppStore() {
   let raw;
+  let replaced = null;
   let notice = null;
   let blocked = null; // main が、この起動の保存を停止した理由（版 5 への移行の前に、ほかのパソコンが使用中。v2.3.0）
   try {
@@ -6932,6 +6943,7 @@ async function createAppStore() {
       raw = res.json == null ? null : JSON.parse(res.json);
       notice = res.notice || null;
       blocked = res.blocked || null;
+      replaced = res.replaced || null;
     } else {
       raw = new LocalStorageAdapter().load();
     }
@@ -6951,15 +6963,41 @@ async function createAppStore() {
   const blockReason = migrated.blockReason || blocked;
   if (blockReason) return { store: new Store(new BlockedAdapter(), state), blockReason: [blockReason, notice].filter(Boolean).join(' ') };
   const adapter = window.storageAPI ? new FileAdapter() : new LocalStorageAdapter();
-  return { store: new Store(adapter, state), blockReason: null, notice };
+  return { store: new Store(adapter, state), blockReason: null, notice, replaced };
 }
 
 // ── 4. 元に戻す ───────────────────────────────────────────────────────────────
 // 改訂履歴の版の写し（revisions[].snapshot）は、写さずに使い回す（第 6 段階）。写しは画面設計 1 つ分の大きさがあり、そのまま扱うと、
 // 版が増えるほど 1 回の操作（変わったかを見る JSON・元に戻すの履歴の写し）と保存が重くなるため。
-// 写しは凍らせてあり書き換わらないので、比べる JSON と履歴では写しの所を印 { "$mimSnapshot": 番号 } に置き換え、履歴の中身は同じ写しを指す
+// 写しは凍らせてあり書き換わらないので、比べる JSON と履歴では写しの所を印 { "$mimSnapshot": "<乱数>-<番号>" } に置き換え、履歴の中身は同じ写しを指す。
+// 乱数（SNAP_MARK）は、ページを開くごとに作る。印を文字列の置き換えで写しに戻すので、利用者のデータの中の値（取り込んだ HTML の知らない欄など）が
+// 印と一致すると、ほかの画面設計の写しが入る。乱数を入れて、一致しないようにする（v2.3.1 の D1。main の storage-history-payload.js の snapshotNoRe と同じ形にする）
 const SNAP_REF = '$mimSnapshot';
-const SNAP_REF_RE = /\{"\$mimSnapshot":(\d+)\}/g;
+const HISTORY_REF = '$mimHistory';
+const SNAP_MARK = (() => {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else bytes.forEach((_, i) => { bytes[i] = Math.floor(Math.random() * 256); });
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+})();
+const SNAP_REF_RE = new RegExp('\\{"\\$mimSnapshot":"' + SNAP_MARK + '-(\\d+)"\\}', 'g');
+const snapMarkOf = (no) => SNAP_MARK + '-' + no;
+// 印の値から番号を読む（この起動の印でなければ null）
+const snapNoOf = (v) => (typeof v === 'string' && v.startsWith(SNAP_MARK + '-') && /^\d+$/.test(v.slice(SNAP_MARK.length + 1)) ? Number(v.slice(SNAP_MARK.length + 1)) : null);
+// 外から来たデータ（取り込む HTML・単体で開いた HTML）から、印の形の値（写しの印と、履歴ファイルへの参照を鍵に持つオブジェクト）を外す（data を書き換える）。
+// 履歴の行の写しの所も、ほかの位置も、null にする（写しのない行になる）。出力した HTML には、印も参照も入らないので、正しい HTML では何も変わらない。
+// 「知らない項目は消さずに残す」決まりの例外（v2.3.1 の D1）
+const isMarkShaped = (v) => isObj(v) && (own(v, SNAP_REF) || own(v, HISTORY_REF));
+function dropSnapshotMarks(data) {
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach((x, i) => { if (isMarkShaped(x)) v[i] = null; else walk(x); });
+    else if (isObj(v)) Object.keys(v).forEach((k) => { if (isMarkShaped(v[k])) v[k] = null; else walk(v[k]); });
+  };
+  walk(data);
+  return data;
+}
+// 印の形の値が入っているか（AI のツールの入口で断る）
+const hasSnapshotMarks = (v) => isMarkShaped(v) || (Array.isArray(v) ? v.some(hasSnapshotMarks) : isObj(v) && Object.values(v).some(hasSnapshotMarks));
 const snapNos = new WeakMap(); // 写し → 番号
 let snapNoNext = 1;
 const snapJsons = new WeakMap(); // 写し → 保存する JSON（写しごとに 1 回だけ作る）
@@ -6969,7 +7007,7 @@ function snapshotRefs() {
   const ref = (snap) => {
     if (!snapNos.has(snap)) snapNos.set(deepFreeze(snap), snapNoNext++); // 読み込んだ写しも、ここで凍らせる
     refs.set(snapNos.get(snap), snap);
-    return { [SNAP_REF]: snapNos.get(snap) };
+    return { [SNAP_REF]: snapMarkOf(snapNos.get(snap)) };
   };
   // 画面設計・アプリ・業務フロー図・アプリ相関図の revisions の写しの所を印に置き換える（どれも行の snapshot に写しを持つ）
   const withRefs = (x) => (Array.isArray(x.revisions) && x.revisions.some(hasSnapshot)
@@ -6997,7 +7035,7 @@ function stateWithRefs(state) {
 function stateFromRefs({ json, refs }) {
   const state = JSON.parse(json);
   historyOwners(state).forEach(({ x }) => x.revisions.forEach((r) => {
-    if (isObj(r) && isObj(r.snapshot) && refs.has(r.snapshot[SNAP_REF])) r.snapshot = refs.get(r.snapshot[SNAP_REF]);
+    if (isObj(r) && isObj(r.snapshot) && refs.has(snapNoOf(r.snapshot[SNAP_REF]))) r.snapshot = refs.get(snapNoOf(r.snapshot[SNAP_REF]));
   }));
   return state;
 }
@@ -7023,7 +7061,7 @@ function savePayload(state, sent) {
   const owners = historyOwners(state)
     .map(({ name, x }) => ({ name, nos: x.revisions.filter(hasSnapshot).map((r) => snapNos.get(r.snapshot)) })).filter((o) => o.nos.length);
   const snapshots = [...refs].filter(([no]) => !sent.has(no)).map(([no, snap]) => [no, JSON.stringify(snap)]);
-  return { payload: { json, owners, snapshots }, nos: new Set(refs.keys()) };
+  return { payload: { json, mark: SNAP_MARK, owners, snapshots }, nos: new Set(refs.keys()) };
 }
 
 // 変更はすべて commit() を通す。変更の前の写しを履歴に積み、保存し、画面を描き直す。
@@ -9100,6 +9138,7 @@ function showBanner(message) {
   const el = $('#banner');
   el.textContent = message;
   el.hidden = false;
+  addReplacedButton(el, message); // ほかのパソコンが保存した内容を置き換えた通知の［内容を確認する…］（v2.3.1 の D2）
 }
 
 let toastTimer = null;
@@ -11829,6 +11868,29 @@ const flowBoxH = (n) => (n && !n.ext ? MAP_H + FLOW_THUMB_H + 8 : MAP_H);
 // 縮小画像の div の始まり（図の切り出しの前に縮小画像を除く withoutFlowThumbs が、この文字で探す）
 const FLOW_THUMB_TAG = '<div class="fthumb">';
 const flowThumbHtml = (d, n) => `${FLOW_THUMB_TAG}${thumbHtml(d, n.screen, FLOW_THUMB_W, FLOW_THUMB_H)}</div>`;
+// 画面遷移図の並べ方（pos）と線（wire）の計算（v2.3.1 の B7・C3）。線の多い画面設計（110 画面・線 約 2,900 本）では 1 回に数秒かかり、
+// 図を開くたび・PDF を出力するたびに、同じ計算を繰り返していた。計算に使う中身（ボックス・線・線の文字・覚えた位置・向き・つながっていない画面の並べ方）を
+// 文字にした鍵が前と同じ時は、前の結果を使用する。鍵は、計算が読む値の全部から作る（画面設計の更新日時などでは判定しない。中身が同じなら結果も同じ）。
+// 保持する結果は FLOW_CALC_KEEP 個まで（編集の画面・PDF の 2 つの並べ方・向きの切り替えの分）。古いものから削除する。結果は書き換えない
+const FLOW_CALC_KEEP = 4;
+const flowCalcKept = new Map();
+const flowCalcKey = (model, saved, vertical, loneBelow) => JSON.stringify([vertical ? 1 : 0, loneBelow ? 1 : 0,
+  model.nodes.map((n) => [n.key, n.name, n.order == null ? null : n.order, n.ext == null ? null : n.ext, n.designId || null]),
+  model.edges.map((e) => [e.from, e.to, e.kind, e.labels, e.order]), saved]);
+function flowCalc(model, saved, vertical, loneBelow, wires, hOf) {
+  const key = flowCalcKey(model, saved, vertical, loneBelow);
+  const kept = flowCalcKept.get(key);
+  if (kept) {
+    flowCalcKept.delete(key); // 使用した結果を、いちばん新しい位置へ移す
+    flowCalcKept.set(key, kept);
+    return kept;
+  }
+  const pos = vertical ? flowVLayout(model, saved, wires, loneBelow, hOf) : mapWireLayout(model, saved, wires, hOf, !loneBelow, true); // つながっていない画面は右に 1 列（q189 案A）
+  const made = { pos, wire: vertical ? flowVRoute(model, wires, pos) : mapWireRoute(model, wires, pos) };
+  flowCalcKept.set(key, made);
+  while (flowCalcKept.size > FLOW_CALC_KEEP) flowCalcKept.delete(flowCalcKept.keys().next().value);
+  return made;
+}
 // ステータスの移り方の図・画面の移り方の図の HTML（編集の画面・出力・AI の画像で使う）。saved は覚えた箱の位置。
 // o: idPrefix（矢印の印の id の頭。出力では編集の画面と重ならない頭にする）・bare（id="map-inner" を付けない）・
 //   loneBelow（画面遷移図で、つながっていない画面を右に 1 列でなく、下に並べる。PDF の flowFigure が、右に並べると分割が必要になる時だけ渡す）
@@ -11841,9 +11903,10 @@ function viewHtml(view, state, d, saved = {}, o = {}) {
   // 画面遷移図は、線が多く付くボックスを線の数に合わせて縦に伸ばし、直角の線で引く（v1.05）
   const wires = view === 'process' ? null : mapWires(model, VIEW_DRAW.flow);
   const vertical = view === 'flow' && flowVerticalOf(d); // 画面遷移図の縦向き（v1.05 段階 B・q185 案C）
-  const pos = !wires ? processPositions(model, saved || {}) // ステータスの流れは、文字の分だけボックスを伸ばす（v1.05 段階 B）
-    : vertical ? flowVLayout(model, saved || {}, wires, !!o.loneBelow, hOf) : mapWireLayout(model, saved || {}, wires, hOf, !o.loneBelow, true); // つながっていない画面は右に 1 列（q189 案A）
-  const wire = !wires ? null : vertical ? flowVRoute(model, wires, pos) : mapWireRoute(model, wires, pos);
+  // 画面遷移図の並べ方と線の計算は、計算に使う中身が前と同じ時は、前の結果を使用する（v2.3.1 の B7・C3。flowCalc）
+  const calc = wires ? flowCalc(model, saved || {}, vertical, !!o.loneBelow, wires, hOf) : null;
+  const pos = calc ? calc.pos : processPositions(model, saved || {}); // ステータスの流れは、文字の分だけボックスを伸ばす（v1.05 段階 B）
+  const wire = calc ? calc.wire : null;
   const nodes = model.nodes.map((n) => {
     const p = pos[n.key];
     const dev = n.screen && DEVICES[n.screen.device] ? DEVICES[n.screen.device].label : '';
@@ -20298,6 +20361,28 @@ function screenListHtml(d) {
     + '<button class="sl-add" data-action="add-screen" title="ひな形を選んで、開いている画面のすぐ後ろに画面を追加します">＋ 画面を<br>追加する</button>';
 }
 
+// 画面遷移図に線のない、製品の標準の移り方の数（v2.3.1 の C1）。製品の標準の移り方（レコード一覧の行 → 詳細・［＋］→ 追加 など。walkMovesOf の kind のある行）は、
+// 操作確認モードの中だけで働き、画面遷移図には線を追加しない（v2.1.0 の決定）。図を見た人が「移動先が設定されていない」と読まないように、図の見出しに数を書く。
+// 数え方: 移る元の画面と移る先の画面の組を 1 本と数え、同じ組は 1 本にする。自分の画面へ移る所・移る画面がない所・図に同じ向きの線がある組は数えない。
+// model は flowModel の結果（省くと作る）。システムの見た目（帯の種類）は、画面設計を追加しているアプリのシステム（なければ画面設計の「システム」の欄）
+function flowStdMoveCount(state, d, model = flowModel(state, d)) {
+  const app = systemsOf(state, d.id)[0];
+  const look = walkHomeLook(app ? app.target : appTargetOf(d.target));
+  const drawn = new Set(model.edges.map((e) => e.from + '|' + e.to));
+  const pairs = new Set();
+  d.screens.forEach((s) => walkMovesOf(d, s, look).forEach((m) => {
+    if (!m.kind || !m.to || (m.to.designId === d.id && m.to.screenId === s.id)) return;
+    const pair = 's:' + s.id + '|' + (m.to.designId === d.id ? 's:' + m.to.screenId : 'x:' + m.to.designId + '/' + m.to.screenId);
+    if (!drawn.has(pair)) pairs.add(pair);
+  }));
+  return pairs.size;
+}
+// 図の見出しと PDF の小見出しに書く文（0 本の時は ''）。画面の図には、確認する方法も書く
+const flowStdNote = (n, how = false) => (n ? '製品の標準の移り方 ' + n + ' 本は描いていません' + (how ? '（操作確認モードで確認できます）' : '') : '');
+// 出力のウィンドウで、画面遷移図のページがない時（線が 0 本）の説明に追加する文
+const FLOW_STD_NO_PAGE_NOTE = '（製品の標準の移り方は、画面遷移図に表示しません）';
+// 画面遷移図の凡例の文（v2.3.1 の A13）
+const FLOW_LABEL_SIDE_NOTE = '線の文字は、ボタン・リンクのある画面の側に書いています';
 // 左のアイコンの吹き出しと、開いた図の見出しに書く数。ステータスの移り方は操作の数、画面の移り方は、ある画面を指す移る先（ボタン・リンクの文字）の数
 function processEntryNote(d) {
   const it = d.items.find((x) => x.type === 'status');
@@ -20575,11 +20660,16 @@ async function openAppSwimlane() {
   });
   if (id) openSystem(id, { panel: 'swimlane' });
 }
+// 画面遷移図の見出しの注記（v2.3.1 の C1。製品の標準の移り方が 0 本の時は表示しない）
+function flowStdNoteHtml(state, d) {
+  const text = flowStdNote(flowStdMoveCount(state, d), true);
+  return text ? '<span class="view-count flow-std-note" title="レコード一覧の行から詳細の画面へ移るなどの、製品の標準の移り方は、画面遷移図に線を描きません">' + esc(text) + '</span>' : '';
+}
 function renderDiagramView(d, view) {
   const el = $('#db-view');
   const keep = el.dataset.view === view && $('#design-map') ? keepScroll(['#db-view', '#design-map']) : () => {};
   el.dataset.view = view;
-  el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3>${viewCount(view === 'flow' ? flowEntryNote(store.state, d) : processEntryNote(d))}</div>
+  el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3>${viewCount(view === 'flow' ? flowEntryNote(store.state, d) : processEntryNote(d))}${view === 'flow' ? flowStdNoteHtml(store.state, d) : ''}</div>
     <p class="map-note">${VIEW_NOTES[view]()}</p>${view === 'process' ? swimGuideHtml() : ''}
     <div class="map-head">${VIEW_LEGENDS[view]}<span class="spacer"></span>${view === 'flow' ? flowOrientHtml(d) : ''}<button class="btn small" data-action="view-reset" data-view="${view}" title="ドラッグで動かしたボックスを、自動で並べた位置に戻します">ボックスを自動で並べ直す</button></div>
     <div class="map-canvas" id="design-map">${viewHtml(view, store.state, d, d[VIEW_POS[view]] || {})}</div></div>`;
@@ -24042,6 +24132,7 @@ function startMapDrag(ev, el) {
   const inner = el.closest('.map-inner');
   drag = { kind: 'map', el, inner, view: inner.dataset.view || 'map', key: el.dataset.node, sx: ev.clientX, sy: ev.clientY,
     x0: parseFloat(el.style.left) || 0, y0: parseFloat(el.style.top) || 0, moved: false, focus: inner.dataset.focus || null,
+    lines: inner.querySelectorAll('.mw-line').length, // 図の線の数（線の多い画面遷移図は、ドラッグの間、線を描き直さない。v2.3.1 の C3）
     zoom: inner.closest('#design-map') ? ui.mapZoom : inner.closest('#home-map') ? ui.homeZoom : inner.closest('#sys-map') ? ui.appMapZoom : 1 }; // 倍率を掛けた図は、動いた量を倍率で割る（v1.05）
 }
 // ドラッグの間に描き直す線（ほかの箱は今の位置のまま）。矢印の印の id の頭は、図を描いたときと同じにする
@@ -24056,6 +24147,9 @@ function viewEdgesSvg(view, focus, pos, w, h) {
   }
   return mapEdgesSvg(model, pos, w, h, { ...VIEW_DRAW[view], idPrefix: view === 'process' ? 'proc' : 'flow' });
 }
+// ドラッグの間に線を描き直す図の、線の数の上限（v2.3.1 の C3）。1 回の計算は、線 100 本で約 0.2 秒、330 本で約 0.5 秒かかる（2026-12-31 に jsdom で計測）。
+// 線が 300 本以下の図（画面が 40 までの画面設計の多く）は、今までどおり、ドラッグの間も線を描き直す
+const FLOW_DRAG_LINES = 300;
 function dragMap(ev) {
   if (store.isViewing) return; // 前の版を見ている間は、箱を動かさない（押して開くのはできる）
   const dx = ev.clientX - drag.sx;
@@ -24070,6 +24164,15 @@ function dragMap(ev) {
   const st = drag.inner.style;
   st.width = Math.max(parseFloat(st.width), drag.x + (parseFloat(drag.el.style.width) || MAP_W) + 60) + 'px';
   st.height = Math.max(parseFloat(st.height), drag.y + (parseFloat(drag.el.style.height) || MAP_H) + 76) + 'px'; // 線の数で伸びたボックスは、その高さで（v1.05）
+  // 線の多い画面遷移図（線が FLOW_DRAG_LINES 本を超える）は、ドラッグの間は線を描き直さず、前の線を薄く表示する（v2.3.1 の C3。
+  // マウスを動かすたびに全部の線を計算し、110 画面・線 約 2,900 本の画面設計で、ボックスを 1 つ動かすのに約 36 秒かかっていた）。
+  // 放した時に、位置を覚えて 1 回だけ計算する（endMapDrag の setViewPos）
+  if (drag.view === 'flow' && drag.lines > FLOW_DRAG_LINES) {
+    const old = drag.inner.querySelector('svg');
+    if (old) old.classList.add('mw-stale');
+    syncMapZoomBox(drag.inner);
+    return;
+  }
   // 線も描き直す
   const pos = {};
   drag.inner.querySelectorAll('.mnode').forEach((n) => { pos[n.dataset.node] = { x: parseFloat(n.style.left) || 0, y: parseFloat(n.style.top) || 0, w: parseFloat(n.style.width) || MAP_W, h: parseFloat(n.style.height) || MAP_H }; });
@@ -28126,9 +28229,21 @@ function diffSumHtml(df, info) {
 function exportDocument(d, state, opts, exportedAt = nowIso()) {
   const L = exportLayout(d, state, opts, exportedAt);
   if (opts.countOnly) return { P: L.P, total: L.plan.total };
-  const pages = [...exportCoverPages(d, L, exportedAt), ...exportViewPages(d, state, L), ...exportScreenPages(d, L)];
+  // 画面遷移図のページが多すぎる時は、組む前か、文字列の上限を超えた時に、理由の分かるエラーにする（v2.3.1 の C2。flowPdfTooLarge）
+  checkFlowPdfSize(L);
+  const flowPages = L.withFlow ? L.plan.flowPages : 0;
+  let pages;
+  let html;
+  try {
+    pages = [...exportCoverPages(d, L, exportedAt), ...exportViewPages(d, state, L), ...exportScreenPages(d, L)];
+    html = printDocumentHtml(d.name, L.P, pages.join('\n'));
+  } catch (e) {
+    // 文字列の上限を超えた（RangeError）時で、画面遷移図がページの半分以上を占める時
+    if (e instanceof RangeError && flowPages * 2 >= L.plan.total) throw flowPdfTooLarge(flowPages);
+    throw e;
+  }
   const included = { cover: !!opts.cover, map: L.withMap, items: L.itemChunks.length > 0, process: !!L.proc, flow: L.withFlow, settings: !L.noTable, moveTargets: !!L.moves };
-  return { P: L.P, pages, total: L.plan.total, included, html: printDocumentHtml(d.name, L.P, pages.join('\n')) };
+  return { P: L.P, pages, total: L.plan.total, flowPages, included, html };
 }
 // ページの並べ方を決める（どのページを何ページ目に置くか・表紙と表をどこで分けるか）。番号は pageStart からの通し番号、plan.total はこの画面設計のページ数。
 // 戻り値 { P, measured, aw, ah, df, itemChunks, changeChunks, proc, withMap, withFlow, plan, coverChunks, revChunks（[表紙の版の行, 「改訂履歴（続き）」の行, …]）,
@@ -28232,8 +28347,9 @@ function exportViewPages(d, state, L) {
   }
   if (L.withFlow) {
     const F = L.flowF;
+    const stdNote = flowStdNote(flowStdMoveCount(state, d)); // 製品の標準の移り方の注記（v2.3.1 の C1。0 本の時は ''）
     for (let i = 0; i < plan.flowPages; i++) {
-      pages.push(pageFrame({ P, title: figureTitle('画面遷移図', F, i), sub: `画面 ${d.screens.length} つ・${flowEntryNote(state, d)}${figureZoomNote(F)}`, body: figureBody(F, i, plan.flowPage),
+      pages.push(pageFrame({ P, title: figureTitle('画面遷移図', F, i), sub: `画面 ${d.screens.length} つ・${flowEntryNote(state, d)}${figureZoomNote(F)}${stdNote ? '・' + stdNote : ''}`, body: figureBody(F, i, plan.flowPage),
         left: left('画面遷移図'), right: `${plan.flowPage + i} / ${grand}` }));
     }
   }
@@ -28570,7 +28686,8 @@ const VIEW_LEGENDS = {
   map: '<span><i></i>ルックアップ・関連レコード一覧（値が流れる向き）</span><span><i class="d"></i>項目の取り込み</span><span><i class="x"></i>一覧にないデータベース</span>',
   process: '<span><i></i>先へ進む操作</span><span><i class="b"></i>前へ戻る操作（差し戻しなど）</span>'
     + '<span><b class="tag">→ 20</b>行き先表示（線を描かずに、次のステータスの番号と名前を書いた操作）</span>', // v1.05 段階 B（q170）
-  flow: '<span><i></i>ボタン</span><span><i class="g"></i>リンク</span><span><i class="x"></i>ほかの画面設計の画面</span>',
+  // 最後の文は、行きと帰りをまとめた線（q167 案A）の文字の読み方（v2.3.1 の A13。線と文字の位置は変えない）
+  flow: '<span><i></i>ボタン</span><span><i class="g"></i>リンク</span><span><i class="x"></i>ほかの画面設計の画面</span><span>' + FLOW_LABEL_SIDE_NOTE + '</span>',
   swimlane: '<span><i class="s"></i>流れ</span><span><i class="sb"></i>戻る流れ（差し戻しなど）</span>'
     + '<span>工程の形: 角の丸いボックス＝始まり・終わり／ひし形＝判断／左右が二重線＝システムへの入力／下が波＝書類</span>',
 };
@@ -28862,7 +28979,8 @@ function viewImageDoc(d, state, view, area = null) {
 }
 // 図の画像の幅の下限（凡例が 1 行に収まる幅）。2026-11-17 に、画面に表示しないブラウザ（headless の Chromium）で測った凡例の幅
 // （関連図 528・ステータスの流れ 688。ステータスの流れは、段階 B〔q170〕で行き先表示の凡例を追加して長くなった）に、フォントの違いの分の余白を加えた値（v1.05 段階 D）
-const VIEW_IMAGE_MIN_W = { map: 560, process: 720 };
+// 画面遷移図は、v2.3.1 の A13 で凡例に文を追加して長くなった（計算では約 630）
+const VIEW_IMAGE_MIN_W = { map: 560, process: 720, flow: 680 };
 // スイムレーン図の画像の文書（AI の get_view_image。第 9 段階）。題はシステムの名前。戻り値は viewImageDoc と同じ形。
 // 凡例が長い（箱の形の意味まで書く）ので、凡例が 1 行に収まるように、画像の幅を 880 + 余白より狭くしない
 function swimlaneImageDoc(state, sys, area = null) {
@@ -29356,7 +29474,7 @@ function createWalkStore(payload, fail) {
   standalone = { walkOnly: true, target, designId: null, peers: [], screenPeers: normalizeScreenPeers(payload.screenPeers), exportedAt: str(payload.exportedAt), baseUpdatedAt: '', baseHash: '', savedJson: '', savedOnce: false };
   let migrated;
   try {
-    migrated = migrate(payload.data);
+    migrated = migrate(dropSnapshotMarks(payload.data));
   } catch (e) {
     return fail('この HTML に入っている画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。');
   }
@@ -29421,7 +29539,7 @@ function createStandaloneStore(el) {
   standalone = { designId: null, peers: normalizePeers(payload.peers), screenPeers: normalizeScreenPeers(payload.screenPeers), exportedAt: str(payload.exportedAt), baseUpdatedAt: str(payload.baseUpdatedAt), baseHash: str(payload.baseHash), savedJson: '', savedOnce: false };
   let migrated;
   try {
-    migrated = migrate(payload.data);
+    migrated = migrate(dropSnapshotMarks(payload.data));
   } catch (e) {
     return fail('この HTML に入っている画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。');
   }
@@ -29545,6 +29663,35 @@ function baseDiffPick() {
 // pdfOnly: 単体で開いた HTML の、PDF だけの出力のウィンドウ（PDF・HTML・PNG の札を出さない）
 // スイムレーン図はアプリの図なので、画面設計の出力には入らない（v2.2.2 の K11）。出力した HTML の中（pdfOnly）にはアプリの画面がないので、書かない
 const EXPORT_SWIMLANE_NOTE = 'スイムレーン図は入りません。アプリの画面の［出力］から、アプリ設計書（PDF）で出力します。';
+// 画面遷移図のページを入れた PDF の、出力の前の注意（v2.3.1 の C2）。線が多い画面設計は、線ごとに通り道を取るために図の幅が大きくなり、
+// 画面遷移図が数百〜数千ページになる。出力に時間がかかり、文書が大きすぎると出力できない。出力は止めない（利用者が選ぶ）。
+// ページ数は、線の計算をしないと分からない（110 画面で数秒かかる）ので、ウィンドウを開く時間を延ばさないように、線の数だけで判定する。
+// 判定の値 500 本の根拠（2026-12-31 に、どの画面にも共通のメニューがある見本を jsdom で計測。A4 横）:
+//   線 123 本 → 14 ページ、374 本 → 63 ページ、448 本 → 67 ページ、688 本 → 284 ページ、753 本（110 画面）→ 1,048 ページ、3,428 本（110 画面）→ 4,252 ページ（出力できない）
+const FLOW_PDF_WARN_LINES = 500;
+const flowPdfWarning = (lines) => (lines >= FLOW_PDF_WARN_LINES
+  ? `画面遷移図の線が ${lines.toLocaleString('ja-JP')} 本あります。ページが多くなり、出力に時間がかかるか、出力できない場合があります。出力できない時は、このチェックを外してください` : '');
+// 画面遷移図のページが多すぎて、PDF の文書を作れない時のエラー（v2.3.1 の C2）。前は、約 2 分半の後に「うまくいきませんでした（Invalid string length）。」と表示していた。
+// message は人向けの通知の文。flowTooLarge は、AI への返事と通知を分ける印。pages は画面遷移図のページ数
+function flowPdfTooLarge(pages) {
+  const e = new Error(`PDF を出力できませんでした。画面遷移図のページが多すぎます（${pages.toLocaleString('ja-JP')} ページ）。［出力］のウィンドウで「画面遷移図」のチェックを外して、もう一度出力してください。`);
+  e.flowTooLarge = true;
+  e.pages = pages;
+  return e;
+}
+// 文書の文字の長さの上限（ブラウザの 1 つの文字列の上限。約 5.3 億字）と、ページを組む前に見込みを調べる画面遷移図のページ数
+const EXPORT_HTML_MAX = 2 ** 29 - 24;
+const FLOW_PDF_SAMPLE_FROM = 1000;
+const FLOW_PDF_SAMPLES = 16;
+// 画面遷移図が FLOW_PDF_SAMPLE_FROM ページ以上の時は、全部のページを組む前に、等しい間隔で選んだ FLOW_PDF_SAMPLES ページを組んで文書の長さを見込み、
+// 上限の 1.5 倍を超える時は、すぐに flowPdfTooLarge を投げる（全部を組むと、失敗が分かるまでに 2 分以上かかるため）。見込みが上限に近い時は止めずに組む
+function checkFlowPdfSize(L, max = EXPORT_HTML_MAX) {
+  const n = L.withFlow ? L.plan.flowPages : 0;
+  if (n < FLOW_PDF_SAMPLE_FROM) return;
+  let sum = 0;
+  for (let k = 0; k < FLOW_PDF_SAMPLES; k++) sum += figureBody(L.flowF, Math.floor(((k + 0.5) * n) / FLOW_PDF_SAMPLES), L.plan.flowPage).length;
+  if ((sum / FLOW_PDF_SAMPLES) * n > max * 1.5) throw flowPdfTooLarge(n);
+}
 function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   const o = exportOpts;
   const kinds = EXPORT_KINDS.map(([k, ic, name, note]) => {
@@ -29554,7 +29701,12 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   }).join('');
   const screens = d.screens.map((s, i) => `<label class="check"><input type="checkbox" data-xscreen value="${esc(s.id)}" checked><span>${i + 1}　${esc(s.name)}<small class="dev">${DEVICES[s.device].label}</small></span></label>`).join('');
   const pick = `<div class="xp-sub">出力する画面<span class="spacer"></span><button type="button" class="link-btn" data-xall="1">すべての画面を選ぶ</button><button type="button" class="link-btn" data-xall="0">すべての画面の選択を外す</button></div><div class="xp-screens">${screens}</div>`;
-  const page = (key, label, ok, why) => `<label class="check"><input type="checkbox" data-xpage="${key}"${ok && o[key] ? ' checked' : ''}${ok ? '' : ' disabled'}><span>${label}${ok ? '' : `<small class="sub">${why}</small>`}</span></label>`;
+  // warn は、出力できるページの下に表示する注意の文（v2.3.1 の C2。画面遷移図の線が多い時）
+  const page = (key, label, ok, why, warn = '') => `<label class="check"><input type="checkbox" data-xpage="${key}"${ok && o[key] ? ' checked' : ''}${ok ? '' : ' disabled'}><span>${label}${ok ? (warn ? `<small class="sub xp-warn">${warn}</small>` : '') : `<small class="sub">${why}</small>`}</span></label>`;
+  // 画面遷移図の線の数（0 本ならページを出力しない）。線が 0 本で、製品の標準の移り方がある時は、図に表示しないことを書く（v2.3.1 の C1）
+  const flowM = flowModel(store.state, d);
+  const flowLines = flowM.edges.length;
+  const flowWhy = 'ボタン・リンクの移動先がないので、出しません' + (!flowLines && flowStdMoveCount(store.state, d, flowM) ? FLOW_STD_NO_PAGE_NOTE : '');
   // 違いの印（第 6 段階。q42b）。比べられる版（写しのある版）がなければ、押せなくして理由を添える
   const vers = versionRows(d).filter(hasSnapshot).sort((a, b) => b.no - a.no);
   const diffPick = (k) => {
@@ -29574,7 +29726,7 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
         <div class="field"><span>向き</span>${xpSeg('xp-orient', slide ? 'landscape' : o.orient, [['landscape', '横'], ['portrait', '縦']])}</div>
       </div>
       <div class="xp-sub">出力するページ</div>
-      <div class="xp-pages">${page('cover', '表紙', true, '')}${page('map', '関連図', hasMap, 'ほかの画面設計との関連がないので、出しません')}${page('items', '項目一覧', d.items.length > 0, '項目がないので、出しません')}${page('process', 'ステータスの流れ', hasProcessPage(d), 'ステータスを進める操作がないので、出しません')}${page('flow', '画面遷移図', hasFlowPage(d, store.state), 'ボタン・リンクの移動先がないので、出しません')}${page('settings', SETTINGS_PAGE_LABEL, true, '')}</div>
+      <div class="xp-pages">${page('cover', '表紙', true, '')}${page('map', '関連図', hasMap, 'ほかの画面設計との関連がないので、出しません')}${page('items', '項目一覧', d.items.length > 0, '項目がないので、出しません')}${page('process', 'ステータスの流れ', hasProcessPage(d), 'ステータスを進める操作がないので、出しません')}${page('flow', '画面遷移図', flowLines > 0, flowWhy, flowPdfWarning(flowLines))}${page('settings', SETTINGS_PAGE_LABEL, true, '')}</div>
       ${moveTargetsPick('data-xmove', o.moveTargets)}
       ${pick}
       ${pdfOnly ? baseDiffPick() : diffPick('pdf')}
@@ -29713,14 +29865,33 @@ async function runExport(designId, r) {
         return res;
       }
       res = await api.savePdf({ name: safeFileName(cur.name) + '.pdf', html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi }, open: !!r.openAfter });
+      // 画面遷移図のページが多い PDF を書けなかった時は、理由の後に、次に取れる操作を書く（v2.3.1 の C2）
+      if (res && !res.ok && !res.canceled && !res.writeFailed && doc.flowPages >= FLOW_PDF_ADVISE_PAGES) {
+        toast(`PDF を出力できませんでした（${res.error || 'わからない理由'}）。画面遷移図が ${doc.flowPages.toLocaleString('ja-JP')} ページあります。［出力］のウィンドウで「画面遷移図」のチェックを外すと、出力できる場合があります。`, { ms: EXPORT_FAIL_TOAST_MS });
+        return res;
+      }
     } else {
       res = await api.savePng({ files: exportPngDocs(cur, store.state, r.screenIds, r.diffRevId, { ...(r.settings === false ? { table: false } : {}), moveTargets: r.moveTargets }) });
     }
     reportExport(res, what);
     return res;
+  } catch (e) {
+    // 文書を組めなかった時（v2.3.1 の C2）。前は、英語の理由だけの「うまくいきませんでした（Invalid string length）。」を表示していた
+    if (!(e && e.flowTooLarge) && !(e instanceof RangeError)) console.error(e); // ページが多すぎる時のほか（不具合）は、記録に残す
+    toast(exportFailText(e, what), { ms: EXPORT_FAIL_TOAST_MS });
+    return { ok: false, error: exportFailText(e, what) };
   } finally {
     endWorking(working);
   }
+}
+// 出力の文書を組めなかった時の通知の文（v2.3.1 の C2）。画面遷移図のページが多すぎる時（flowPdfTooLarge）は、その文をそのまま表示する。
+// 文字列の上限を超えた時（RangeError。画面のページが多すぎる時など）は、減らす操作を書く。ほかは、理由を括弧に入れる
+const EXPORT_FAIL_TOAST_MS = 15000;
+const FLOW_PDF_ADVISE_PAGES = 300; // 書けなかった時に、画面遷移図のチェックを外す操作を案内する、画面遷移図のページ数（Claude が決めた）
+function exportFailText(e, what) {
+  if (e && e.flowTooLarge) return e.message;
+  if (e instanceof RangeError) return `${what} を出力できませんでした。ページが多すぎます。［出力］のウィンドウで、出力するページか画面を減らして、もう一度出力してください。`;
+  return `${what} を出力できませんでした（${(e && e.message) || e}）。`;
 }
 
 // ── ブラウザの印刷画面で PDF に保存する（単体で開いた HTML。2026-11-16 の q186 案A）──
@@ -29910,7 +30081,7 @@ function parseExportedHtml(text) {
   if (v > SCHEMA_VERSION) return { error: `新しい版のモックイメージメーカーで出力した HTML です（データの形の版 ${v}。この版で分かるのは ${SCHEMA_VERSION} まで）。新しい版のモックイメージメーカーで取り込んでください。` };
   let migrated;
   try {
-    migrated = migrate(payload.data);
+    migrated = migrate(dropSnapshotMarks(payload.data));
   } catch (e) {
     return { error: '画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。' };
   }
@@ -30207,7 +30378,9 @@ function setSaveState(kind) {
 // 保存できた後に、保存の失敗の赤い帯を残さない（ほかの通知の帯は残す）
 function hideSaveFailBanner() {
   const el = $('#banner');
-  if (!el.hidden && [SAVE_FAILED_HEAD, SAVE_FULL_HEAD].some((head) => el.textContent.startsWith(head))) el.hidden = true;
+  if (el.hidden || ![SAVE_FAILED_HEAD, SAVE_FULL_HEAD].some((head) => el.textContent.startsWith(head))) return;
+  el.hidden = true;
+  if (replacedOther && joinedNotice) showBanner(joinedNotice); // まだ選んでいない、置き換える前の内容の通知を出し直す（v2.3.1 の D2）
 }
 // 続けて変更した時は、最後に頼んだ保存の返事だけを見る（前の返事が先に届いても「保存中」のままにする）
 function noteSaving(st) {
@@ -31477,6 +31650,7 @@ async function aiRun(tool, args, ctx) {
   if (!t) return aiError({ code: 'unknown_tool', message: `「${tool}」というツールはありません。` });
   try {
     const who = { session: str(ctx.session), client: str(ctx.client), runId: str(ctx.runId) };
+    if (hasSnapshotMarks(args)) throw aiBad('依頼に、モックイメージメーカーが保存で使用する名前（$mimSnapshot・$mimHistory）の欄が入っているため、受け付けません。'); // v2.3.1 の D1
     const out = await t.run(isObj(args) ? args : {}, who);
     if (out instanceof AiRendered) return { ok: true, result: out.result, render: out.render };
     // touched は、AI サイドバーの指示で変更した画面と項目の名前（main が、語の置き換えの登録で使う。AI には返さない。v2.2.0 段階 6）
@@ -35344,7 +35518,15 @@ async function aiExportDesign(args) {
     process: args.process !== false && hasProcessPage(d), flow: args.flow !== false && hasFlowPage(d, S), settings: args.settings !== false, moveTargets,
   };
   if (screenIds && !screenIds.length && !['cover', 'map', 'items', 'process', 'flow'].some((k) => opts[k])) throw aiBad('出力するページか画面を 1 つ以上選んでください。');
-  const doc = exportDocument(d, S, opts);
+  let doc;
+  try {
+    doc = exportDocument(d, S, opts);
+  } catch (e) {
+    // ページが多すぎて文書を組めない時は、理由と、次に取れる操作を返す（v2.3.1 の C2。引数の意味は変えない）
+    if (e && e.flowTooLarge) throw aiBad(`画面遷移図のページが多すぎて（${e.pages} ページ）、PDF を出力できません。flow に false を渡して、画面遷移図のページを外して出力してください。`);
+    if (e instanceof RangeError) throw aiBad('ページが多すぎて、PDF を出力できません。screens で出力する画面を減らすか、flow・settings に false を渡して出力してください。');
+    throw e;
+  }
   return new AiRendered(
     { ...result, paper, orient, pages: doc.total, cover: opts.cover, map: opts.map, items: opts.items, process: opts.process, flow: opts.flow, settings: opts.settings },
     { kind: 'pdf', ...at, files: [{ name: `${base}.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi } }] },
@@ -35547,6 +35729,7 @@ function bindAiEvents() {
   // runId は、AI サイドバーの送信ごとの番号（main が付ける。別に接続した AI の時は null。v2.2.0）
   window.aiAPI.onRequest((r) => aiDispatch(r && r.tool, r && r.args, { session: r && r.session, client: r && r.client, runId: r && r.runId }));
   if (window.aiAPI.onStatus) window.aiAPI.onStatus(onAiStatus);
+  if (window.aiAPI.onNotice) window.aiAPI.onNotice((text) => toast(str(text), { ms: 8000 })); // AI の出力で「旧版」のファイルを自動で削除した時（v2.3.1 の D4）
   window.aiAPI.ready();
 }
 
@@ -36019,6 +36202,9 @@ function dataSizeText(bytes) {
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
+// 新しい版のモックイメージメーカーで保存したデータの時に、データを移す操作を中止する理由（v2.3.1 の D3。main の data-location-main.js の NEWER_MOVE_MESSAGE と同じ文。main も同じ条件で断る）
+const DATA_NEWER_MOVE_TEXT = '新しい版のモックイメージメーカーで保存したデータのため、この版では、データを別のフォルダへ移せません（この版が知らないファイルが、移した先に入らない可能性があるためです）。'
+  + 'モックイメージメーカーを新しい版に更新してから、移してください。データのあるフォルダへの切り替えは、この版でも行えます。';
 const dataLocationFail = (res) => (res && res.error && res.error.message) || 'データの保存先を変更できませんでした。';
 // フォルダの構成を変えるボタン（v2.2.2）。1 段上へ移すボタンは、保存先のフォルダ名が「モックイメージメーカー」の時だけ表示する（info.up.show）
 function dataFolderButtonsHtml({ up, ai }) {
@@ -36036,9 +36222,10 @@ function dataLocationBodyHtml(info) {
     <table class="dl-table">
       <tr><th>今の保存先</th><td><div class="dl-path">${esc(info.dir)}</div><div class="hint">${esc(kind)}</div></td></tr>
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
+      ${info.kept ? `<tr><th>置き換える前の内容</th><td>${info.kept.count} 件<div class="hint">ほかのパソコンが保存した内容を置き換えた時と、内容を切り替えた時に残したファイルです。新しい 10 件まで残し、30 日を過ぎたファイルは、新しい 3 件を除いて、自動で削除します。</div></td></tr>` : ''}
       <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
       ${info.ai ? `<tr><th>AI の出力</th><td>${info.ai.missing ? '見つかりません' : info.ai.unreachable ? '接続できません' : esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
-      ${info.ai && info.ai.old ? `<tr><th>旧版</th><td>${esc(`${info.ai.old.files} 件・${dataSizeText(info.ai.old.bytes)}`)}<div class="hint">AI の出力のうち、「旧版」フォルダにある前のファイルです</div></td></tr>` : ''}
+      ${info.ai && info.ai.old ? `<tr><th>旧版</th><td>${esc(`${info.ai.old.files} 件・${dataSizeText(info.ai.old.bytes)}`)}<div class="hint">AI の出力のうち、「旧版」フォルダにある前のファイルです。出力元ごとに新しい 3 件を残し、30 日を過ぎたファイルは、次に AI が出力する時に自動で削除します。</div></td></tr>` : ''}
       <tr><th>合計</th><td>${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}</td></tr>
       ${info.aiLeft ? `<tr><th>ドキュメントに残っている AI の出力</th><td>${esc(`${info.aiLeft.files} 件・${dataSizeText(info.aiLeft.bytes)}`)}<div class="dl-path-inline hint">${esc(info.aiLeft.dir)}</div></td></tr>` : ''}
     </table>
@@ -36047,10 +36234,11 @@ function dataLocationBodyHtml(info) {
       <button class="btn" data-dl="default"${info.isDefault ? ' disabled' : ''}>既定の場所に戻す</button>
       ${info.aiLeft ? '<button class="btn" data-dl-ai="move">AI の出力を保存先へ移す…</button>' : ''}
       ${dataFolderButtonsHtml(info)}
+      ${info.kept ? '<button class="btn" data-dl-kept>ほかのパソコンが保存した内容を確認する…</button>' : ''}
     </div>
     ${info.ai && info.ai.custom ? '<p class="dl-note">AI の出力を、データの保存先と別のフォルダに保存しています。v2.2.3 から、AI の出力はデータの保存先の中に保存します。［AI の出力の保存先を既定に戻す…］を押すと、今ある出力をデータの保存先の中へコピーし、これからの出力もデータの保存先の中に保存します。</p>' : ''}
     ${info.ai && !info.ai.loose ? `<p class="hint">${info.ai.missing ? 'AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を既定に戻す…］で、データの保存先の中に戻してください。' : info.ai.unreachable ? 'AI の出力の保存先に接続できないため、［出力ファイルを整理する…］を押せません。' : info.ai.inbox ? '整理する出力ファイルがないため、［出力ファイルを整理する…］を押せません。' : '「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。'}</p>` : ''}
-    ${info.up && info.up.reason ? `<p class="dl-note">${esc(info.up.reason)}</p>` : ''}
+    ${info.up && info.up.reason ? `<p class="dl-note">${esc(info.up.reason)}</p>` : info.newer ? `<p class="dl-note">${esc(DATA_NEWER_MOVE_TEXT)}</p>` : ''}
     <div class="dl-progress" id="dl-progress" hidden></div>
     <div class="hint">既定の場所: <span class="dl-path-inline">${esc(info.defaultDir)}</span></div>`;
 }
@@ -36059,6 +36247,10 @@ async function openDataLocationDialog() {
   if (!api || standalone || isDialogOpen()) return;
   const res = await api.info();
   if (!res || !res.ok) { toast(dataLocationFail(res)); return; }
+  // 置き換える前の内容を残したファイルがある時だけ、件数とボタンを表示する（v2.3.1 の D2。いちばん新しいファイルを比べる）
+  const sapi = window.storageAPI;
+  const kept = sapi && typeof sapi.replacedList === 'function' ? await sapi.replacedList().catch(() => null) : null;
+  res.kept = kept && kept.ok && kept.count ? kept : null;
   if (isDialogOpen()) return;
   let next = null; // 押したボタンの確認のウィンドウを開く関数。このウィンドウを閉じてから開く
   await showDialog({
@@ -36084,12 +36276,18 @@ async function openDataLocationDialog() {
         if (!r || !r.ok) { errEl.textContent = dataLocationFail(r); errEl.hidden = false; return; }
         go(() => open(r));
       };
-      on('[data-dl]', (b) => ask(() => api.choose(b.dataset.dl === 'default'), (r) => confirmDataLocation(res, r)));
+      // 新しい版のデータの時は、選んだフォルダにデータがなく「移す」になった時だけ、確認のウィンドウを開かずに理由を表示する（切り替えは行える。v2.3.1 の D3）
+      const chooseFolder = async (useDefault) => {
+        const r = await api.choose(useDefault);
+        return res.newer && r && r.ok && !r.hasData ? { ok: false, error: { code: 'newer_data', message: DATA_NEWER_MOVE_TEXT } } : r;
+      };
+      on('[data-dl]', (b) => ask(() => chooseFolder(b.dataset.dl === 'default'), (r) => confirmDataLocation(res, r)));
       on('[data-dl-ai="move"]', () => go(() => confirmMoveAiOutput(res)));
       on('[data-dl-ai="default"]', () => ask(() => api.chooseAi(true), confirmAiLocation));
       on('[data-dl-up]', () => go(() => confirmMoveUp(res)));
       on('[data-dl-organize]', () => ask(() => planOutputFiles(modal), confirmOrganize));
       on('[data-dl-old]', () => ask(() => api.oldPlan(), confirmRemoveOld));
+      on('[data-dl-kept]', () => go(() => openReplacedDialog({ file: res.kept.newest, mine: !!(replacedOther && replacedOther.mine && replacedOther.file === res.kept.newest) })));
     },
   });
   if (next) await next();
@@ -36430,6 +36628,164 @@ function onOtherUserJoined(notice) {
   showBanner(el.hidden ? notice : el.textContent + ' ' + notice);
 }
 
+// ほかのパソコンが保存した内容を、このパソコンの保存で置き換えた時（v2.3.1 の D2。質問 q224 の案B。main の storage-replaced.js）。
+// 同じデータの保存先を使用するパソコンを開いたまま（休止を含む）にして、ほかのパソコンが保存した後に、このパソコンで変更した時に起きる。
+// 保存は止めない。main が、置き換える前の内容を別の名前で残すので、帯で通知し、［内容を確認する…］で 2 つの内容を比べて、どちらを使用するかを選ぶ。
+// 通知を見ないまま終了した時と、ほかのパソコンが残した時は、起動した時に通知する（REPLACED_START_NOTICE。どのパソコンが置き換えたかは分からないので、文を分ける）。
+// 選んだ記録は、main が、残したファイルの名前に残す（.checked）。保存の失敗の帯が文を置き換えた後は、保存できた時に出し直す（hideSaveFailBanner・onSaveRecovered）。
+// replacedOther は、まだ選んでいない残したファイル { file, savedAt, mine（この起動で、このパソコンが置き換えたか）}
+const REPLACED_NOTICE = 'ほかのパソコンが保存した内容を、このパソコンの保存で置き換えました。置き換える前の内容は残しています。';
+const REPLACED_START_NOTICE = '保存データを置き換えた時に残した内容があります。どちらの内容を使用するかを、まだ選んでいません。';
+const REPLACED_BUTTON = '内容を確認する…';
+let replacedOther = null;
+const replacedNoticeIn = (text) => [REPLACED_NOTICE, REPLACED_START_NOTICE].find((n) => String(text).includes(n)) || '';
+function addReplacedButton(el, message) {
+  if (!replacedOther || !replacedNoticeIn(message)) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'banner-btn';
+  b.dataset.label = REPLACED_BUTTON;
+  b.setAttribute('aria-label', REPLACED_BUTTON);
+  b.addEventListener('click', () => { openReplacedDialog().catch(reportPageError); });
+  el.append(b);
+}
+// start は、起動した時の通知か（main の storage:load の replaced）
+function onOthersReplaced(info, { start = false } = {}) {
+  if (!info || typeof info.file !== 'string') return;
+  replacedOther = { file: info.file, savedAt: str(info.savedAt), mine: !start || !!(replacedOther && replacedOther.mine) };
+  const shown = replacedNoticeIn(joinedNotice);
+  if (!shown) { onOtherUserJoined(start ? REPLACED_START_NOTICE : REPLACED_NOTICE); return; }
+  const el = $('#banner'); // 前の通知が残っている時は、文を出し直さずに、新しく残したファイルを指す
+  showBanner(el.hidden || !replacedNoticeIn(el.textContent) ? [el.hidden ? '' : el.textContent, shown].filter(Boolean).join(' ') : el.textContent);
+}
+// どちらを使用するかを選んだ後に、帯の通知を消す（ほかの通知は残す）
+function clearReplacedNotice() {
+  replacedOther = null;
+  const without = (text) => text.split(REPLACED_NOTICE).join('').split(REPLACED_START_NOTICE).join('').replace(/ {2,}/g, ' ').trim();
+  joinedNotice = without(joinedNotice);
+  const el = $('#banner');
+  if (el.hidden) return;
+  const rest = without(el.textContent);
+  if (rest) showBanner(rest); else el.hidden = true;
+}
+// ウィンドウの文。残したファイルの種類（info.kind）と、この起動でこのパソコンが置き換えたか（mine）で分ける
+function replacedWords(info, mine) {
+  if (info.kind === 'own') {
+    return {
+      title: '切り替える前の内容',
+      intro: 'ほかの内容に切り替えた時に、切り替える前の内容を残しました。切り替える前の内容に戻すかを選んでください。',
+      cols: ['今の保存データ', '切り替える前の内容（残したファイル）'],
+      ok: '切り替える前の内容に戻す',
+      cancel: '今の保存データのままにする',
+      note: '戻すと、今の保存データをファイルとして残してから、モックイメージメーカーを再起動します。',
+      doing: '切り替える前の内容に戻しています',
+      kept: (name) => `今の保存データを ${name} として残しました。`,
+    };
+  }
+  if (mine) {
+    return {
+      title: 'ほかのパソコンが保存した内容',
+      intro: 'このパソコンのモックイメージメーカーを開いたままにしている間に、ほかのパソコンが保存しました。このパソコンの保存で、その内容を置き換えています。どちらの内容を使用するかを選んでください。選ばなかった内容は、ファイルとして残します。',
+      cols: ['このパソコンの内容（今、保存されている）', 'ほかのパソコンが保存した内容（残したファイル）'],
+      ok: 'ほかのパソコンの内容に切り替える',
+      cancel: 'このパソコンの内容のままにする',
+      note: '切り替えると、このパソコンの内容をファイルとして残してから、モックイメージメーカーを再起動します。',
+      doing: 'ほかのパソコンが保存した内容に切り替えています',
+      kept: (name) => `このパソコンの内容を ${name} として残しました。`,
+      stay: (name) => `このパソコンの内容のままにしました。ほかのパソコンが保存した内容は、データの保存先の ${name} に残しています。`,
+    };
+  }
+  return {
+    title: '置き換える前の内容',
+    intro: '同じデータの保存先を使用するパソコンが、ほかのパソコンが保存した内容を置き換えた時に、置き換える前の内容を残しました。どちらの内容を使用するかを選んでください。選ばなかった内容は、ファイルとして残します。',
+    cols: ['今の保存データ', '置き換える前の内容（残したファイル）'],
+    ok: '置き換える前の内容に切り替える',
+    cancel: '今の保存データのままにする',
+    note: '切り替えると、今の保存データをファイルとして残してから、モックイメージメーカーを再起動します。',
+    doing: '置き換える前の内容に切り替えています',
+    kept: (name) => `今の保存データを ${name} として残しました。`,
+    stay: (name) => `今の保存データのままにしました。置き換える前の内容は、データの保存先の ${name} に残しています。`,
+  };
+}
+function replacedSideHtml(side) {
+  if (!side.different.length) return '';
+  const rows = side.different.map((d) => `<div>${esc(d.name)}${d.only ? '（こちらだけにある）' : d.updatedAt ? `（${esc(fmtDateTime(d.updatedAt))} に変更）` : ''}</div>`);
+  return rows.join('') + (side.more ? `<div>ほか ${side.more} 個</div>` : '');
+}
+// 時刻は、ファイルの更新日時を、このパソコンの現地の時刻で表示する（残したファイルの名前の日時は UTC なので、表示に使用しない）
+function replacedBodyHtml(info, words) {
+  const none = info.same ? '違いはありません' : '画面設計は同じです（アプリ・業務フロー図・設定のどれかが違います）';
+  const diff = info.sameDesigns ? `<td colspan="2">${none}</td>` : `<td>${replacedSideHtml(info.own) || 'なし'}</td><td>${replacedSideHtml(info.other) || 'なし'}</td>`;
+  return `<p>${esc(words.intro)}</p>
+    <table class="imp-cmp rep-cmp"><thead><tr><th></th><th>${esc(words.cols[0])}</th><th>${esc(words.cols[1])}</th></tr></thead><tbody>
+      <tr><th>最後に保存した時刻</th><td>${esc(fmtDateTime(info.own.savedAt))}</td><td>${esc(fmtDateTime(info.other.savedAt))}</td></tr>
+      <tr><th>画面設計の数</th><td>${info.own.designs} 個</td><td${info.own.designs !== info.other.designs ? ' class="diff"' : ''}>${info.other.designs} 個</td></tr>
+      <tr><th>内容が違う画面設計</th>${diff}</tr>
+    </tbody></table>
+    <p class="hint">残したファイル: <span class="dl-path-inline">${esc(info.file)}</span>（データの保存先）。残したファイルは、新しい 10 件まで残し、30 日を過ぎたファイルは、新しい 3 件を除いて、自動で削除します。2 つの内容を 1 つにまとめることはできません。</p>
+    ${info.canSwitch ? `<p class="hint">${esc(words.note)}</p>` : `<p class="dl-note">${esc(info.reason)}</p>`}
+    <div class="dl-progress" id="dl-progress" hidden></div>`;
+}
+// target は、比べる残したファイル { file, mine }。省くと、帯で通知しているファイル。ウィンドウ「データの保存先」からは、いちばん新しい残したファイルで開く
+async function openReplacedDialog(target = null) {
+  const api = window.storageAPI;
+  const picked = target || replacedOther;
+  if (!picked || !api || typeof api.replacedInfo !== 'function' || isDialogOpen()) return;
+  const { file } = picked;
+  const info = await api.replacedInfo(file);
+  if (!info || !info.ok) { toast(`残したファイルを確認できませんでした（${(info && info.error) || 'わからない理由'}）。`, { ms: 8000 }); return; }
+  if (isDialogOpen()) return;
+  const words = replacedWords(info, !!picked.mine);
+  let stay = false; // 右のボタン（今の内容のままにする）を押した（Esc で閉じた時は、選んでいないので、帯の通知を残す）
+  await showDialog({
+    title: words.title,
+    width: 820,
+    okLabel: words.ok,
+    okClass: 'danger',
+    cancelLabel: words.cancel,
+    escNotice: false,
+    body: replacedBodyHtml(info, words),
+    init: (modal) => {
+      $('[data-dlg="ok"]', modal).disabled = !info.canSwitch;
+      $('[data-dlg="cancel"]', modal).addEventListener('click', () => { stay = true; });
+    },
+    collect: async (modal) => {
+      if (dataMoving) return { keepOpen: true };
+      dataMoving = true;
+      const prev = { adapter: store.adapter, reason: store.blockReason };
+      store.adapter = new BlockedAdapter();
+      store.blockReason = `${words.doing}。`;
+      const buttons = [...modal.querySelectorAll('.modal-actions button')];
+      buttons.forEach((b) => { b.disabled = true; });
+      const progress = $('#dl-progress', modal);
+      progress.hidden = false;
+      progress.textContent = `${words.doing}…`;
+      const res = await api.switchReplaced(file);
+      if (res && res.ok) {
+        progress.textContent = `${words.kept(res.kept)}モックイメージメーカーを再起動します…`;
+        return { keepOpen: true };
+      }
+      store.adapter = prev.adapter;
+      store.blockReason = prev.reason;
+      dataMoving = false;
+      buttons.forEach((b) => { b.disabled = false; });
+      progress.hidden = true;
+      return { error: `切り替えられませんでした（${(res && res.error) || 'わからない理由'}）。` };
+    },
+  });
+  // 今の内容のままにすると選んだ時は、main が、残したファイルの名前を変えて記録する（どのパソコンでも、次の起動から通知しない）。
+  // 選んだ後のファイルと、切り替える前の内容（own）は、もう記録があるので、何もしない
+  if (!stay || info.kind !== 'other' || info.checked) return;
+  let name = file;
+  if (typeof api.keepReplaced === 'function') {
+    const r = await api.keepReplaced(file);
+    if (!r || !r.ok) { toast(`選んだことを記録できませんでした（${(r && r.error) || 'わからない理由'}）。もう一度、［${REPLACED_BUTTON}］から選んでください。`, { ms: 8000 }); return; }
+    name = r.file;
+  }
+  if (replacedOther && replacedOther.file === file) clearReplacedNotice();
+  toast(words.stay(name), { ms: 8000 });
+}
+
 // データの保存先のフォルダが移動か削除された時（main が 10 分ごとに確認する）。戻った時は notice が null。保存の失敗の帯は、同じ案内が入っているので置き換えない（v2.2.2）
 let folderGoneNotice = '';
 function onDataFolder(notice) {
@@ -36447,7 +36803,8 @@ function onDataFolder(notice) {
 }
 
 // 保存に失敗した変更を、main が書き直せた時（データの保存先に接続し直せた時）。保存の失敗の帯を閉じて知らせる
-function onSaveRecovered() {
+function onSaveRecovered(replaced = null) {
+  if (replaced) onOthersReplaced(replaced);
   const el = $('#banner');
   if (el && !el.hidden && el.textContent.startsWith(SAVE_FAILED_HEAD)) {
     el.hidden = true;
@@ -37415,7 +37772,7 @@ function aiPartFrom(json, refs) {
   const x = JSON.parse(json);
   if (!isObj(x)) return x;
   (Array.isArray(x.revisions) ? x.revisions : []).forEach((r) => {
-    if (isObj(r) && isObj(r.snapshot) && refs.has(r.snapshot[SNAP_REF])) r.snapshot = refs.get(r.snapshot[SNAP_REF]);
+    if (isObj(r) && isObj(r.snapshot) && refs.has(snapNoOf(r.snapshot[SNAP_REF]))) r.snapshot = refs.get(snapNoOf(r.snapshot[SNAP_REF]));
   });
   return x;
 }
@@ -38153,6 +38510,7 @@ async function boot() {
     if (created.blockReason) showBanner(created.blockReason + (created.failed ? '' : ' この HTML は、新しい版のモックイメージメーカーで開いてください。'));
   } else if (created.blockReason) showBanner(created.blockReason + ' 今のデータを消さないように、保存を止めています。');
   else if (created.notice) showBanner(created.notice);
+  if (created.replaced) onOthersReplaced(created.replaced, { start: true });
   if (!embedded) sweepMaterialFiles(created);
   store.subscribe(onStoreChange);
   loadPanelPrefs(); // 右のパネルとアイテム一覧の開閉・幅（v2.2.0）
@@ -38207,7 +38565,7 @@ function exposeForTest() {
     updateEditor, fitScreenZoom, fitScreenView, PANEL_PREFS_KEY, panelPrefs, showAiTab, togglePalette, togglePalPin, setSideWidth, paperSize, safeFileName, saveStandalone, isStandaloneDirty, revisionLabel, exportOpts, peersOf, EMBED_ID, EMBED_FORMAT,
     designDiff, designFromSnapshot, nextVersionNo, latestVersion, openAddRevisionDialog, openRevisionsDialog, startViewRevision, leaveViewing,
     restoreRevisionWithConfirm, openDiffListDialog, editorDiff, todayDay,
-    revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
+    revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, SNAP_MARK, SNAP_REF_RE, onOtherUserJoined, onSaveRecovered, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
     SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind, walkDesignAt, walkRowDesign,
     walkReach, walkDeadEndsOf, walkScreenKey, walkListSummary, walkGoTo, walkAtOf: () => walkAt(walk),
@@ -38237,6 +38595,8 @@ function exposeForTest() {
     CRM_SAMPLE, buildCrmSample, articlesHeight,
     moveBadgeText, moveBadgeHtml, moveBadgePlan, moveBadgeWidth, toggleMoveTargets, MOVE_BADGE_URL_MAX,
     startWalkthrough, endWalkthrough, walkBack, walkTarget, walkScale, walkState: () => walk, WALK_GUIDE, WALK_MIN_SCALE,
+    // v2.3.1 段階 5（図と大きなデータ）
+    flowCalcKept, FLOW_CALC_KEEP, FLOW_DRAG_LINES, flowStdMoveCount, FLOW_PDF_WARN_LINES, flowPdfTooLarge, exportFailText, exportLayout, checkFlowPdfSize, FLOW_LABEL_SIDE_NOTE,
     // システム全体の操作確認モードと操作確認用 HTML（v2.1.0）
     startSystemWalk, walkHome, walkScope, walkHomeHtml, walkHomeAt, pressWalkGo, walkPayload, buildWalkHtml, exportWalkthrough, WALK_EMBED_FORMAT, WALK_OUT_PROPS,
     isWalkOnly: () => isWalkOnly(),
