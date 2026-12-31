@@ -1409,6 +1409,14 @@ const CHAPTERS = {
     // 4.7 画面設計点検（v2.2.0）: 画面に置いていない項目「日当」を追加してから点検し、1 行目を押してその場所を開く
     await call('edit_items', { design: '出張申請', ops: [{ op: 'add', name: '日当', type: 'number', props: { unit: '円' } }] });
     await clearAiMarks();
+    // v2.3.1（B4）: ひな形のボタンは移動先が自動で入るため、点検の見本として「キャンセル」の移動先を外す（撮った後に戻す）
+    const ckMove = await T(() => {
+      const t = window.__test__; const d = t.store.state.designs.find((x) => x.name === '出張申請'); const sc = d.screens.find((x) => x.name === '新規申請');
+      const p = sc.parts.find((x) => x.type === 'button' && x.label === 'キャンセル');
+      const keep = JSON.parse(JSON.stringify(p.props));
+      t.actions.updatePart(d.id, sc.id, p.id, { props: { ...keep, to: '', screenId: '', designId: '' } });
+      return { d: d.id, s: sc.id, p: p.id, props: keep };
+    });
     await openDesignAt('出張申請', '新規申請');
     await click('#tb-check');
     await sleep(300);
@@ -1423,10 +1431,11 @@ const CHAPTERS = {
     await sleep(300);
     await rest();
     await shot('sc_check_back', { anno: [
-      { box: '#stage .part.sel', n: 1, at: 'l', bdx: -26 },
+      { box: '#stage .part.sel', n: 1, at: 'b', bdy: 8 },
       { box: '#ck-back', n: 2, pad: 1, at: 'l' },
       { box: '#ck-next', n: 3, pad: 1, at: 'b', bdy: 8 },
     ] });
+    await T((k) => window.__test__.actions.updatePart(k.d, k.s, k.p, { props: k.props }), ckMove);
   },
 
   // 5 章 改訂履歴

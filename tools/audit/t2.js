@@ -44,8 +44,8 @@ async function run(browser) {
     seen.push([at, f.pf || f.mt || f.id || f.tag]);
     const focused = async () => (await page.evaluateHandle(() => document.activeElement)).asElement();
     if (TARGETS[at]) {
-      await R.select(await focused(), 'screen', `右のパネルの［移動先］（フォーカスがある）で「画面」を選ぶ`);
-      await R.select('#side-settings [data-pf="props.screenId"]', TARGETS[at][0], `その下に表示された［画面］で「${TARGETS[at][1]}の画面」を選ぶ`);
+      // v2.3.1（B3）: ［移動先］の選択欄に、この画面設計の画面が直接並ぶ（値は「screen:画面の id」）
+      await R.select(await focused(), 'screen:' + TARGETS[at][0], `右のパネルの［移動先］（フォーカスがある）で「${TARGETS[at][1]}の画面」を選ぶ`);
     } else if (at === 't1') {
       await R.select(await focused(), 's5', 'タブ「修理の履歴」の移動先（フォーカスがある）で「返却の登録の画面」を選ぶ');
       await R.shot('T2_02_タブの行を開いて直した後.png');

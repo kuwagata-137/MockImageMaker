@@ -43,7 +43,7 @@ async function one(browser, pin) {
   const name = async (label, what) => {
     // 置いた直後は、右のパネルにそのアイテムの設定が表示されている。フォーカスは名前の欄にない
     const sel = '#side-settings [data-pf="label"]';
-    await R.click(sel, `右のパネルの${what}の欄をトリプルクリックして、最初の値を全部選ぶ（文字の上のドラッグでも同じ）`, { count: 3 });
+    await R.click(sel, `右のパネルの${what}の欄を 1 回押す（v2.3.1 の A4: 最初の値のままの欄は、押すと全部が選ばれる）`);
     const st = await T(() => { const e = document.activeElement; return [e.dataset.pf, e.value, e.selectionStart, e.selectionEnd]; });
     if (st[0] !== 'label' || !(st[2] === 0 && st[3] === st[1].length)) throw new Error('名前の欄の文字を全部選べていない ' + JSON.stringify(st));
     await R.type(label, `${what}を入力する`);

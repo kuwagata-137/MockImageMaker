@@ -51,7 +51,7 @@ async function fixTen(page, snap, check, w) {
     const at = await page.evaluate(() => { const { partId, itemId, panel } = window.__test__.ui; return panel === 'items' ? itemId : partId; });
     const f = await active(page);
     seen.push([at, f.pf || f.mt || f.id, f.i || '']);
-    if (TARGETS[at]) { await pick('screen'); await pick(TARGETS[at], '#side-settings [data-pf="props.screenId"]'); }
+    if (TARGETS[at]) await pick('screen:' + TARGETS[at]); // v2.3.1（B3）: ［移動先］の選択欄に、この画面設計の画面が直接並ぶ
     else if (at === 't1') { await pick('s5'); await snap('点検の指摘_タブの行を開いて直した後'); }
     else if (at === 'iu1' || at === 'iu2') { await click('#db-view tr.sel .del-x'); await wait(100); const ok = await page.$('.modal [data-dlg="ok"]'); if (ok) { await ok.click(); ops += 1; } }
     else { await page.keyboard.type(at === 'pe1' ? '清掃の記録' : '耐用年数'); ops += 1; }

@@ -27,9 +27,8 @@ async function one(browser, viaCheck) {
   const setTarget = async (toName, focusOnTo) => {
     const toSel = '#side-settings [data-pf="props.to"]';
     if (focusOnTo && (await T(() => document.activeElement.dataset.pf)) !== 'props.to') throw new Error('移動先の欄にフォーカスがない');
-    await R.select(toSel, 'screen', '右のパネルの［移動先］で「画面」を選ぶ');
-    await wait(120);
-    await R.select('#side-settings [data-pf="props.screenId"]', await sid(toName), `その下に表示された［画面］で「${toName}の画面」を選ぶ`);
+    // v2.3.1（B3）: ［移動先］の選択欄に、この画面設計の画面が直接並ぶ（値は「screen:画面の id」）
+    await R.select(toSel, 'screen:' + await sid(toName), `右のパネルの［移動先］で「${toName}の画面」を選ぶ`);
     await wait(120);
   };
   if (viaCheck) {
