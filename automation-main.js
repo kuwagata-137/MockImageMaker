@@ -29,7 +29,9 @@ const fail = (code, message) => ({ ok: false, error: { code, message } });
 // materials: materials-main.js の initMaterials の戻り値（AI の read_material で資料を読む。第 9 段階の後半）。
 // runs: AI サイドバーの送信の記録（ai-memory-runs.js の createRuns）。memory: AI メモリ（ai-memory-main.js の createMemory）
 function initAutomation({ app, ipcMain, getWindow, background = false, headless = false, appVersion, renderer, materials = null, runs = null, memory = null }) {
-  const render = createRenderFinisher({ app, renderer, headless, materials });
+  // AI の出力で「旧版」のファイルを自動で削除した時の、画面の通知（v2.3.1 の D4。ウィンドウがない時は表示しない）
+  const notify = (text) => { const wc = currentWc(); if (wc && page.ready) wc.send('ai:notice', text); };
+  const render = createRenderFinisher({ app, renderer, headless, materials, notify });
   // 確かめのときだけ、終わるまでの時間を環境変数で縮められる（インストールした版では読まない）
   const idleMs = (headless || !app.isPackaged) && Number(process.env.MIM_IDLE_QUIT_MS) > 0 ? Number(process.env.MIM_IDLE_QUIT_MS) : IDLE_QUIT_MS;
   let quitting = false;

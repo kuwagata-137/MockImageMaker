@@ -20,6 +20,7 @@ const RESCUE_DIR = 'unsaved-changes';
 const COPY_FILE_PATTERN = /^designs(-[0-9a-f]{12})?\.json$/;
 const NOT_LOADED_PATTERN = /^designs-not-loaded-.*\.json$/;
 const UNREADABLE_PATTERN = /^designs\.json\.unreadable-/;
+const REPLACED_PATTERN = /^designs\.json\.(other|own)-\d{8}T\d{6}(-\d+)?$/; // ほかのパソコンが保存した内容と、切り替える前の内容（storage-replaced.js の KEPT_PATTERN と同じ形。v2.3.1 の D2）
 
 const rescueDir = (userData) => path.join(userData, RESCUE_DIR);
 const dirKey = (dir) => crypto.createHash('sha256').update(pathKey(dir)).digest('hex').slice(0, 12);
@@ -140,7 +141,7 @@ const markNotified = (file, info, dir) => writeInfo(file, { ...info, notifiedDir
 async function keptStateFiles(userData, dir) {
   const listed = async (folder, patterns) => (await fsp.readdir(folder).catch((err) => { if (err.code === 'ENOENT') return []; throw err; }))
     .filter((n) => patterns.some((re) => re.test(n))).map((n) => path.join(folder, n));
-  return [...(await listed(dir, [NOT_LOADED_PATTERN, UNREADABLE_PATTERN])), ...(await listed(rescueDir(userData), [COPY_FILE_PATTERN, NOT_LOADED_PATTERN]))];
+  return [...(await listed(dir, [NOT_LOADED_PATTERN, UNREADABLE_PATTERN, REPLACED_PATTERN])), ...(await listed(rescueDir(userData), [COPY_FILE_PATTERN, NOT_LOADED_PATTERN]))];
 }
 
 module.exports = { hashOf, rescueDir, writeRescue, removeCopy, keepNotLoaded, rebindCopy, readCopiesFor, unnotifiedCopies, markNotified, keptStateFiles };

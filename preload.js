@@ -9,13 +9,20 @@ contextBridge.exposeInMainWorld('storageAPI', {
   available: true,
   // 画面設計の一覧全体を読む。戻り値は { ok, json: 文字列か null, notice: 帯に出す知らせか null } か { ok: false, error }
   load: () => ipcRenderer.invoke('storage:load'),
-  // 画面設計の一覧全体を書く。payload は { json, owners, snapshots }（storage-history-payload.js の冒頭）。戻り値は { ok } か { ok: false, error }
+  // 画面設計の一覧全体を書く。payload は { json, mark, owners, snapshots }（storage-history-payload.js の冒頭）。戻り値は { ok } か { ok: false, error }。
+  // ほかのパソコンが保存した内容を置き換えた時は { ok, replaced: { file, savedAt } }（置き換える前の内容を残したファイル。v2.3.1 の D2）
   save: (payload) => ipcRenderer.invoke('storage:save', payload),
-  // 保存に失敗した変更を、main が書き直せた時の通知を受け取る（データの保存先に接続し直せた時。2026-12-21）
+  // 保存に失敗した変更を、main が書き直せた時の通知を受け取る（データの保存先に接続し直せた時。2026-12-21）。
+  // cb の引数は、書き直しで、ほかのパソコンが保存した内容を置き換えた時の { file, savedAt }（ほかは null）
   onRecovered: (cb) => {
     ipcRenderer.removeAllListeners('storage:recovered');
-    ipcRenderer.on('storage:recovered', () => cb());
+    ipcRenderer.on('storage:recovered', (_e, replaced) => cb(replaced || null));
   },
+  // 今の保存データと、残したファイル name（ほかのパソコンが保存した内容）を比べる（v2.3.1 の D2。storage-replaced.js の compareKept）。
+  // 戻り値 { ok, file, own, other, sameDesigns, same, canSwitch, reason } か { ok: false, error }
+  replacedInfo: (name) => ipcRenderer.invoke('storage:replacedInfo', name),
+  // 残したファイル name の内容を保存データにする（今の保存データは、別の名前で残す）。成功するとアプリが再起動する。戻り値 { ok, kept } か { ok: false, error }
+  switchReplaced: (name) => ipcRenderer.invoke('storage:replacedSwitch', name),
   // ほかのパソコンが、同じデータの保存先を使い始めた時の通知文を受け取る（10 分ごとの確認。v2.2.2 の K2）
   onJoined: (cb) => {
     ipcRenderer.removeAllListeners('dataLocation:joined');
@@ -101,6 +108,11 @@ contextBridge.exposeInMainWorld('aiAPI', {
   onStatus: (cb) => {
     ipcRenderer.removeAllListeners('ai:status');
     ipcRenderer.on('ai:status', (_e, status) => cb(status));
+  },
+  // AI の出力の時の通知文を受け取る（「旧版」のファイルを自動で削除した時。v2.3.1 の D4）
+  onNotice: (cb) => {
+    ipcRenderer.removeAllListeners('ai:notice');
+    ipcRenderer.on('ai:notice', (_e, text) => cb(text));
   },
   // 「AI とつなぐ」の窓の中身 { dev, serverName, claudeCommand, claudeRemoveCommand, json }（automation-connect.js）
   connectInfo: () => ipcRenderer.invoke('ai:connect-info'),

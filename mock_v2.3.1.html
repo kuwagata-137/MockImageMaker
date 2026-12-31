@@ -37,6 +37,12 @@ input,textarea,select{font-family:inherit;font-size:13px;color:#1e293b}
 
 /* 保存を止めているときの帯・お知らせ */
 #banner{background:#fef2f2;color:#991b1b;border-bottom:1px solid #fecaca;padding:8px 16px;font-size:var(--ui-fs-m);font-weight:600}
+/* 帯の中のボタン（v2.3.1 の D2）。文字は data-label から描く（帯の文を textContent で読む処理に、ボタンの文字を混ぜないため） */
+#banner .banner-btn{margin-left:12px;padding:2px 10px;border:1px solid #fca5a5;border-radius:var(--ui-r-m);background:#fff;color:#991b1b;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+#banner .banner-btn::after{content:attr(data-label)}
+#banner .banner-btn:hover{background:#fee2e2}
+.rep-cmp tbody th{width:150px}
+.rep-cmp td{vertical-align:top}
 /* 通知の本体は、押しても下のボタンに通す（通知の中にボタンがある時は、そのボタンだけを押せる）。下に濃紺の横並びがある画面では、横並び（高さ 72）より上に表示する。白地にして、横並びと見分ける */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#0f172a;padding:9px 18px 9px 14px;border:1px solid #94a3b8;border-left:4px solid var(--ui-primary);border-radius:var(--ui-r-m);font-size:var(--ui-fs-m);box-shadow:0 6px 20px rgba(15,23,42,.3);z-index:50;max-width:80vw;pointer-events:none}
 #toast button{pointer-events:auto}
@@ -6881,6 +6887,7 @@ class FileAdapter {
       .then((res) => {
         if (!res || !res.ok) throw Object.assign(new Error((res && res.error) || 'わからない理由'), { moved: !!(res && res.moved) });
         this.lastError = null;
+        if (res.replaced) onOthersReplaced(res.replaced); // ほかのパソコンが保存した内容を置き換えた（main が、置き換える前の内容を残した。v2.3.1 の D2）
       })
       .catch((e) => {
         this.lastError = e;
@@ -6957,9 +6964,35 @@ async function createAppStore() {
 // ── 4. 元に戻す ───────────────────────────────────────────────────────────────
 // 改訂履歴の版の写し（revisions[].snapshot）は、写さずに使い回す（第 6 段階）。写しは画面設計 1 つ分の大きさがあり、そのまま扱うと、
 // 版が増えるほど 1 回の操作（変わったかを見る JSON・元に戻すの履歴の写し）と保存が重くなるため。
-// 写しは凍らせてあり書き換わらないので、比べる JSON と履歴では写しの所を印 { "$mimSnapshot": 番号 } に置き換え、履歴の中身は同じ写しを指す
+// 写しは凍らせてあり書き換わらないので、比べる JSON と履歴では写しの所を印 { "$mimSnapshot": "<乱数>-<番号>" } に置き換え、履歴の中身は同じ写しを指す。
+// 乱数（SNAP_MARK）は、ページを開くごとに作る。印を文字列の置き換えで写しに戻すので、利用者のデータの中の値（取り込んだ HTML の知らない欄など）が
+// 印と一致すると、ほかの画面設計の写しが入る。乱数を入れて、一致しないようにする（v2.3.1 の D1。main の storage-history-payload.js の snapshotNoRe と同じ形にする）
 const SNAP_REF = '$mimSnapshot';
-const SNAP_REF_RE = /\{"\$mimSnapshot":(\d+)\}/g;
+const HISTORY_REF = '$mimHistory';
+const SNAP_MARK = (() => {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else bytes.forEach((_, i) => { bytes[i] = Math.floor(Math.random() * 256); });
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+})();
+const SNAP_REF_RE = new RegExp('\\{"\\$mimSnapshot":"' + SNAP_MARK + '-(\\d+)"\\}', 'g');
+const snapMarkOf = (no) => SNAP_MARK + '-' + no;
+// 印の値から番号を読む（この起動の印でなければ null）
+const snapNoOf = (v) => (typeof v === 'string' && v.startsWith(SNAP_MARK + '-') && /^\d+$/.test(v.slice(SNAP_MARK.length + 1)) ? Number(v.slice(SNAP_MARK.length + 1)) : null);
+// 外から来たデータ（取り込む HTML・単体で開いた HTML）から、印の形の値（写しの印と、履歴ファイルへの参照を鍵に持つオブジェクト）を外す（data を書き換える）。
+// 履歴の行の写しの所も、ほかの位置も、null にする（写しのない行になる）。出力した HTML には、印も参照も入らないので、正しい HTML では何も変わらない。
+// 「知らない項目は消さずに残す」決まりの例外（v2.3.1 の D1）
+const isMarkShaped = (v) => isObj(v) && (own(v, SNAP_REF) || own(v, HISTORY_REF));
+function dropSnapshotMarks(data) {
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach((x, i) => { if (isMarkShaped(x)) v[i] = null; else walk(x); });
+    else if (isObj(v)) Object.keys(v).forEach((k) => { if (isMarkShaped(v[k])) v[k] = null; else walk(v[k]); });
+  };
+  walk(data);
+  return data;
+}
+// 印の形の値が入っているか（AI のツールの入口で断る）
+const hasSnapshotMarks = (v) => isMarkShaped(v) || (Array.isArray(v) ? v.some(hasSnapshotMarks) : isObj(v) && Object.values(v).some(hasSnapshotMarks));
 const snapNos = new WeakMap(); // 写し → 番号
 let snapNoNext = 1;
 const snapJsons = new WeakMap(); // 写し → 保存する JSON（写しごとに 1 回だけ作る）
@@ -6969,7 +7002,7 @@ function snapshotRefs() {
   const ref = (snap) => {
     if (!snapNos.has(snap)) snapNos.set(deepFreeze(snap), snapNoNext++); // 読み込んだ写しも、ここで凍らせる
     refs.set(snapNos.get(snap), snap);
-    return { [SNAP_REF]: snapNos.get(snap) };
+    return { [SNAP_REF]: snapMarkOf(snapNos.get(snap)) };
   };
   // 画面設計・アプリ・業務フロー図・アプリ相関図の revisions の写しの所を印に置き換える（どれも行の snapshot に写しを持つ）
   const withRefs = (x) => (Array.isArray(x.revisions) && x.revisions.some(hasSnapshot)
@@ -6997,7 +7030,7 @@ function stateWithRefs(state) {
 function stateFromRefs({ json, refs }) {
   const state = JSON.parse(json);
   historyOwners(state).forEach(({ x }) => x.revisions.forEach((r) => {
-    if (isObj(r) && isObj(r.snapshot) && refs.has(r.snapshot[SNAP_REF])) r.snapshot = refs.get(r.snapshot[SNAP_REF]);
+    if (isObj(r) && isObj(r.snapshot) && refs.has(snapNoOf(r.snapshot[SNAP_REF]))) r.snapshot = refs.get(snapNoOf(r.snapshot[SNAP_REF]));
   }));
   return state;
 }
@@ -7023,7 +7056,7 @@ function savePayload(state, sent) {
   const owners = historyOwners(state)
     .map(({ name, x }) => ({ name, nos: x.revisions.filter(hasSnapshot).map((r) => snapNos.get(r.snapshot)) })).filter((o) => o.nos.length);
   const snapshots = [...refs].filter(([no]) => !sent.has(no)).map(([no, snap]) => [no, JSON.stringify(snap)]);
-  return { payload: { json, owners, snapshots }, nos: new Set(refs.keys()) };
+  return { payload: { json, mark: SNAP_MARK, owners, snapshots }, nos: new Set(refs.keys()) };
 }
 
 // 変更はすべて commit() を通す。変更の前の写しを履歴に積み、保存し、画面を描き直す。
@@ -9100,6 +9133,7 @@ function showBanner(message) {
   const el = $('#banner');
   el.textContent = message;
   el.hidden = false;
+  addReplacedButton(el, message); // ほかのパソコンが保存した内容を置き換えた通知の［内容を確認する…］（v2.3.1 の D2）
 }
 
 let toastTimer = null;
@@ -29356,7 +29390,7 @@ function createWalkStore(payload, fail) {
   standalone = { walkOnly: true, target, designId: null, peers: [], screenPeers: normalizeScreenPeers(payload.screenPeers), exportedAt: str(payload.exportedAt), baseUpdatedAt: '', baseHash: '', savedJson: '', savedOnce: false };
   let migrated;
   try {
-    migrated = migrate(payload.data);
+    migrated = migrate(dropSnapshotMarks(payload.data));
   } catch (e) {
     return fail('この HTML に入っている画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。');
   }
@@ -29421,7 +29455,7 @@ function createStandaloneStore(el) {
   standalone = { designId: null, peers: normalizePeers(payload.peers), screenPeers: normalizeScreenPeers(payload.screenPeers), exportedAt: str(payload.exportedAt), baseUpdatedAt: str(payload.baseUpdatedAt), baseHash: str(payload.baseHash), savedJson: '', savedOnce: false };
   let migrated;
   try {
-    migrated = migrate(payload.data);
+    migrated = migrate(dropSnapshotMarks(payload.data));
   } catch (e) {
     return fail('この HTML に入っている画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。');
   }
@@ -29910,7 +29944,7 @@ function parseExportedHtml(text) {
   if (v > SCHEMA_VERSION) return { error: `新しい版のモックイメージメーカーで出力した HTML です（データの形の版 ${v}。この版で分かるのは ${SCHEMA_VERSION} まで）。新しい版のモックイメージメーカーで取り込んでください。` };
   let migrated;
   try {
-    migrated = migrate(payload.data);
+    migrated = migrate(dropSnapshotMarks(payload.data));
   } catch (e) {
     return { error: '画面設計のデータを今の形に変換できませんでした（' + (e.message || e) + '）。' };
   }
@@ -31477,6 +31511,7 @@ async function aiRun(tool, args, ctx) {
   if (!t) return aiError({ code: 'unknown_tool', message: `「${tool}」というツールはありません。` });
   try {
     const who = { session: str(ctx.session), client: str(ctx.client), runId: str(ctx.runId) };
+    if (hasSnapshotMarks(args)) throw aiBad('依頼に、モックイメージメーカーが保存で使用する名前（$mimSnapshot・$mimHistory）の欄が入っているため、受け付けません。'); // v2.3.1 の D1
     const out = await t.run(isObj(args) ? args : {}, who);
     if (out instanceof AiRendered) return { ok: true, result: out.result, render: out.render };
     // touched は、AI サイドバーの指示で変更した画面と項目の名前（main が、語の置き換えの登録で使う。AI には返さない。v2.2.0 段階 6）
@@ -35547,6 +35582,7 @@ function bindAiEvents() {
   // runId は、AI サイドバーの送信ごとの番号（main が付ける。別に接続した AI の時は null。v2.2.0）
   window.aiAPI.onRequest((r) => aiDispatch(r && r.tool, r && r.args, { session: r && r.session, client: r && r.client, runId: r && r.runId }));
   if (window.aiAPI.onStatus) window.aiAPI.onStatus(onAiStatus);
+  if (window.aiAPI.onNotice) window.aiAPI.onNotice((text) => toast(str(text), { ms: 8000 })); // AI の出力で「旧版」のファイルを自動で削除した時（v2.3.1 の D4）
   window.aiAPI.ready();
 }
 
@@ -36019,6 +36055,9 @@ function dataSizeText(bytes) {
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
+// 新しい版のモックイメージメーカーで保存したデータの時に、データを移す操作を中止する理由（v2.3.1 の D3。main の data-location-main.js の NEWER_MOVE_MESSAGE と同じ文。main も同じ条件で断る）
+const DATA_NEWER_MOVE_TEXT = '新しい版のモックイメージメーカーで保存したデータのため、この版では、データを別のフォルダへ移せません（この版が知らないファイルが、移した先に入らない可能性があるためです）。'
+  + 'モックイメージメーカーを新しい版に更新してから、移してください。データのあるフォルダへの切り替えは、この版でも行えます。';
 const dataLocationFail = (res) => (res && res.error && res.error.message) || 'データの保存先を変更できませんでした。';
 // フォルダの構成を変えるボタン（v2.2.2）。1 段上へ移すボタンは、保存先のフォルダ名が「モックイメージメーカー」の時だけ表示する（info.up.show）
 function dataFolderButtonsHtml({ up, ai }) {
@@ -36038,7 +36077,7 @@ function dataLocationBodyHtml(info) {
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
       <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
       ${info.ai ? `<tr><th>AI の出力</th><td>${info.ai.missing ? '見つかりません' : info.ai.unreachable ? '接続できません' : esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
-      ${info.ai && info.ai.old ? `<tr><th>旧版</th><td>${esc(`${info.ai.old.files} 件・${dataSizeText(info.ai.old.bytes)}`)}<div class="hint">AI の出力のうち、「旧版」フォルダにある前のファイルです</div></td></tr>` : ''}
+      ${info.ai && info.ai.old ? `<tr><th>旧版</th><td>${esc(`${info.ai.old.files} 件・${dataSizeText(info.ai.old.bytes)}`)}<div class="hint">AI の出力のうち、「旧版」フォルダにある前のファイルです。出力元ごとに新しい 3 件を残し、30 日を過ぎたファイルは、次に AI が出力する時に自動で削除します。</div></td></tr>` : ''}
       <tr><th>合計</th><td>${esc(`${info.total.files} 件・${dataSizeText(info.total.bytes)}`)}</td></tr>
       ${info.aiLeft ? `<tr><th>ドキュメントに残っている AI の出力</th><td>${esc(`${info.aiLeft.files} 件・${dataSizeText(info.aiLeft.bytes)}`)}<div class="dl-path-inline hint">${esc(info.aiLeft.dir)}</div></td></tr>` : ''}
     </table>
@@ -36050,7 +36089,7 @@ function dataLocationBodyHtml(info) {
     </div>
     ${info.ai && info.ai.custom ? '<p class="dl-note">AI の出力を、データの保存先と別のフォルダに保存しています。v2.2.3 から、AI の出力はデータの保存先の中に保存します。［AI の出力の保存先を既定に戻す…］を押すと、今ある出力をデータの保存先の中へコピーし、これからの出力もデータの保存先の中に保存します。</p>' : ''}
     ${info.ai && !info.ai.loose ? `<p class="hint">${info.ai.missing ? 'AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を既定に戻す…］で、データの保存先の中に戻してください。' : info.ai.unreachable ? 'AI の出力の保存先に接続できないため、［出力ファイルを整理する…］を押せません。' : info.ai.inbox ? '整理する出力ファイルがないため、［出力ファイルを整理する…］を押せません。' : '「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。'}</p>` : ''}
-    ${info.up && info.up.reason ? `<p class="dl-note">${esc(info.up.reason)}</p>` : ''}
+    ${info.up && info.up.reason ? `<p class="dl-note">${esc(info.up.reason)}</p>` : info.newer ? `<p class="dl-note">${esc(DATA_NEWER_MOVE_TEXT)}</p>` : ''}
     <div class="dl-progress" id="dl-progress" hidden></div>
     <div class="hint">既定の場所: <span class="dl-path-inline">${esc(info.defaultDir)}</span></div>`;
 }
@@ -36084,7 +36123,12 @@ async function openDataLocationDialog() {
         if (!r || !r.ok) { errEl.textContent = dataLocationFail(r); errEl.hidden = false; return; }
         go(() => open(r));
       };
-      on('[data-dl]', (b) => ask(() => api.choose(b.dataset.dl === 'default'), (r) => confirmDataLocation(res, r)));
+      // 新しい版のデータの時は、選んだフォルダにデータがなく「移す」になった時だけ、確認のウィンドウを開かずに理由を表示する（切り替えは行える。v2.3.1 の D3）
+      const chooseFolder = async (useDefault) => {
+        const r = await api.choose(useDefault);
+        return res.newer && r && r.ok && !r.hasData ? { ok: false, error: { code: 'newer_data', message: DATA_NEWER_MOVE_TEXT } } : r;
+      };
+      on('[data-dl]', (b) => ask(() => chooseFolder(b.dataset.dl === 'default'), (r) => confirmDataLocation(res, r)));
       on('[data-dl-ai="move"]', () => go(() => confirmMoveAiOutput(res)));
       on('[data-dl-ai="default"]', () => ask(() => api.chooseAi(true), confirmAiLocation));
       on('[data-dl-up]', () => go(() => confirmMoveUp(res)));
@@ -36430,6 +36474,108 @@ function onOtherUserJoined(notice) {
   showBanner(el.hidden ? notice : el.textContent + ' ' + notice);
 }
 
+// ほかのパソコンが保存した内容を、このパソコンの保存で置き換えた時（v2.3.1 の D2。質問 q224 の案B。main の storage-replaced.js）。
+// 同じデータの保存先を使用するパソコンを開いたまま（休止を含む）にして、ほかのパソコンが保存した後に、このパソコンで変更した時に起きる。
+// 保存は止めない。main が、置き換える前の内容を別の名前で残すので、帯で通知し、［内容を確認する…］で 2 つの内容を比べて、どちらを使用するかを選ぶ。
+// replacedOther は、残したファイル { file, savedAt }（選ぶまで）
+const REPLACED_NOTICE = 'ほかのパソコンが保存した内容を、このパソコンの保存で置き換えました。置き換える前の内容は残しています。';
+const REPLACED_BUTTON = '内容を確認する…';
+let replacedOther = null;
+function addReplacedButton(el, message) {
+  if (!replacedOther || !String(message).includes(REPLACED_NOTICE)) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'banner-btn';
+  b.dataset.label = REPLACED_BUTTON;
+  b.setAttribute('aria-label', REPLACED_BUTTON);
+  b.addEventListener('click', () => { openReplacedDialog().catch(reportPageError); });
+  el.append(b);
+}
+function onOthersReplaced(info) {
+  if (!info || typeof info.file !== 'string') return;
+  replacedOther = { file: info.file, savedAt: str(info.savedAt) };
+  if (!joinedNotice.includes(REPLACED_NOTICE)) { onOtherUserJoined(REPLACED_NOTICE); return; }
+  const el = $('#banner'); // 前の通知が残っている時は、文を増やさずに、新しく残したファイルを指す
+  showBanner(el.hidden || !el.textContent.includes(REPLACED_NOTICE) ? [el.hidden ? '' : el.textContent, REPLACED_NOTICE].filter(Boolean).join(' ') : el.textContent);
+}
+// どちらを使用するかを選んだ後に、帯の通知を消す（ほかの通知は残す）
+function clearReplacedNotice() {
+  replacedOther = null;
+  const without = (text) => text.split(REPLACED_NOTICE).join('').replace(/ {2,}/g, ' ').trim();
+  joinedNotice = without(joinedNotice);
+  const el = $('#banner');
+  if (el.hidden) return;
+  const rest = without(el.textContent);
+  if (rest) showBanner(rest); else el.hidden = true;
+}
+function replacedSideHtml(side) {
+  if (!side.different.length) return '';
+  const rows = side.different.map((d) => `<div>${esc(d.name)}${d.only ? '（こちらだけにある）' : d.updatedAt ? `（${esc(fmtDateTime(d.updatedAt))} に変更）` : ''}</div>`);
+  return rows.join('') + (side.more ? `<div>ほか ${side.more} 個</div>` : '');
+}
+function replacedBodyHtml(info) {
+  const none = info.same ? '違いはありません' : '画面設計は同じです（アプリ・業務フロー図・設定のどれかが違います）';
+  const diff = info.sameDesigns ? `<td colspan="2">${none}</td>` : `<td>${replacedSideHtml(info.own) || 'なし'}</td><td>${replacedSideHtml(info.other) || 'なし'}</td>`;
+  return `<p>このパソコンのモックイメージメーカーを開いたままにしている間に、ほかのパソコンが保存しました。このパソコンの保存で、その内容を置き換えています。どちらの内容を使用するかを選んでください。選ばなかった内容は、ファイルとして残します。</p>
+    <table class="imp-cmp rep-cmp"><thead><tr><th></th><th>このパソコンの内容（今、保存されている）</th><th>ほかのパソコンが保存した内容（残したファイル）</th></tr></thead><tbody>
+      <tr><th>最後に保存した時刻</th><td>${esc(fmtDateTime(info.own.savedAt))}</td><td>${esc(fmtDateTime(info.other.savedAt))}</td></tr>
+      <tr><th>画面設計の数</th><td>${info.own.designs} 個</td><td${info.own.designs !== info.other.designs ? ' class="diff"' : ''}>${info.other.designs} 個</td></tr>
+      <tr><th>内容が違う画面設計</th>${diff}</tr>
+    </tbody></table>
+    <p class="hint">残したファイル: <span class="dl-path-inline">${esc(info.file)}</span>（データの保存先）。残したファイルは、新しい 3 件を残し、30 日を過ぎると、起動した時に自動で削除します。2 つの内容を 1 つにまとめることはできません。</p>
+    ${info.canSwitch ? '<p class="hint">切り替えると、このパソコンの内容をファイルとして残してから、モックイメージメーカーを再起動します。</p>' : `<p class="dl-note">${esc(info.reason)}</p>`}
+    <div class="dl-progress" id="dl-progress" hidden></div>`;
+}
+async function openReplacedDialog() {
+  const api = window.storageAPI;
+  if (!replacedOther || !api || typeof api.replacedInfo !== 'function' || isDialogOpen()) return;
+  const { file } = replacedOther;
+  const info = await api.replacedInfo(file);
+  if (!info || !info.ok) { toast(`残したファイルを確認できませんでした（${(info && info.error) || 'わからない理由'}）。`, { ms: 8000 }); return; }
+  if (isDialogOpen()) return;
+  let keepOwn = false; // ［このパソコンの内容のままにする］を押した（Esc で閉じた時は、帯の通知を残す）
+  await showDialog({
+    title: 'ほかのパソコンが保存した内容',
+    width: 820,
+    okLabel: 'ほかのパソコンの内容に切り替える',
+    okClass: 'danger',
+    cancelLabel: 'このパソコンの内容のままにする',
+    escNotice: false,
+    body: replacedBodyHtml(info),
+    init: (modal) => {
+      $('[data-dlg="ok"]', modal).disabled = !info.canSwitch;
+      $('[data-dlg="cancel"]', modal).addEventListener('click', () => { keepOwn = true; });
+    },
+    collect: async (modal) => {
+      if (dataMoving) return { keepOpen: true };
+      dataMoving = true;
+      const prev = { adapter: store.adapter, reason: store.blockReason };
+      store.adapter = new BlockedAdapter();
+      store.blockReason = 'ほかのパソコンが保存した内容に切り替えています。';
+      const buttons = [...modal.querySelectorAll('.modal-actions button')];
+      buttons.forEach((b) => { b.disabled = true; });
+      const progress = $('#dl-progress', modal);
+      progress.hidden = false;
+      progress.textContent = 'ほかのパソコンが保存した内容に切り替えています…';
+      const res = await api.switchReplaced(file);
+      if (res && res.ok) {
+        progress.textContent = `このパソコンの内容を ${res.kept} として残しました。モックイメージメーカーを再起動します…`;
+        return { keepOpen: true };
+      }
+      store.adapter = prev.adapter;
+      store.blockReason = prev.reason;
+      dataMoving = false;
+      buttons.forEach((b) => { b.disabled = false; });
+      progress.hidden = true;
+      return { error: `切り替えられませんでした（${(res && res.error) || 'わからない理由'}）。` };
+    },
+  });
+  if (keepOwn) {
+    clearReplacedNotice();
+    toast(`このパソコンの内容のままにしました。ほかのパソコンが保存した内容は、データの保存先の ${file} に残しています。`, { ms: 8000 });
+  }
+}
+
 // データの保存先のフォルダが移動か削除された時（main が 10 分ごとに確認する）。戻った時は notice が null。保存の失敗の帯は、同じ案内が入っているので置き換えない（v2.2.2）
 let folderGoneNotice = '';
 function onDataFolder(notice) {
@@ -36447,7 +36593,8 @@ function onDataFolder(notice) {
 }
 
 // 保存に失敗した変更を、main が書き直せた時（データの保存先に接続し直せた時）。保存の失敗の帯を閉じて知らせる
-function onSaveRecovered() {
+function onSaveRecovered(replaced = null) {
+  if (replaced) onOthersReplaced(replaced);
   const el = $('#banner');
   if (el && !el.hidden && el.textContent.startsWith(SAVE_FAILED_HEAD)) {
     el.hidden = true;
@@ -37415,7 +37562,7 @@ function aiPartFrom(json, refs) {
   const x = JSON.parse(json);
   if (!isObj(x)) return x;
   (Array.isArray(x.revisions) ? x.revisions : []).forEach((r) => {
-    if (isObj(r) && isObj(r.snapshot) && refs.has(r.snapshot[SNAP_REF])) r.snapshot = refs.get(r.snapshot[SNAP_REF]);
+    if (isObj(r) && isObj(r.snapshot) && refs.has(snapNoOf(r.snapshot[SNAP_REF]))) r.snapshot = refs.get(snapNoOf(r.snapshot[SNAP_REF]));
   });
   return x;
 }
@@ -38207,7 +38354,7 @@ function exposeForTest() {
     updateEditor, fitScreenZoom, fitScreenView, PANEL_PREFS_KEY, panelPrefs, showAiTab, togglePalette, togglePalPin, setSideWidth, paperSize, safeFileName, saveStandalone, isStandaloneDirty, revisionLabel, exportOpts, peersOf, EMBED_ID, EMBED_FORMAT,
     designDiff, designFromSnapshot, nextVersionNo, latestVersion, openAddRevisionDialog, openRevisionsDialog, startViewRevision, leaveViewing,
     restoreRevisionWithConfirm, openDiffListDialog, editorDiff, todayDay,
-    revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, layoutPlacements, placePartIn,
+    revisionTitle, revisionRow, DESIGN_CONTENT_KEYS, designContentOf, designContent, stateWithRefs, SNAP_MARK, SNAP_REF_RE, onOtherUserJoined, onSaveRecovered, layoutPlacements, placePartIn,
     changedSinceExport, legacyContent, comparableContent, resolveStateRef, statePropsFromNames, LOOKS, ITEM_VIEWS, screenHtml,
     SCREEN_KINDS, TEMPLATE_KINDS, screenKindFromName, screenKindOf, screenOfKind, walkDesignAt, walkRowDesign,
     walkReach, walkDeadEndsOf, walkScreenKey, walkListSummary, walkGoTo, walkAtOf: () => walkAt(walk),

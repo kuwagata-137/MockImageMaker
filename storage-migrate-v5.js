@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fsp = require('fs').promises;
 const { ownMark, otherUsers } = require('./data-in-use');
-const { compressData, decompressData, verifyHistoryFiles } = require('./storage-history');
+const { HISTORY_FOLDER, compressData, decompressData, verifyHistoryFiles } = require('./storage-history');
 const { STATE_FILE_NAME, retryBusy, versionOfText, readStateFiles } = require('./storage-read');
 
 const SPLIT_VERSION = 5; // 履歴の写しを履歴ファイルに分離した版
@@ -20,6 +20,10 @@ const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const BACKUP_PATTERN = /^designs\.json\.v[1-4](-\d{8}T\d{6}-[0-9a-f]{4})?\.br$/;
 const TMP_PATTERN = /^designs\.json\.v[1-4].*\.br\.[0-9a-f]{4}\.tmp$/; // 強制終了で残った、書きかけの控え
 const needsSplit = (version) => Number.isInteger(version) && version >= 1 && version < SPLIT_VERSION;
+// 版 5 に移行した後の保存先で、保存データが版 4 までの形に戻っている時の通知（v2.3.1 の D2）。更新していないパソコン（v2.2.3 以前）が開いたままで、
+// 版 5 のデータを置き換えた時に起きる。v2.2.3 の側は直せないため、起動した時に検出して通知する
+const REVERTED_NOTICE = '保存データが、前の形（履歴ファイルを使用しない形）に戻っています。更新していないパソコン（v2.2.3 以前）のモックイメージメーカーが、新しい形で保存した内容を置き換えた可能性があります。'
+  + '新しい形で保存した後の変更が、入っていないことがあります。同じデータの保存先を使用する全部のパソコンを、同じ版に更新してください。次の保存で、新しい形に移行し直します。';
 
 const NEXT_STEP = '保存データの形を変更するため、ほかのパソコンの使用中は保存できません。ほかのパソコンのモックイメージメーカーを終了し、このパソコンと同じ版に更新してください。';
 const RESTART_STEP = 'その後、このパソコンのモックイメージメーカーを起動し直してください。異常終了したパソコンは、最長 30 分間、使用中と表示されます。';
@@ -88,6 +92,23 @@ async function removeOldBackups(dir, now = Date.now()) {
 function createMigration(dir) {
   let settled = false; // 移行が済んでいるか、移行が要らないと確認したか
   return {
+    // 起動した時の確認。読み込んだデータ（text・version）が版 4 までの形で、移行前の控えと履歴ファイルがあり、どの控えとも内容が違う時は、通知文を返す（ほかは null）。
+    // 移行の途中で停止した時（控えを作った後、designs.json を置き換える前）は、控えと同じ内容なので通知しない。確認できない時も通知しない
+    async revertedNotice(text, version) {
+      if (text === null || !needsSplit(version)) return null;
+      try {
+        const backups = await backupFiles(dir);
+        if (!backups.length) return null;
+        const history = await fsp.readdir(path.join(dir, HISTORY_FOLDER)).catch(() => []);
+        if (!history.some((n) => n.endsWith('.json.br'))) return null;
+        const raw = Buffer.from(text, 'utf8');
+        for (const file of backups) if (await isSameBackup(file, raw)) return null;
+        return REVERTED_NOTICE;
+      } catch (err) {
+        console.warn('保存データが前の形に戻っていないかを確認できませんでした:', err);
+        return null;
+      }
+    },
     // 起動した時の確認。version は読み込んだデータの版。保存を停止する時は理由、保存してよい時は null
     async blockedNotice(version) {
       if (!needsSplit(version)) return null;
