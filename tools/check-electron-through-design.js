@@ -61,8 +61,8 @@ async function setFlowAndProcess(page) {
   const button = first.parts.find((p) => p.type === 'button');
   await page.click(`.sl-item[data-action="select-screen"][data-id="${first.id}"]`);
   await page.click(`#stage .part[data-part-id="${button.id}"]`);
-  await page.select('#side-settings [data-pf="props.to"]', 'screen');
-  await selectByText(page, '#side-settings [data-pf="props.screenId"]', '詳細の画面');
+  // ［移動先］の選択欄に、この画面設計の画面が番号付きで並ぶ（v2.3.1 の B3。前は「画面」を選んでから、下の欄で選んだ）
+  await selectByText(page, '#side-settings [data-pf="props.to"]', `${d.screens.findIndex((s) => s.name === '詳細') + 1} 詳細`);
   const status = d.items.find((x) => x.type === 'status');
   const statusPart = first.parts.find((p) => p.itemId === status.id);
   await page.click(`#stage .part[data-part-id="${statusPart.id}"]`);

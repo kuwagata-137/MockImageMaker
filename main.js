@@ -33,7 +33,7 @@ const { prepareDataLocation, createAsker, joinedNotice } = require('./data-locat
 const { folderGoneText } = require('./storage-folder-gone');
 const { initDataLocation } = require('./data-location-main');
 
-const APP_HTML = 'mock_v2.3.0.html';
+const APP_HTML = 'mock_v2.3.1.html';
 const APP_TITLE = 'モックイメージメーカー';
 // 確かめのための起動（環境変数 MIM_HEADLESS=1）のときだけ、窓を画面に出さない
 const HEADLESS = process.env.MIM_HEADLESS === '1';
@@ -336,7 +336,7 @@ if (!app.requestSingleInstanceLock({ background: BACKGROUND })) {
       app.quit();
       return;
     }
-    storage = initStorage(app, ipcMain, { dataDir: place.dir, startNotice: place.notice, ask, onRecovered: () => mainWin && mainWin.webContents.send('storage:recovered') });
+    storage = initStorage(app, ipcMain, { dataDir: place.dir, startNotice: place.notice, ask, restart: restartApp, onRecovered: (replaced) => mainWin && mainWin.webContents.send('storage:recovered', replaced || null) });
     await storage.resolveRescue(); // 保存できなかった変更のコピーがあれば、ウィンドウを作る前に、読み込むかを決める（v2.2.2 の K1）
     // AI メモリ（v2.2.0 段階 6）。画面名と項目名は、保存の終わりを待ってから designs.json で読む
     const memory = createMemory({

@@ -59,14 +59,16 @@ test('ボタンの条件別移動先: 追加して、選んだ値・条件と画
   click(side('[data-action="mt-route-add"]'));
   assert.deepEqual(props(b).routes, [{ when: '', designId: '', screenId: '' }]);
   assert.equal(app.document.activeElement, side('[data-mt="route"][data-i="0"][data-f="when"]'), '追加した行の条件の欄にフォーカス');
-  // 選択肢の書き方は、ボタンの移動先の欄と同じ（この画面設計が先・ほかは名前の順・画面は「〜の画面」）
+  // 選択肢の書き方は、ボタンの移動先の欄と同じ（v2.3.1 の B3・C5: この画面設計の画面を番号付きで直接並べる。画面設計の選択欄は「ほかの画面設計の画面…」を選んだ時だけ）
   const opts = (sel) => plain($$(app, `#side-settings ${sel} option`).map((o) => o.textContent));
-  assert.deepEqual(opts('[data-mt="route"][data-i="0"][data-f="design"]'), ['この画面設計（顧客管理）', '経費精算']);
-  assert.deepEqual(opts('[data-mt="route"][data-i="0"][data-f="screen"]'), ['（なし）', '一覧の画面', '詳細の画面', '入力の画面']);
+  assert.equal(side('[data-mt="route"][data-i="0"][data-f="design"]'), null);
+  assert.deepEqual(opts('[data-mt="route"][data-i="0"][data-f="screen"]'), ['（なし）', '1 一覧', '2 詳細', '3 入力', 'ほかの画面設計の画面…']);
   setValue(side('[data-mt="route"][data-i="0"][data-f="when"]'), '国内出張');
   setValue(side('[data-mt="route"][data-i="0"][data-f="screen"]'), s2);
   click(side('[data-action="mt-route-add"]'));
   setValue(side('[data-mt="route"][data-i="1"][data-f="when"]'), '50 万円以上');
+  setValue(side('[data-mt="route"][data-i="1"][data-f="screen"]'), '__other__');
+  assert.deepEqual(opts('[data-mt="route"][data-i="1"][data-f="design"]'), ['この画面設計（顧客管理）', '経費精算']);
   setValue(side('[data-mt="route"][data-i="1"][data-f="design"]'), B);
   assert.deepEqual(props(b).routes[1], { when: '50 万円以上', designId: B, screenId: '' }, '画面設計を選び直すと、画面は外れる');
   setValue(side('[data-mt="route"][data-i="1"][data-f="screen"]'), b1);

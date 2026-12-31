@@ -27,8 +27,9 @@ initStorage({ getPath: () => userData }, { handle: (ch, fn) => { handlers[ch] = 
   const state = JSON.parse(json);
   const texts = state.designs[0].revisions.map((r) => JSON.stringify(r.snapshot));
   state.schemaVersion = 5;
-  state.designs[0].revisions.forEach((r, i) => { r.snapshot = { $mimSnapshot: i + 1 }; });
-  const r = await handlers['storage:save'](null, { json: JSON.stringify(state), owners: [{ name: 'design-d1', nos: texts.map((_, i) => i + 1) }], snapshots: texts.map((t, i) => [i + 1, t]) });
+  const mark = 'ab'.repeat(16); // 印の乱数（v2.3.1 の D1）
+  state.designs[0].revisions.forEach((r, i) => { r.snapshot = { $mimSnapshot: `${mark}-${i + 1}` }; });
+  const r = await handlers['storage:save'](null, { json: JSON.stringify(state), mark, owners: [{ name: 'design-d1', nos: texts.map((_, i) => i + 1) }], snapshots: texts.map((t, i) => [i + 1, t]) });
   if (!r.ok) throw new Error(r.error);
   console.log(count);
 })().catch((err) => { console.error(err); process.exit(1); });

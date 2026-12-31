@@ -35,11 +35,17 @@ const { readMoved, removeMoved } = require('./data-moved-mark');
 const { isAncestorMove, prepareAncestorMove, assertNotUsed, markMovedToAncestor } = require('./data-move-ancestor');
 const { rebindCopy } = require('./storage-rescue');
 const { copyLateOutputs } = require('./data-moved-outputs');
+const { KNOWN_SCHEMA_VERSION, readStateFiles } = require('./storage-read');
 
 const BUSY_MESSAGE = 'データの保存先を変更しています。終わるまでお待ちください。';
 const UNSAVED_MESSAGE = '今のデータの保存先に保存できていない変更があるため、データの保存先を変更できません。保存できてから、もう一度操作してください。';
 
 const MOVED_MESSAGE = '今のデータの保存先のデータは、ほかのパソコンで 1 段上のフォルダへ移動済みのため、データの保存先を変更できません。モックイメージメーカーを再起動して、移した先のデータの保存先に切り替えてください。';
+
+// 新しい版のモックイメージメーカーで保存したデータ（ページは保存を停止している）を、別のフォルダへ移す操作を断る文（v2.3.1 の D3。mock_v*.html の DATA_NEWER_MOVE_TEXT と同じ文）。
+// この版は、新しい版が追加したファイルを知らないため、移した先に入らない（v2.2.3 が、v2.3.0 の履歴ファイルを移さなかった）。データのあるフォルダへの切り替えは断らない
+const NEWER_MOVE_MESSAGE = '新しい版のモックイメージメーカーで保存したデータのため、この版では、データを別のフォルダへ移せません（この版が知らないファイルが、移した先に入らない可能性があるためです）。'
+  + 'モックイメージメーカーを新しい版に更新してから、移してください。データのあるフォルダへの切り替えは、この版でも行えます。';
 
 const INFO_WAIT_MS = 5000; // ウィンドウを開く時に、AI の出力の保存先の応答を待つ時間
 const sizeOf = (file) => fsp.stat(file).then((s) => s.size, () => 0);
@@ -78,6 +84,13 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
   let pending = null; // 決めた保存先 { target, hasData }
   let busy = false;
 
+  // 今の保存先のデータが、この版の知っている形より新しいか（読めない時と、壊れている時は false。ほかの理由で保存を停止している時の動作は変えない）
+  const isNewerData = async () => {
+    const r = await readStateFiles(current).catch(() => null);
+    return !!r && Number.isInteger(r.version) && r.version > KNOWN_SCHEMA_VERSION;
+  };
+  const refuseNewerMove = async () => { if (await isNewerData()) throw new DataLocationError('newer_data', NEWER_MOVE_MESSAGE); };
+
   // ai は今の AI の出力のフォルダの大きさ（custom はデータの保存先と別に選んだ場所か、unreachable は保存先に書けないか、missing はそのうち、上のフォルダには接続できて、保存先のフォルダだけがないか。v2.2.2）。aiLeft は、ドキュメントに残っている AI の出力（なければ null。
   // 今の AI の出力のフォルダと重なる時〔保存先が ドキュメント\モックイメージメーカー の時など〕も null。検査の指摘 A1）。
   // total は、移す時にコピーする全部（既定の場所の時は、ドキュメントの AI の出力も含む）
@@ -93,7 +106,8 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
     const app = await appFilesOf(current).catch(() => null);
     const skipData = (rel) => !app || app.skipCopy(rel) || (custom && app.isOutputRel(rel));
     const aiStats = () => (inbox ? F.folderStats(current, (rel) => !app || !app.isOutputRel(rel)) : F.folderStats(aiDir));
-    const [up, loose, designsBytes, materials, data, ai, left, old] = await Promise.all([
+    const [newer, up, loose, designsBytes, materials, data, ai, left, old] = await Promise.all([
+      isNewerData(),
       moveUpInfo(upArgs()),
       unreachable ? 0 : (inbox ? inboxCount(inbox) : looseFiles(aiDir).then((l) => l.length)).catch(() => 0),
       sizeOf(path.join(current, STATE_FILE_NAME)),
@@ -114,7 +128,8 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
       ai: { dir: aiDir, ...ai, custom, unreachable, missing, loose, inbox, old }, // old は「旧版」のファイルの数と大きさ（数えられない時は null。v2.3.0）。 inbox は、整理する「AI の出力」（既定の場所の時と、別に選んでいる時は null）
       aiLeft: left && left.files ? { dir: docsAi(), ...left } : null,
       total,
-      up,
+      newer, // 新しい版のデータか（データを移す操作を行えない。v2.3.1 の D3）
+      up: newer && up.show ? { ...up, ok: false, reason: NEWER_MOVE_MESSAGE } : up,
     };
   }
 
@@ -148,6 +163,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
   async function apply(e) {
     if (!pending) throw new DataLocationError('no_target', '保存先のフォルダを選び直してください。');
     const { target, hasData } = pending;
+    if (!hasData) await refuseNewerMove();
     const keepFolder = !hasData && fs.existsSync(target); // 選んだ空のフォルダ。移せなかった時に、なくなったままにしない（v2.2.2）
     const send = progressTo(e);
     await relocate(async () => {
@@ -186,6 +202,7 @@ function initDataLocation({ app, ipcMain, storage, holder, headless = false, dia
 
   // データを 1 段上のフォルダへ移す（v2.2.2）
   async function applyMoveUp(e) {
+    await refuseNewerMove();
     await relocate(() => moveUp({ ...upArgs(), onProgress: progressTo(e) }));
     return { ok: true, moved: true };
   }

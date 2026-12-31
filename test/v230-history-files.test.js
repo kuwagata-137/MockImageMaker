@@ -165,7 +165,8 @@ test('保存できなかった変更のコピーは写しを含む 1 ファイ�
   const state = { ...seed(), schemaVersion: 5 };
   const full = JSON.stringify(state);
   const snapshot = JSON.stringify(state.designs[0].revisions[0].snapshot);
-  const payload = { json: full.replace(snapshot, () => '{"$mimSnapshot":7}'), owners: [{ name: 'design-d1', nos: [7] }], snapshots: [[7, snapshot]] };
+  const mark = 'ab'.repeat(16); // 印の乱数（v2.3.1 の D1）
+  const payload = { json: full.replace(snapshot, () => `{"$mimSnapshot":"${mark}-7"}`), mark, owners: [{ name: 'design-d1', nos: [7] }], snapshots: [[7, snapshot]] };
   assert.equal((await st1.ipc('storage:save', payload)).ok, false);
   const copy = await st1.flushRescue();
   assert.equal(fs.readFileSync(copy, 'utf8'), full);

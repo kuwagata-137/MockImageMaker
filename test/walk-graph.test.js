@@ -89,7 +89,7 @@ test('右のパネルと設定一覧と AI: グラフの移動先は画面・前
   api.openScreen('s-dash');
   api.selectPart('p-g1');
   const sel = a.document.querySelector('#side-settings [data-pf="props.to"]');
-  assert.deepEqual([...sel.options].map((o) => o.value), ['', 'screen', 'back'], 'URL を選べない');
+  assert.deepEqual([...sel.options].map((o) => o.value).filter((v) => !v.startsWith('screen:')), ['', 'back', 'screen'], 'URL を選べない（この画面設計の画面の選択肢〔v2.3.1 の B3〕は、除いて比べる）');
   assert.ok(a.document.querySelector('#side-settings [data-pf="props.notice"]'), '通知文の欄');
   const g1 = ok(await call(api, 'get_screen', { design: '販売管理', screen: 'ダッシュボード' })).parts;
   assert.match(g1.find((p) => p.id === 'p-g1').setting, /移動先＝売上の一覧の画面/);
