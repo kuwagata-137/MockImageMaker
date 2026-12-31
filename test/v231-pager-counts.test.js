@@ -136,3 +136,14 @@ test('今ある保存データの値は書き換えない。前の版で保存�
   const p = api2.store.state.designs[0].screens[0].parts.find((x) => x.id === pid);
   assert.deepEqual(plain([p.props.perPage, p.props.total]), ['abc', 'xyz']);
 });
+
+test('元の値が空の古いデータで、範囲の外の値を入力した時の通知は「元の値に戻しました。」にする（括弧の中が空の文にしない）', async (t) => {
+  const { api, id, pid, props, toast, set } = await boot(t);
+  api.store.commit((s) => { Object.assign(s.designs.find((d) => d.id === id).screens[0].parts.find((p) => p.id === pid).props, { perPage: '', total: '' }); });
+  api.selectPart(pid);
+  set('perPage', '-5');
+  assert.equal(toast(), '1 ページの件数には、1〜1,000,000 の整数を入力します。元の値に戻しました。');
+  assert.equal(props().perPage, '', '値は書き換えない');
+  set('total', '1.5');
+  assert.equal(toast(), 'サンプルの総件数には、0〜1,000,000 の整数を入力します。元の値に戻しました。');
+});

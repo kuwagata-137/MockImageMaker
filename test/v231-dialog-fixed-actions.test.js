@@ -49,6 +49,47 @@ test('CSS: キーで移った欄と、表示した注意が、固定した枠の
   assert.match(rule('.modal'), /scroll-padding:\d+px 0 \d+px/);
 });
 
+test('中をスクロールした時だけ、固定した題名の下にも、下を通る欄との境目（白いぼかし）を付ける', async (t) => {
+  const app = bootApp();
+  t.after(() => app.close());
+  const api = await app.api();
+  api.newSystemWithDialog();
+  const modal = app.document.querySelector('.modal');
+  const scroll = (top) => { modal.scrollTop = top; modal.dispatchEvent(new app.window.Event('scroll')); return modal.classList.contains('scrolled'); };
+  assert.equal(modal.classList.contains('scrolled'), false, '開いた時は付けない（高さが収まるウィンドウの見た目は変わらない）');
+  assert.deepEqual([scroll(30), scroll(0)], [true, false]);
+  const edge = rule('.modal.scrolled>h2::after');
+  assert.match(edge, /position:absolute/);
+  assert.match(edge, /top:100%/);
+  assert.match(edge, /height:10px/);
+  assert.match(edge, /linear-gradient\(#fff,rgba\(255,255,255,0\)\)/);
+  assert.match(edge, /pointer-events:none/);
+});
+
+test('誤りの文か Esc の注意を表示した時は、スクロールの下の余白を、固定した枠の高さに合わせる。Esc の注意へはスクロールせず、入力している欄が隠れる時だけ、欄を見える位置へ移す', async (t) => {
+  const app = bootApp();
+  t.after(() => app.close());
+  const api = await app.api();
+  api.newSystemWithDialog();
+  const modal = app.document.querySelector('.modal');
+  const foot = modal.querySelector('.modal-foot');
+  let height = 68;
+  Object.defineProperty(foot, 'offsetHeight', { get: () => height, configurable: true });
+  const scrolled = [];
+  app.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView(o) { scrolled.push([this.tagName, o && o.block]); };
+  assert.equal(modal.style.scrollPaddingBottom, '', '表示していない時は、CSS の余白のまま');
+  const input = modal.querySelector('input[type=text], input:not([type])');
+  input.focus();
+  input.value = '販売管理';
+  input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  height = 110; // Esc の注意を表示した時の枠の高さ
+  input.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(modal.querySelector('.modal-notice').hidden, false, 'Esc の注意を表示する');
+  assert.equal(modal.style.scrollPaddingBottom, '118px', '枠の高さ + 8');
+  // 注意は固定した枠の中に見えるので、注意へはスクロールしない。入力している欄は、枠の下に隠れる時だけ動く（block: nearest。隠れない時は動かない）
+  assert.deepEqual(scrolled, [['INPUT', 'nearest']]);
+});
+
 test('CSS: ウィンドウ「AI メモリ」（別の並べ方）では、枠を固定しない', () => {
   const foot = rule('.aim-modal .modal-foot');
   assert.match(foot, /position:static/);

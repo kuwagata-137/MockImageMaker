@@ -211,6 +211,7 @@ body:has(#banner:not([hidden])):has(#app .home-body) #toast{top:84px}
    固定する位置（top・bottom）は、ウィンドウの余白の内側から測るため、余白の分だけ外へ出す。
    スクロールの余白（.modal の scroll-padding）は、キーで移った欄と表示した注意が、固定した題名と枠の下に隠れないようにする */
 .modal>h2{position:sticky;top:-20px;z-index:2;background:#fff;margin-top:-20px;padding-top:20px}
+.modal.scrolled>h2::after{content:"";position:absolute;left:0;right:0;top:100%;height:10px;background:linear-gradient(#fff,rgba(255,255,255,0));pointer-events:none} /* 下を通る欄との境目。中をスクロールした時だけ付ける（showDialog） */
 .modal p{font-size:var(--ui-fs-m);line-height:1.6}
 .modal .warn{color:#b91c1c;margin-top:6px}
 .modal-error{color:#dc2626;font-size:var(--ui-fs-s);margin-top:8px}
@@ -9117,7 +9118,8 @@ function keepPagerCounts(p, patch) {
     const r = pagerCount(k, props[k]);
     if (!r.error) { props[k] = r.value; return; }
     delete props[k];
-    if (!store.typingProbe) toast(`${PAGER_COUNTS[k].name}には、${pagerCountRange(k)}を入力します。元の値（${str((p.props || {})[k])}）に戻しました。`);
+    const old = str((p.props || {})[k]).trim(); // 元の値が空の古いデータでは、括弧を書かない
+    if (!store.typingProbe) toast(`${PAGER_COUNTS[k].name}には、${pagerCountRange(k)}を入力します。元の値${old ? `（${old}）` : ''}に戻しました。`);
   });
   return { ...patch, props };
 }
@@ -9248,6 +9250,8 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
         </div>
       </div>`;
     const modal = $('.modal', root);
+    // 中をスクロールした時だけ、固定した題名の下に、下を通る欄との境目（白いぼかし）を付ける（v2.3.1 の A2 の段階監査の指摘。スクロールしていない時の見た目は変えない）
+    modal.addEventListener('scroll', () => modal.classList.toggle('scrolled', modal.scrollTop > 0));
     const panelFocus = keepPanelFocus(); // 右のパネルと真ん中の欄から開いた時は、閉じた後に、開いた欄へフォーカスを戻す（v2.2.0 段階 4。区画 8-2）
     const close = (value) => {
       document.removeEventListener('keydown', onKey, true);
@@ -9257,17 +9261,26 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
       resolve(value);
     };
     // collect の戻り値: { error } は文を出して閉じない。field（誤りのある欄の要素）があれば、赤い枠を付けて入力位置を移す（v2.2.2 の K32）。{ keepOpen: true } は閉じない（保存してもウィンドウを開いたままにする時）。ほかは閉じて返す
+    // 誤りの文か Esc の注意を表示した時は、固定した枠（.modal-foot）が高くなる。キーで移った欄と誤りのある欄が枠の下に隠れないように、
+    // スクロールの下の余白を、枠の高さに合わせる（v2.3.1 の A2 の段階監査の指摘。表示していない時は、CSS の余白のまま）
+    const fitFootRoom = () => {
+      const foot = $('.modal-foot', modal);
+      const shown = !$('.modal-error', modal).hidden || !$('.modal-notice', modal).hidden;
+      modal.style.scrollPaddingBottom = shown && foot ? `${foot.offsetHeight + 8}px` : '';
+    };
     const done = (r) => {
       modal.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid')); // 前の誤りの赤い枠を外す
       if (r && r.error) {
         const errEl = $('.modal-error', modal);
         errEl.textContent = r.error;
         errEl.hidden = false;
+        fitFootRoom();
         markInvalidField(r.field);
         return;
       }
       if (r && r.keepOpen) {
         $('.modal-error', modal).hidden = true;
+        fitFootRoom();
         return;
       }
       close(r);
@@ -9286,7 +9299,11 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
       if (notice.hidden) {
         notice.textContent = DIALOG_ESC_NOTICE;
         notice.hidden = false;
-        if (notice.scrollIntoView) notice.scrollIntoView({ block: 'nearest' }); // 中を送れる高さのウィンドウでも、注意が見えるようにする
+        // 注意は、下端に固定した枠の中に見えるので、注意へはスクロールしない（v2.3.1 の A2 の段階監査の指摘）。枠が高くなって、入力している欄が
+        // 枠の下に隠れる時だけ、欄が見える所までスクロールする（隠れない時は動かない）
+        fitFootRoom();
+        const at = document.activeElement;
+        if (at && at.scrollIntoView && at.closest('.modal-body')) at.scrollIntoView({ block: 'nearest' });
         return;
       }
       if (!e.repeat) close(null); // キーを押し続けた時の繰り返しは、2 回目に数えない
@@ -23149,6 +23166,7 @@ function selectDefaultNameAfterPress(el) {
 function revertFieldByEsc(e) {
   const el = e.target;
   if (!el || !el.matches || !isTextInput(el) || !el.closest('#side-panel, #sys-view, #sys-side') || el.closest('.target-picker') || el.matches('.swim-edit')) return false;
+  if (!isSavedSideField(el)) return false; // 欄を離れた時に保存する欄だけ（AI サイドバーの入力欄などの、入力した文字を戻すと消える欄は、対象にしない）
   if (!fieldValueAtFocus.has(el) || fieldUntyped(el)) return false;
   if (e.isComposing || e.keyCode === 229) return true;
   e.preventDefault();
@@ -23161,6 +23179,11 @@ function revertFieldByEsc(e) {
 // 右の欄を作り直す操作（高さのドラッグ・部品を選ぶ）・命令・窓を離れる前に呼ぶ（呼ばないと、作り直しで打った文字が消える）。
 // システムの画面では、スイムレーン図の上の文字の欄（ダブルクリックで出す）も確定する（T6b）
 const TEXT_FIELDS = ['design-name', 'screen-name', 'design-desc'];
+// 欄を離れた時に保存する文字の欄か（flushSideField が保存し、revertFieldByEsc が入力の前の値に戻す欄）
+function isSavedSideField(el) {
+  const data = el.dataset;
+  return !!(data.sy || data.sw || data.pf || data.lk || data.ps || data.pa || data.tb || data.fl || data.co || data.mt) || TEXT_FIELDS.includes(data.field);
+}
 function flushSideField() {
   if (ui.view === 'system' && swimEditor) commitSwimEditor();
   const el = document.activeElement;
@@ -23168,7 +23191,7 @@ function flushSideField() {
   if (!where || !el || !el.closest || !el.closest(where) || !isTextInput(el)) return;
   // 作る先の「その他」に打ちかけの名前（欄を離れたときの change で決まる）
   if (el.classList.contains('target-other')) { el.dispatchEvent(new Event('change')); return; }
-  if (!el.dataset.sy && !el.dataset.sw && !el.dataset.pf && !el.dataset.lk && !el.dataset.ps && !el.dataset.pa && !el.dataset.tb && !el.dataset.fl && !el.dataset.co && !el.dataset.mt && !TEXT_FIELDS.includes(el.dataset.field)) return;
+  if (!isSavedSideField(el)) return;
   // 名前を消して打ち直している途中は待つ（画面設計・画面・ステータス・操作・システム・役割の名前）
   const nameField = el.dataset.field === 'design-name' || el.dataset.field === 'screen-name' || el.dataset.ps || (el.dataset.pa && el.dataset.k === 'name')
     || el.dataset.sy === 'name' || el.dataset.sy === 'role-name';

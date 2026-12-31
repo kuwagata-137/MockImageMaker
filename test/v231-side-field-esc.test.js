@@ -117,5 +117,20 @@ test('デスクトップ版: 入力中の文字をファイルに保存した後
   esc(field());
   await waitFor(async () => !(await saved()).includes(`${before}ABC`), { timeout: 8000, interval: 200, label: 'ファイルの中身が入力の前に戻る' });
   assert.equal(part().label, before);
-  assert.ok(api.store);
+  assert.equal(field().value, before, '欄も入力の前の値');
+});
+
+test('AI サイドバーの入力欄の Esc では、入力した指示を消さない（欄を離れた時に保存する欄だけを、入力の前の値に戻す）', async (t) => {
+  const sidebar = { status: async () => ({ found: true, version: '2.1.0' }), send: async () => ({ ok: true }), stop: async () => ({ ok: true }), onEvent: () => {} };
+  const { app, api, $, esc } = await boot(t, { aiSidebarAPI: sidebar });
+  api.showAiTab(true);
+  await new Promise((r) => setTimeout(r, 0));
+  const area = $('#ais-text');
+  assert.ok(area && !area.disabled, 'AI サイドバーの入力欄');
+  area.focus();
+  area.value = '顧客の一覧の画面を追加してください';
+  area.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  const e = esc(area);
+  assert.equal(area.value, '顧客の一覧の画面を追加してください', '入力した指示を残す');
+  assert.equal(e.defaultPrevented, false, 'キーは受け取らない（改修前と同じ）');
 });
