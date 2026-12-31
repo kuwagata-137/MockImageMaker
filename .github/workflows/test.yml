@@ -1,9 +1,11 @@
-# 自動テスト。push と PR で npm test（node --test と jsdom）を動かす（CheckListMaker の test.yml から写した）。
-# Linux で全部の試験を実行し、Windows では、保存・名前付きパイプ・AI サイドバーの試験を実行する（v2.2.2。アプリは Windows 用のため）。
+# 自動テスト。PR と、main への push で npm test（node --test と jsdom）を動かす（CheckListMaker の test.yml から写した）。
+# 作業ブランチへの push では動かさない（PR のあるブランチで、同じ試験が 2 回動いていたため。2026-12-31）。全体の試験は、手元ではなくここで実行する。
+# Linux で全部の試験を実行し、Windows では、保存・履歴ファイル・名前付きパイプ・AI サイドバーの試験を実行する（v2.2.2。アプリは Windows 用のため）。
 name: test
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 # 試験はリポジトリを読むだけなので、書き込み権限を渡さない
@@ -66,6 +68,16 @@ jobs:
           test/v222-ai-output-folder-gone.test.js
           test/v222-data-move-up.test.js
           test/v222-moved-changes.test.js
+          test/v230-history-files.test.js
+          test/v230-history-sweep.test.js
+          test/v230-migrate-v5.test.js
+          test/v230-old-output.test.js
+          test/v231-snapshot-mark.test.js
+          test/v231-replaced-by-others.test.js
+          test/v231-replaced-audit.test.js
+          test/v231-newer-data-move.test.js
+          test/v231-old-notice.test.js
+          test/v231-history-version.test.js
           test/materials-main.test.js
           test/material-files.test.js
           test/automation.test.js

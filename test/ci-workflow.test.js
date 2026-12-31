@@ -16,13 +16,17 @@ test('test.yml: 権限は読み取りだけ（contents: read）', () => {
   assert.doesNotMatch(yml, /: write/);
 });
 
+test('test.yml: PR と、main への push だけで動かす（作業ブランチへの push で、同じ試験を 2 回動かさない）', () => {
+  assert.match(yml, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
+});
+
 test('test.yml: Windows で、保存・名前付きパイプ・AI サイドバーの試験を実行する', () => {
   assert.match(yml, /runs-on: windows-latest/);
   const listed = new Set(yml.slice(yml.indexOf('runs-on: windows-latest')).match(/test\/[\w-]+\.test\.js/g) || []);
   for (const name of listed) assert.ok(fs.existsSync(path.join(ROOT, name)), `${name} がある`);
   // Windows だけで実行する試験（skip の条件に win32 を書いた試験）と、保存先・パイプの試験を、一覧から漏らさない
   const need = fs.readdirSync(path.join(ROOT, 'test')).filter((n) => n.endsWith('.test.js') && n !== path.basename(__filename)).filter((n) => {
-    if (/^(storage|data-location|data-ai-output|data-in-use|automation|mcp\.|materials-main|material-files)/.test(n)) return !/^(data-location-ui)/.test(n);
+    if (/^(storage|data-location|data-ai-output|data-in-use|automation|mcp\.|materials-main|material-files|v230-(history|migrate|old-output)|v231-(snapshot-mark|replaced|newer-data|old-notice|history-version))/.test(n)) return !/^(data-location-ui)/.test(n);
     return /skip: process\.platform !== 'win32'/.test(fs.readFileSync(path.join(ROOT, 'test', n), 'utf8'));
   });
   assert.deepEqual(need.filter((n) => !listed.has(`test/${n}`)), []);
