@@ -135,12 +135,13 @@ const TOOLS = [
     '（findings・memo は最初のページだけに入れる）。',
     noteInputs.get),
   write('create_design', '画面設計を作る',
-    '新しい画面設計を作る（白紙の画面が 1 つ入る）。作った画面設計の id と、最初の画面の id を返す。system（アプリ）を書くと、作ってすぐそのアプリに追加する' +
+    '新しい画面設計を作る（白紙の画面が 1 つ入る。template を書くと、最初の画面をそのひな形で作る）。作った画面設計の id と、最初の画面の id を返す。system（アプリ）を書くと、作ってすぐそのアプリに追加する' +
     '（アプリの更新日時も変わる。返事の system.updatedAt を、次にそのアプリを変更するツールの expect に渡す）。look を省くと、システム（target）が Salesforce・kintone ならその見た目、ほかは標準になる。',
     {
       name: z.string().describe('画面設計の名前（業務アプリの名前。例 "顧客管理"）'), target: targetField(`画面設計のシステム（${TARGET_VALUES}）`),
       look: S.look.optional(), bandTabs: S.bandTabs.optional(),
       description: z.string().optional().describe('説明'), system: S.system.optional().describe('作ってすぐ追加するアプリの id か名前'),
+      template: z.string().optional().describe('最初の画面のひな形（get_catalog の templates の id。例 "list"。省くと白紙の画面。"blank" と、小さなウィンドウのひな形 "winApproval"・"winChat" は書けない）'),
     }),
   write('update_design', '画面設計の情報を変更する',
     '画面設計の名前・システム（target）・見た目・ヘッダーのタブ・お客さまポータルのヘッダー・説明・画面遷移図の向き（flowOrientation）を変更する。見た目を変えてヘッダーの高さが変わると、ヘッダーの下のアイテムと吹き出しを高さの差だけずらす。',
@@ -150,7 +151,8 @@ const TOOLS = [
     'add・update の kintone で、kintone のフィールドの情報（kintone の種類・フィールドコード・kintone の計算式）を書ける。数値の単位は、項目の設定（props.unit）に書き、項目名には付けない。',
     { design: S.design, expect: S.expect, ops: itemOps }),
   write('add_screen', '画面を追加する',
-    '画面を追加する。template（ひな形）か copyOf（複製する画面）で中身を決め、layout を書くとアイテムをその並べ方で追加する。パソコン以外の機器の画面は、template "blank" と layout で作る。',
+    '画面を追加する。template（ひな形）か copyOf（複製する画面）で中身を決め、layout を書くとアイテムをその並べ方で追加する。パソコン以外の機器の画面は、template "blank" と layout で作る。' +
+    'ひな形のボタン（＋ 新規登録・保存・キャンセル・編集・削除）の移動先は、画面種別の合う画面が 1 つある時に自動で設定し（前に作成した、ひな形のままで移動先のないボタンも）、設定した移動先を返事の templateMoves に返す。設計と違う時は、edit_parts で変更する。',
     {
       design: S.design, expect: S.expect,
       template: z.string().optional().describe('ひな形（get_catalog の templates の id。例 "input"・"list"。既定は "blank"。小さなウィンドウのひな形 "winApproval"・"winChat" は、after の画面〔書かないときは最後の画面〕を下に重ねる）'),
@@ -341,9 +343,10 @@ const TOOLS = [
   // 画面設計点検（v2.2.0 段階 4）。ツールバーの［点検］と同じ判定
   read('check_design', '画面設計を点検する',
     '画面設計 1 つを点検し、モックイメージメーカーのツールバーの［点検］と同じ結果を返す。check_walkthrough はシステム全体の画面の移動を調べ、このツールは 1 つの画面設計の未完成の所を調べる。' +
-    '見つける所は 3 種類。deadEnds は移動先のない所（check_walkthrough の deadEnds と同じ判定。1 行は画面 screen・アイテム item〔ヘッダーの所は null にして place に名前を書く〕。' +
+    '見つける所は 4 種類。deadEnds は移動先のない所（check_walkthrough の deadEnds と同じ判定。1 行は画面 screen・アイテム item〔ヘッダーの所は null にして place に名前を書く〕。' +
     'ヘッダーの同じ問題が 2 つ以上の画面にある時は 1 行にまとめ、残りの画面の数を moreScreens に書く）、unplacedItems は画面に置いていない項目（列・かんばん・グラフ・検索欄・絞り込み欄・レコードの見出し・関連レコード一覧の条件で使用している項目は含めない）、' +
-    'unnamedItems は名前のない項目（最初の値の「項目名」のままの項目と、名前のないテーブルの列を含む。screen は、項目を置いた画面。ない時は null）。' +
+    'unnamedItems は名前のない項目（最初の値の「項目名」のままの項目と、名前のないテーブルの列を含む。screen は、項目を置いた画面。ない時は null）、' +
+    'incomplete は設定が途中の項目とアイテム（検索に使う元の項目を選んでいないルックアップ〔dbItem に項目〕と、列のないレコード一覧〔item にアイテム〕）。' +
     'どの行にも、理由 reason と対応の方法 todo が付く。画面種別が原因の行は、同じ役割の画面が既にあれば画面種別を変え（edit_screen）、ない時だけ画面を追加する。画面を移らないボタン・リンクは通知文（props.notice）を書くと deadEnds から外れる。画面に置かずに使う項目は、そのままで構わない。' +
     '返事の summary に件数（total と種類ごと）を先に返し、多い時は nextCursor を付ける（cursor に渡すと続きを読める）。updatedAt は、直す時の expect に使う。',
     { design: S.design, cursor: S.cursor }),

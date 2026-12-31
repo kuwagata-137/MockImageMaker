@@ -1254,6 +1254,12 @@ button.side-tab:hover{background:#f8fafc}
 .ck-row small,.ck-note{text-wrap:pretty;word-break:auto-phrase} /* 言葉の途中で改行しない */
 .ck-row .todo{color:#1d4ed8}
 .ck-ok{padding:24px 12px;text-align:center;color:var(--ui-text-sub);font-size:var(--ui-fs-s)}
+/* 出力と改訂のウィンドウの、画面設計点検の件数の行（v2.3.1 の B6） */
+.ck-count{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:7px 10px;border:1px solid #f1d38a;border-radius:var(--ui-r-m);background:#fffbeb;color:#92400e;font-size:var(--ui-fs-s);line-height:1.6}
+.ck-count svg{flex:none}
+.ck-count span{flex:1;min-width:0;text-wrap:pretty;word-break:auto-phrase}
+.ck-count b{margin-right:8px}
+.ck-count .btn{flex:none;white-space:nowrap}
 .ck-ok .ui-ic{margin:0 auto 8px;color:#16a34a}
 .ck-ok b{display:block;font-size:var(--ui-fs-l);color:var(--ui-text);margin-bottom:14px}
 .ck-ok ul{list-style:none;line-height:1.9}
@@ -3428,6 +3434,44 @@ const TPL_COL2 = 480; // 項目を 2 列で並べるときの右の列（幅 400
 const TPL_GAP = 24; // 項目の行の間
 // データベースの項目がまだないときに、入力・詳細・進み具合へ置く見本の項目
 const TPL_SAMPLE_ITEMS = [['text1', '項目名 1'], ['date', '項目名 2'], ['dropdown', '項目名 3']];
+// ひな形のボタンの移動先（v2.3.1 の B4。質問 q222 の答え「案A 全部を自動で設定」）。鍵はボタンの文字。on はそのボタンを置くひな形の画面種別、
+// to は移動先にする画面種別（先に書いたものから探す。「編集」は、編集の画面がなければ追加の画面）、back は「前の画面に戻る」
+const TPL_BUTTON_MOVES = {
+  '＋ 新規登録': { on: 'list', to: ['add'] }, 保存: { on: 'add', to: ['detail'] }, キャンセル: { on: 'add', back: true },
+  編集: { on: 'detail', to: ['edit', 'add'] }, 削除: { on: 'detail', to: ['list'] },
+};
+// ひな形で作ったままで、移動先が（なし）のボタンか。保存データに「ひな形で作った」という欄はないので、今ある欄で判定する:
+// 種類がボタン・文字がひな形の文字・画面の画面種別がひな形の画面種別・移動先も条件別移動先も通知文もない・「ステータスを進めない」を付けていない
+function isTemplateButton(s, p) {
+  if (!p || p.type !== 'button' || !own(TPL_BUTTON_MOVES, p.label) || !isObj(p.props) || isWindowScreen(s)) return false;
+  const pr = p.props;
+  return screenKindOf(s) === TPL_BUTTON_MOVES[p.label].on && !str(pr.to) && !moveFieldRoutes(pr).length && !str(pr.notice).trim() && pr.noAction !== true;
+}
+// 画面 s のひな形のボタン（文字 label）の移動先にする画面。該当する画面種別の画面が 1 つの時だけ返す（2 つ以上ある時は、誤った移動先を設定しないため null）。
+// 小さなウィンドウの画面は、移動先にしない
+function templateMoveScreen(d, s, label) {
+  for (const kind of TPL_BUTTON_MOVES[label].to || []) {
+    const list = d.screens.filter((x) => x.id !== s.id && !isWindowScreen(x) && screenKindOf(x) === kind);
+    if (list.length) return list.length === 1 ? list[0] : null;
+  }
+  return null;
+}
+// ひな形で画面（id が newId）を作成した後に、ひな形のボタンの移動先を設定する（commit はしない。d は書き換えられる画面設計）。
+// 新しい画面のボタンは、今ある画面に合わせて設定する。前に作成したボタンは、新しい画面が移動先になるものだけを設定する。
+// 戻り値は、設定したボタン [{ screenId, partId, label, to（'back' か、移動先の画面の id）, old（前に作成したボタンか）}]
+function fillTemplateMoves(d, newId) {
+  const done = [];
+  d.screens.forEach((s) => s.parts.forEach((p, i) => {
+    if (!isTemplateButton(s, p)) return;
+    const rule = TPL_BUTTON_MOVES[p.label];
+    const isNew = s.id === newId;
+    const target = rule.back ? null : templateMoveScreen(d, s, p.label);
+    if (rule.back ? !isNew : !target || (!isNew && target.id !== newId)) return;
+    s.parts[i] = { ...p, props: { ...p.props, ...(rule.back ? { to: 'back' } : { to: 'screen', designId: '', screenId: target.id }) } };
+    done.push({ screenId: s.id, partId: p.id, label: p.label, to: rule.back ? 'back' : target.id, old: !isNew });
+  }));
+  return done;
+}
 // 「顧客の詳細」「問い合わせ対応の 3 列」（第 14 段階。画像 q120）のサンプル。項目は、データベースの項目がないときに項目一覧に追加する
 // （sample はアイテムのサンプル値、span は 2 列の幅、props は項目の設定）。関連レコード一覧は [見出しの文字と元のデータベースの名前, アイコンの色, [[列の名前, 1 件目, 2 件目] …]]
 const CRM_CUSTOMER_ITEMS = [
@@ -3708,13 +3752,22 @@ function screenFromTemplate(design, templateId, name, underId = '') {
     put(type, x, y, { itemId: it.id, view: { current: defaultStateId(it) } });
   };
   // 項目を 2 列で並べ（並べ方の決まり layoutPlacements で置く）、テーブルの項目はその下に 1 つずつ、最後に buttons の行を置く
+  // 入力の種類の項目もテーブルの項目もない時に、見本の項目（TPL_SAMPLE_ITEMS）を作成して返す（ある時は []）
+  const sampleItems = () => {
+    if (design.items.some((it) => isInputType(it.type) || it.type === 'table')) return [];
+    const made = TPL_SAMPLE_ITEMS.map(([type, n]) => createItemData(type, n));
+    items.push(...made);
+    return made;
+  };
+  // レコード一覧の列（v2.3.1 の C4）。項目がある時は、今までどおり項目の初めの 4 つ（defaultTablePartProps）。項目がない時は、入力のひな形と同じ見本の項目を作成して列に入れる
+  const sampleColumns = () => {
+    const made = sampleItems();
+    return made.length ? { props: { columns: made.map((it) => ({ id: newId('c'), ref: { itemId: it.id, name: it.name } })) } } : {};
+  };
   const flowItems = (y0, buttons = []) => {
     let inputs = design.items.filter((it) => isInputType(it.type));
     const tables = design.items.filter((it) => it.type === 'table');
-    if (!inputs.length && !tables.length) {
-      inputs = TPL_SAMPLE_ITEMS.map(([type, n]) => createItemData(type, n));
-      items.push(...inputs);
-    }
+    if (!inputs.length && !tables.length) inputs = sampleItems();
     const rows = [];
     for (let i = 0; i < inputs.length; i += 2) rows.push(inputs.slice(i, i + 2).map((it) => ({ item: it })));
     tables.forEach((it) => rows.push([{ item: it }]));
@@ -3740,7 +3793,7 @@ function screenFromTemplate(design, templateId, name, underId = '') {
       // 絞り込みの番号の札は部品の左の外（28 ドット）に付くので、検索の欄（幅 320）の右に 48 空ける（16 だと札が「検索」ボタンに重なった。見直し⑥-1）
       put('filter', TPL_LEFT + PART_TYPES.search.w + 48, Y(64));
       put('button', right(128), Y(64), { label: '＋ 新規登録', w: 128 });
-      const t = put('table', TPL_LEFT, Y(128), { tableKind: 'records', w: sc.width - TPL_LEFT * 2, h: tableHeight(8), view: { rows: 8 } });
+      const t = put('table', TPL_LEFT, Y(128), { tableKind: 'records', w: sc.width - TPL_LEFT * 2, h: tableHeight(8), view: { rows: 8 }, ...sampleColumns() });
       put('pager', right(PART_TYPES.pager.w), t.y + t.h + 16);
       break;
     }
@@ -3754,7 +3807,7 @@ function screenFromTemplate(design, templateId, name, underId = '') {
     case 'agg': {
       const w = (sc.width - TPL_LEFT * 3) / 2;
       put('filter', TPL_LEFT, Y(64));
-      put('table', TPL_LEFT, Y(128), { tableKind: 'records', w, h: tableHeight(6), view: { rows: 6 } });
+      put('table', TPL_LEFT, Y(128), { tableKind: 'records', w, h: tableHeight(6), view: { rows: 6 }, ...sampleColumns() });
       put('graph', TPL_LEFT * 2 + w, Y(128), { w, props: { chart: 'hbar', samples: '分類 1, 42\n分類 2, 35\n分類 3, 28\n分類 4, 19' } });
       break;
     }
@@ -4575,9 +4628,11 @@ function clearSpot(screen, type, at, top = 0) {
   }
   const y0 = Math.ceil(Math.max(b.y0, top) / PART_GAP) * PART_GAP;
   for (let y = y0; y + r0.h <= b.y1; y += PART_GAP) {
-    for (let x = (partType(type) || {}).fullBleed ? r0.x : b.x0 + PART_GAP; x + r0.w <= b.x1; x += PART_GAP) {
+    // 置ける範囲の左端（r0.x）も調べる（幅が置ける範囲とほぼ同じアイテムは、左端から PART_GAP 空けると 1 か所も入らない。スマートフォンの画面の、幅いっぱいのアイテム）
+    if (!hits({ ...r0, y }).length) return { x: r0.x, y };
+    if ((partType(type) || {}).fullBleed) continue;
+    for (let x = b.x0 + PART_GAP; x + r0.w <= b.x1; x += PART_GAP) {
       if (!hits({ ...r0, x, y }).length) return { x, y };
-      if ((partType(type) || {}).fullBleed) break;
     }
   }
   return freeSpot(screen, at);
@@ -8375,7 +8430,9 @@ const actions = {
   },
   // ひな形から画面を足し、afterId の画面のすぐ後ろに入れる。名前はひな形の名前（白紙は「画面 3」のような番号。screen を書いたひな形はその名前）。
   // 小さなウィンドウのひな形は、afterId の画面（小さなウィンドウなら、その下の画面）を下に重ねる。戻り値は新しい画面の id
-  addScreen(designId, templateId, afterId = null) {
+  // moves に配列を渡すと、ひな形のボタンの移動先を設定し（fillTemplateMoves。v2.3.1 の B4）、設定したボタンをその配列に入れる（同じ 1 回の変更）。
+  // 渡さない時は設定しない（CRM の見本は、移動先を自分で設定するため）
+  addScreen(designId, templateId, afterId = null, { moves = null } = {}) {
     const d = findDesign(store.state, designId);
     const tpl = SCREEN_TEMPLATES.find((t) => t.id === templateId);
     if (!d || !tpl) return null;
@@ -8383,6 +8440,7 @@ const actions = {
     mutateDesign(designId, (dd) => {
       dd.items.push(...items);
       insertScreenAfter(dd, screen, afterId);
+      if (Array.isArray(moves) && tpl.id !== 'blank') moves.push(...fillTemplateMoves(dd, screen.id));
     });
     return screen.id;
   },
@@ -8400,6 +8458,7 @@ const actions = {
     return mutateScreen(designId, screenId, (s, dd) => {
       dd.items.push(...items);
       Object.assign(s, { name, device, width, height, parts, itemView }, kind ? { kind } : {});
+      fillTemplateMoves(dd, s.id); // 白紙の画面が 1 枚だけの時なので、設定するのは「キャンセル」→ 前の画面に戻る だけ（v2.3.1 の B4）
     });
   },
   // 画面を複製し、元の画面のすぐ後ろに入れる。戻り値は新しい画面の id
@@ -19810,6 +19869,22 @@ function mountEditor() {
 // ツールバーのボタンにキーでフォーカスを移した時、右端に固定した組（.ui-pin）の下に隠れない所までスクロールする
 function keepFocusBesidePin() {
   layoutToolbarPins();
+  const bar = $('#toolbar');
+  if (bar && !bar.dataset.pinFocus) {
+    bar.dataset.pinFocus = '1';
+    bar.addEventListener('focusin', (e) => showFocusBesidePin(e.target));
+  }
+}
+// フォーカスのあるボタン el が、固定した組（右端の組と、入りきらない幅の時の倍率の組）の下に隠れる時に、隠れない所までツールバーをスクロールする
+// （v2.3.1 の A14 の段階監査。scroll-padding-right では、固定した倍率の組の下のボタンは送られなかった）。固定した組の中のボタンは、いつも見えている
+function showFocusBesidePin(el) {
+  const bar = $('#toolbar');
+  if (!bar || !el || !el.getBoundingClientRect || !bar.contains(el) || el.closest('.ui-pin, .ui-zoom-pin')) return;
+  const pins = [bar.querySelector('.ui-pin'), bar.classList.contains('over') ? bar.querySelector('.ui-zoom-pin') : null].filter(Boolean);
+  if (!pins.length) return;
+  const r = el.getBoundingClientRect();
+  const edge = Math.min(...pins.map((p) => p.getBoundingClientRect().left));
+  if (r.right > edge && r.left < Math.max(...pins.map((p) => p.getBoundingClientRect().right))) bar.scrollLeft += Math.ceil(r.right - edge) + 4;
 }
 // ツールバーに入りきらない幅の時（横にスクロールする時）だけ、倍率の組（［−］・倍率・［＋］。.ui-zoom-pin）を、右端に固定した組（.ui-pin。K8）のすぐ左に固定する
 // （v2.3.1 の A14。前は、倍率の表示が右端の組の下に隠れた）。入りきる幅では固定せず、影も付けない（幅 1280 の見た目を変えない）。
@@ -20411,11 +20486,11 @@ function toolbarOffReason(b) {
   if (b.id === 'tb-paste') return 'アイテムか吹き出しをコピーすると、使用できます。';
   if (b.id === 'tb-renumber') return '番号の付いたアイテムを置くと、使用できます。';
   if (b.id === 'tb-del-screen') return LAST_SCREEN_REASON;
-  if (b.id === 'tb-prev') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません' : '最初の画面のため、前の画面へ移動できません';
-  if (b.id === 'tb-next') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません' : '最後の画面のため、次の画面へ移動できません';
+  if (b.id === 'tb-prev') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません。' : '最初の画面のため、前の画面へ移動できません。';
+  if (b.id === 'tb-next') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません。' : '最後の画面のため、次の画面へ移動できません。';
   return '';
 }
-const LAST_SCREEN_REASON = '最後の 1 つの画面は削除できません';
+const LAST_SCREEN_REASON = '最後の 1 つの画面は削除できません。';
 const OFF_REASON_FIELDS = '#toolbar button, #tb-pager button, #tb-pager input';
 function restoreOffTitles() {
   document.querySelectorAll(OFF_REASON_FIELDS).forEach((b) => {
@@ -20433,8 +20508,8 @@ function showOffReasons() {
   });
 }
 // 画面の「…」のメニューの、使用できない行の理由（v2.3.1 の C11。i は画面の順番、n は画面の数）
-const screenUpReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません' : i === 0 ? '最初の画面のため、前へ移動できません' : '');
-const screenDownReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません' : i === n - 1 ? '最後の画面のため、後ろへ移動できません' : '');
+const screenUpReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません。' : i === 0 ? '最初の画面のため、前へ移動できません。' : '');
+const screenDownReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません。' : i === n - 1 ? '最後の画面のため、後ろへ移動できません。' : '');
 const offAttrs = (why) => (why ? ` disabled title="${esc(why)}"` : '');
 // 「← 一覧へ」は、システムの画面から開いたときは「← システムへ」（第 9 段階。命令は backToSystem。T9 の見直しで goHome と分けた）。
 // 文字が変わるときだけ書き換える（右の欄を離れたときの保存で描き直しても、押した文字の要素が click の前に消えないように。ボタンは作り直さない）
@@ -20635,8 +20710,20 @@ async function openAddScreenDialog() {
   });
   if (!r) return;
   if (r.duplicate) { duplicateScreenAndOpen(cur.id); return; }
-  const id = actions.addScreen(d.id, r.template, cur.id);
+  const moves = [];
+  const id = actions.addScreen(d.id, r.template, cur.id, { moves });
   if (id) openScreen(id);
+  const note = templateMovesNote(currentDesign(), moves);
+  if (note) toast(note, { ms: 8000 });
+}
+// ひな形で画面を追加した時に、前に作成したボタンに移動先を設定したことを知らせる文（v2.3.1 の B4）。前に作成したボタンに設定していない時は ''
+function templateMovesNote(d, moves) {
+  const old = moves.filter((m) => m.old);
+  if (!d || !old.length) return '';
+  const names = [...new Set(old.map((m) => `「${m.label}」`))].join('');
+  const tos = [...new Set(old.map((m) => m.to))];
+  const to = tos.length === 1 ? `移動先「${moveScreenLabel(d, tos[0])}」` : '移動先';
+  return `前に作成したボタン${old.length > 1 ? ` ${old.length} 個（${names}）` : names}に、${to}を設定しました。元に戻す時は、［元に戻す］を押します。`;
 }
 // ひな形の札（縮小画像・名前・説明）の並び。最初の札を選んでおく
 function templateCardsHtml(d, templates, under = '') {
@@ -20939,17 +21026,18 @@ async function openAddRevisionDialog() {
     title: '改訂する',
     okLabel: '改訂する',
     width: 1080,
-    body: `<div class="rv-two"><div class="rv-form">
+    body: `${checkCountNoteHtml(d, '改訂')}<div class="rv-two"><div class="rv-form">
         <div class="field"><span>版</span><div class="rv-ro">第 ${no} 版</div></div>
         <div class="field"><span>日付</span><input type="date" name="rv-day" value="${todayDay()}" style="width:180px"></div>
         <div class="field"><span>改訂内容 <small>（自分で書く。PDF の表紙の改訂履歴に出ます）</small></span><textarea name="rv-note" rows="5" maxlength="2000" placeholder="例: 担当者の欄を追加した。"></textarea></div>
       </div><div class="rv-cg">${cg}</div></div>
       <div class="rv-note">今の画面設計（${designCounts(d)}）の中身と、変更点の一覧を、第 ${no} 版として残します。変更点の一覧は自動で作るので、変更できません。<br>
         ほかの画面設計から取り込んだ項目は、今の中身で固定して残します（後で元の画面設計が変わっても、この版の中身は変わりません）。</div>`,
-    init: (m) => m.querySelector('[name="rv-note"]').focus(),
-    collect: (m) => ({ day: m.querySelector('[name="rv-day"]').value, note: m.querySelector('[name="rv-note"]').value }),
+    init: (m) => { bindCheckCountNote(m); m.querySelector('[name="rv-note"]').focus(); },
+    collect: (m) => (m.dataset.ck ? { check: true } : { day: m.querySelector('[name="rv-day"]').value, note: m.querySelector('[name="rv-note"]').value }),
   });
   if (!r) return;
+  if (r.check) { openCheckFromDialog(d.id); return; }
   if (actions.addRevision(d.id, r)) toast(`第 ${no} 版として残しました。`);
 }
 
@@ -21568,6 +21656,7 @@ const foldSel = (key) => (key === 'type' ? '[data-fold-key^="type:"]' : `[data-f
 const PLACE_FOLDS = { none: 'type', tile: 'tileTargets', tab: 'tabTargets', line: 'lineTargets', col: 'colButtons', row: 'rowTo', lookup: 'valueMove' };
 const MOVE_FOLDS = ['type', 'valueMove', 'routes', 'rowTo', 'colButtons', 'tabTargets', 'tileTargets', 'lineTargets', 'states', 'actions'];
 function settingPlaceOf({ kind, via, partId, itemId }) {
+  if (kind === 'halfway') return via === 'key' ? '[data-lk="key"]' : '[data-tb="addCol"],[data-tb="addColName"],[data-action="tb-col-add"]'; // v2.3.1 の A7
   if (kind !== 'move') return partId || itemId ? '[data-pf="label"]' : ''; // 項目名・ボタンの文字
   if (!partId) return '';
   if (own(PLACE_FOLDS, via)) return foldSel(PLACE_FOLDS[via]);
@@ -22165,22 +22254,44 @@ function refreshTreeCurrent(p) {
 // 移る先の欄（ボタンとリンクの文字。画像 q53 の案A）。「画面」を選ぶと、画面設計（最初は「この画面設計」）と画面の 2 つの選ぶ欄を出す。
 // 画面設計はこの画面設計が先、ほかは名前の順（ごみ箱のものは出さない）。単体で開いた HTML では、出力したときに入れた screenPeers の画面設計も選べる。
 // この画面設計の画面では、開いている画面は出さない（読み込んだデータで自分を指しているときだけ残す）
+// v2.3.1 の B3・C5（質問 q223 の答え「案A 画面を直接並べる」）: ［移動先］の選択欄に、この画面設計の画面を番号付きで直接並べる（値は「screen:画面の id」）。
+// 「ほかの画面設計の画面…」（値は 'screen'）を選んだ時だけ、今までの 2 つの選択欄（画面設計・画面）を下に表示する。保存データの形（props.to・designId・screenId）は変えない
+const MOVE_OTHER_TEXT = 'ほかの画面設計の画面…';
+const MOVE_SCREEN_PRE = 'screen:';
+// 選択肢に書く画面の名前（画面の並びの番号を付ける。同じ名前の画面を区別するため。v2.3.1 の C5）
+const moveScreenText = (owner, s) => `${owner.screens.indexOf(s) + 1} ${s.name}`;
+const moveScreenLabel = (d, screenId) => { const s = d.screens.find((x) => x.id === screenId); return s ? moveScreenText(d, s) : '（ない画面）'; };
+// 画面設計 owner の画面の選択肢 [[id, 文字]]。skipId の画面は並べない。keepId の画面がもうない時は「（ない画面）」を並べる
+function moveScreenChoices(owner, { skipId = '', keepId = '' } = {}) {
+  const list = owner ? owner.screens.filter((s) => s.id !== skipId || s.id === keepId).map((s) => [s.id, moveScreenText(owner, s)]) : [];
+  if (keepId && !list.some(([v]) => v === keepId)) list.push([keepId, '（ない画面）']);
+  return list;
+}
+// この画面設計の画面を並べた選択肢の組（<optgroup>）。pre は値の前に付ける文字
+const moveScreenGroupHtml = (d, list, value, pre = '') => (list.length ? `<optgroup label="${esc(`この画面設計（${d.name}）の画面`)}">`
+  + list.map(([v, l]) => `<option value="${esc(pre + v)}"${value === v ? ' selected' : ''}>${esc(l)}</option>`).join('') + '</optgroup>' : '');
+// 移動先の値 { to, designId, screenId } が、ほかの画面設計の画面を選ぶ形か（ほかの画面設計を選んである時と、「ほかの画面設計の画面…」を選んで画面をまだ選んでいない時）
+const moveIsOther = (d, r) => r.to === 'screen' && ((!!r.designId && r.designId !== d.id) || !r.screenId);
 function moveFieldsHtml(p) {
   const pr = p.props;
   const d = currentDesign();
+  const opt = (v, l, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+  const other = !!d && moveIsOther(d, pr);
+  const mine = d && pr.to === 'screen' && !other ? pr.screenId : '';
+  // この画面設計の画面では、開いている画面は並べない（読み込んだデータで自分を指している時だけ残す）
+  const group = d ? moveScreenGroupHtml(d, moveScreenChoices(d, { skipId: ui.screenId, keepId: mine }), mine, MOVE_SCREEN_PRE) : '';
   // グラフ（2026-12-17）は URL を選べない（製品のグラフは、元のレポートを開くため）
-  const to = pfSelect('props.to', '移動先', pr.to, [['', '（なし）'], ['screen', '画面'], ['back', MOVE_BACK_TEXT], ...(p.type === 'graph' ? [] : [['url', 'URL を書く']])]);
+  const to = `<label class="field">${pfLabel('移動先')}<select data-pf="props.to">${opt('', '（なし）', !pr.to)}${group}${opt('back', MOVE_BACK_TEXT, pr.to === 'back')}`
+    + `${opt('screen', MOVE_OTHER_TEXT, pr.to === 'screen' && (other || !d))}${p.type === 'graph' ? '' : opt('url', 'URL を書く', pr.to === 'url')}</select></label>`;
   if (pr.to === 'back') return to + '<p class="hint">操作確認で［← 戻る］を押した時と同じく、開いた元の画面に戻ります。画面遷移図の矢印は描きません。</p>';
   if (pr.to === 'url') return to + pfText('props.url', 'URL', pr.url, { placeholder: 'https://' });
-  if (pr.to !== 'screen' || !d) return to;
-  const peers = [...visibleDesigns(store.state).filter((x) => x.id !== d.id), ...(standalone ? standalone.screenPeers.filter((x) => !x.trashed && !findDesign(store.state, x.id)) : [])]
-    .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  if (!other) return to;
+  const peers = moveFieldPeers(d);
   const designId = pr.designId && pr.designId !== d.id ? pr.designId : '';
   const owner = designId ? screenOwner(store.state, designId) : d;
   const designs = [['', `この画面設計（${d.name}）`], ...peers.map((x) => [x.id, x.name])];
   if (designId && !peers.some((x) => x.id === designId)) designs.push([designId, owner ? `${owner.name}（ごみ箱にあります）` : '（もうない画面設計）']);
-  const screens = owner ? owner.screens.filter((s) => designId || s.id !== ui.screenId || s.id === pr.screenId).map((s) => [s.id, `${s.name}の画面`]) : [];
-  if (pr.screenId && !screens.some(([v]) => v === pr.screenId)) screens.push([pr.screenId, '（ない画面）']);
+  const screens = moveScreenChoices(owner, { skipId: designId ? '' : ui.screenId, keepId: pr.screenId });
   return to + pfSelect('props.designId', '画面設計', designId, designs) + pfSelect('props.screenId', '画面', pr.screenId, [['', '（選んでください）'], ...screens]);
 }
 
@@ -22193,27 +22304,56 @@ function moveFieldsHtml(p) {
 const moveFieldPeers = (d) => [...visibleDesigns(store.state).filter((x) => x.id !== d.id),
   ...(standalone ? standalone.screenPeers.filter((x) => !x.trashed && !findDesign(store.state, x.id)) : [])].sort((a, b) => a.name.localeCompare(b.name, 'ja'));
 // back が true の時は、画面設計の選択肢に「前の画面に戻る」（値 MOVE_PICK_BACK）を足す（表の行移動先だけ。2 回目の受入検査の直し）。選んでいる時は、画面の欄を描かない
+// v2.3.1 の B3・C5（質問 q223 の答え「案A 画面を直接並べる」）: 選択欄は 1 つ（data-f="screen"）で、（なし）・この画面設計の画面（番号付き）・
+// 前の画面に戻る（back の時）・「ほかの画面設計の画面…」（値 MOVE_PICK_OTHER）を並べる。ほかの画面設計の画面を選んである時と、「ほかの画面設計の画面…」を
+// 選んだ直後だけ、上の欄を data-f="to" にして、下に今までの 2 つの選択欄（data-f="design"・data-f="screen"）を表示する。
+// 「ほかの画面設計の画面…」を選んだ直後は、保存する形がない（移り先は { designId, screenId } だけ）ので、保存せずに、その場で 2 つの選択欄を表示する（onMoveFieldChange）
 const MOVE_PICK_BACK = '__back__';
-function moveFieldPickHtml(ref, attrs, label, { back = false } = {}) {
+const MOVE_PICK_OTHER = '__other__';
+function moveFieldPickHtml(ref, attrs, label, { back = false, other = false, pairOnly = false } = {}) {
   const d = currentDesign();
   const r = moveFieldRaw(ref) || emptyMoveField();
+  const isBack = back && moveFieldIsBack(ref);
   const designId = r.designId && r.designId !== d.id ? r.designId : '';
+  const far = !isBack && (other || pairOnly || !!designId);
+  const sel = (f, what, options) => `<select ${attrs} data-f="${f}"${what ? ' data-pair="1"' : ''} aria-label="${esc(label)}${what ? `の${what}` : ''}"${what ? ` title="${what}"` : ''}>${options}</select>`;
+  const opts = (list, value) => list.map(([v, l]) => `<option value="${esc(v)}"${value === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  // 開いている画面も選べる（タブ・ツリーの行で、同じ画面を別の表示で開くため）
+  const mine = far || isBack ? '' : r.screenId;
+  const top = opts([['', '（なし）']], far || isBack ? null : r.screenId) + moveScreenGroupHtml(d, moveScreenChoices(d, { keepId: mine }), mine)
+    + opts([...(back ? [[MOVE_PICK_BACK, MOVE_BACK_TEXT]] : []), [MOVE_PICK_OTHER, MOVE_OTHER_TEXT]], isBack ? MOVE_PICK_BACK : far ? MOVE_PICK_OTHER : null);
+  if (!far) return sel('screen', '', top);
   const owner = designId ? screenOwner(store.state, designId) : d;
-  // 選択肢の書き方は、ボタンの移動先の欄と同じ（「この画面設計（顧客管理）」「一覧の画面」）。開いている画面も選べる（タブ・ツリーの行で、同じ画面を別の表示で開くため）
-  const designs = [['', `この画面設計（${d.name}）`], ...(back ? [[MOVE_PICK_BACK, MOVE_BACK_TEXT]] : []), ...moveFieldPeers(d).map((x) => [x.id, x.name])];
+  const designs = [['', `この画面設計（${d.name}）`], ...moveFieldPeers(d).map((x) => [x.id, x.name])];
   if (designId && !designs.some(([v]) => v === designId)) designs.push([designId, owner ? `${owner.name}（ごみ箱にあります）` : '（もうない画面設計）']);
-  const screens = owner ? owner.screens.map((s) => [s.id, `${s.name}の画面`]) : [];
-  if (r.screenId && !screens.some(([v]) => v === r.screenId)) screens.push([r.screenId, '（ない画面）']);
-  const sel = (f, value, list, what) => `<select ${attrs} data-f="${f}" aria-label="${esc(label)}の${what}" title="${what}">`
-    + list.map(([v, l]) => `<option value="${esc(v)}"${value === v ? ' selected' : ''}>${esc(l)}</option>`).join('') + '</select>';
-  if (back && moveFieldIsBack(ref)) return sel('design', MOVE_PICK_BACK, designs, '画面設計');
-  return sel('design', designId, designs, '画面設計') + sel('screen', r.screenId, [['', '（なし）'], ...screens], '画面');
+  return (pairOnly ? '' : sel('to', '', top)) + sel('design', '画面設計', opts(designs, designId))
+    + sel('screen', '画面', opts([['', '（なし）'], ...moveScreenChoices(owner, { keepId: r.screenId })], r.screenId));
 }
-// 選ぶ欄 el で選び直した後の移り先（画面設計を選び直したら、画面は外す）。何も選んでいなければ null。「前の画面に戻る」を選んだ時は moveFieldBackRef
+// 選ぶ欄 el で「ほかの画面設計の画面…」を選んだか（保存せずに、2 つの選択欄を表示する）
+const moveFieldPickedOther = (el) => ['screen', 'to'].includes(el.dataset.f) && el.value === MOVE_PICK_OTHER;
+// 「ほかの画面設計の画面…」を選んだ選択欄 el を、下に 2 つの選択欄を表示した形に描き直す（保存はしない）。フォーカスは、描き直した上の選択欄に戻す。
+// other が false の時は、上の選択欄で選んだ値のまま、選択欄 1 つの形に描き直す（選び直した値が保存してある値と同じで、右のパネルが描き直されなかった時）
+function showMoveFieldOther(el, other = true) {
+  const back = [...el.options].some((o) => o.value === MOVE_PICK_BACK);
+  const ref = other || !el.value ? null : el.value === MOVE_PICK_BACK ? moveFieldBackRef() : { designId: '', screenId: el.value };
+  const attrs = [...el.attributes].filter((a) => a.name.startsWith('data-') && !['data-f', 'data-pair'].includes(a.name)).map((a) => `${a.name}="${esc(a.value)}"`).join(' ');
+  const label = (el.getAttribute('aria-label') || '').replace(/の(画面設計|画面)$/, '');
+  const box = el.parentElement;
+  const had = el.ownerDocument.activeElement === el;
+  [...box.querySelectorAll('select')].filter((x) => x.dataset.mt === el.dataset.mt && ['to', 'design', 'screen'].includes(x.dataset.f)).forEach((x) => x.remove());
+  box.insertAdjacentHTML('beforeend', moveFieldPickHtml(ref, attrs, label, { other, back }));
+  const top = [...box.querySelectorAll('select')].find((x) => x.dataset.mt === el.dataset.mt && !x.dataset.pair);
+  if (had && top) top.focus();
+}
+// 選ぶ欄 el で選び直した後の移り先（画面設計を選び直したら、画面は外す）。何も選んでいなければ null。「前の画面に戻る」を選んだ時は moveFieldBackRef。
+// 上の選択欄（2 つの選択欄を表示していない時は data-f="screen"、表示している時は data-f="to"。どちらも data-pair がない）は、この画面設計の画面を選ぶ
 function moveFieldPicked(ref, el) {
-  if (el.dataset.f === 'design' && el.value === MOVE_PICK_BACK) return moveFieldBackRef();
+  const f = el.dataset.f;
+  const top = !el.dataset.pair;
+  if (top && el.value === MOVE_PICK_BACK) return moveFieldBackRef();
+  if (top) return moveFieldRaw({ designId: '', screenId: el.value });
   const r = moveFieldRaw(ref) || emptyMoveField();
-  if (el.dataset.f === 'design') Object.assign(r, { designId: el.value, screenId: '' });
+  if (f === 'design') Object.assign(r, { designId: el.value, screenId: '' });
   else r.screenId = el.value;
   return moveFieldRaw(r);
 }
@@ -22329,11 +22469,17 @@ function moveColButtonsHtml(p) {
     const b = map[c.id];
     const k = `data-key="${esc(c.id)}"`;
     const name = esc(c.name);
-    const to = [['', '（なし）'], ['screen', '画面'], ['back', MOVE_BACK_TEXT]].map(([v, l]) => `<option value="${v}"${b.to === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+    // 移動先の選択欄は、ボタンの移動先の欄（moveFieldsHtml）と同じ形（この画面設計の画面を直接並べる。v2.3.1 の B3）
+    const d = currentDesign();
+    const far = moveIsOther(d, b);
+    const mine = b.to === 'screen' && !far ? b.screenId : '';
+    const opt = (v, l, on) => `<option value="${v}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+    const to = opt('', '（なし）', !b.to) + moveScreenGroupHtml(d, moveScreenChoices(d, { keepId: mine }), mine, MOVE_SCREEN_PRE)
+      + opt('back', MOVE_BACK_TEXT, b.to === 'back') + opt('screen', MOVE_OTHER_TEXT, far);
     return `<div class="pa-card"><div class="pa-top">${moveFieldRowHead(c.name)}`
       + `<button class="del-x" data-action="mt-colbtn-del" ${k} title="この列の列ボタンを外す" aria-label="列「${name}」の列ボタンを外す">✕</button></div>`
       + `<label class="field"><span>移動先</span><select data-mt="colbtn" ${k} data-f="to" aria-label="列「${name}」の移動先">${to}</select></label>`
-      + (b.to === 'screen' ? `<div class="field">${moveFieldPickHtml(b, `data-mt="colbtn" ${k}`, `列「${c.name}」の移動先`)}</div>` : '')
+      + (far ? `<div class="field">${moveFieldPickHtml(b, `data-mt="colbtn" ${k}`, `列「${c.name}」の移動先`, { pairOnly: true })}</div>` : '')
       + `<label class="field"><span>通知文</span><input type="text" data-mt="colbtn" ${k} data-f="notice" value="${esc(b.notice)}" placeholder="例: 取り消しました。" aria-label="列「${name}」の通知文"></label>`
       // 条件別移動先（2026-12-21）。行移動先の条件別と同じカード。押した行の値に合わない時は、上の移動先へ移る
       + moveRouteCardsHtml(b.routes || [], { kind: 'colbtn-route', what: `列「${c.name}」の条件別移動先`, ph: '列の値', listId: 'mt-colbtn-when', attrs: k, empty: '' })
@@ -22356,6 +22502,14 @@ const moveAfterHtml = (a) => `<div class="field">${pfLabel('実行後移動先',
 // 移り先の欄の変更（data-mt）。変更は store.commit を通す（actions.updatePart・updateItem・updateProcessAction）。
 // 選んだ値・条件の文字は、右のパネルを描き直さずに保存する（打っている欄が作り直されないため）
 function onMoveFieldChange(el) {
+  const kind = el.dataset.mt;
+  // 「ほかの画面設計の画面…」を選んだ時は、保存せずに、下に 2 つの選択欄を表示する（v2.3.1 の B3。列ボタンの移動先〔data-f="to"〕は、下で保存する）
+  if (kind !== 'colbtn' && moveFieldPickedOther(el)) { showMoveFieldOther(el); return; }
+  saveMoveFieldChange(el);
+  // 2 つの選択欄を表示している時に、上の選択欄で選び直した値が保存してある値と同じだと、右のパネルは描き直されない。その時は、ここで選択欄 1 つの形に戻す
+  if (kind !== 'colbtn' && el.dataset.f === 'to' && el.isConnected) showMoveFieldOther(el, false);
+}
+function saveMoveFieldChange(el) {
   const kind = el.dataset.mt;
   if (kind === 'after') { onMoveAfterChange(el); return; }
   const p = currentSubject();
@@ -22403,7 +22557,12 @@ function onMoveFieldChange(el) {
     if (!key) return;
     const b = map[key] || { to: '', designId: '', screenId: '', notice: '' };
     if (kind === 'colbtn-add') map[key] = b;
-    else if (el.dataset.f === 'to') map[key] = { ...b, to: el.value, ...(el.value === 'screen' ? {} : { designId: '', screenId: '' }) };
+    else if (el.dataset.f === 'to' && el.value.startsWith(MOVE_SCREEN_PRE)) map[key] = { ...b, to: 'screen', designId: '', screenId: el.value.slice(MOVE_SCREEN_PRE.length) };
+    else if (el.dataset.f === 'to') {
+      // 「ほかの画面設計の画面…」は、ほかの画面設計を選んであればそのまま残し、この画面設計の画面を選んであれば外す（下の 2 つの選択欄を表示するため）
+      const keep = el.value === 'screen' && b.designId && b.designId !== currentDesign().id;
+      map[key] = { ...b, to: el.value, ...(keep ? {} : { designId: '', screenId: '' }) };
+    }
     else if (el.dataset.f === 'notice') map[key] = { ...b, notice: el.value.trim() };
     else map[key] = { ...b, ...(moveFieldPicked(b, el) || emptyMoveField()) };
     saveMoveFieldPatch(el, p, { colButtons: map });
@@ -22791,6 +22950,20 @@ function saveSideField(e) {
   if (field === 'win-foot') actions.updateScreen(d.id, s.id, { overlay: { foot: e.target.checked } });
 }
 
+// ［移動先］の選択欄で、この画面設計の画面（値「screen:画面の id」）か「ほかの画面設計の画面…」（値 'screen'）を選んだ時（v2.3.1 の B3）。
+// この画面設計の画面は、1 回の変更で to・designId・screenId を書く。「ほかの画面設計の画面…」は、ほかの画面設計を選んであればそのまま残し、
+// この画面設計の画面を選んであれば外す（下の 2 つの選択欄を表示するため）
+function onMoveToScreenPick(el, p, s) {
+  const d = currentDesign();
+  const pr = p.props;
+  const direct = el.value.startsWith(MOVE_SCREEN_PRE);
+  const keep = !direct && pr.designId && pr.designId !== d.id;
+  const props = direct ? { to: 'screen', designId: '', screenId: el.value.slice(MOVE_SCREEN_PRE.length) }
+    : { to: 'screen', designId: keep ? pr.designId : '', screenId: keep ? str(pr.screenId) : '' };
+  if (Object.keys(props).every((k) => str(pr[k]) === props[k])) return;
+  if (itemOnSide()) actions.updateItem(ui.designId, p.id, { props });
+  else actions.updatePart(ui.designId, s.id, p.id, { props });
+}
 // 選んだ部品の設定の欄の変更。文字の欄は右の欄を描き直さずに保存し（打っている欄が作り直されないため）、
 // 「一覧表に出る文」と選択肢の初期値だけを描き直す
 const isTextInput = (el) => el.matches('input[type=text], input[type=number], input[type=date], textarea');
@@ -22800,6 +22973,7 @@ function onPartFieldChange(el) {
   if (!p) return;
   const key = el.dataset.pf;
   if (key.startsWith('kintone.')) { onKintoneFieldChange(el, p.item, key.slice(8)); return; }
+  if (key === 'props.to' && el.tagName === 'SELECT' && (el.value === 'screen' || el.value.startsWith(MOVE_SCREEN_PRE))) { onMoveToScreenPick(el, p, s); return; }
   const value = readPartField(el);
   const old = key === 'props.states' ? stateNames(p.props.states)
     : key.startsWith('props.') ? p.props[key.slice(6)] : key.startsWith('view.') ? (p.view || {})[key.slice(5)] : key === 'numbered' ? p.no != null : p[key];
@@ -23234,13 +23408,18 @@ function isDefaultNameField(el) {
   return text === defaultPartLabel(p.type, p.tableKind);
 }
 // 既定の文字のままの名前の欄は、フォーカスが入った時に全部の文字を選択する（そのまま入力すると、名前に置き換わる）。名前を付けた後の欄は、今までどおり。
-// マウスで押した時は、ブラウザが押した位置にカーソルを入れるので、押し終わった時（click）に選択し直す。ドラッグで一部を選んだ時は、選んだ範囲を変えない
+// キー（Tab）と命令でフォーカスが入った時は、入った時（focusin）に選択する。
+// マウスで押してフォーカスが入る時は、入った時には選択せず（押した瞬間に全部を選択すると、ブラウザが「選択した文字のドラッグ」を始め、ドラッグで一部を選べない）、
+// 押し終わった時（click）に、選択が空（カーソルだけ）の時だけ全部を選択する。ドラッグで一部を選んだ時は、選んだ範囲を変えない。
+// defaultNamePressed は、マウスで押してフォーカスが入る途中の欄（フォーカスがない欄を押した時だけ。キーで入った欄は入れない）
 let defaultNamePressed = null;
+function noteDefaultNamePress(el) {
+  defaultNamePressed = document.activeElement !== el && isDefaultNameField(el) ? el : null;
+}
 function selectDefaultName(el) {
+  if (defaultNamePressed === el) return;
   defaultNamePressed = null;
-  if (!isDefaultNameField(el)) return;
-  el.select();
-  defaultNamePressed = el;
+  if (isDefaultNameField(el)) el.select();
 }
 function selectDefaultNameAfterPress(el) {
   const field = defaultNamePressed;
@@ -24244,6 +24423,12 @@ function addItemOfType(type) {
   leaveCheckList();
   revealSetting('[data-pf="label"]');
   focusSideField('[data-pf="label"]');
+  showAddedItemRow();
+}
+// 追加した項目の行と、その下の［＋ 同じ種類の項目を追加する］の行の両方が見える位置へ、項目一覧をスクロールする（v2.3.1 の B9 の段階監査。
+// 前は、項目が多い時に、ボタンが表示の範囲のすぐ下になり、追加のたびにスクロールが必要だった）。フォーカスは動かさない
+function showAddedItemRow() {
+  [$('#db-view tr.sel'), $('#db-view .item-more')].forEach((e) => { if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); });
 }
 
 // ほかのモックから項目を取り込む窓（画像 q21）。左で元のモック（ごみ箱にない、ほかの画面設計）を選び、右で項目に印を付ける
@@ -30044,8 +30229,9 @@ async function openExportDialog(designId) {
     title: pdfOnly ? `「${d.name}」を PDF に出力する` : `「${d.name}」を出力する`,
     okLabel: pdfOnly ? 'PDF を出力…' : '画面設計を出力…',
     width: 640,
-    body: exportDialogBody(d, desk, kind, hasMap, pdfOnly),
+    body: checkCountNoteHtml(d, '出力') + exportDialogBody(d, desk, kind, hasMap, pdfOnly),
     init(m) {
+      bindCheckCountNote(m);
       const syncOrient = () => syncSlideOrient(m, 'xp-paper', 'xp-orient');
       m.addEventListener('click', (e) => {
         const card = e.target.closest('[data-xkind]');
@@ -30061,6 +30247,7 @@ async function openExportDialog(designId) {
       syncOrient();
     },
     collect(m) {
+      if (m.dataset.ck) return { check: true }; // ［点検結果を開く］（v2.3.1 の B6）
       const k = pdfOnly ? 'pdf' : m.querySelector('.xp-kind.on').dataset.xkind;
       const box = m.querySelector(`[data-xbox="${k}"]`);
       const screenIds = [...box.querySelectorAll('[data-xscreen]:checked')].map((x) => x.value);
@@ -30087,6 +30274,7 @@ async function openExportDialog(designId) {
     },
   });
   if (!r) return null;
+  if (r.check) { openCheckFromDialog(d.id); return null; }
   // 覚える（押せなかったチェックは、前の設定のままにする）
   exportOpts.kind = r.kind;
   if (versionRows(d).some(hasSnapshot)) exportOpts.diff = r.diffOn;
@@ -31074,7 +31262,12 @@ const CHECK_KINDS = [
   ['move', '移動先のないボタン・リンク', 'タブ・タイル・表とツリーの行・ヘッダーのボタンも点検します。'],
   ['unplaced', '画面に置いていない項目', ''],
   ['unnamed', '名前のない項目', ''],
+  ['halfway', '設定が途中の項目とアイテム', ''], // v2.3.1 の A7。検索に使う元の項目のないルックアップと、列のないレコード一覧
 ];
+const CHECK_HALFWAY = {
+  key: ['ルックアップの「検索に使う元の項目」を選んでいません。', '検索に使う元の項目を選びます。'],
+  cols: ['レコード一覧に列がありません。', '列を追加します。'],
+};
 // 対応の方法（行に書く）。対応しないと決めた時の方法（通知文・この画面を移動先に選ぶ）も書く。鍵は walkDeadEndsOf の行の via
 const CHECK_STAY = '画面を移らない時は、この画面を選ぶと一覧から消えます。';
 // 画面種別が原因の行は、同じ役割の画面を重ねて作らないように、画面種別の変更を先に書く（監査の指摘）
@@ -31147,7 +31340,45 @@ function designCheckRows(state, d) {
     const cols = it.type === 'table' && isObj(it.props) && Array.isArray(it.props.columns) ? it.props.columns : [];
     cols.forEach((c, i) => { if (!cleanName(c.name)) itemRow('unnamed', it, `${place}${it.name || itemTypeName(it.type)}の ${i + 1} 列目`, '列の名前が空欄です。', '列の名前を入力します。', where, c.id); });
   });
+  // 設定が途中の項目とアイテム（v2.3.1 の A7）。ルックアップ元のデータベースを選んで、検索に使う元の項目を選んでいない項目と、列のないレコード一覧。
+  // 行の via は 'key'（ルックアップ）と 'cols'（レコード一覧）
+  d.items.forEach((it) => {
+    const lk = isObj(it.lookup) ? normalizeLookup(it.lookup) : null;
+    if (!lk || lk.key.itemId || lk.key.name) return;
+    const where = at(it);
+    const [reason, todo] = CHECK_HALFWAY.key;
+    rows.push({
+      kind: 'halfway', via: 'key', at: null, key: `halfway|${it.id}`, title: (where.screen ? where.screen.name : 'データベースの項目') + SEARCH_AT + (where.part && where.part.no != null ? `${where.part.no} ` : '') + (cleanName(it.name) || itemTypeName(it.type)),
+      reason, todo: it.link ? '取り込み元の画面設計で、検索に使う元の項目を選びます。' : todo, screen: where.screen, screenId: where.screen ? where.screen.id : null, partId: where.part ? where.part.id : null, itemId: it.id, part: where.part, label: it.name, item: it, more: 0,
+    });
+  });
+  d.screens.forEach((s) => s.parts.forEach((p) => {
+    if (p.type !== 'table' || p.tableKind !== 'records' || (isObj(p.props) && Array.isArray(p.props.columns) && p.props.columns.length)) return;
+    const [reason, todo] = CHECK_HALFWAY.cols;
+    rows.push({
+      kind: 'halfway', via: 'cols', at: null, key: `halfway|${s.id}|${p.id}`, title: s.name + SEARCH_AT + (p.no != null ? `${p.no} ` : '') + partTitle(p),
+      reason, todo, screen: s, screenId: s.id, partId: p.id, itemId: null, part: p, label: partTitle(p), more: 0,
+    });
+  }));
   return rows;
+}
+// 出力と改訂のウィンドウに表示する、画面設計点検の件数の行（v2.3.1 の B6）。ウィンドウを開いた時に 1 回だけ数える（ツールバーには表示しない）。
+// 指摘が 0 件の時は、表示しない（''）。出力と改訂は止めない。what は「出力」か「改訂」
+function checkCountNoteHtml(d, what) {
+  const n = designCheckRows(store.state, d).length;
+  if (!n) return '';
+  return `<div class="ck-count" role="status">${uiIcon('warn')}<span><b>画面設計点検の指摘が ${n} 件あります。</b>このまま${what}することもできます。</span>`
+    + '<button type="button" class="btn small" data-ck-open title="このウィンドウを閉じて、右のパネルに点検結果を表示します">点検結果を開く</button></div>';
+}
+// ［点検結果を開く］を押すと、ウィンドウを閉じる（collect が { check: true } を返す）
+function bindCheckCountNote(m) {
+  const b = $('[data-ck-open]', m);
+  if (b) b.addEventListener('click', () => { m.dataset.ck = '1'; $('[data-dlg="ok"]', m).click(); });
+}
+// ウィンドウを閉じた後に、その画面設計の点検結果を右のパネルに表示する（最初の画面から出力のウィンドウを開いた時は、画面設計を開く）
+function openCheckFromDialog(designId) {
+  if (ui.view !== 'editor' || ui.designId !== designId) openDesign(designId);
+  showCheckList();
 }
 let checkMemo = null; // 1 回の描き直しの間に 2 回点検しない（updateEditor の初めに消す）
 const openCheckRows = () => { checkMemo = checkMemo || designCheckRows(store.state, currentDesign()); return checkMemo; };
@@ -31255,6 +31486,7 @@ function openNextCheckRow() {
 // 点検の行を直す欄のセレクタ（先に書いたものから探す）。右のパネルに直す欄がない行（画面に置いていない項目・ヘッダー）は []
 function checkFieldsOf({ kind, via, at, partId, part }) {
   if (kind === 'unnamed') return [at ? '[data-tb="col.name"]' : '[data-pf="label"]'];
+  if (kind === 'halfway') return via === 'key' ? ['[data-lk="key"]'] : ['[data-tb="addCol"]', '[data-tb="addColName"]', '[data-action="tb-col-add"]'];
   if (kind !== 'move' || !partId) return [];
   const card = (mt, f) => `[data-mt="${mt}"][data-key=${JSON.stringify(String(at))}][data-f="${f}"]`;
   const url = isObj(part.props) && part.props.to === 'url';
@@ -33510,7 +33742,11 @@ async function aiCreateDesign(args, ctx) {
     const target = resolveTargetName(str(args.target));
     // 見た目を書かないときは、新しい画面設計の窓と同じく、作る先から決まる見た目（Salesforce・kintone 以外は標準。q105）
     const look = args.look == null ? lookForTarget(target) : aiLook(args.look);
+    // template を書くと、最初の画面をそのひな形で作る（v2.3.1 の C9。人の［ひな形を選ぶ］と同じ actions.applyTemplate。白紙の「画面 1」が残らない）
+    const tpl = args.template == null ? null : str(args.template);
+    if (tpl != null && !startTemplates().some((x) => x.id === tpl)) throw aiBad(`最初の画面のひな形（template）は ${startTemplates().map((x) => `"${x.id}"（${x.name}）`).join('・')} から選んでください。`);
     const id = actions.createDesign(name, target, { systemId: y ? y.id : null, look });
+    if (tpl != null) actions.applyTemplate(id, findDesign(store.state, id).screens[0].id, tpl);
     if (args.description != null) actions.updateDesignInfo(id, { description: aiStrVal(args.description, 'description') });
     if (args.bandTabs != null) actions.updateDesignInfo(id, { bandTabs: aiBandTabs(args.bandTabs) });
     tx.createdDesign = id;
@@ -33734,6 +33970,7 @@ async function aiAddScreen(args, ctx) {
     // 複製（copyOf）で device を書かないときは、複製した画面の機器のまま（null。既定の "pc" にすると、スマホの画面がパソコンの画面に変わっていた。見直し④-1）
     const device = args.device == null && args.copyOf != null ? null : aiDevice(args.device);
     const after = args.after != null ? aiResolveScreen(d(), args.after).id : d().screens[d().screens.length - 1].id;
+    const moves = []; // ひな形のボタンに設定した移動先（v2.3.1 の B4。人の操作と同じ結果にする）
     let sid;
     if (args.copyOf != null) {
       sid = actions.duplicateScreen(id, aiResolveScreen(d(), args.copyOf).id);
@@ -33744,7 +33981,7 @@ async function aiAddScreen(args, ctx) {
       // 小さなウィンドウのひな形（第 16 段階）は、after の画面（小さなウィンドウなら、その下の画面）を下に重ね、機器はその画面と同じになる
       if (own(WIN_TEMPLATES, tpl) && args.device != null) throw aiBad('小さなウィンドウのひな形の画面の機器は、下に重ねる画面と同じになります。device は書かないでください。');
       if (device !== 'pc' && tpl !== 'blank' && !own(WIN_TEMPLATES, tpl)) throw aiBad('ひな形の画面はパソコン用です。パソコン以外の機器の画面は、template を "blank" にして、layout でアイテムを並べてください。');
-      sid = actions.addScreen(id, tpl, after);
+      sid = actions.addScreen(id, tpl, after, { moves });
     }
     const patch = {};
     if (args.name != null) patch.name = aiScreenName(tx, d(), args.name, sid);
@@ -33752,8 +33989,15 @@ async function aiAddScreen(args, ctx) {
     if (Object.keys(patch).length) actions.updateScreen(id, sid, patch);
     const placed = args.layout != null ? aiLayout(tx, id, sid, args.layout, 'append') : { parts: [], createdItems: [] };
     const sc = findScreen(id, sid);
-    return { screen: { id: sc.id, name: sc.name, device: sc.device, width: sc.width, height: sc.height, ...aiScreenExtras(d(), sc) }, ...placed };
+    return { screen: { id: sc.id, name: sc.name, device: sc.device, width: sc.width, height: sc.height, ...aiScreenExtras(d(), sc) }, ...placed, ...aiTemplateMoves(d(), moves) };
   });
+}
+// 返事に入れる、ひな形のボタンに設定した移動先（v2.3.1 の B4）。設定していない時は、欄を入れない。
+// 1 行は { screen（ボタンのある画面）, item（ボタン）, to（{ screen: 移動先の画面の名前 } か { back: true }）}
+function aiTemplateMoves(d, moves) {
+  if (!moves.length) return {};
+  const name = (id) => { const s = d.screens.find((x) => x.id === id); return s ? s.name : ''; };
+  return { templateMoves: moves.map((m) => ({ screen: { id: m.screenId, name: name(m.screenId) }, item: { id: m.partId, type: 'button', label: m.label }, to: m.to === 'back' ? { back: true } : { screen: name(m.to) } })) };
 }
 async function aiEditScreen(args, ctx) {
   return aiWrite(ctx, { design: args.design, expect: args.expect }, (tx) => ({ screens: aiRunOps(args.ops, (op) => aiScreenOp(tx, op)) }));
@@ -35919,11 +36163,15 @@ async function aiCheckDesign(args) {
     reason: r.reason, todo: r.todo, ...(r.more ? { moreScreens: r.more } : {}),
   }));
   const itemRow = (r) => ({ id: r.item.id, name: r.item.name, type: r.item.type, ...(r.kind === 'unnamed' ? screenOf(r) : {}), reason: r.reason, todo: r.todo });
-  const lists = { deadEnds, unplacedItems: of('unplaced').map(itemRow), unnamedItems: of('unnamed').map(itemRow) };
+  // 設定が途中の項目とアイテム（v2.3.1 の A7）。ルックアップの行は dbItem（データベースの項目）、レコード一覧の行は item（アイテム）を持つ
+  const incomplete = of('halfway').map((r) => ({
+    ...screenOf(r), ...(r.item ? { dbItem: { id: r.item.id, name: r.item.name, type: r.item.type } } : { item: { id: r.part.id, type: r.part.type, label: r.label } }), reason: r.reason, todo: r.todo,
+  }));
+  const lists = { deadEnds, unplacedItems: of('unplaced').map(itemRow), unnamedItems: of('unnamed').map(itemRow), incomplete };
   const out = {
     design: { id: d.id, name: d.name }, updatedAt: d.updatedAt,
     summary: { total: rows.length, ...Object.fromEntries(Object.entries(lists).map(([k, list]) => [k, list.length])) },
-    deadEnds: [], unplacedItems: [], unnamedItems: [],
+    deadEnds: [], unplacedItems: [], unnamedItems: [], incomplete: [],
   };
   return aiPageInto(out, Object.entries(lists), args.cursor);
 }
@@ -38666,6 +38914,7 @@ function bindGlobalEvents() {
   app.addEventListener('focusin', (e) => rememberFieldValue(e.target));
   // 既定の文字のままの名前の欄は、フォーカスが入った時に全部の文字を選択する（v2.3.1 の A4・B1）
   window.addEventListener('resize', layoutToolbarPins); // 倍率の組の固定（v2.3.1 の A14）
+  app.addEventListener('mousedown', (e) => noteDefaultNamePress(e.target), true);
   app.addEventListener('focusin', (e) => selectDefaultName(e.target));
   app.addEventListener('click', (e) => selectDefaultNameAfterPress(e.target));
   bindTypingSave(app); // 入力中の文字の保存（v2.2.0 段階 4。区画 8-2）

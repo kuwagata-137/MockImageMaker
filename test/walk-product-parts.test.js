@@ -423,7 +423,7 @@ test('値移動先: AI の edit_parts の update の to と props の notice で
   api.selectPart('p-kind');
   const sel = $(a, '#side-settings [data-pf="props.to"]');
   assert.ok(sel, '右のパネルに値移動先の欄');
-  assert.deepEqual([...sel.options].map((o) => o.value), ['', 'screen', 'back'], 'URL は選べない');
+  assert.deepEqual([...sel.options].map((o) => o.value).filter((v) => !v.startsWith('screen:')), ['', 'back', 'screen'], 'URL は選べない（この画面設計の画面の選択肢〔v2.3.1 の B3〕は、除いて比べる）');
   assert.ok($(a, '#side-settings [data-pf="props.notice"]'));
 });
 
@@ -492,12 +492,12 @@ test('行移動先の前の画面に戻る（条件別）: 列の値で、前の
   click(row); // ステータスの列の値「計画中」
   assert.equal(here(api), 'd-work/s-wd', '前の画面に戻る');
   api.runCommand('endWalkthrough');
-  // 右のパネル: 条件別のカードの画面設計の欄に「前の画面に戻る」があり、選ぶと画面の欄を表示しない
+  // 右のパネル: 条件別のカードの移動先の選択欄に「前の画面に戻る」があり、選ぶと画面設計と画面の欄を表示しない（v2.3.1 の B3 で、選択欄を 1 つにした）
   api.openScreen('s-wl');
   api.selectPart('p-wl');
-  const cards = () => $$(a, '#side-settings select[data-mt="row-route"][data-f="design"]');
+  const cards = () => $$(a, '#side-settings select[data-mt="row-route"]:not([data-pair])');
   assert.equal(cards()[0].value, '__back__');
-  assert.equal($$(a, '#side-settings select[data-mt="row-route"][data-i="0"][data-f="screen"]').length, 0);
+  assert.equal($$(a, '#side-settings select[data-mt="row-route"][data-i="0"][data-pair]').length, 0);
   const sel = cards()[1];
   sel.value = '__back__';
   sel.dispatchEvent(new a.window.Event('change', { bubbles: true }));

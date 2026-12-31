@@ -61,7 +61,7 @@ test('［編集］［画面］のメニューと、元に戻す・やり直す: 
   assert.deepEqual(tip('#tb-del'), [true, 'アイテムか吹き出しを選ぶと、使用できます。']);
   assert.deepEqual(tip('#tb-paste'), [true, 'アイテムか吹き出しをコピーすると、使用できます。']);
   assert.deepEqual(tip('#tb-renumber'), [true, '番号の付いたアイテムを置くと、使用できます。']);
-  assert.deepEqual(tip('#tb-del-screen'), [true, '最後の 1 つの画面は削除できません']);
+  assert.deepEqual(tip('#tb-del-screen'), [true, '最後の 1 つの画面は削除できません。']);
   assert.deepEqual(tip('#tb-redo'), [true, 'やり直す操作は、ありません。']);
   const pid = api.actions.addPart(id, sid, 'button', { x: 40, y: 120 });
   api.selectPart(pid);
@@ -81,12 +81,12 @@ test('画面の「…」のメニュー: 画面が 1 つの時の「前へ移動
     return rows;
   };
   let rows = menu();
-  assert.deepEqual(rows['screen-up'], [true, '画面が 1 つだけのため、移動できません']);
-  assert.deepEqual(rows['screen-down'], [true, '画面が 1 つだけのため、移動できません']);
-  assert.deepEqual(rows['screen-del'], [true, '最後の 1 つの画面は削除できません']);
+  assert.deepEqual(rows['screen-up'], [true, '画面が 1 つだけのため、移動できません。']);
+  assert.deepEqual(rows['screen-down'], [true, '画面が 1 つだけのため、移動できません。']);
+  assert.deepEqual(rows['screen-del'], [true, '最後の 1 つの画面は削除できません。']);
   api.actions.addScreen(id, 'blank');
   rows = menu(); // 最初の画面の「…」
-  assert.deepEqual(rows['screen-up'], [true, '最初の画面のため、前へ移動できません']);
+  assert.deepEqual(rows['screen-up'], [true, '最初の画面のため、前へ移動できません。']);
   assert.deepEqual(rows['screen-down'], [false, '']);
   assert.deepEqual(rows['screen-del'], [false, '']);
 });

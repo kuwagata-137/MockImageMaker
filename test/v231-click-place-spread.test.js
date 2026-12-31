@@ -78,3 +78,33 @@ test('グループ枠の中央に押して置く時は、グループ枠を避�
   const c = api.actions.addPart(id, sid, 'text1', { x: 800, y: 400 });
   assert.deepEqual(at(c), [816, 416], '同じ位置の時だけ、右下へ 16 ずらす（今までどおり）');
 });
+
+// 段階監査の指摘: スマートフォンの大きさの画面で、幅いっぱいのアイテム（テキスト（複数行）。幅 368）が、空きがあるのに重なった
+// （空いている位置を探す時に、置ける範囲の左端を調べていなかった）
+test('スマートフォンの大きさの画面: 幅が置ける範囲とほぼ同じアイテムも、空きがある間は重ねない', async (t) => {
+  const state = { schemaVersion: 1, settings: { customTargets: [] }, designs: [{ id: 'd1', name: '備品の貸出', target: 'kintone', look: 'kintone', description: '',
+    createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', trashedAt: null, revisions: [],
+    screens: [{ id: 's1', name: '貸出の申請', device: 'phone', width: 375, height: 667, showHeader: true, tablePos: 'right', parts: [], callouts: [] }] }] };
+  const app = bootApp({ localStorage: { 'mockimagemaker.v1': JSON.stringify(state) } });
+  t.after(() => app.close());
+  const api = await app.api();
+  const $ = (sel) => app.document.querySelector(sel);
+  api.openDesign('d1');
+  // 画面設計は窓の (500, 60) から 375 × 667。見えている範囲の中央は、画面設計の中ほど
+  app.window.HTMLElement.prototype.getBoundingClientRect = function rect() {
+    if (this.matches('#stage .screen')) return box(500, 60, 375, 667);
+    if (this.matches('#canvas-wrap')) return box(68, 80, 1000, 580);
+    if (this.matches('#stage .part')) return box(500 + parseFloat(this.style.left), 60 + parseFloat(this.style.top), parseFloat(this.style.width), parseFloat(this.style.height));
+    return box(0, 0, 0, 0);
+  };
+  const press = (type) => {
+    if ($('#pal-panel').hidden) $('[data-action="toggle-item-list"]').click();
+    $(`.pal-btn[data-type="${type}"]`).click();
+  };
+  ['text1', 'button', 'text2', 'text1', 'button', 'text2'].forEach(press);
+  const list = JSON.parse(JSON.stringify(api.currentScreen().parts.map(({ type, x, y, w, h }) => ({ type, x, y, w, h }))));
+  const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const pairs = list.flatMap((a, i) => list.slice(i + 1).filter((b) => overlap(a, b)).map((b) => `${a.type}(${a.x},${a.y})×${b.type}(${b.x},${b.y})`));
+  assert.deepEqual(pairs, [], JSON.stringify(list));
+  assert.ok(list.every((p) => p.x >= 0 && p.x + p.w <= 375 && p.y + p.h <= 667), '画面の外に置かない');
+});
