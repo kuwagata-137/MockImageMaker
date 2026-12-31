@@ -1049,6 +1049,8 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .ui-group{display:flex;align-items:center;flex:none}
 /* ツールバーの右端に固定する組（v2.2.2 の K8）。ツールバーの右の余白（10px）まで塗り、下を通る左の組が透けないようにする */
 .ui-pin{position:sticky;right:-10px;z-index:1;align-self:stretch;margin-right:-10px;padding-right:10px;background:var(--ui-panel);box-shadow:-6px 0 6px var(--ui-panel)}
+/* 倍率の組（v2.3.1 の A14）。ツールバーに入りきらない幅の時（.over）だけ、右端に固定した組のすぐ左に固定し、下を通る左の組が透けないように塗る。right は layoutToolbarPins が決める */
+.ui-bar.over .ui-zoom-pin{position:sticky;z-index:1;align-self:stretch;background:var(--ui-panel);box-shadow:-6px 0 6px var(--ui-panel)}
 .ui-bar .rgroup{display:block;padding:0;margin:0;border:none}
 .ui-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 8px;border:none;border-radius:var(--ui-r-m);background:none;font-size:var(--ui-fs-s);color:#334155;white-space:nowrap;cursor:pointer;flex:none}
 .ui-btn:hover:not(:disabled){background:#eef2f7}
@@ -1292,6 +1294,9 @@ button.side-tab:hover{background:#f8fafc}
 .itable-head.item-title .view-count{flex:none}
 .itable-head.item-tools{align-items:flex-start}
 .itable-head.item-tools .btn{flex:none}
+.itable-head.item-more{align-items:flex-start;margin:10px 0 0} /* 項目一覧の下の［＋ 同じ種類の項目を追加する］（v2.3.1 の B9） */
+.itable-head.item-more .btn{flex:none}
+.itable-head.item-more .hint{flex:1 1 260px;align-self:center}
 .itable-head.item-tools .hint{flex:1 1 260px;align-self:center} /* 横に入らない時は、ボタンの下の行へ移す */
 .pop-menu.add-item-pop{position:fixed;z-index:30;overflow-y:auto;overscroll-behavior:contain}
 .pop-menu.add-item-pop button{flex:none}
@@ -4369,9 +4374,12 @@ function createItemData(type, name) {
   const t = partType(type);
   const states = type === 'status' ? normalizeStates(DEFAULT_STATES) : null;
   const props = type === 'table' ? { columns: defaultColumns() } : type === 'status' ? { states, actions: sampleActions(states) } : clone(t.props);
-  const defName = type === 'table' ? '明細' : type === 'status' ? 'ステータス' : t.label;
-  return { id: newId('i'), name: name == null ? defName : name, type, required: false, memo: '', props, lookup: null, link: null };
+  return { id: newId('i'), name: name == null ? defaultItemName(type) : name, type, required: false, memo: '', props, lookup: null, link: null };
 }
+// 追加した時にアプリが付ける名前（既定の文字）。項目は defaultItemName、項目を指さないアイテムは defaultPartLabel（表は、種類 tableKind で変わる）。
+// 右のパネルの名前の欄が既定の文字のままかの判定にも使う（v2.3.1 の A4・B1。isDefaultNameField）
+function defaultItemName(type) { return type === 'table' ? '明細' : type === 'status' ? 'ステータス' : (partType(type) || {}).label || ''; }
+function defaultPartLabel(type, tableKind) { return type === 'table' ? (tableKind === 'related' ? '関連レコード一覧' : '一覧') : (partType(type) || {}).label || ''; }
 
 // 表の部品の高さ（項目名の行・見出しの行・見本の行）。8 ドットのマス目に切り上げる
 const tableHeight = (rows) => Math.ceil((TABLE_LABEL_H + TABLE_ROW_H * (rows + 1) + 2) / GRID) * GRID;
@@ -4536,6 +4544,35 @@ function freeSpot(screen, at) {
   }
   return { x, y };
 }
+// アイテム一覧のボタンを押して置く時の位置（v2.3.1 の A3）。at に置くと同じ画面のアイテムと重なる時は、重ならない所まで下へずらす（間隔は PART_GAP）。
+// 置ける範囲の下の端を越える時は、右の列（間隔は同じ）の、最初の高さから探し直す。画面の高さは変えない。右の端も越える時は、画面の上（top。ヘッダーの下）から
+// 下へ、左から右へ、空いている所を探す。画面の中に空きがない時は、今までどおり（freeSpot。位置が同じ時だけ右下へずらす）。
+// 中にアイテムを入れる種類（グループ枠など）は避けない（押して中に置けるように）。
+// 続けて押したアイテムが同じ位置に重なり、前に置いたアイテムが隠れていたため。ドラッグで置く時・貼り付け・ひな形・AI の並べ方には使わない
+function clearSpot(screen, type, at, top = 0) {
+  const b = partBounds(screen);
+  const r0 = newPartRect(type, screen, at);
+  const solid = screen.parts.filter((p) => !(partType(p.type) || {}).container);
+  const hits = (r) => solid.filter((p) => p.x < r.x + r.w && p.x + p.w > r.x && p.y < r.y + r.h && p.y + p.h > r.y);
+  let r = r0;
+  for (let i = 0; i < 400; i++) {
+    const over = hits(r);
+    if (!over.length) return { x: r.x, y: r.y };
+    const y = Math.ceil((Math.max(...over.map((p) => p.y + p.h)) + PART_GAP) / GRID) * GRID;
+    if (y + r.h <= b.y1) { r = { ...r, y }; continue; }
+    const x = Math.ceil((r.x + r.w + PART_GAP) / GRID) * GRID;
+    if (x + r.w > b.x1 || (partType(type) || {}).fullBleed) break;
+    r = { ...r, x, y: r0.y };
+  }
+  const y0 = Math.ceil(Math.max(b.y0, top) / PART_GAP) * PART_GAP;
+  for (let y = y0; y + r0.h <= b.y1; y += PART_GAP) {
+    for (let x = (partType(type) || {}).fullBleed ? r0.x : b.x0 + PART_GAP; x + r0.w <= b.x1; x += PART_GAP) {
+      if (!hits({ ...r0, x, y }).length) return { x, y };
+      if ((partType(type) || {}).fullBleed) break;
+    }
+  }
+  return freeSpot(screen, at);
+}
 
 // itemId を渡すと、その項目を指す部品を作る（項目名と設定は項目が持つ）。表の部品は tableKind で中身を決める
 // 新しく置くアイテムの位置と大きさ。幅いっぱいの種類（fullWidth）は、画面（ウィンドウ）の幅から左右の間を引いた幅。
@@ -4556,8 +4593,7 @@ function createPartData(type, screen, at, itemId = null, { tableKind = 'subtable
   if (type === 'status' || type === 'steps') base.view = { current: '', showWord: true };
   if (itemId) return { ...base, itemId };
   const props = type === 'table' ? defaultTablePartProps(design) : clone(t.props);
-  const label = type === 'table' ? (base.tableKind === 'related' ? '関連レコード一覧' : '一覧') : t.label;
-  return { ...base, label, required: false, memo: '', props };
+  return { ...base, label: defaultPartLabel(type, base.tableKind), required: false, memo: '', props };
 }
 
 // レコード一覧・関連レコード一覧の設定の最初の値。レコード一覧の列は、この画面設計の項目の初めの 4 つ（入力欄の部品の項目）
@@ -8372,8 +8408,9 @@ const actions = {
     });
     return ids;
   },
-  // at は置く位置（画面の左上から）。帯の下に置き、同じ位置に部品があればずらす。exact の時は、at を丸めない（配置補助線で決めた位置）。戻り値は新しい部品の id
-  addPart(designId, screenId, type, at, { exact = false } = {}) {
+  // at は置く位置（画面の左上から）。帯の下に置き、同じ位置に部品があればずらす。exact の時は、at を丸めない（配置補助線で決めた位置）。戻り値は新しい部品の id。
+  // spread の時（アイテム一覧のボタンを押して置く時。v2.3.1 の A3）は、同じ画面のアイテムと重ならない所まで下へずらす（clearSpot）
+  addPart(designId, screenId, type, at, { exact = false, spread = false } = {}) {
     const sc = findScreen(designId, screenId);
     const t = partType(type);
     if (!sc || !t) return null;
@@ -8384,7 +8421,7 @@ const actions = {
     const status = type === 'status' || type === 'steps' ? d0.items.find((it) => it.type === 'status') : null;
     const itemType = isInputType(type) ? type : type === 'table' ? 'table' : type === 'status' || type === 'steps' ? 'status' : '';
     const item = itemType && !status ? createItemData(itemType) : null;
-    const p = createPartData(type, sc, freeSpot(sc, start), (status || item || {}).id || null, { design: d0, exact });
+    const p = createPartData(type, sc, spread ? clearSpot(sc, type, start, bandHeight(d0, sc)) : freeSpot(sc, start), (status || item || {}).id || null, { design: d0, exact });
     if (p.view && 'current' in p.view) p.view.current = defaultStateId(status || item);
     mutateScreen(designId, screenId, (s, d) => {
       if (item) d.items.push(item);
@@ -8880,7 +8917,7 @@ const actions = {
     return mutateDesign(designId, (d) => { findItem(d, itemId).link = null; });
   },
   // データベースの項目の一覧表にある項目を、画面に置く。その画面にもう置いてあれば置かない（戻り値 null）
-  addItemPart(designId, screenId, itemId, at, { exact = false } = {}) {
+  addItemPart(designId, screenId, itemId, at, { exact = false, spread = false } = {}) {
     const sc = findScreen(designId, screenId);
     const d0 = findDesign(store.state, designId);
     const item = findItem(d0, itemId);
@@ -8888,7 +8925,7 @@ const actions = {
     const t = partType(type);
     if (!sc || !t || (oncePerScreen(item.type) && itemOnScreen(sc, itemId))) return null;
     const start = (exact ? keepRect : fitRect)({ x: at.x, y: Math.max(bandHeight(d0, sc), at.y), w: t.w, h: t.h }, sc);
-    const p = createPartData(type, sc, freeSpot(sc, start), itemId, { exact });
+    const p = createPartData(type, sc, spread ? clearSpot(sc, type, start, bandHeight(d0, sc)) : freeSpot(sc, start), itemId, { exact });
     if (p.view && 'current' in p.view) p.view.current = defaultStateId(item);
     mutateScreen(designId, screenId, (s) => {
       s.parts.push(p);
@@ -10542,6 +10579,7 @@ const ui = {
   panel: 'screen', // 真ん中に出しているもの: 'screen'（画面）か 'items'（データベースの項目の一覧表）
   itemId: null, // データベースの項目の一覧表で選んでいる項目の id
   addItemMenu: false, // 「＋ 項目を足す」の種類の小さなメニューを開いているか
+  lastItemType: null, // この画面設計を開いてから、項目一覧で最後に追加した項目の種類（［＋ 同じ種類の項目を追加する］。v2.3.1 の B9。保存しない）
   homeMap: false, // 最初の画面で、カードの代わりにつながりの図を出しているか（アプリを閉じるまで覚えておく）
   homeZoom: 1, // 最初の画面の関連図の倍率（v1.05 段階 B・q171。保存しない）
   homeFitted: false, // 最初の画面の関連図を、初めて表示したときの倍率（fitHomeMapFirst）で表示したか（q184。アプリを閉じるまで覚える）
@@ -19628,6 +19666,7 @@ function openDesign(id) {
   if (!d) return;
   aiForgetView(ui.view === 'home');
   Object.assign(ui, { check: null, checkAt: null, checkNo: 0 }); // 画面設計点検は、画面設計ごとに始める（v2.2.0 段階 4）
+  ui.lastItemType = null; // ［＋ 同じ種類の項目を追加する］も、画面設計ごとに始める（v2.3.1 の B9）
   Object.assign(ui, { view: 'editor', designId: id, systemId: null, editorFrom: from, sysDesignMenu: null, stepSel: null, screenId: d.screens[0].id, prevScreenId: null, screenMenu: null, zoom: 1, mapZoom: 1, mode: 'select', menuFor: null, sysMenu: null, previewHeight: null, sel: [], panel: 'screen', itemId: null, addItemMenu: false, revMenu: false, foldMenu: null });
   store.clearHistory();
   mountEditor();
@@ -19690,7 +19729,20 @@ function mountEditor() {
 }
 // ツールバーのボタンにキーでフォーカスを移した時、右端に固定した組（.ui-pin）の下に隠れない所までスクロールする
 function keepFocusBesidePin() {
-  $('#toolbar').style.scrollPaddingRight = `${$('#toolbar .ui-pin').offsetWidth}px`;
+  layoutToolbarPins();
+}
+// ツールバーに入りきらない幅の時（横にスクロールする時）だけ、倍率の組（［−］・倍率・［＋］。.ui-zoom-pin）を、右端に固定した組（.ui-pin。K8）のすぐ左に固定する
+// （v2.3.1 の A14。前は、倍率の表示が右端の組の下に隠れた）。入りきる幅では固定せず、影も付けない（幅 1280 の見た目を変えない）。
+// ウィンドウの大きさを変えた時と、ツールバーを描き直した時に呼ぶ
+function layoutToolbarPins() {
+  const bar = $('#toolbar');
+  const pin = bar && bar.querySelector('.ui-pin');
+  if (!pin) { if (bar) bar.classList.remove('over'); return; }
+  const zoom = bar.querySelector('.ui-zoom-pin');
+  const over = !!zoom && bar.scrollWidth > bar.clientWidth;
+  bar.classList.toggle('over', over);
+  if (zoom) zoom.style.right = `${pin.offsetWidth - 10}px`; // 右端の組は、ツールバーの右の余白（10）まで塗っている
+  bar.style.scrollPaddingRight = `${pin.offsetWidth + (over ? zoom.offsetWidth : 0)}px`;
 }
 
 // ── 編集の画面の枠（v2.2.0）: 左のアイコンの列・アイテム一覧の開閉と固定・右のパネルのタブと幅 ──
@@ -19841,9 +19893,10 @@ let palHoverOpened = false; // 重ねて開いた直後の［アイテム］を�
 function initPalHover() {
   let timer = null;
   const stop = () => { clearTimeout(timer); palHoverOpened = false; };
-  // 入力欄にフォーカスがある時と、ドラッグの途中は開かない
+  // ドラッグの途中は開かない。入力欄にフォーカスがある時も開く（v2.3.1 の B2。名前を入力した後に、次のアイテムを置けるように）。重ねて開いた時は、
+  // フォーカスを動かさない（検索欄へ移すと、入力の続きが検索欄に入るため。検索欄へ移すのは、［アイテム］を押した時だけ。togglePalette）
   const open = () => {
-    if (!palFolded() || drag || document.activeElement.matches('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]')) return;
+    if (!palFolded() || drag) return;
     setPalOpen(true);
     palHoverOpened = true;
   };
@@ -20144,10 +20197,11 @@ function toolbarHtml() {
     `<div class="ui-group">${barMenusHtml()}</div>`, sep,
     group('モード', barBtn('data-screen-or-diagram data-action="mode-select" id="tb-mode-select" title="アイテムや図のボックスを選んで動かすモード（マウスの左右のボタンの同時押しで手のひらツールと切り替え）"', 'cursor', '選択')
       + barBtn('data-screen-or-diagram data-action="mode-hand" id="tb-mode-hand" title="手のひらツール: ドラッグで画面や図を動かすモード（ホイールで拡大縮小。マウスの左右のボタンの同時押しで選択と切り替え）"', 'hand', '手のひら')), sep,
-    group('表示', barBtn('data-screen-or-diagram data-action="zoom-out" aria-label="縮小する" title="画面や図を縮小します（Ctrl+－・Ctrl+ホイール）"', 'minus', '')
+    // ［−］・倍率・［＋］は、3 つだけの組にする。ツールバーに入りきらない幅の時だけ、右端に固定した組のすぐ左に固定する（v2.3.1 の A14。layoutToolbarPins）
+    `<div class="ui-group ui-zoom-pin" role="group" aria-label="倍率">${barBtn('data-screen-or-diagram data-action="zoom-out" aria-label="縮小する" title="画面や図を縮小します（Ctrl+－・Ctrl+ホイール）"', 'minus', '')
       + '<button data-screen-or-diagram class="ui-btn zoom-label" data-action="zoom-reset" id="zoom-label" title="表示の倍率を 100% に戻します（Ctrl+0）">100%</button>'
-      + barBtn('data-screen-or-diagram data-action="zoom-in" aria-label="拡大する" title="画面や図を拡大します（Ctrl+＋・Ctrl+ホイール）"', 'plus', '')
-      + barBtn('data-screen-or-diagram data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します"', 'fit', '全体') + sep + MOVE_TOGGLE_BTN),
+      + barBtn('data-screen-or-diagram data-action="zoom-in" aria-label="拡大する" title="画面や図を拡大します（Ctrl+＋・Ctrl+ホイール）"', 'plus', '')}</div>`,
+    group('表示', barBtn('data-screen-or-diagram data-action="zoom-fit" id="tb-zoom-fit" title="画面全体や図全体が収まる倍率で表示します"', 'fit', '全体') + sep + MOVE_TOGGLE_BTN),
     '<span class="spacer"></span>',
     pinned('点検・改訂履歴・出力', barBtn('data-action="design-check" id="tb-check" title="画面設計点検: 移動先のないボタン・リンク、画面に置いていない項目、名前のない項目を、右のパネルに一覧で表示します（もう一度押すと閉じます）"', 'inspect', '点検')
       + `<button class="ui-btn" data-action="rev-menu" id="tb-rev-arrow" aria-haspopup="menu" aria-expanded="false" title="改訂履歴のメニュー（改訂する・改訂履歴）を開きます">${uiIcon('history')}改訂履歴<span class="cv">${uiIcon('caret', 13)}</span></button>`
@@ -20212,6 +20266,7 @@ function updateToolbarState() {
   // 前の版を見ている間に押せなくしたボタンを、いったん戻す（下で、今の状態に合わせて押せる・押せないを決め直す）
   document.querySelectorAll('#toolbar [data-view-locked]').forEach((b) => { b.disabled = false; delete b.dataset.viewLocked; });
   document.querySelectorAll('#toolbar [data-view-title]').forEach((b) => { b.title = b.dataset.viewTitle; delete b.dataset.viewTitle; });
+  restoreOffTitles();
   $('#tb-undo').disabled = !store.canUndo();
   $('#tb-redo').disabled = !store.canRedo();
   ['#tb-copy', '#tb-dup', '#tb-del'].forEach((sel) => { $(sel).disabled = !onScreen || !ui.sel.length; });
@@ -20234,6 +20289,7 @@ function updateToolbarState() {
   updateZoomLabel();
   if (currentDesign().screens.length < 2) $('#tb-del-screen').disabled = true; // 最後の 1 つの画面は消せない
   updatePager(onScreen);
+  showOffReasons(); // 使用できないボタンの吹き出しを、使用できない理由に替える（v2.3.1 の A6）。前の版を見ている間の理由（下）は、この後に上書きする
   if (aiSide.open) setAiSideHtml('#ais-target-row', aiSideTargetHtml()); // AI サイドバーの対象（選んだアイテムが変わるたびに合わせる。区画 10-3）
   $('#canvas-wrap').classList.toggle('hand', ui.mode === 'hand');
   // 前の版を見ている間は、一覧へ・拡大縮小・選択・ハンドのほかは押せない（上の黄色い帯から戻す・やめる）
@@ -20254,7 +20310,52 @@ function updateToolbarState() {
   if (!foldBtn || foldBtn.disabled) ui.foldMenu = null;
   renderFoldMenu();
   updateHomeButton();
+  layoutToolbarPins(); // ボタンの文字が変わると、入りきらない幅かどうかが変わる（v2.3.1 の A14）
 }
+// 使用できないボタンとメニューの行の吹き出しを、使用できない理由と、使用する方法の文に替える（v2.3.1 の A6・C11）。前は、使用できる時と同じ文で、灰色の理由が
+// 分からなかった。使用できない操作を灰色で残す決定（K30）は変えない。元の文は data-off-title に控え、次に描く時（updateToolbarState の初め）に戻す。
+// 対象は、編集の画面のツールバー（メニューの行を含む）と、下の画面の移動の欄。b は使用できない（disabled の）ボタンか欄。理由のない時は ''
+const OFF_PANEL_NAMES = { items: 'データベースの項目', map: '関連図', process: 'ステータスの流れ', flow: '画面遷移図' };
+const OFF_NEED_SCREEN = ['tb-copy', 'tb-dup', 'tb-del', 'tb-paste', 'tb-renumber', 'tb-prev', 'tb-next'];
+function toolbarOffReason(b) {
+  const data = b.dataset;
+  const d = currentDesign();
+  if (ui.panel !== 'screen') {
+    const needScreen = 'screenOnly' in data || 'alignCmd' in data || OFF_NEED_SCREEN.includes(b.id) || ('screenOrDiagram' in data && !isDiagramPanel());
+    if (needScreen) return `${OFF_PANEL_NAMES[ui.panel] || '図'}を開いている間は、使用できません。左の［画面］を押すと、使用できます。`;
+  }
+  if (b.id === 'tb-undo') return '元に戻す操作は、ありません。';
+  if (b.id === 'tb-redo') return 'やり直す操作は、ありません。';
+  if (data.alignCmd) return `${data.alignCmd.startsWith('distribute') ? 3 : 2} 個以上選ぶと、使用できます。`;
+  if (['tb-copy', 'tb-dup', 'tb-del'].includes(b.id)) return 'アイテムか吹き出しを選ぶと、使用できます。';
+  if (b.id === 'tb-paste') return 'アイテムか吹き出しをコピーすると、使用できます。';
+  if (b.id === 'tb-renumber') return '番号の付いたアイテムを置くと、使用できます。';
+  if (b.id === 'tb-del-screen') return LAST_SCREEN_REASON;
+  if (b.id === 'tb-prev') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません' : '最初の画面のため、前の画面へ移動できません';
+  if (b.id === 'tb-next') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません' : '最後の画面のため、次の画面へ移動できません';
+  return '';
+}
+const LAST_SCREEN_REASON = '最後の 1 つの画面は削除できません';
+const OFF_REASON_FIELDS = '#toolbar button, #tb-pager button, #tb-pager input';
+function restoreOffTitles() {
+  document.querySelectorAll(OFF_REASON_FIELDS).forEach((b) => {
+    if (!('offTitle' in b.dataset)) return;
+    b.title = b.dataset.offTitle;
+    delete b.dataset.offTitle;
+  });
+}
+function showOffReasons() {
+  document.querySelectorAll(OFF_REASON_FIELDS).forEach((b) => {
+    const why = b.disabled ? toolbarOffReason(b) : '';
+    if (!why) return;
+    b.dataset.offTitle = b.title;
+    b.title = why;
+  });
+}
+// 画面の「…」のメニューの、使用できない行の理由（v2.3.1 の C11。i は画面の順番、n は画面の数）
+const screenUpReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません' : i === 0 ? '最初の画面のため、前へ移動できません' : '');
+const screenDownReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません' : i === n - 1 ? '最後の画面のため、後ろへ移動できません' : '');
+const offAttrs = (why) => (why ? ` disabled title="${esc(why)}"` : '');
 // 「← 一覧へ」は、システムの画面から開いたときは「← システムへ」（第 9 段階。命令は backToSystem。T9 の見直しで goHome と分けた）。
 // 文字が変わるときだけ書き換える（右の欄を離れたときの保存で描き直しても、押した文字の要素が click の前に消えないように。ボタンは作り直さない）
 function updateHomeButton() {
@@ -20379,10 +20480,10 @@ function renderScreenMenu(d) {
       <button role="menuitem" data-action="screen-rename" data-id="${id}">この画面の名前を変更する</button>
       <button role="menuitem" data-action="screen-dup" data-id="${id}">この画面を複製する</button>
       <hr>
-      <button role="menuitem" data-action="screen-up" data-id="${id}"${i === 0 ? ' disabled' : ''}>この画面を前へ移動する</button>
-      <button role="menuitem" data-action="screen-down" data-id="${id}"${i === d.screens.length - 1 ? ' disabled' : ''}>この画面を後ろへ移動する</button>
+      <button role="menuitem" data-action="screen-up" data-id="${id}"${offAttrs(screenUpReason(i, d.screens.length))}>この画面を前へ移動する</button>
+      <button role="menuitem" data-action="screen-down" data-id="${id}"${offAttrs(screenDownReason(i, d.screens.length))}>この画面を後ろへ移動する</button>
       <hr>
-      <button role="menuitem" class="danger" data-action="screen-del" data-id="${id}"${d.screens.length < 2 ? ' disabled title="最後の 1 つの画面は削除できません"' : ''}>この画面を削除する</button>
+      <button role="menuitem" class="danger" data-action="screen-del" data-id="${id}"${offAttrs(d.screens.length < 2 ? LAST_SCREEN_REASON : '')}>この画面を削除する</button>
     </div>`;
   // 窓の下からはみ出すときは、「…」の上に開く。右からはみ出すときは、右の端に寄せる
   const menu = root.firstElementChild;
@@ -20993,7 +21094,18 @@ function itemTableHtml(d) {
       </div>
       ${ui.addItemMenu ? addItemMenuHtml() : ''}
       ${body}
+      ${sameItemHtml(d)}
     </div>`;
+}
+// 項目一覧の下の［＋ 同じ種類の項目を追加する（数値）］（v2.3.1 の B9。質問 q225 の案A）。同じ種類の項目を続けて追加する時に、メニューを開いて種類を選び直さなくてよい。
+// この画面設計を開いてから、項目一覧で最後に追加した種類（ui.lastItemType）がある時だけ表示する。追加した後の動作は、メニューから追加した時と同じ（addItemOfType）
+function sameItemHtml(d) {
+  const type = ui.lastItemType;
+  if (!type || store.isViewing || !d.items.length || !partType(type)) return '';
+  return `<div class="itable-head item-more">
+        <button class="btn small" data-action="add-item" data-same data-type="${esc(type)}" title="最後に追加した項目と同じ種類の項目を追加します">＋ 同じ種類の項目を追加する（${esc(itemTypeName(type))}）</button>
+        <span class="hint">最後に追加した項目と同じ種類の項目を、1 回で追加します。</span>
+      </div>`;
 }
 
 // 「ルックアップ元・取り込み元」の列
@@ -23004,6 +23116,32 @@ function rememberFieldValue(el) {
 }
 const fieldUntyped = (el) => fieldValueAtFocus.has(el) && fieldValueAtFocus.get(el) === el.value;
 
+// 右のパネルの名前の欄（項目名・ボタンの文字・見出しの文字など。data-pf="label"）が、置いた時にアプリが付けた文字（既定の文字）のままか（v2.3.1 の A4・B1）。
+// 種類ごとの既定の文字と比べる（データに印は追加しない）。項目名は、画面設計点検の「最初の値のまま」と同じ判定（「項目名 2」なども含む）
+function isDefaultNameField(el) {
+  if (!el || !el.matches || !el.matches('#side-settings [data-pf="label"]') || !isTextInput(el) || el.disabled || el.readOnly) return false;
+  const p = currentSubject();
+  const text = cleanName(el.value);
+  if (!p || !text) return false;
+  if (p.item) return text === defaultItemName(p.item.type) || isUnnamedItem({ name: text, type: p.item.type });
+  return text === defaultPartLabel(p.type, p.tableKind);
+}
+// 既定の文字のままの名前の欄は、フォーカスが入った時に全部の文字を選択する（そのまま入力すると、名前に置き換わる）。名前を付けた後の欄は、今までどおり。
+// マウスで押した時は、ブラウザが押した位置にカーソルを入れるので、押し終わった時（click）に選択し直す。ドラッグで一部を選んだ時は、選んだ範囲を変えない
+let defaultNamePressed = null;
+function selectDefaultName(el) {
+  defaultNamePressed = null;
+  if (!isDefaultNameField(el)) return;
+  el.select();
+  defaultNamePressed = el;
+}
+function selectDefaultNameAfterPress(el) {
+  const field = defaultNamePressed;
+  defaultNamePressed = null;
+  if (!field || field !== el || document.activeElement !== el || el.selectionStart !== el.selectionEnd || !isDefaultNameField(el)) return;
+  el.select();
+}
+
 // 右のパネルの欄（アプリの画面では中央の欄と右の欄）で Esc を押した時に、その欄の入力を、入力の前の値（欄に入った時の値。その欄で反映した後は、反映した値）に
 // 戻す（v2.3.1 の A10）。前は、欄と画面設計の表示が違う状態が残り、欄を離れた時に、取り消したつもりの文字が画面設計に反映されていた。
 // 入力中の文字をファイルに保存していた時は、ファイルの中身も戻す（endTyping。図の上の文字の欄の Esc と同じ）。フォーカスは欄に残す。
@@ -23914,7 +24052,17 @@ function addPartAt(type, at, itemId = null, opts = {}) {
   const id = itemId ? actions.addItemPart(ui.designId, sid, itemId, at, opts) : addSearchedPart(sid, type, at, opts);
   if (!id) return;
   selectPart(id);
-  uncoverPlaced([...document.querySelectorAll('#stage .part')].find((e) => e.dataset.partId === id));
+  const el = [...document.querySelectorAll('#stage .part')].find((e) => e.dataset.partId === id);
+  if (opts.spread) showPlaced(el);
+  uncoverPlaced(el);
+}
+// 押して置いたアイテム（el）が、見えている範囲（#canvas-wrap）の外にある時は、見える所までスクロールする（v2.3.1 の A3。重ならない所までずらした時）
+function showPlaced(el) {
+  const wrap = $('#canvas-wrap');
+  if (!el || !wrap || !el.scrollIntoView) return;
+  const [a, b] = [el.getBoundingClientRect(), wrap.getBoundingClientRect()];
+  if (a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom) return;
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 // 種類からアイテムを置く。アイテム検索で「レコード一覧」などの言葉に一致した表は、その種類にして置く（v2.2.2。1 回の変更にし、テーブルの項目は残さない）
@@ -23943,7 +24091,7 @@ function addPartAtCenter(type, itemId = null) {
   const sr = scr.getBoundingClientRect();
   const cx = (wr.left + wr.width / 2 - sr.left) / ui.zoom;
   const cy = (wr.top + wr.height / 2 - sr.top) / ui.zoom;
-  addPartAt(type, { x: cx - t.w / 2, y: cy - t.h / 2 }, itemId);
+  addPartAt(type, { x: cx - t.w / 2, y: cy - t.h / 2 }, itemId, { spread: true }); // 続けて押した時は、重ならない所まで下へずらす（v2.3.1 の A3）
 }
 
 // ── データベースの項目の一覧表の操作 ──
@@ -23975,6 +24123,7 @@ function addItemOfType(type) {
   ui.panel = 'items';
   const id = actions.addItem(ui.designId, type);
   if (!id) return;
+  ui.lastItemType = type; // 項目一覧の下に［＋ 同じ種類の項目を追加する］を表示する（v2.3.1 の B9）
   selectItem(id);
   // 続けて名前を入力できるように、項目名の欄を選択した状態にする（v2.2.2）。右のパネルは［設定］にし、閉じている区分は、その時だけ開く
   showAiTab(false);
@@ -38132,6 +38281,10 @@ function bindGlobalEvents() {
   });
   // 文字の欄にフォーカスしたときの値を控える（人が打っていない欄は保存しない。fieldUntyped）
   app.addEventListener('focusin', (e) => rememberFieldValue(e.target));
+  // 既定の文字のままの名前の欄は、フォーカスが入った時に全部の文字を選択する（v2.3.1 の A4・B1）
+  window.addEventListener('resize', layoutToolbarPins); // 倍率の組の固定（v2.3.1 の A14）
+  app.addEventListener('focusin', (e) => selectDefaultName(e.target));
+  app.addEventListener('click', (e) => selectDefaultNameAfterPress(e.target));
   bindTypingSave(app); // 入力中の文字の保存（v2.2.0 段階 4。区画 8-2）
   bindPanelFocus(); // 描き直した後のフォーカス（v2.2.0 段階 4。区画 8-2）
   // システムの画面のスイムレーン図のダブルクリック（文字の欄・作業を足す）と右クリック（消す。ブラウザのメニューを出さない）（第 9 段階の T6b）
