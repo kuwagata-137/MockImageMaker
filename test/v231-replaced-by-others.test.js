@@ -381,3 +381,8 @@ test('画面: 保存できなかった変更を書き直した時に、ほかの
   a.api.onSaveRecovered(null);
   assert.ok(a.$('#banner .banner-btn'), '書き直しだけの通知では、消さない');
 });
+
+test('storage-replaced.js を、インストーラに入れる', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.ok(pkg.build.files.includes('storage-replaced.js'));
+});
