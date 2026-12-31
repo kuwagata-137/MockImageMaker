@@ -184,3 +184,32 @@ test('今ある画面設計: ほかの画面設計の画面を指す条件別移
   assert.equal(shown('[data-mt="route"][data-i="1"][data-f="screen"]'), '（ない画面）');
   assert.ok(side('[data-mt="route"][data-i="0"][data-f="design"]').dataset.pair);
 });
+
+// 段階監査の指摘: 移動先の画面を削除すると、to: 'screen' が残り、画面の id だけが空になる（前からの動作）。この時に「ほかの画面設計の画面…」と表示すると、
+// ほかの画面設計を選んだように読める。画面を選んでいないことが分かる表示にする。利用者が「ほかの画面設計の画面…」を選んだ直後は、2 つの選択欄を表示する
+test('移動先の画面を削除した後は、「（画面を選んでください）」と表示し、2 つの選択欄は表示しない。選び直すと、1 回で設定される', async (t) => {
+  const { api, A, s2, s3, side, add, props, opts, shown } = await boot(t);
+  const b = add('button');
+  setValue(side(TO), `screen:${s3}`);
+  api.actions.deleteScreen(A, s3);
+  api.selectPart(b);
+  assert.deepEqual([props(b).to, props(b).designId, props(b).screenId], ['screen', '', ''], '削除した後の形（保存データの動作は変えない）');
+  assert.equal(shown(TO), '（画面を選んでください）');
+  assert.deepEqual(opts(TO), ['（画面を選んでください）', '（なし）', '［この画面設計（顧客管理）の画面］', '2 入力', '前の画面に戻る', 'ほかの画面設計の画面…', 'URL を書く']);
+  assert.equal(side('[data-pf="props.designId"]'), null);
+  assert.equal(side('[data-pf="props.screenId"]'), null);
+  setValue(side(TO), `screen:${s2}`);
+  assert.deepEqual([props(b).to, props(b).designId, props(b).screenId], ['screen', '', s2]);
+  assert.equal(shown(TO), '2 入力');
+  assert.ok(!opts(TO).includes('（画面を選んでください）'), '画面を選んだ後は、並べない');
+  // 利用者が「ほかの画面設計の画面…」を選んだ直後は、今までどおり 2 つの選択欄を表示する
+  setValue(side(TO), 'screen');
+  assert.equal(shown(TO), 'ほかの画面設計の画面…');
+  assert.ok(side('[data-pf="props.designId"]') && side('[data-pf="props.screenId"]'));
+  // ほかのアイテムを選んで戻っても、この画面設計を開いている間は、選んだ表示のまま
+  const c = add('button');
+  assert.equal(shown(TO), '（なし）');
+  api.selectPart(b);
+  assert.equal(shown(TO), 'ほかの画面設計の画面…');
+  void c;
+});

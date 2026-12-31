@@ -63,3 +63,41 @@ test('指摘が 0 件の時は、出力のウィンドウにも「改訂する�
   await open('addRevision');
   assert.equal($('.modal .ck-count'), null);
 });
+
+// 段階監査の指摘: 改訂内容を入力した後に［点検結果を開く］を押すと、確認なしで入力が消えた
+test('ウィンドウ「改訂する」: ［点検結果を開く］を押す前に入力した改訂内容は、次に開いた時に欄へ戻す。画面設計を開き直した時と、改訂した後は消す', async (t) => {
+  const { api, $, id, design, open, closed } = await boot(t);
+  const note = () => $('.modal [name="rv-note"]');
+  await open('addRevision');
+  note().value = '担当者の欄を追加した。';
+  const before = JSON.stringify(api.store.state);
+  $('.modal [data-ck-open]').click();
+  await closed();
+  assert.equal(JSON.stringify(api.store.state), before, '保存データには入れない');
+  await open('addRevision');
+  assert.equal(note().value, '担当者の欄を追加した。');
+  // キャンセルした時は、残さない
+  $('.modal [data-dlg="cancel"]').click();
+  await closed();
+  await open('addRevision');
+  assert.equal(note().value, '');
+  // 画面設計を開き直した時は消す
+  note().value = '一覧に列を追加した。';
+  $('.modal [data-ck-open]').click();
+  await closed();
+  api.goHome();
+  api.openDesign(id);
+  await open('addRevision');
+  assert.equal(note().value, '');
+  // 改訂した後は消す
+  note().value = '一覧に列を追加した。';
+  $('.modal [data-ck-open]').click();
+  await closed();
+  await open('addRevision');
+  assert.equal(note().value, '一覧に列を追加した。');
+  $('.modal [data-dlg="ok"]').click();
+  await closed();
+  assert.equal(design().revisions.length, 1);
+  await open('addRevision');
+  assert.equal(note().value, '');
+});

@@ -3433,11 +3433,14 @@ const TPL_BUTTON_MOVES = {
   編集: { on: 'detail', to: ['edit', 'add'] }, 削除: { on: 'detail', to: ['list'] },
 };
 // ひな形で作ったままで、移動先が（なし）のボタンか。保存データに「ひな形で作った」という欄はないので、今ある欄で判定する:
-// 種類がボタン・文字がひな形の文字・画面の画面種別がひな形の画面種別・移動先も条件別移動先も通知文もない・「ステータスを進めない」を付けていない
+// 種類がボタン・文字がひな形の文字・画面の画面種別がひな形の画面種別・移動先も条件別移動先も通知文もない・「ステータスを進めない」を付けていない。
+// 移動先の画面を削除した後の形（to は 'screen' のままで、画面設計も画面も選んでいない。clearScreenRefs）も、移動先がない時と同じに扱う
+// （ひな形で同じ画面種別の画面を作り直した時に、もう一度設定する。段階監査の指摘）
 function isTemplateButton(s, p) {
   if (!p || p.type !== 'button' || !own(TPL_BUTTON_MOVES, p.label) || !isObj(p.props) || isWindowScreen(s)) return false;
   const pr = p.props;
-  return screenKindOf(s) === TPL_BUTTON_MOVES[p.label].on && !str(pr.to) && !moveFieldRoutes(pr).length && !str(pr.notice).trim() && pr.noAction !== true;
+  const none = !str(pr.to) || (pr.to === 'screen' && !str(pr.designId) && !str(pr.screenId));
+  return screenKindOf(s) === TPL_BUTTON_MOVES[p.label].on && none && !moveFieldRoutes(pr).length && !str(pr.notice).trim() && pr.noAction !== true;
 }
 // 画面 s のひな形のボタン（文字 label）の移動先にする画面。該当する画面種別の画面が 1 つの時だけ返す（2 つ以上ある時は、誤った移動先を設定しないため null）。
 // 小さなウィンドウの画面は、移動先にしない
@@ -9236,6 +9239,7 @@ function showBanner(message) {
 }
 
 let toastTimer = null;
+let templateNote = ''; // ひな形のボタンに移動先を設定した通知の文（closeTemplateNote が、ウィンドウを開く時に消す）
 // stay なら、時間で消さずに出したままにする（次のお知らせで置き換えるか、endWorking で消す）
 // ms は、お知らせを表示する時間（読む文が長い時は延ばす）
 function toast(message, { stay = false, ms = 3500 } = {}) {
@@ -9291,6 +9295,7 @@ const DIALOG_ESC_NOTICE = '入力した内容があります。もう一度 Esc 
 // aiPassive: 見るだけの窓（「AI とつなぐ」など）。開いている間も、AI の書く頼みを断らない（8-4 の例外）
 function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, collect, wide = false, width = null, cancelLabel = 'キャンセル', okHidden = false, aiPassive = false, escNotice = true }) {
   if (isDialogOpen()) return Promise.resolve(null);
+  closeTemplateNote();
   return new Promise((resolve) => {
     const root = $('#dialog-root');
     root.innerHTML = `
@@ -19743,6 +19748,8 @@ function openDesign(id) {
   aiForgetView(ui.view === 'home');
   Object.assign(ui, { check: null, checkAt: null, checkNo: 0 }); // 画面設計点検は、画面設計ごとに始める（v2.2.0 段階 4）
   ui.lastItemType = null; // ［＋ 同じ種類の項目を追加する］も、画面設計ごとに始める（v2.3.1 の B9）
+  ui.moveOtherFor = null; // 「ほかの画面設計の画面…」を選んだアイテム（moveIsUnpicked）
+  ui.revNote = null; // ウィンドウ「改訂する」に入力した改訂内容の控え（openAddRevisionDialog）
   Object.assign(ui, { view: 'editor', designId: id, systemId: null, editorFrom: from, sysDesignMenu: null, stepSel: null, screenId: d.screens[0].id, prevScreenId: null, screenMenu: null, zoom: 1, mapZoom: 1, mode: 'select', menuFor: null, sysMenu: null, previewHeight: null, sel: [], panel: 'screen', itemId: null, addItemMenu: false, revMenu: false, foldMenu: null });
   store.clearHistory();
   mountEditor();
@@ -20629,7 +20636,15 @@ async function openAddScreenDialog() {
   const id = actions.addScreen(d.id, r.template, cur.id, { moves });
   if (id) openScreen(id);
   const note = templateMovesNote(currentDesign(), moves);
-  if (note) toast(note, { ms: 8000 });
+  if (note) { toast(note, { ms: 8000 }); templateNote = note; }
+}
+// ひな形のボタンに移動先を設定した通知（8 秒）は、ウィンドウを開く時に消す（段階監査の指摘。前は、ウィンドウの上に重なり、通知のない次の画面の追加の後も残った）。
+// 画面の追加とひな形の適用は、どちらもウィンドウから行うので、showDialog の初めで呼ぶ。ほかの通知に替わっている時は、消さない
+function closeTemplateNote() {
+  if (!templateNote) return;
+  const el = $('#toast');
+  if (el && !el.hidden && el.textContent === templateNote) { el.hidden = true; clearTimeout(toastTimer); }
+  templateNote = '';
 }
 // ひな形で画面を追加した時に、前に作成したボタンに移動先を設定したことを知らせる文（v2.3.1 の B4）。前に作成したボタンに設定していない時は ''
 function templateMovesNote(d, moves) {
@@ -20939,13 +20954,16 @@ async function openAddRevisionDialog() {
     body: `${checkCountNoteHtml(d, '改訂')}<div class="rv-two"><div class="rv-form">
         <div class="field"><span>版</span><div class="rv-ro">第 ${no} 版</div></div>
         <div class="field"><span>日付</span><input type="date" name="rv-day" value="${todayDay()}" style="width:180px"></div>
-        <div class="field"><span>改訂内容 <small>（自分で書く。PDF の表紙の改訂履歴に出ます）</small></span><textarea name="rv-note" rows="5" maxlength="2000" placeholder="例: 担当者の欄を追加した。"></textarea></div>
+        <div class="field"><span>改訂内容 <small>（自分で書く。PDF の表紙の改訂履歴に出ます）</small></span><textarea name="rv-note" rows="5" maxlength="2000" placeholder="例: 担当者の欄を追加した。">${esc(ui.revNote && ui.revNote.designId === d.id ? ui.revNote.note : '')}</textarea></div>
       </div><div class="rv-cg">${cg}</div></div>
       <div class="rv-note">今の画面設計（${designCounts(d)}）の中身と、変更点の一覧を、第 ${no} 版として残します。変更点の一覧は自動で作るので、変更できません。<br>
         ほかの画面設計から取り込んだ項目は、今の中身で固定して残します（後で元の画面設計が変わっても、この版の中身は変わりません）。</div>`,
     init: (m) => { bindCheckCountNote(m); m.querySelector('[name="rv-note"]').focus(); },
-    collect: (m) => (m.dataset.ck ? { check: true } : { day: m.querySelector('[name="rv-day"]').value, note: m.querySelector('[name="rv-note"]').value }),
+    collect: (m) => ({ ...(m.dataset.ck ? { check: true } : {}), day: m.querySelector('[name="rv-day"]').value, note: m.querySelector('[name="rv-note"]').value }),
   });
+  // ［点検結果を開く］で閉じた時は、入力した改訂内容を控え、次に開いた時に欄へ戻す（段階監査の指摘。保存データには入れない。
+  // キャンセルした時・改訂した時・画面設計を開き直した時は消す）
+  ui.revNote = r && r.check && r.note ? { designId: d.id, note: r.note } : null;
   if (!r) return;
   if (r.check) { openCheckFromDialog(d.id); return; }
   if (actions.addRevision(d.id, r)) toast(`第 ${no} 版として残しました。`);
@@ -21566,7 +21584,7 @@ const foldSel = (key) => (key === 'type' ? '[data-fold-key^="type:"]' : `[data-f
 const PLACE_FOLDS = { none: 'type', tile: 'tileTargets', tab: 'tabTargets', line: 'lineTargets', col: 'colButtons', row: 'rowTo', lookup: 'valueMove' };
 const MOVE_FOLDS = ['type', 'valueMove', 'routes', 'rowTo', 'colButtons', 'tabTargets', 'tileTargets', 'lineTargets', 'states', 'actions'];
 function settingPlaceOf({ kind, via, partId, itemId }) {
-  if (kind === 'halfway') return via === 'key' ? '[data-lk="key"]' : '[data-tb="addCol"],[data-tb="addColName"],[data-action="tb-col-add"]'; // v2.3.1 の A7
+  if (kind === 'halfway') return via === 'db' ? '[data-lk="db"]' : via === 'key' ? '[data-lk="key"],[data-lk="keyName"]' : '[data-tb="addCol"],[data-tb="addColName"],[data-action="tb-col-add"]'; // v2.3.1 の A7
   if (kind !== 'move') return partId || itemId ? '[data-pf="label"]' : ''; // 項目名・ボタンの文字
   if (!partId) return '';
   if (own(PLACE_FOLDS, via)) return foldSel(PLACE_FOLDS[via]);
@@ -22182,16 +22200,24 @@ const moveScreenGroupHtml = (d, list, value, pre = '') => (list.length ? `<optgr
   + list.map(([v, l]) => `<option value="${esc(pre + v)}"${value === v ? ' selected' : ''}>${esc(l)}</option>`).join('') + '</optgroup>' : '');
 // 移動先の値 { to, designId, screenId } が、ほかの画面設計の画面を選ぶ形か（ほかの画面設計を選んである時と、「ほかの画面設計の画面…」を選んで画面をまだ選んでいない時）
 const moveIsOther = (d, r) => r.to === 'screen' && ((!!r.designId && r.designId !== d.id) || !r.screenId);
+// 移動先が「画面」で、画面設計も画面も選んでいない形（to: 'screen'・designId ''・screenId ''）は、2 つの場合にできる:
+// 利用者が「ほかの画面設計の画面…」を選んだ直後と、移動先の画面を削除した後（clearScreenRefs が画面の id だけを空にする。前からの動作）。
+// 保存データでは区別できないので、利用者が「ほかの画面設計の画面…」を選んだアイテムを、画面の状態（ui.moveOtherFor。保存しない。画面設計を開いた時に消す）に持つ。
+// 選んだアイテムの時だけ、下に 2 つの選択欄を表示する。それ以外は、選択欄の先頭に「（画面を選んでください）」を表示する（段階監査の指摘。
+// 前は、画面を削除した後も「ほかの画面設計の画面…」と表示し、ほかの画面設計を選んだように読めた）
+const MOVE_UNPICKED_TEXT = '（画面を選んでください）';
+const moveIsUnpicked = (d, p) => p.props.to === 'screen' && !(p.props.designId && p.props.designId !== d.id) && !p.props.screenId && ui.moveOtherFor !== p.id;
 function moveFieldsHtml(p) {
   const pr = p.props;
   const d = currentDesign();
   const opt = (v, l, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
-  const other = !!d && moveIsOther(d, pr);
+  const unpicked = !!d && moveIsUnpicked(d, p);
+  const other = !!d && !unpicked && moveIsOther(d, pr);
   const mine = d && pr.to === 'screen' && !other ? pr.screenId : '';
   // この画面設計の画面では、開いている画面は並べない（読み込んだデータで自分を指している時だけ残す）
   const group = d ? moveScreenGroupHtml(d, moveScreenChoices(d, { skipId: ui.screenId, keepId: mine }), mine, MOVE_SCREEN_PRE) : '';
   // グラフ（2026-12-17）は URL を選べない（製品のグラフは、元のレポートを開くため）
-  const to = `<label class="field">${pfLabel('移動先')}<select data-pf="props.to">${opt('', '（なし）', !pr.to)}${group}${opt('back', MOVE_BACK_TEXT, pr.to === 'back')}`
+  const to = `<label class="field">${pfLabel('移動先')}<select data-pf="props.to">${unpicked ? opt(MOVE_SCREEN_PRE, MOVE_UNPICKED_TEXT, true) : ''}${opt('', '（なし）', !pr.to)}${group}${opt('back', MOVE_BACK_TEXT, pr.to === 'back')}`
     + `${opt('screen', MOVE_OTHER_TEXT, pr.to === 'screen' && (other || !d))}${p.type === 'graph' ? '' : opt('url', 'URL を書く', pr.to === 'url')}</select></label>`;
   if (pr.to === 'back') return to + '<p class="hint">操作確認で［← 戻る］を押した時と同じく、開いた元の画面に戻ります。画面遷移図の矢印は描きません。</p>';
   if (pr.to === 'url') return to + pfText('props.url', 'URL', pr.url, { placeholder: 'https://' });
@@ -22866,11 +22892,15 @@ function saveSideField(e) {
 function onMoveToScreenPick(el, p, s) {
   const d = currentDesign();
   const pr = p.props;
+  if (el.value === MOVE_SCREEN_PRE) return; // 「（画面を選んでください）」を選び直した時は、何も変えない
   const direct = el.value.startsWith(MOVE_SCREEN_PRE);
+  const was = ui.moveOtherFor;
+  ui.moveOtherFor = direct ? (was === p.id ? null : was) : p.id; // 「ほかの画面設計の画面…」を選んだアイテム（moveIsUnpicked）
   const keep = !direct && pr.designId && pr.designId !== d.id;
   const props = direct ? { to: 'screen', designId: '', screenId: el.value.slice(MOVE_SCREEN_PRE.length) }
     : { to: 'screen', designId: keep ? pr.designId : '', screenId: keep ? str(pr.screenId) : '' };
-  if (Object.keys(props).every((k) => str(pr[k]) === props[k])) return;
+  // 保存する値が変わらない時（画面を削除した後の形から「ほかの画面設計の画面…」を選んだ時）も、下の 2 つの選択欄を表示する
+  if (Object.keys(props).every((k) => str(pr[k]) === props[k])) { if (was !== ui.moveOtherFor) refreshSidePanel(); return; }
   if (itemOnSide()) actions.updateItem(ui.designId, p.id, { props });
   else actions.updatePart(ui.designId, s.id, p.id, { props });
 }
@@ -31089,6 +31119,7 @@ const CHECK_KINDS = [
   ['halfway', '設定が途中の項目とアイテム', ''], // v2.3.1 の A7。検索に使う元の項目のないルックアップと、列のないレコード一覧
 ];
 const CHECK_HALFWAY = {
+  db: ['ルックアップ元のデータベースを選んでいません。', 'ルックアップ元のデータベースを選びます。'],
   key: ['ルックアップの「検索に使う元の項目」を選んでいません。', '検索に使う元の項目を選びます。'],
   cols: ['レコード一覧に列がありません。', '列を追加します。'],
 };
@@ -31165,15 +31196,16 @@ function designCheckRows(state, d) {
     cols.forEach((c, i) => { if (!cleanName(c.name)) itemRow('unnamed', it, `${place}${it.name || itemTypeName(it.type)}の ${i + 1} 列目`, '列の名前が空欄です。', '列の名前を入力します。', where, c.id); });
   });
   // 設定が途中の項目とアイテム（v2.3.1 の A7）。ルックアップ元のデータベースを選んで、検索に使う元の項目を選んでいない項目と、列のないレコード一覧。
-  // 行の via は 'key'（ルックアップ）と 'cols'（レコード一覧）
+  // 行の via は 'db'（ルックアップ元のデータベースを選んでいない）・'key'（検索に使う元の項目を選んでいない）と 'cols'（レコード一覧）
   d.items.forEach((it) => {
     const lk = isObj(it.lookup) ? normalizeLookup(it.lookup) : null;
     if (!lk || lk.key.itemId || lk.key.name) return;
     const where = at(it);
-    const [reason, todo] = CHECK_HALFWAY.key;
+    const via = lk.db.designId || lk.db.free ? 'key' : 'db';
+    const [reason, todo] = CHECK_HALFWAY[via];
     rows.push({
-      kind: 'halfway', via: 'key', at: null, key: `halfway|${it.id}`, title: (where.screen ? where.screen.name : 'データベースの項目') + SEARCH_AT + (where.part && where.part.no != null ? `${where.part.no} ` : '') + (cleanName(it.name) || itemTypeName(it.type)),
-      reason, todo: it.link ? '取り込み元の画面設計で、検索に使う元の項目を選びます。' : todo, screen: where.screen, screenId: where.screen ? where.screen.id : null, partId: where.part ? where.part.id : null, itemId: it.id, part: where.part, label: it.name, item: it, more: 0,
+      kind: 'halfway', via, at: null, key: `halfway|${it.id}`, title: (where.screen ? where.screen.name : 'データベースの項目') + SEARCH_AT + (where.part && where.part.no != null ? `${where.part.no} ` : '') + (cleanName(it.name) || itemTypeName(it.type)),
+      reason, todo: it.link ? `取り込み元の画面設計で、${todo}` : todo, screen: where.screen, screenId: where.screen ? where.screen.id : null, partId: where.part ? where.part.id : null, itemId: it.id, part: where.part, label: it.name, item: it, more: 0,
     });
   });
   d.screens.forEach((s) => s.parts.forEach((p) => {
@@ -31310,7 +31342,7 @@ function openNextCheckRow() {
 // 点検の行を直す欄のセレクタ（先に書いたものから探す）。右のパネルに直す欄がない行（画面に置いていない項目・ヘッダー）は []
 function checkFieldsOf({ kind, via, at, partId, part }) {
   if (kind === 'unnamed') return [at ? '[data-tb="col.name"]' : '[data-pf="label"]'];
-  if (kind === 'halfway') return via === 'key' ? ['[data-lk="key"]'] : ['[data-tb="addCol"]', '[data-tb="addColName"]', '[data-action="tb-col-add"]'];
+  if (kind === 'halfway') return via === 'db' ? ['[data-lk="db"]'] : via === 'key' ? ['[data-lk="key"]', '[data-lk="keyName"]'] : ['[data-tb="addCol"]', '[data-tb="addColName"]', '[data-action="tb-col-add"]'];
   if (kind !== 'move' || !partId) return [];
   const card = (mt, f) => `[data-mt="${mt}"][data-key=${JSON.stringify(String(at))}][data-f="${f}"]`;
   const url = isObj(part.props) && part.props.to === 'url';

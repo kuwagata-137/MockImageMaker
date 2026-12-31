@@ -88,3 +88,34 @@ test('AI のツール check_design: 並び incomplete と summary.incomplete を
   ]);
   assert.deepEqual([r.result.deadEnds, r.result.unplacedItems, r.result.unnamedItems], [[], [], []]);
 });
+
+// ── 段階監査の指摘 ──
+test('列のないレコード一覧の行を押すと、「列を追加する」の欄へフォーカスを移す', async (t) => {
+  const { app, T, $ } = await boot(t, state());
+  row2(T, $);
+  const a = app.document.activeElement;
+  assert.ok(a && a.closest('#side-settings') && (a.dataset.tb === 'addCol' || a.dataset.tb === 'addColName' || a.dataset.action === 'tb-col-add'), `列を追加する欄（${a && (a.dataset.tb || a.dataset.action || a.tagName)}）`);
+});
+
+test('データベースを選んでいないルックアップ: 理由は「ルックアップ元のデータベースを選んでいません。」で、行を押すと、データベースの選択欄へフォーカスを移す', async (t) => {
+  const st = state();
+  st.designs[0].items[0].lookup = { db: { designId: null, name: '', free: false }, key: { itemId: null, name: '' }, copies: [] };
+  const { app, T, $, $$, groups, call } = await boot(t, st);
+  T.runCommand('designCheck');
+  assert.deepEqual(groups().at(-1)[2][0], ['入力 ＞ 1 会社名', 'ルックアップ元のデータベースを選んでいません。', 'ルックアップ元のデータベースを選びます。']);
+  $$('#side-check .ck-row').find((r) => r.querySelector('b').textContent === '入力 ＞ 1 会社名').click();
+  assert.equal(app.document.activeElement, $('#side-settings [data-lk="db"]'), 'データベースの選択欄');
+  const r = await call('check_design', { design: 'd1' });
+  assert.equal(r.result.incomplete[0].reason, 'ルックアップ元のデータベースを選んでいません。');
+});
+
+test('一覧にないデータベース（名前を書く）のルックアップ: 行を押すと、検索に使う元の項目の名前の欄へフォーカスを移す', async (t) => {
+  const st = state();
+  st.designs[0].items[0].lookup = { db: { designId: null, name: '取引先の台帳', free: true }, key: { itemId: null, name: '' }, copies: [] };
+  const { app, T, $, $$, groups } = await boot(t, st);
+  T.runCommand('designCheck');
+  assert.deepEqual(groups().at(-1)[2][0], ['入力 ＞ 1 会社名', 'ルックアップの「検索に使う元の項目」を選んでいません。', '検索に使う元の項目を選びます。']);
+  $$('#side-check .ck-row').find((r) => r.querySelector('b').textContent === '入力 ＞ 1 会社名').click();
+  assert.ok($('#side-settings [data-lk="keyName"]'), '名前を書く欄がある');
+  assert.equal(app.document.activeElement, $('#side-settings [data-lk="keyName"]'));
+});
