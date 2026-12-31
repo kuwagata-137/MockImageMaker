@@ -23293,7 +23293,8 @@ function redrawDraggedMap() {
 // ドラッグの途中の Esc。アイテムと吹き出しの移動・大きさの変更・複製・囲んで選ぶ・吹き出しの線の先・画面設計の高さの変更・アイテム一覧からの配置を取り消し、
 // 元の位置に戻す（v2.2.0 の監査の指摘）。取り消した後は、ボタンを放すまで動かしても何も起きない。選んだものは、そのままにする
 function cancelDragByEsc() {
-  if (!drag || ui.view !== 'editor' || !['move', 'size', 'group', 'add', 'band', 'co-move', 'co-size', 'co-link', 'resize', 'place'].includes(drag.kind)) return false;
+  // 'map' は、編集の画面の 3 つの図（関連図・ステータスの流れ・画面遷移図）のボックスの移動（v2.3.1 の段階監査。元の位置で描き直す。cancelDrag の redrawDraggedMap）
+  if (!drag || ui.view !== 'editor' || !['move', 'size', 'group', 'add', 'band', 'co-move', 'co-size', 'co-link', 'resize', 'place', 'map'].includes(drag.kind)) return false;
   cancelHeldDrag();
   return true;
 }
@@ -24190,6 +24191,8 @@ function endMapDrag(done) {
   document.body.classList.remove('map-dragging');
   if (done.view === 'appflow' || done.view === 'appmap') { endAppMapDrag(done); return; } // アプリの図（v2.0.0 #v2-3）
   if (done.moved && (done.x !== done.x0 || done.y !== done.y0)) { actions.setViewPos(done.focus, done.view, done.key, { x: done.x, y: done.y }); return; }
+  // 動かして元の位置で放した時は、位置を覚えないので描き直しが起きない。薄く表示した線（dragMap の mw-stale）が残る時は、ここで描き直す（v2.3.1 の段階監査）
+  if (done.moved && done.inner && done.inner.querySelector('svg.mw-stale')) redrawDraggedMap();
   if (done.view === 'flow') { openFlowNode(done.key); return; }
   if (done.view !== 'map' || !done.key.startsWith('d:') || done.key === 'd:' + done.focus) return;
   if (!findDesign(store.state, done.key.slice(2))) return; // 単体で開いた HTML の、ほかの画面設計の箱（この HTML にない）は開かない
@@ -29670,7 +29673,7 @@ const EXPORT_SWIMLANE_NOTE = 'スイムレーン図は入りません。アプ�
 //   線 123 本 → 14 ページ、374 本 → 63 ページ、448 本 → 67 ページ、688 本 → 284 ページ、753 本（110 画面）→ 1,048 ページ、3,428 本（110 画面）→ 4,252 ページ（出力できない）
 const FLOW_PDF_WARN_LINES = 500;
 const flowPdfWarning = (lines) => (lines >= FLOW_PDF_WARN_LINES
-  ? `画面遷移図の線が ${lines.toLocaleString('ja-JP')} 本あります。ページが多くなり、出力に時間がかかるか、出力できない場合があります。出力できない時は、このチェックを外してください` : '');
+  ? `画面遷移図の線が ${lines.toLocaleString('ja-JP')} 本あります。ページが多くなり、出力に時間がかかるか、出力できない場合があります。出力できない時は、このチェックを外してください。` : '');
 // 画面遷移図のページが多すぎて、PDF の文書を作れない時のエラー（v2.3.1 の C2）。前は、約 2 分半の後に「うまくいきませんでした（Invalid string length）。」と表示していた。
 // message は人向けの通知の文。flowTooLarge は、AI への返事と通知を分ける印。pages は画面遷移図のページ数
 function flowPdfTooLarge(pages) {

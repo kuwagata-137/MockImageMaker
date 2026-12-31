@@ -181,3 +181,80 @@ test('C3: 線の少ない画面遷移図は、今までどおり、ドラッグ�
   assert.equal(now.classList.contains('mw-stale'), false);
   mouseAt(app, app.document, 'mouseup', 180, 220);
 });
+
+// ── 段階監査の指摘（2026-12-31）──
+const escKey = (app) => app.document.body.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+test('段階監査 1: 画面遷移図のボックスのドラッグの途中で Esc を押すと、元の位置に戻して描き直し、放しても位置を覚えない', async (t) => {
+  const { app, api, id } = await openFlow(t, 40, 10);
+  const node = () => $(app, '#design-map .mnode[data-node="s:s5"]');
+  const [x0, y0] = [node().style.left, node().style.top];
+  const before = JSON.stringify(plain(api.store.state));
+  mouseAt(app, node(), 'mousedown', 100, 100);
+  mouseAt(app, app.document, 'mousemove', 220, 180);
+  assert.ok($(app, '#design-map .map-inner svg').classList.contains('mw-stale'));
+  escKey(app);
+  assert.deepEqual([node().style.left, node().style.top], [x0, y0], '元の位置に戻る');
+  assert.equal($(app, '#design-map .map-inner svg.mw-stale'), null, '線は薄いままにしない');
+  assert.equal(app.document.body.classList.contains('map-dragging'), false);
+  mouseAt(app, app.document, 'mousemove', 260, 200);
+  mouseAt(app, app.document, 'mouseup', 260, 200);
+  assert.deepEqual([node().style.left, node().style.top], [x0, y0], '取り消した後は、放しても動かない');
+  assert.equal(JSON.stringify(plain(api.store.state)), before, '位置を覚えない');
+  assert.equal(api.ui.panel, 'flow', '放した所の画面を開かない');
+  assert.equal(api.store.state.designs.find((x) => x.id === id).flowPos['s:s5'], undefined);
+});
+
+// ステータスの流れのボックスも、同じ種類のドラッグ（drag.kind 'map'）で、同じ処理を通る
+test('段階監査 1: 線の少ない画面遷移図と関連図のボックスのドラッグも、Esc で元の位置に戻る', async (t) => {
+  const { app, api } = await openFlow(t, 6, 2);
+  for (const [action, panel] of [['open-flow', 'flow'], ['open-map', 'map']]) {
+    click($(app, `[data-action="${action}"]`));
+    assert.equal(api.ui.panel, panel);
+    const node = () => $(app, '#design-map .mnode');
+    const [x0, y0] = [node().style.left, node().style.top];
+    const before = JSON.stringify(plain(api.store.state));
+    mouseAt(app, node(), 'mousedown', 100, 100);
+    mouseAt(app, app.document, 'mousemove', 220, 180);
+    assert.notDeepEqual([node().style.left, node().style.top], [x0, y0], `${panel}: 動く`);
+    escKey(app);
+    assert.deepEqual([node().style.left, node().style.top], [x0, y0], `${panel}: 元の位置に戻る`);
+    mouseAt(app, app.document, 'mouseup', 220, 180);
+    assert.equal(JSON.stringify(plain(api.store.state)), before, `${panel}: 位置を覚えない`);
+    assert.equal(api.ui.panel, panel);
+    await new Promise((r) => setTimeout(r, 10)); // 取り消した後に放した直後の click は、1 回だけ止まる（stopNextClick）
+  }
+});
+
+test('段階監査 2: 出力した HTML で、開けない画面設計のボックスを動かして元の位置で放しても、線が薄いまま残らない', async (t) => {
+  // 顧客管理（40 画面）の最初の画面から、別の画面設計「備品の貸出」の画面へ移るボタンを置き、顧客管理だけを HTML に出力する
+  const first = await boot(t);
+  const d = manyScreens(baseDesign(first.api), 40, 10);
+  const B = first.api.actions.createDesign('備品の貸出', 'kintone');
+  const b1 = first.api.store.state.designs.find((x) => x.id === B).screens[0].id;
+  d.screens[0].parts.push({ ...plain(d.screens[0].parts[0]), id: 'p-ext', label: '備品を借りる', props: { ...d.screens[0].parts[0].props, designId: B, screenId: b1 } });
+  const st = plain(first.api.store.state);
+  st.designs = st.designs.map((x) => (x.id === d.id ? d : x));
+  const made = await boot(t, { localStorage: { [KEY]: JSON.stringify(st) } });
+  const html = made.api.buildStandaloneHtml(made.api.store.state.designs.find((x) => x.id === d.id), made.api.store.state, {});
+  const { app, api } = await boot(t, { html });
+  click($(app, '[data-action="open-flow"]'));
+  assert.equal(api.ui.panel, 'flow');
+  assert.ok($(app, '#design-map .mnode.ext'), 'この HTML に入っていない画面設計のボックスがある');
+  assert.ok($(app, '#design-map .map-inner svg').querySelectorAll('.mw-line').length > api.FLOW_DRAG_LINES);
+  // 先に 1 回動かして、方眼に合った位置を覚えさせる（自動で並べた位置は方眼に合わず、動かすと必ず違う位置になるため）
+  mouseAt(app, $(app, '#design-map .mnode.ext'), 'mousedown', 100, 100);
+  mouseAt(app, app.document, 'mousemove', 140, 140);
+  mouseAt(app, app.document, 'mouseup', 140, 140);
+  const node = $(app, '#design-map .mnode.ext');
+  const [x0, y0] = [node.style.left, node.style.top];
+  mouseAt(app, node, 'mousedown', 100, 100);
+  mouseAt(app, app.document, 'mousemove', 220, 180);
+  assert.ok($(app, '#design-map .map-inner svg').classList.contains('mw-stale'));
+  mouseAt(app, app.document, 'mousemove', 100, 100); // 元の位置へ戻す
+  mouseAt(app, app.document, 'mouseup', 100, 100);
+  assert.equal(api.ui.panel, 'flow');
+  const now = $(app, '#design-map .mnode.ext');
+  assert.deepEqual([now.style.left, now.style.top], [x0, y0]);
+  assert.equal($(app, '#design-map .map-inner svg.mw-stale'), null, '線を描き直す');
+});

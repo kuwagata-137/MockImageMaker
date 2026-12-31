@@ -67,7 +67,7 @@ test('C2: 画面遷移図の線が多い画面設計は、出力のウィンド�
   assert.equal(box.disabled, false);
   const warn = box.closest('label').querySelector('small.xp-warn');
   assert.ok(warn, '注意がある');
-  assert.equal(warn.textContent, `画面遷移図の線が ${lines} 本あります。ページが多くなり、出力に時間がかかるか、出力できない場合があります。出力できない時は、このチェックを外してください`);
+  assert.equal(warn.textContent, `画面遷移図の線が ${lines} 本あります。ページが多くなり、出力に時間がかかるか、出力できない場合があります。出力できない時は、このチェックを外してください。`);
   assert.equal(app.document.querySelectorAll('.modal small.xp-warn').length, 1, 'ほかのページには注意を表示しない');
   click($(app, '.modal [data-dlg="cancel"]'));
   await done;
