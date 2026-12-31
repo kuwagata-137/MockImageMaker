@@ -176,7 +176,7 @@ body:has(#banner:not([hidden])):has(#app .home-body) #toast{top:84px}
 
 /* ── 小さな窓（名前を聞く・確かめる）────────────────── */
 .modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:40}
-.modal{background:#fff;border-radius:var(--ui-r-l);box-shadow:0 18px 50px rgba(15,23,42,.35);width:min(440px,calc(100vw - 32px));padding:20px 22px 18px;max-height:calc(100vh - 32px);overflow-y:auto}
+.modal{background:#fff;border-radius:var(--ui-r-l);box-shadow:0 18px 50px rgba(15,23,42,.35);width:min(440px,calc(100vw - 32px));padding:20px 22px 18px;max-height:calc(100vh - 32px);overflow-y:auto;scroll-padding:56px 0 84px}
 .modal.wide{width:min(920px,calc(100vw - 32px))}
 /* ほかのモックから項目を取り込む窓（画像 q21） */
 .imp{display:flex;gap:14px;height:min(380px,calc(100vh - 260px))}
@@ -206,11 +206,18 @@ body:has(#banner:not([hidden])):has(#app .home-body) #toast{top:84px}
 .tag.done{background:#dcfce7;color:#166534;border:1px solid #86efac;font-weight:400}
 .link-btn{border:none;background:none;color:#2563eb;cursor:pointer;font-size:var(--ui-fs-s);padding:0}
 .modal h2{font-size:var(--ui-fs-xl);margin-bottom:14px;color:#0f172a}
+/* 題名は上端に、誤りの文・Esc の注意・ボタンの行（.modal-foot）は下端に固定し、中の欄だけをスクロールさせる（v2.3.1 の A2・B5）。
+   ウィンドウの上下の余白（20・18）を題名と枠の中に入れ、同じ分だけ外の余白を引くので、高さが収まるウィンドウの見た目は変わらない。
+   固定する位置（top・bottom）は、ウィンドウの余白の内側から測るため、余白の分だけ外へ出す。
+   スクロールの余白（.modal の scroll-padding）は、キーで移った欄と表示した注意が、固定した題名と枠の下に隠れないようにする */
+.modal>h2{position:sticky;top:-20px;z-index:2;background:#fff;margin-top:-20px;padding-top:20px}
 .modal p{font-size:var(--ui-fs-m);line-height:1.6}
 .modal .warn{color:#b91c1c;margin-top:6px}
 .modal-error{color:#dc2626;font-size:var(--ui-fs-s);margin-top:8px}
 .modal .modal-notice{margin-top:10px;padding:7px 10px;border:1px solid #fcd34d;border-radius:var(--ui-r-m);background:#fffbeb;color:#78350f} /* 入力した内容がある時の Esc の注意（v2.2.2 の K36） */
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.modal-foot{position:sticky;bottom:-18px;z-index:2;background:#fff;padding-bottom:18px;margin-bottom:-18px}
+.modal-foot::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:10px;background:linear-gradient(rgba(255,255,255,0),#fff);pointer-events:none} /* 下を通る欄との境目 */
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 .field>span:first-child{font-size:var(--ui-fs-s);color:#475569;font-weight:600}
 .field input[type=text],.field textarea,.target-picker select,.target-picker input{width:100%;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);padding:6px 8px;background:#fff}
@@ -1965,6 +1972,8 @@ body.swim-dragging .swim-over{display:none}
 .aim-modal .modal-body{flex:1;min-height:0;display:flex;padding:0 22px}
 .aim-modal .modal-error{margin:8px 22px 0;padding:7px 10px;border:1px solid #fecaca;border-radius:var(--ui-r-m);background:#fef2f2}
 .aim-modal .modal-actions{margin:12px 22px 0}
+.aim-modal .modal-foot{position:static;padding:0;margin:0}
+.aim-modal .modal-foot::before{display:none}
 .aim{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .aim-head{flex:none;display:flex;align-items:flex-end;gap:12px;padding-top:12px;border-bottom:1px solid var(--ui-line)}
 .aim-tabs{display:flex;gap:18px}
@@ -8387,7 +8396,8 @@ const actions = {
   // patch は { label, labelPos, sample, placeholder, required, memo, numbered, props } のどれか（props は足りない分だけ書き換える）。
   // 項目を指す部品の label（項目名）・required・memo・props は項目に書く（その項目を置いた全部の画面が変わる）。
   // 項目を一覧表から消した後に残った部品では、それらを書き換えない（消したときの中身で固定する）
-  updatePart(designId, screenId, partId, patch) {
+  updatePart(designId, screenId, partId, given) {
+    const patch = keepPagerCounts(findPart(findScreen(designId, screenId), partId), given); // ページ送りの件数の検査（v2.3.1 の C6）
     return mutatePart(designId, screenId, partId, (p, sc, d) => {
       const shape0 = p.type === 'table' ? tableShapeKey(p, d) : '';
       const articles0 = p.type === 'articles' ? articlesHeight(p.props) : 0;
@@ -9049,6 +9059,31 @@ function clampGroupMove(sc, rects, dx, dy) {
   return [Math.min(Math.max(dx, lo), hi), Math.min(Math.max(dy, lo2), hi2)].map((v) => (Number.isFinite(v) ? v : 0));
 }
 
+// ページ送りの件数の検査（v2.3.1 の C6）。負の数・小数・極端に大きい数・数でない文字が保存され、画面と PDF に表示されていた。
+// 検査は、変更を受ける側（actions.updatePart と、AI の設定の検査 aiProps）に置き、人と AI で同じにする。全角の数字・前後の空白・先頭の 0 は、半角の整数の文字に直す。
+// 「サンプルの総件数」の 0 は、「0 件」の表示に使うため、保存する。今ある保存データの値は書き換えない（migrate に追加しない。表示する時に丸めることもしない）
+const PAGER_COUNT_MAX = 1000000;
+const PAGER_COUNTS = { perPage: { name: '1 ページの件数', min: 1 }, total: { name: 'サンプルの総件数', min: 0 } };
+const pagerCountRange = (key) => `${PAGER_COUNTS[key].min}〜${PAGER_COUNT_MAX.toLocaleString('en-US')} の整数`;
+// 値 v を検める。保存する文字 { value } か、保存できない時の { error: true }
+function pagerCount(key, v) {
+  const text = String(v == null ? '' : v).normalize('NFKC').trim();
+  const n = /^[0-9]+$/.test(text) ? Number(text) : NaN;
+  return n >= PAGER_COUNTS[key].min && n <= PAGER_COUNT_MAX ? { value: String(n) } : { error: true };
+}
+// ページ送り p の設定の変更 patch から、保存できない件数を外し（元の値のままにする）、人の操作では通知する。保存できる件数は、直した文字にする。
+// 入力中の文字の保存（typedStateOf）では通知しない（欄を離れた時に通知する）。AI の値は、先に aiProps が誤りとして返す
+function keepPagerCounts(p, patch) {
+  if (!p || p.type !== 'pager' || !isObj(patch) || !isObj(patch.props)) return patch;
+  const props = { ...patch.props };
+  Object.keys(PAGER_COUNTS).filter((k) => k in props).forEach((k) => {
+    const r = pagerCount(k, props[k]);
+    if (!r.error) { props[k] = r.value; return; }
+    delete props[k];
+    if (!store.typingProbe) toast(`${PAGER_COUNTS[k].name}には、${pagerCountRange(k)}を入力します。元の値（${str((p.props || {})[k])}）に戻しました。`);
+  });
+  return { ...patch, props };
+}
 // 設定の欄の変更を、項目（nameKey は 'name'）か、項目を指さない部品（nameKey は 'label'）に書く
 function applyFieldPatch(target, nameKey, patch) {
   if ('label' in patch) target[nameKey] = patch.label;
@@ -9165,11 +9200,13 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
         <div class="modal${wide ? ' wide' : ''}"${width ? ` style="width:min(${width}px,calc(100vw - 32px))"` : ''} role="dialog" aria-modal="true" aria-label="${esc(title)}">
           <h2>${esc(title)}</h2>
           <div class="modal-body">${body}</div>
-          <p class="modal-error" hidden></p>
-          <p class="modal-notice" role="alert" hidden></p>
-          <div class="modal-actions">
-            <button class="btn ${okClass}" data-dlg="ok"${okHidden ? ' hidden' : ''}>${esc(okLabel)}</button>
-            <button class="btn" data-dlg="cancel">${esc(cancelLabel)}</button>
+          <div class="modal-foot">
+            <p class="modal-error" hidden></p>
+            <p class="modal-notice" role="alert" hidden></p>
+            <div class="modal-actions">
+              <button class="btn ${okClass}" data-dlg="ok"${okHidden ? ' hidden' : ''}>${esc(okLabel)}</button>
+              <button class="btn" data-dlg="cancel">${esc(cancelLabel)}</button>
+            </div>
           </div>
         </div>
       </div>`;
@@ -9228,6 +9265,9 @@ function showDialog({ title, body, okLabel = 'OK', okClass = 'primary', init, co
       // 探してから Enter を押すと、選んでいた画面設計を入れて窓が閉じていた・何も選んでいないと誤りの文が出ていた）
       if (e.target && e.target.matches && e.target.matches('input[type="search"], input[data-no-enter]')) return; // data-no-enter は、削除する物を選ぶチェックボックス（v2.3.0）
       if ($('[data-dlg="ok"]', modal).disabled) return;
+      // 肯定のボタンが赤のウィンドウ（元に戻せない操作・データを置き換える操作）では、ボタンの外の Enter を肯定にしない（v2.3.1 の A1）。
+      // 余白や説明文を押してフォーカスが外れた後の Enter で、実行していた。何も実行せず、フォーカスを［キャンセル］に戻す
+      if (okClass === 'danger') { $('[data-dlg="cancel"]', modal).focus({ preventScroll: true }); return; }
       ok();
     }
     document.addEventListener('keydown', onKey, true);
@@ -15032,6 +15072,15 @@ async function newDesignWithDialog(systemId) {
   if (!r) return;
   const id = actions.createDesign(r.name, r.target, { systemId: r.systemId, look: r.look });
   if (id) openDesign(id);
+  if (id) noticeSameDesignName(id);
+}
+// 同じ名前の画面設計がほかにある時の通知（v2.3.1 の C7）。人が画面設計を作成した時と、名前を変更した時に呼ぶ。通知だけで、作成と名前の変更は止めない
+// （一覧と出力のファイル名で区別できなくなり、AI への指示を名前で書けなくなるため）。ごみ箱の中の画面設計は数えない。
+// 複製（名前に「のコピー」が付く）と取り込みは、今ある通知のままにする。AI のツール create_design は、前から返事の warnings で知らせている
+function noticeSameDesignName(id) {
+  const d = findDesign(store.state, id);
+  if (!d || d.trashedAt || !store.state.designs.some((x) => x.id !== id && !x.trashedAt && x.name === d.name)) return;
+  toast(`同じ名前の画面設計「${d.name}」が、ほかにもあります。名前を変更すると、区別できます。`, { ms: 6000 });
 }
 
 // アプリの名前と説明のウィンドウ（「＋ 新しいアプリ」と「名前と説明の変更」）。戻り値 { name, description } か null。
@@ -15383,7 +15432,13 @@ function openTrashDesignDialog(d, { systems = [], importers = [] } = {}) {
 async function onHomeAction(action, id, btn) {
   switch (action) {
     case 'open': openDesign(id); return;
-    case 'card-menu': Object.assign(ui, { menuFor: ui.menuFor === id ? null : id, sysMenu: null }); refreshCards(); return;
+    case 'card-menu': {
+      Object.assign(ui, { menuFor: ui.menuFor === id ? null : id, sysMenu: null });
+      refreshCards();
+      const first = ui.menuFor && $('.card-menu [role="menuitem"]');
+      if (first) first.focus(); // キーボードでも選べるように（ほかのメニューと同じ。v2.3.1 の A8）
+      return;
+    }
     case 'home-map': case 'home-cards': Object.assign(ui, { homeMap: action === 'home-map', menuFor: null, sysMenu: null }); renderHome(); return;
     case 'map-reset': actions.resetMapPos(null); return;
     case 'toggle-trash': ui.trashOpen = !ui.trashOpen; $('#home-trash').innerHTML = renderTrash(); return;
@@ -15455,7 +15510,7 @@ async function onDesignAction(action, d, btn = null) {
       return;
     case 'rename': {
       const r = await openRenameDialog(d);
-      if (r && r.name !== d.name) actions.renameDesign(d.id, r.name);
+      if (r && r.name !== d.name && actions.renameDesign(d.id, r.name)) noticeSameDesignName(d.id);
       return;
     }
     case 'duplicate':
@@ -20366,7 +20421,7 @@ async function openAddScreenDialog() {
     title: '画面を追加する',
     okLabel: '画面を追加する',
     width: 1100, // ひな形の札を 5 つずつ 3 段に並べる（15 個まで。1280×800 の窓で下のボタンまで見える幅。q131）
-    body: `<p style="margin-bottom:12px;color:#475569">ひな形を選んでください。今開いている「${esc(cur.name)}」の画面のすぐ後ろに追加します。</p>
+    body: `<p style="margin-bottom:12px;color:#475569">ひな形を選んでください。今開いている「${esc(cur.name)}」の画面のすぐ後ろに追加します。ひな形をダブルクリックしても、追加できます。</p>
       <div class="tpl-grid five">${cards}</div>
       <div class="tpl-dup"><button type="button" class="btn" data-dup>❐ 今の画面（${esc(cur.name)}）を複製する</button><span>アイテムも吹き出しもそのままコピーします。</span></div>`,
     init: (m) => {
@@ -20407,7 +20462,7 @@ async function openChooseTemplateDialog() {
     title: 'ひな形を選ぶ',
     okLabel: 'ひな形を適用する',
     width: 1100,
-    body: `<p style="margin-bottom:12px;color:#475569">ひな形を選んでください。開いている白紙の画面に、ひな形のアイテムを配置します。</p>
+    body: `<p style="margin-bottom:12px;color:#475569">ひな形を選んでください。開いている白紙の画面に、ひな形のアイテムを配置します。ひな形をダブルクリックしても、適用できます。</p>
       <div class="tpl-grid five">${templateCardsHtml(d, startTemplates())}</div>`,
     init: bindTemplateCards,
     collect: (m) => ({ template: $('.tpl.sel', m).dataset.tpl }),
@@ -20994,18 +21049,36 @@ function setAddItemMenu(open) {
   const to = open ? addItemRows()[0] : addItemOpener();
   if (to) to.focus({ preventScroll: true });
 }
+// メニューの行の移動（v2.3.1 の A8。どのメニューも同じキーにする）。rows は移れる行（使用できない行は入れない）。key が ↑・↓・Home・End の時に、
+// フォーカスを移して true を返す。端では反対の端へ回る。フォーカスが行の外にある時の ↓ は最初の行、↑ は最後の行。still は、移った行までスクロールしない時
+const MENU_STEP_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+function menuStep(rows, key, { still = false } = {}) {
+  if (!MENU_STEP_KEYS.includes(key)) return false;
+  const at = rows.indexOf(document.activeElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[key];
+  if (rows.length) rows[(to + rows.length) % rows.length].focus({ preventScroll: still });
+  return true;
+}
+// 開いているメニューの中で押した ↑・↓・Home・End（v2.3.1 の A8）。ツールバーの［画面］［編集］［配置］［項目］・［改訂履歴］・［追加・取り込み］・
+// 画面とカードの「…」・アプリのメニューなど、行がボタンのメニューに共通。使用できない行（灰色の行）は飛ばす（フォーカスを止めても、実行できないため）。
+// Tab・Enter・Esc は受け取らない（今までどおり、ブラウザと、メニューごとの閉じる処理に任せる）。使ったキーなら true
+const MENU_BOXES = '[role="menu"], .rgroup.open > .fold-pop';
+function onMenuKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || !MENU_STEP_KEYS.includes(e.key)) return false;
+  const menu = e.target && e.target.closest ? e.target.closest(MENU_BOXES) : null;
+  if (!menu || e.target.closest('input, textarea, select')) return false;
+  e.preventDefault();
+  return menuStep([...menu.querySelectorAll('button, [role^="menuitem"]')].filter((b) => !b.disabled && !b.hidden), e.key);
+}
 // メニューを開いている間のキー（↑↓・Home・End で行を移動し、Esc と Tab で閉じる。Enter はブラウザが行のボタンを押す）。使ったキーなら true
 function onAddItemMenuKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   if (e.key === 'Tab') { setAddItemMenu(false); return true; } // 開いたボタンから、次の欄へ移る
   if (e.key !== 'Escape' && e.target && e.target.closest && e.target.closest('input, textarea, select')) return false;
-  const rows = addItemRows();
-  const at = rows.indexOf(document.activeElement);
-  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[e.key];
-  if (to === undefined && e.key !== 'Escape') return false;
+  if (!MENU_STEP_KEYS.includes(e.key) && e.key !== 'Escape') return false;
   e.preventDefault();
   if (e.key === 'Escape') setAddItemMenu(false);
-  else if (rows.length) rows[(to + rows.length) % rows.length].focus();
+  else menuStep(addItemRows(), e.key);
   return true;
 }
 
@@ -22461,6 +22534,7 @@ function saveSideField(e) {
     if (n === old) return;
     const patch = { name: n };
     commitKeepSide(() => (field === 'design-name' ? actions.updateDesignInfo(d.id, patch) : actions.updateScreen(d.id, s.id, patch)));
+    if (field === 'design-name') noticeSameDesignName(d.id); // 同じ名前の画面設計がほかにある時の通知（v2.3.1 の C7。入力中の文字の保存では、ここまで来ない）
     return;
   }
   if (field === 'design-desc' && v !== d.description) commitKeepSide(() => actions.updateDesignInfo(d.id, { description: v }));
@@ -22518,6 +22592,8 @@ function onPartFieldChange(el) {
   if (!isTextInput(el)) { apply(); return; }
   commitKeepSide(apply);
   const now = currentSubject();
+  // ページ送りの件数（v2.3.1 の C6）は、保存しなかった時は元の値、直して保存した時は直した値を、欄にも表示する
+  if (now && now.type === 'pager' && key.startsWith('props.') && own(PAGER_COUNTS, key.slice(6))) el.value = str(now.props[key.slice(6)]);
   const out = $('#pf-out');
   if (out) out.textContent = subjectSettingText(now) || '（まだありません）';
   if (key === 'props.options') refreshChoiceInitial(now.props.options);
@@ -22928,6 +23004,21 @@ function rememberFieldValue(el) {
 }
 const fieldUntyped = (el) => fieldValueAtFocus.has(el) && fieldValueAtFocus.get(el) === el.value;
 
+// 右のパネルの欄（アプリの画面では中央の欄と右の欄）で Esc を押した時に、その欄の入力を、入力の前の値（欄に入った時の値。その欄で反映した後は、反映した値）に
+// 戻す（v2.3.1 の A10）。前は、欄と画面設計の表示が違う状態が残り、欄を離れた時に、取り消したつもりの文字が画面設計に反映されていた。
+// 入力中の文字をファイルに保存していた時は、ファイルの中身も戻す（endTyping。図の上の文字の欄の Esc と同じ）。フォーカスは欄に残す。
+// 日本語の変換中の Esc は、変換の取り消しに任せる。入力していない欄の Esc は、今までどおり。戻した時と、変換中の時は true
+function revertFieldByEsc(e) {
+  const el = e.target;
+  if (!el || !el.matches || !isTextInput(el) || !el.closest('#side-panel, #sys-view, #sys-side') || el.closest('.target-picker') || el.matches('.swim-edit')) return false;
+  if (!fieldValueAtFocus.has(el) || fieldUntyped(el)) return false;
+  if (e.isComposing || e.keyCode === 229) return true;
+  e.preventDefault();
+  el.value = fieldValueAtFocus.get(el);
+  el.dispatchEvent(new Event('input', { bubbles: true })); // 入力に合わせて描く所（選択肢の初期値の欄など）を、戻した値に合わせる
+  endTyping(el);
+  return true;
+}
 // 右の欄（システムの画面では真ん中の欄と右の欄。第 9 段階）で打ちかけの文字（まだ change が起きていない）を保存する。
 // 右の欄を作り直す操作（高さのドラッグ・部品を選ぶ）・命令・窓を離れる前に呼ぶ（呼ばないと、作り直しで打った文字が消える）。
 // システムの画面では、スイムレーン図の上の文字の欄（ダブルクリックで出す）も確定する（T6b）
@@ -26005,7 +26096,8 @@ function runWalkCommand(cmd, arg) {
 function onWalkKey(e) {
   // 入力欄・検索欄（受入修正 B1）で Esc を押した時は、操作確認を終えずに、入力欄からフォーカスを外す（入力した値を残すため）
   if (e.key === 'Escape' && e.target && e.target.classList && e.target.classList.contains('wk-in')) { e.preventDefault(); e.target.blur(); return; }
-  if (e.key === 'Escape') { e.preventDefault(); if (!closeWalkMenus()) runCommand('endWalkthrough'); return; }
+  // 画面一覧を開いている時の Esc は、画面一覧だけを閉じる（v2.3.1 の A11。操作確認モードを終了すると、確認済みの数が消えるため）
+  if (e.key === 'Escape') { e.preventDefault(); if (!closeWalkMenus() && !closeWalkList()) runCommand('endWalkthrough'); return; }
   if (walkDropKey(e)) return; // 開いた選択肢の一覧の中の ↑↓・Enter・Space（再検査の N3）
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowLeft') { e.preventDefault(); runCommand('walkBack'); return; }
   const go = (e.key === 'Enter' || e.key === ' ') && !e.altKey && !e.ctrlKey && !e.metaKey ? walkFocusedGo() : null;
@@ -26860,6 +26952,14 @@ function toggleWalkList() {
   walk.listOpen = !walk.listOpen;
   $('#wk-band').innerHTML = walkBandHtml();
   renderWalkList();
+}
+// Esc で画面一覧を閉じる（v2.3.1 の A11）。開いていた時は true。キーだけで操作を続けられるように、フォーカスを［画面一覧］に戻す
+function closeWalkList() {
+  if (!walk || !walk.listOpen) return false;
+  toggleWalkList();
+  const btn = $('#wk-band [data-walk="list"]');
+  if (btn) btn.focus({ preventScroll: true });
+  return true;
 }
 // 画面一覧の画面の行を押した時。その画面へ移る（今の画面なら何もしない）
 function pressWalkListRow(designId, screenId) {
@@ -31276,16 +31376,12 @@ function onCtxMenuKey(e) {
   const m = ui.ctxMenu;
   const list = ctxMenuButtons();
   const at = list.indexOf(document.activeElement);
-  const go = (i) => { if (list.length) list[(i + list.length) % list.length].focus({ preventScroll: true }); };
   const onSub = at >= 0 && 'ctxSub' in list[at].dataset;
   if (e.key === 'Tab') { closeCtxMenu({ focusBack: true }); return; } // 元の所から、次の欄へ移る
   if ((e.key === 'Enter' || e.key === ' ') && at >= 0 && !onSub) return; // ボタンを押す（ブラウザの動き）
   e.preventDefault();
-  if (e.key === 'ArrowDown') go(at + 1);
-  else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
-  else if (e.key === 'Home') go(0);
-  else if (e.key === 'End') go(-1);
-  else if (onSub && ['ArrowRight', 'Enter', ' '].includes(e.key)) setCtxSub(true, { focus: true });
+  if (menuStep(list, e.key, { still: true })) return; // ↑・↓・Home・End（どのメニューも同じ。v2.3.1 の A8）
+  if (onSub && ['ArrowRight', 'Enter', ' '].includes(e.key)) setCtxSub(true, { focus: true });
   else if (m.sub && ['ArrowLeft', 'Escape'].includes(e.key)) setCtxSub(false, { focus: true });
   else if (e.key === 'Escape') closeCtxMenu({ focusBack: true });
 }
@@ -31362,7 +31458,17 @@ function onKeyDown(e) {
     openCtxMenuByKey();
     return;
   }
-  if (e.key === 'Escape' && ui.menuFor) { ui.menuFor = null; refreshCards(); return; }
+  if (e.key === 'Escape' && revertFieldByEsc(e)) return; // 右のパネルの欄の入力を、入力の前の値に戻す（v2.3.1 の A10）
+  if (e.key === 'Escape' && ui.menuFor) {
+    const id = ui.menuFor;
+    const inside = !!(e.target && e.target.closest && e.target.closest('.card-menu'));
+    ui.menuFor = null;
+    refreshCards();
+    // メニューの中で Esc を押した時は、開いた「…」へフォーカスを戻す（ほかのメニューと同じ。v2.3.1 の A8）
+    const more = inside ? [...document.querySelectorAll('.card-more')].find((b) => b.dataset.id === id) : null;
+    if (more) more.focus();
+    return;
+  }
   if (e.key === 'Escape' && ui.sysMenu) {
     const [kind, id] = ui.sysMenu.split(':');
     closeSysMenu();
@@ -31373,6 +31479,7 @@ function onKeyDown(e) {
   // メニューを Esc で閉じた時は、開いたボタンへフォーカスを戻す（キーだけの操作が続けられるように）
   if (e.key === 'Escape' && ui.revMenu) { closeRevMenu(); $('#tb-rev-arrow').focus(); return; }
   if (ui.view === 'editor' && ui.addItemMenu && onAddItemMenuKey(e)) return;
+  if (onMenuKey(e)) return; // 開いているメニューの中の ↑・↓・Home・End（v2.3.1 の A8）
   if (e.key === 'Escape' && ui.foldMenu) {
     const key = ui.foldMenu;
     closeFoldMenu();
@@ -31887,7 +31994,7 @@ const AI_PROP_NOTES = {
   },
   search: { items: '検索する項目（項目名か id の配列）', button: '「検索」ボタンを表示する（true・false）' },
   filter: { items: '絞り込む項目（項目名か id の配列）', values: '項目ごとのサンプル値（items と同じ順の文字の配列）' },
-  pager: { perPage: '1 ページの件数（数字の文字）', total: 'サンプルの総件数（数字の文字）', showCount: '件数を表示する（true・false）' },
+  pager: { perPage: '1 ページの件数（1〜1,000,000 の整数の文字）', total: 'サンプルの総件数（0〜1,000,000 の整数の文字）', showCount: '件数を表示する（true・false）' },
   tabs: {
     tabs: 'タブの名前（文字の配列）', current: '選んでいるタブ（tabs の 1 つ）',
     tabTargets: `タブ移動先（タブを押した時に移る画面）。{ タブの名前: 移動先 }（書いたタブだけを変更し、null で外す）か、tabs と同じ順の配列（null は移動先なし）。null で全部外す。移動先のないタブは、選んでいるタブの表示だけを変える。${AI_MOVE_REF_NOTE}`,
@@ -32651,6 +32758,12 @@ function aiProps(type, props, d, cur = null) {
     }
     if (moves && k === 'screenId') {
       out[k] = v ? aiMoveScreen(owner, v).id : '';
+      return;
+    }
+    if (type === 'pager' && own(PAGER_COUNTS, k)) { // ページ送りの件数（v2.3.1 の C6。人の操作と同じ検査。保存できない値は、誤りとして返す）
+      const r = pagerCount(k, aiStrVal(v, `「${k}」`));
+      if (r.error) throw aiBad(`ページ送りの「${k}」（${PAGER_COUNTS[k].name}）には、${pagerCountRange(k)}を書いてください。`);
+      out[k] = r.value;
       return;
     }
     if (Array.isArray(def)) out[k] = aiArr(v, k).map((x) => aiStrVal(x, `「${k}」の中身`));
