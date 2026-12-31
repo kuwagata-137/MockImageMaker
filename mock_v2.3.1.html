@@ -1032,6 +1032,7 @@ body.resizing,body.resizing *{cursor:ns-resize!important}
 .check input{margin-top:3px}
 .check .nb{white-space:nowrap}
 .check small.sub{display:block;color:#64748b;font-size:var(--ui-fs-xs);font-weight:400}
+.check small.sub.xp-warn{color:#c2410c;line-height:1.6}
 
 /* ── 編集の画面の枠（v2.2.0。画像 q217・q216）── 上の帯・ツールバー・左のアイコンの列・アイテム一覧・下の縮小画像の横並び・右のパネル。
    色は :root の --ui-*。アプリ・システム・業務フロー図の画面が使う .brandbar・#toolbar・.screen-list・.side-panel は変えず、ui- のクラスで上書きする */
@@ -1377,6 +1378,7 @@ body.sorting,body.sorting *{cursor:grabbing!important}
 .map-canvas{position:relative;background:#fff;border:1px solid #cbd5e1;border-radius:var(--ui-r-m);overflow:auto}
 .map-inner{position:relative}
 .map-inner svg{position:absolute;left:0;top:0;pointer-events:none}
+.map-inner svg.mw-stale{opacity:.35}
 .mnode{position:absolute;background:#fff;border:1.5px solid #94a3b8;border-radius:8px;padding:8px 12px;cursor:grab;user-select:none;overflow:hidden}
 .mnode:hover{border-color:#2563eb;box-shadow:0 2px 10px rgba(15,23,42,.12)}
 .mnode b{display:block;font-size:14px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -11866,6 +11868,29 @@ const flowBoxH = (n) => (n && !n.ext ? MAP_H + FLOW_THUMB_H + 8 : MAP_H);
 // 縮小画像の div の始まり（図の切り出しの前に縮小画像を除く withoutFlowThumbs が、この文字で探す）
 const FLOW_THUMB_TAG = '<div class="fthumb">';
 const flowThumbHtml = (d, n) => `${FLOW_THUMB_TAG}${thumbHtml(d, n.screen, FLOW_THUMB_W, FLOW_THUMB_H)}</div>`;
+// 画面遷移図の並べ方（pos）と線（wire）の計算（v2.3.1 の B7・C3）。線の多い画面設計（110 画面・線 約 2,900 本）では 1 回に数秒かかり、
+// 図を開くたび・PDF を出力するたびに、同じ計算を繰り返していた。計算に使う中身（ボックス・線・線の文字・覚えた位置・向き・つながっていない画面の並べ方）を
+// 文字にした鍵が前と同じ時は、前の結果を使用する。鍵は、計算が読む値の全部から作る（画面設計の更新日時などでは判定しない。中身が同じなら結果も同じ）。
+// 保持する結果は FLOW_CALC_KEEP 個まで（編集の画面・PDF の 2 つの並べ方・向きの切り替えの分）。古いものから削除する。結果は書き換えない
+const FLOW_CALC_KEEP = 4;
+const flowCalcKept = new Map();
+const flowCalcKey = (model, saved, vertical, loneBelow) => JSON.stringify([vertical ? 1 : 0, loneBelow ? 1 : 0,
+  model.nodes.map((n) => [n.key, n.name, n.order == null ? null : n.order, n.ext == null ? null : n.ext, n.designId || null]),
+  model.edges.map((e) => [e.from, e.to, e.kind, e.labels, e.order]), saved]);
+function flowCalc(model, saved, vertical, loneBelow, wires, hOf) {
+  const key = flowCalcKey(model, saved, vertical, loneBelow);
+  const kept = flowCalcKept.get(key);
+  if (kept) {
+    flowCalcKept.delete(key); // 使用した結果を、いちばん新しい位置へ移す
+    flowCalcKept.set(key, kept);
+    return kept;
+  }
+  const pos = vertical ? flowVLayout(model, saved, wires, loneBelow, hOf) : mapWireLayout(model, saved, wires, hOf, !loneBelow, true); // つながっていない画面は右に 1 列（q189 案A）
+  const made = { pos, wire: vertical ? flowVRoute(model, wires, pos) : mapWireRoute(model, wires, pos) };
+  flowCalcKept.set(key, made);
+  while (flowCalcKept.size > FLOW_CALC_KEEP) flowCalcKept.delete(flowCalcKept.keys().next().value);
+  return made;
+}
 // ステータスの移り方の図・画面の移り方の図の HTML（編集の画面・出力・AI の画像で使う）。saved は覚えた箱の位置。
 // o: idPrefix（矢印の印の id の頭。出力では編集の画面と重ならない頭にする）・bare（id="map-inner" を付けない）・
 //   loneBelow（画面遷移図で、つながっていない画面を右に 1 列でなく、下に並べる。PDF の flowFigure が、右に並べると分割が必要になる時だけ渡す）
@@ -11878,9 +11903,10 @@ function viewHtml(view, state, d, saved = {}, o = {}) {
   // 画面遷移図は、線が多く付くボックスを線の数に合わせて縦に伸ばし、直角の線で引く（v1.05）
   const wires = view === 'process' ? null : mapWires(model, VIEW_DRAW.flow);
   const vertical = view === 'flow' && flowVerticalOf(d); // 画面遷移図の縦向き（v1.05 段階 B・q185 案C）
-  const pos = !wires ? processPositions(model, saved || {}) // ステータスの流れは、文字の分だけボックスを伸ばす（v1.05 段階 B）
-    : vertical ? flowVLayout(model, saved || {}, wires, !!o.loneBelow, hOf) : mapWireLayout(model, saved || {}, wires, hOf, !o.loneBelow, true); // つながっていない画面は右に 1 列（q189 案A）
-  const wire = !wires ? null : vertical ? flowVRoute(model, wires, pos) : mapWireRoute(model, wires, pos);
+  // 画面遷移図の並べ方と線の計算は、計算に使う中身が前と同じ時は、前の結果を使用する（v2.3.1 の B7・C3。flowCalc）
+  const calc = wires ? flowCalc(model, saved || {}, vertical, !!o.loneBelow, wires, hOf) : null;
+  const pos = calc ? calc.pos : processPositions(model, saved || {}); // ステータスの流れは、文字の分だけボックスを伸ばす（v1.05 段階 B）
+  const wire = calc ? calc.wire : null;
   const nodes = model.nodes.map((n) => {
     const p = pos[n.key];
     const dev = n.screen && DEVICES[n.screen.device] ? DEVICES[n.screen.device].label : '';
@@ -20335,6 +20361,28 @@ function screenListHtml(d) {
     + '<button class="sl-add" data-action="add-screen" title="ひな形を選んで、開いている画面のすぐ後ろに画面を追加します">＋ 画面を<br>追加する</button>';
 }
 
+// 画面遷移図に線のない、製品の標準の移り方の数（v2.3.1 の C1）。製品の標準の移り方（レコード一覧の行 → 詳細・［＋］→ 追加 など。walkMovesOf の kind のある行）は、
+// 操作確認モードの中だけで働き、画面遷移図には線を追加しない（v2.1.0 の決定）。図を見た人が「移動先が設定されていない」と読まないように、図の見出しに数を書く。
+// 数え方: 移る元の画面と移る先の画面の組を 1 本と数え、同じ組は 1 本にする。自分の画面へ移る所・移る画面がない所・図に同じ向きの線がある組は数えない。
+// model は flowModel の結果（省くと作る）。システムの見た目（帯の種類）は、画面設計を追加しているアプリのシステム（なければ画面設計の「システム」の欄）
+function flowStdMoveCount(state, d, model = flowModel(state, d)) {
+  const app = systemsOf(state, d.id)[0];
+  const look = walkHomeLook(app ? app.target : appTargetOf(d.target));
+  const drawn = new Set(model.edges.map((e) => e.from + '|' + e.to));
+  const pairs = new Set();
+  d.screens.forEach((s) => walkMovesOf(d, s, look).forEach((m) => {
+    if (!m.kind || !m.to || (m.to.designId === d.id && m.to.screenId === s.id)) return;
+    const pair = 's:' + s.id + '|' + (m.to.designId === d.id ? 's:' + m.to.screenId : 'x:' + m.to.designId + '/' + m.to.screenId);
+    if (!drawn.has(pair)) pairs.add(pair);
+  }));
+  return pairs.size;
+}
+// 図の見出しと PDF の小見出しに書く文（0 本の時は ''）。画面の図には、確認する方法も書く
+const flowStdNote = (n, how = false) => (n ? '製品の標準の移り方 ' + n + ' 本は描いていません' + (how ? '（操作確認モードで確認できます）' : '') : '');
+// 出力のウィンドウで、画面遷移図のページがない時（線が 0 本）の説明に追加する文
+const FLOW_STD_NO_PAGE_NOTE = '（製品の標準の移り方は、画面遷移図に表示しません）';
+// 画面遷移図の凡例の文（v2.3.1 の A13）
+const FLOW_LABEL_SIDE_NOTE = '線の文字は、ボタン・リンクのある画面の側に書いています';
 // 左のアイコンの吹き出しと、開いた図の見出しに書く数。ステータスの移り方は操作の数、画面の移り方は、ある画面を指す移る先（ボタン・リンクの文字）の数
 function processEntryNote(d) {
   const it = d.items.find((x) => x.type === 'status');
@@ -20612,11 +20660,16 @@ async function openAppSwimlane() {
   });
   if (id) openSystem(id, { panel: 'swimlane' });
 }
+// 画面遷移図の見出しの注記（v2.3.1 の C1。製品の標準の移り方が 0 本の時は表示しない）
+function flowStdNoteHtml(state, d) {
+  const text = flowStdNote(flowStdMoveCount(state, d), true);
+  return text ? '<span class="view-count flow-std-note" title="レコード一覧の行から詳細の画面へ移るなどの、製品の標準の移り方は、画面遷移図に線を描きません">' + esc(text) + '</span>' : '';
+}
 function renderDiagramView(d, view) {
   const el = $('#db-view');
   const keep = el.dataset.view === view && $('#design-map') ? keepScroll(['#db-view', '#design-map']) : () => {};
   el.dataset.view = view;
-  el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3>${viewCount(view === 'flow' ? flowEntryNote(store.state, d) : processEntryNote(d))}</div>
+  el.innerHTML = `<div class="itable wide"><div class="itable-head"><h3>${VIEW_TITLES[view]}（${esc(d.name)}）</h3>${viewCount(view === 'flow' ? flowEntryNote(store.state, d) : processEntryNote(d))}${view === 'flow' ? flowStdNoteHtml(store.state, d) : ''}</div>
     <p class="map-note">${VIEW_NOTES[view]()}</p>${view === 'process' ? swimGuideHtml() : ''}
     <div class="map-head">${VIEW_LEGENDS[view]}<span class="spacer"></span>${view === 'flow' ? flowOrientHtml(d) : ''}<button class="btn small" data-action="view-reset" data-view="${view}" title="ドラッグで動かしたボックスを、自動で並べた位置に戻します">ボックスを自動で並べ直す</button></div>
     <div class="map-canvas" id="design-map">${viewHtml(view, store.state, d, d[VIEW_POS[view]] || {})}</div></div>`;
@@ -24079,6 +24132,7 @@ function startMapDrag(ev, el) {
   const inner = el.closest('.map-inner');
   drag = { kind: 'map', el, inner, view: inner.dataset.view || 'map', key: el.dataset.node, sx: ev.clientX, sy: ev.clientY,
     x0: parseFloat(el.style.left) || 0, y0: parseFloat(el.style.top) || 0, moved: false, focus: inner.dataset.focus || null,
+    lines: inner.querySelectorAll('.mw-line').length, // 図の線の数（線の多い画面遷移図は、ドラッグの間、線を描き直さない。v2.3.1 の C3）
     zoom: inner.closest('#design-map') ? ui.mapZoom : inner.closest('#home-map') ? ui.homeZoom : inner.closest('#sys-map') ? ui.appMapZoom : 1 }; // 倍率を掛けた図は、動いた量を倍率で割る（v1.05）
 }
 // ドラッグの間に描き直す線（ほかの箱は今の位置のまま）。矢印の印の id の頭は、図を描いたときと同じにする
@@ -24093,6 +24147,9 @@ function viewEdgesSvg(view, focus, pos, w, h) {
   }
   return mapEdgesSvg(model, pos, w, h, { ...VIEW_DRAW[view], idPrefix: view === 'process' ? 'proc' : 'flow' });
 }
+// ドラッグの間に線を描き直す図の、線の数の上限（v2.3.1 の C3）。1 回の計算は、線 100 本で約 0.2 秒、330 本で約 0.5 秒かかる（2026-12-31 に jsdom で計測）。
+// 線が 300 本以下の図（画面が 40 までの画面設計の多く）は、今までどおり、ドラッグの間も線を描き直す
+const FLOW_DRAG_LINES = 300;
 function dragMap(ev) {
   if (store.isViewing) return; // 前の版を見ている間は、箱を動かさない（押して開くのはできる）
   const dx = ev.clientX - drag.sx;
@@ -24107,6 +24164,15 @@ function dragMap(ev) {
   const st = drag.inner.style;
   st.width = Math.max(parseFloat(st.width), drag.x + (parseFloat(drag.el.style.width) || MAP_W) + 60) + 'px';
   st.height = Math.max(parseFloat(st.height), drag.y + (parseFloat(drag.el.style.height) || MAP_H) + 76) + 'px'; // 線の数で伸びたボックスは、その高さで（v1.05）
+  // 線の多い画面遷移図（線が FLOW_DRAG_LINES 本を超える）は、ドラッグの間は線を描き直さず、前の線を薄く表示する（v2.3.1 の C3。
+  // マウスを動かすたびに全部の線を計算し、110 画面・線 約 2,900 本の画面設計で、ボックスを 1 つ動かすのに約 36 秒かかっていた）。
+  // 放した時に、位置を覚えて 1 回だけ計算する（endMapDrag の setViewPos）
+  if (drag.view === 'flow' && drag.lines > FLOW_DRAG_LINES) {
+    const old = drag.inner.querySelector('svg');
+    if (old) old.classList.add('mw-stale');
+    syncMapZoomBox(drag.inner);
+    return;
+  }
   // 線も描き直す
   const pos = {};
   drag.inner.querySelectorAll('.mnode').forEach((n) => { pos[n.dataset.node] = { x: parseFloat(n.style.left) || 0, y: parseFloat(n.style.top) || 0, w: parseFloat(n.style.width) || MAP_W, h: parseFloat(n.style.height) || MAP_H }; });
@@ -28163,9 +28229,21 @@ function diffSumHtml(df, info) {
 function exportDocument(d, state, opts, exportedAt = nowIso()) {
   const L = exportLayout(d, state, opts, exportedAt);
   if (opts.countOnly) return { P: L.P, total: L.plan.total };
-  const pages = [...exportCoverPages(d, L, exportedAt), ...exportViewPages(d, state, L), ...exportScreenPages(d, L)];
+  // 画面遷移図のページが多すぎる時は、組む前か、文字列の上限を超えた時に、理由の分かるエラーにする（v2.3.1 の C2。flowPdfTooLarge）
+  checkFlowPdfSize(L);
+  const flowPages = L.withFlow ? L.plan.flowPages : 0;
+  let pages;
+  let html;
+  try {
+    pages = [...exportCoverPages(d, L, exportedAt), ...exportViewPages(d, state, L), ...exportScreenPages(d, L)];
+    html = printDocumentHtml(d.name, L.P, pages.join('\n'));
+  } catch (e) {
+    // 文字列の上限を超えた（RangeError）時で、画面遷移図がページの半分以上を占める時
+    if (e instanceof RangeError && flowPages * 2 >= L.plan.total) throw flowPdfTooLarge(flowPages);
+    throw e;
+  }
   const included = { cover: !!opts.cover, map: L.withMap, items: L.itemChunks.length > 0, process: !!L.proc, flow: L.withFlow, settings: !L.noTable, moveTargets: !!L.moves };
-  return { P: L.P, pages, total: L.plan.total, included, html: printDocumentHtml(d.name, L.P, pages.join('\n')) };
+  return { P: L.P, pages, total: L.plan.total, flowPages, included, html };
 }
 // ページの並べ方を決める（どのページを何ページ目に置くか・表紙と表をどこで分けるか）。番号は pageStart からの通し番号、plan.total はこの画面設計のページ数。
 // 戻り値 { P, measured, aw, ah, df, itemChunks, changeChunks, proc, withMap, withFlow, plan, coverChunks, revChunks（[表紙の版の行, 「改訂履歴（続き）」の行, …]）,
@@ -28269,8 +28347,9 @@ function exportViewPages(d, state, L) {
   }
   if (L.withFlow) {
     const F = L.flowF;
+    const stdNote = flowStdNote(flowStdMoveCount(state, d)); // 製品の標準の移り方の注記（v2.3.1 の C1。0 本の時は ''）
     for (let i = 0; i < plan.flowPages; i++) {
-      pages.push(pageFrame({ P, title: figureTitle('画面遷移図', F, i), sub: `画面 ${d.screens.length} つ・${flowEntryNote(state, d)}${figureZoomNote(F)}`, body: figureBody(F, i, plan.flowPage),
+      pages.push(pageFrame({ P, title: figureTitle('画面遷移図', F, i), sub: `画面 ${d.screens.length} つ・${flowEntryNote(state, d)}${figureZoomNote(F)}${stdNote ? '・' + stdNote : ''}`, body: figureBody(F, i, plan.flowPage),
         left: left('画面遷移図'), right: `${plan.flowPage + i} / ${grand}` }));
     }
   }
@@ -28607,7 +28686,8 @@ const VIEW_LEGENDS = {
   map: '<span><i></i>ルックアップ・関連レコード一覧（値が流れる向き）</span><span><i class="d"></i>項目の取り込み</span><span><i class="x"></i>一覧にないデータベース</span>',
   process: '<span><i></i>先へ進む操作</span><span><i class="b"></i>前へ戻る操作（差し戻しなど）</span>'
     + '<span><b class="tag">→ 20</b>行き先表示（線を描かずに、次のステータスの番号と名前を書いた操作）</span>', // v1.05 段階 B（q170）
-  flow: '<span><i></i>ボタン</span><span><i class="g"></i>リンク</span><span><i class="x"></i>ほかの画面設計の画面</span>',
+  // 最後の文は、行きと帰りをまとめた線（q167 案A）の文字の読み方（v2.3.1 の A13。線と文字の位置は変えない）
+  flow: '<span><i></i>ボタン</span><span><i class="g"></i>リンク</span><span><i class="x"></i>ほかの画面設計の画面</span><span>' + FLOW_LABEL_SIDE_NOTE + '</span>',
   swimlane: '<span><i class="s"></i>流れ</span><span><i class="sb"></i>戻る流れ（差し戻しなど）</span>'
     + '<span>工程の形: 角の丸いボックス＝始まり・終わり／ひし形＝判断／左右が二重線＝システムへの入力／下が波＝書類</span>',
 };
@@ -28899,7 +28979,8 @@ function viewImageDoc(d, state, view, area = null) {
 }
 // 図の画像の幅の下限（凡例が 1 行に収まる幅）。2026-11-17 に、画面に表示しないブラウザ（headless の Chromium）で測った凡例の幅
 // （関連図 528・ステータスの流れ 688。ステータスの流れは、段階 B〔q170〕で行き先表示の凡例を追加して長くなった）に、フォントの違いの分の余白を加えた値（v1.05 段階 D）
-const VIEW_IMAGE_MIN_W = { map: 560, process: 720 };
+// 画面遷移図は、v2.3.1 の A13 で凡例に文を追加して長くなった（計算では約 630）
+const VIEW_IMAGE_MIN_W = { map: 560, process: 720, flow: 680 };
 // スイムレーン図の画像の文書（AI の get_view_image。第 9 段階）。題はシステムの名前。戻り値は viewImageDoc と同じ形。
 // 凡例が長い（箱の形の意味まで書く）ので、凡例が 1 行に収まるように、画像の幅を 880 + 余白より狭くしない
 function swimlaneImageDoc(state, sys, area = null) {
@@ -29582,6 +29663,35 @@ function baseDiffPick() {
 // pdfOnly: 単体で開いた HTML の、PDF だけの出力のウィンドウ（PDF・HTML・PNG の札を出さない）
 // スイムレーン図はアプリの図なので、画面設計の出力には入らない（v2.2.2 の K11）。出力した HTML の中（pdfOnly）にはアプリの画面がないので、書かない
 const EXPORT_SWIMLANE_NOTE = 'スイムレーン図は入りません。アプリの画面の［出力］から、アプリ設計書（PDF）で出力します。';
+// 画面遷移図のページを入れた PDF の、出力の前の注意（v2.3.1 の C2）。線が多い画面設計は、線ごとに通り道を取るために図の幅が大きくなり、
+// 画面遷移図が数百〜数千ページになる。出力に時間がかかり、文書が大きすぎると出力できない。出力は止めない（利用者が選ぶ）。
+// ページ数は、線の計算をしないと分からない（110 画面で数秒かかる）ので、ウィンドウを開く時間を延ばさないように、線の数だけで判定する。
+// 判定の値 500 本の根拠（2026-12-31 に、どの画面にも共通のメニューがある見本を jsdom で計測。A4 横）:
+//   線 123 本 → 14 ページ、374 本 → 63 ページ、448 本 → 67 ページ、688 本 → 284 ページ、753 本（110 画面）→ 1,048 ページ、3,428 本（110 画面）→ 4,252 ページ（出力できない）
+const FLOW_PDF_WARN_LINES = 500;
+const flowPdfWarning = (lines) => (lines >= FLOW_PDF_WARN_LINES
+  ? `画面遷移図の線が ${lines.toLocaleString('ja-JP')} 本あります。ページが多くなり、出力に時間がかかるか、出力できない場合があります。出力できない時は、このチェックを外してください` : '');
+// 画面遷移図のページが多すぎて、PDF の文書を作れない時のエラー（v2.3.1 の C2）。前は、約 2 分半の後に「うまくいきませんでした（Invalid string length）。」と表示していた。
+// message は人向けの通知の文。flowTooLarge は、AI への返事と通知を分ける印。pages は画面遷移図のページ数
+function flowPdfTooLarge(pages) {
+  const e = new Error(`PDF を出力できませんでした。画面遷移図のページが多すぎます（${pages.toLocaleString('ja-JP')} ページ）。［出力］のウィンドウで「画面遷移図」のチェックを外して、もう一度出力してください。`);
+  e.flowTooLarge = true;
+  e.pages = pages;
+  return e;
+}
+// 文書の文字の長さの上限（ブラウザの 1 つの文字列の上限。約 5.3 億字）と、ページを組む前に見込みを調べる画面遷移図のページ数
+const EXPORT_HTML_MAX = 2 ** 29 - 24;
+const FLOW_PDF_SAMPLE_FROM = 1000;
+const FLOW_PDF_SAMPLES = 16;
+// 画面遷移図が FLOW_PDF_SAMPLE_FROM ページ以上の時は、全部のページを組む前に、等しい間隔で選んだ FLOW_PDF_SAMPLES ページを組んで文書の長さを見込み、
+// 上限の 1.5 倍を超える時は、すぐに flowPdfTooLarge を投げる（全部を組むと、失敗が分かるまでに 2 分以上かかるため）。見込みが上限に近い時は止めずに組む
+function checkFlowPdfSize(L, max = EXPORT_HTML_MAX) {
+  const n = L.withFlow ? L.plan.flowPages : 0;
+  if (n < FLOW_PDF_SAMPLE_FROM) return;
+  let sum = 0;
+  for (let k = 0; k < FLOW_PDF_SAMPLES; k++) sum += figureBody(L.flowF, Math.floor(((k + 0.5) * n) / FLOW_PDF_SAMPLES), L.plan.flowPage).length;
+  if ((sum / FLOW_PDF_SAMPLES) * n > max * 1.5) throw flowPdfTooLarge(n);
+}
 function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   const o = exportOpts;
   const kinds = EXPORT_KINDS.map(([k, ic, name, note]) => {
@@ -29591,7 +29701,12 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
   }).join('');
   const screens = d.screens.map((s, i) => `<label class="check"><input type="checkbox" data-xscreen value="${esc(s.id)}" checked><span>${i + 1}　${esc(s.name)}<small class="dev">${DEVICES[s.device].label}</small></span></label>`).join('');
   const pick = `<div class="xp-sub">出力する画面<span class="spacer"></span><button type="button" class="link-btn" data-xall="1">すべての画面を選ぶ</button><button type="button" class="link-btn" data-xall="0">すべての画面の選択を外す</button></div><div class="xp-screens">${screens}</div>`;
-  const page = (key, label, ok, why) => `<label class="check"><input type="checkbox" data-xpage="${key}"${ok && o[key] ? ' checked' : ''}${ok ? '' : ' disabled'}><span>${label}${ok ? '' : `<small class="sub">${why}</small>`}</span></label>`;
+  // warn は、出力できるページの下に表示する注意の文（v2.3.1 の C2。画面遷移図の線が多い時）
+  const page = (key, label, ok, why, warn = '') => `<label class="check"><input type="checkbox" data-xpage="${key}"${ok && o[key] ? ' checked' : ''}${ok ? '' : ' disabled'}><span>${label}${ok ? (warn ? `<small class="sub xp-warn">${warn}</small>` : '') : `<small class="sub">${why}</small>`}</span></label>`;
+  // 画面遷移図の線の数（0 本ならページを出力しない）。線が 0 本で、製品の標準の移り方がある時は、図に表示しないことを書く（v2.3.1 の C1）
+  const flowM = flowModel(store.state, d);
+  const flowLines = flowM.edges.length;
+  const flowWhy = 'ボタン・リンクの移動先がないので、出しません' + (!flowLines && flowStdMoveCount(store.state, d, flowM) ? FLOW_STD_NO_PAGE_NOTE : '');
   // 違いの印（第 6 段階。q42b）。比べられる版（写しのある版）がなければ、押せなくして理由を添える
   const vers = versionRows(d).filter(hasSnapshot).sort((a, b) => b.no - a.no);
   const diffPick = (k) => {
@@ -29611,7 +29726,7 @@ function exportDialogBody(d, desk, kind, hasMap, pdfOnly = false) {
         <div class="field"><span>向き</span>${xpSeg('xp-orient', slide ? 'landscape' : o.orient, [['landscape', '横'], ['portrait', '縦']])}</div>
       </div>
       <div class="xp-sub">出力するページ</div>
-      <div class="xp-pages">${page('cover', '表紙', true, '')}${page('map', '関連図', hasMap, 'ほかの画面設計との関連がないので、出しません')}${page('items', '項目一覧', d.items.length > 0, '項目がないので、出しません')}${page('process', 'ステータスの流れ', hasProcessPage(d), 'ステータスを進める操作がないので、出しません')}${page('flow', '画面遷移図', hasFlowPage(d, store.state), 'ボタン・リンクの移動先がないので、出しません')}${page('settings', SETTINGS_PAGE_LABEL, true, '')}</div>
+      <div class="xp-pages">${page('cover', '表紙', true, '')}${page('map', '関連図', hasMap, 'ほかの画面設計との関連がないので、出しません')}${page('items', '項目一覧', d.items.length > 0, '項目がないので、出しません')}${page('process', 'ステータスの流れ', hasProcessPage(d), 'ステータスを進める操作がないので、出しません')}${page('flow', '画面遷移図', flowLines > 0, flowWhy, flowPdfWarning(flowLines))}${page('settings', SETTINGS_PAGE_LABEL, true, '')}</div>
       ${moveTargetsPick('data-xmove', o.moveTargets)}
       ${pick}
       ${pdfOnly ? baseDiffPick() : diffPick('pdf')}
@@ -29750,14 +29865,33 @@ async function runExport(designId, r) {
         return res;
       }
       res = await api.savePdf({ name: safeFileName(cur.name) + '.pdf', html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi }, open: !!r.openAfter });
+      // 画面遷移図のページが多い PDF を書けなかった時は、理由の後に、次に取れる操作を書く（v2.3.1 の C2）
+      if (res && !res.ok && !res.canceled && !res.writeFailed && doc.flowPages >= FLOW_PDF_ADVISE_PAGES) {
+        toast(`PDF を出力できませんでした（${res.error || 'わからない理由'}）。画面遷移図が ${doc.flowPages.toLocaleString('ja-JP')} ページあります。［出力］のウィンドウで「画面遷移図」のチェックを外すと、出力できる場合があります。`, { ms: EXPORT_FAIL_TOAST_MS });
+        return res;
+      }
     } else {
       res = await api.savePng({ files: exportPngDocs(cur, store.state, r.screenIds, r.diffRevId, { ...(r.settings === false ? { table: false } : {}), moveTargets: r.moveTargets }) });
     }
     reportExport(res, what);
     return res;
+  } catch (e) {
+    // 文書を組めなかった時（v2.3.1 の C2）。前は、英語の理由だけの「うまくいきませんでした（Invalid string length）。」を表示していた
+    if (!(e && e.flowTooLarge) && !(e instanceof RangeError)) console.error(e); // ページが多すぎる時のほか（不具合）は、記録に残す
+    toast(exportFailText(e, what), { ms: EXPORT_FAIL_TOAST_MS });
+    return { ok: false, error: exportFailText(e, what) };
   } finally {
     endWorking(working);
   }
+}
+// 出力の文書を組めなかった時の通知の文（v2.3.1 の C2）。画面遷移図のページが多すぎる時（flowPdfTooLarge）は、その文をそのまま表示する。
+// 文字列の上限を超えた時（RangeError。画面のページが多すぎる時など）は、減らす操作を書く。ほかは、理由を括弧に入れる
+const EXPORT_FAIL_TOAST_MS = 15000;
+const FLOW_PDF_ADVISE_PAGES = 300; // 書けなかった時に、画面遷移図のチェックを外す操作を案内する、画面遷移図のページ数（Claude が決めた）
+function exportFailText(e, what) {
+  if (e && e.flowTooLarge) return e.message;
+  if (e instanceof RangeError) return `${what} を出力できませんでした。ページが多すぎます。［出力］のウィンドウで、出力するページか画面を減らして、もう一度出力してください。`;
+  return `${what} を出力できませんでした（${(e && e.message) || e}）。`;
 }
 
 // ── ブラウザの印刷画面で PDF に保存する（単体で開いた HTML。2026-11-16 の q186 案A）──
@@ -35384,7 +35518,15 @@ async function aiExportDesign(args) {
     process: args.process !== false && hasProcessPage(d), flow: args.flow !== false && hasFlowPage(d, S), settings: args.settings !== false, moveTargets,
   };
   if (screenIds && !screenIds.length && !['cover', 'map', 'items', 'process', 'flow'].some((k) => opts[k])) throw aiBad('出力するページか画面を 1 つ以上選んでください。');
-  const doc = exportDocument(d, S, opts);
+  let doc;
+  try {
+    doc = exportDocument(d, S, opts);
+  } catch (e) {
+    // ページが多すぎて文書を組めない時は、理由と、次に取れる操作を返す（v2.3.1 の C2。引数の意味は変えない）
+    if (e && e.flowTooLarge) throw aiBad(`画面遷移図のページが多すぎて（${e.pages} ページ）、PDF を出力できません。flow に false を渡して、画面遷移図のページを外して出力してください。`);
+    if (e instanceof RangeError) throw aiBad('ページが多すぎて、PDF を出力できません。screens で出力する画面を減らすか、flow・settings に false を渡して出力してください。');
+    throw e;
+  }
   return new AiRendered(
     { ...result, paper, orient, pages: doc.total, cover: opts.cover, map: opts.map, items: opts.items, process: opts.process, flow: opts.flow, settings: opts.settings },
     { kind: 'pdf', ...at, files: [{ name: `${base}.pdf`, html: doc.html, pageSize: { width: doc.P.wi, height: doc.P.hi } }] },
@@ -38453,6 +38595,8 @@ function exposeForTest() {
     CRM_SAMPLE, buildCrmSample, articlesHeight,
     moveBadgeText, moveBadgeHtml, moveBadgePlan, moveBadgeWidth, toggleMoveTargets, MOVE_BADGE_URL_MAX,
     startWalkthrough, endWalkthrough, walkBack, walkTarget, walkScale, walkState: () => walk, WALK_GUIDE, WALK_MIN_SCALE,
+    // v2.3.1 段階 5（図と大きなデータ）
+    flowCalcKept, FLOW_CALC_KEEP, FLOW_DRAG_LINES, flowStdMoveCount, FLOW_PDF_WARN_LINES, flowPdfTooLarge, exportFailText, exportLayout, checkFlowPdfSize, FLOW_LABEL_SIDE_NOTE,
     // システム全体の操作確認モードと操作確認用 HTML（v2.1.0）
     startSystemWalk, walkHome, walkScope, walkHomeHtml, walkHomeAt, pressWalkGo, walkPayload, buildWalkHtml, exportWalkthrough, WALK_EMBED_FORMAT, WALK_OUT_PROPS,
     isWalkOnly: () => isWalkOnly(),
