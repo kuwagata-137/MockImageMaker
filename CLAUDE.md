@@ -179,6 +179,10 @@ AI 設計基盤（本体と理由は `AI設計基盤_設計書.md`、要点の�
 
 - jsdom では要素の位置（getBoundingClientRect）が取れないので、箱からのドラッグで置く・囲んで選ぶなどの操作は `tools/shoot-app.js` で確かめる。
 - jsdom の中で作った配列は、テストの側の配列と deepEqual で比べると違うと判定されるので、`JSON.parse(JSON.stringify(...))` などで写してから比べる。
+- 全体の試験（`npm test`。手元では約 50 分）は、手元で実行せず、GitHub の `test`（Linux で全部の試験。約 20 分）と `test-windows`（Windows で、保存・履歴ファイル・名前付きパイプ・AI サイドバーの試験）に任せる（2026-12-31 ユーザー指示「どうせGitHubの試験するんだから全体試験っていらないんですかね？」）。
+  手元では、変更に関係する試験だけを実行する。push した後、PR の `test` と `test-windows` の合格を確かめてから、受入検査に渡す。手元で全体の試験を実行するのは、GitHub の試験が使えない時だけ。
+  Windows だけで起きる不具合に関わる試験（保存先・ファイルの名前・パイプ）を追加した時は、`test.yml` の `test-windows` の一覧にも追加する（`test/ci-workflow.test.js` が点検する）。
+  `test.yml` は、PR と、`main` への push だけで動く（作業ブランチへの push では動かない）。
 - 確かめの道具（`tools/`）は、どれも窓を出さない。
 - Windows の Node v24.12.0 では、日本語の名前のファイルを `fs.rmSync` に渡すと Node ごと落ちる（2026-10-14）。確かめの道具では `existsSync`＋`unlinkSync` を使う。
 - クラウドのセッション（Linux・root）では `ELECTRON_DISABLE_SANDBOX=1` を付けて `xvfb-run -a node tools/check-electron.js` で動かす。
