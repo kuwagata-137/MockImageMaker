@@ -62,3 +62,27 @@ test('入りきらない幅かどうかは、ツールバーの中身の幅で�
   size(1196, 1008);
   assert.equal(bar.classList.contains('over'), true, '図を開いている間も同じ');
 });
+
+// 段階監査の指摘: 中身 1008 で、Tab で［手のひら］へ移ると、固定した倍率の組の下に隠れたままだった
+test('フォーカスのあるボタンが、固定した組の下に隠れる時は、隠れない所までツールバーをスクロールする', async (t) => {
+  const { app, bar } = await boot(t);
+  const box = (left, right) => ({ left, right, top: 40, bottom: 76, width: right - left, height: 36, x: left, y: 40 });
+  const hand = bar.querySelector('[data-action="mode-hand"]');
+  app.window.HTMLElement.prototype.getBoundingClientRect = function rect() {
+    if (this === hand) return box(536, 613);
+    if (this.matches('.ui-zoom-pin')) return box(575, 700);
+    if (this.matches('.ui-pin')) return box(700, 1000);
+    return box(0, 0);
+  };
+  let moved = 0;
+  Object.defineProperty(bar, 'scrollLeft', { configurable: true, get: () => moved, set: (v) => { moved = v; } });
+  hand.focus();
+  assert.equal(moved, 0, '入りきる幅（倍率の組を固定していない）では、右端の組に隠れないボタンは送らない');
+  hand.blur();
+  bar.classList.add('over');
+  hand.focus();
+  assert.equal(moved, 613 - 575 + 4, '倍率の組の左まで送る');
+  moved = 0;
+  bar.querySelector('[data-action="zoom-in"]').focus();
+  assert.equal(moved, 0, '固定した組の中のボタンは送らない');
+});

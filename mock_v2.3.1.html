@@ -4620,9 +4620,11 @@ function clearSpot(screen, type, at, top = 0) {
   }
   const y0 = Math.ceil(Math.max(b.y0, top) / PART_GAP) * PART_GAP;
   for (let y = y0; y + r0.h <= b.y1; y += PART_GAP) {
-    for (let x = (partType(type) || {}).fullBleed ? r0.x : b.x0 + PART_GAP; x + r0.w <= b.x1; x += PART_GAP) {
+    // 置ける範囲の左端（r0.x）も調べる（幅が置ける範囲とほぼ同じアイテムは、左端から PART_GAP 空けると 1 か所も入らない。スマートフォンの画面の、幅いっぱいのアイテム）
+    if (!hits({ ...r0, y }).length) return { x: r0.x, y };
+    if ((partType(type) || {}).fullBleed) continue;
+    for (let x = b.x0 + PART_GAP; x + r0.w <= b.x1; x += PART_GAP) {
       if (!hits({ ...r0, x, y }).length) return { x, y };
-      if ((partType(type) || {}).fullBleed) break;
     }
   }
   return freeSpot(screen, at);
@@ -19804,6 +19806,22 @@ function mountEditor() {
 // ツールバーのボタンにキーでフォーカスを移した時、右端に固定した組（.ui-pin）の下に隠れない所までスクロールする
 function keepFocusBesidePin() {
   layoutToolbarPins();
+  const bar = $('#toolbar');
+  if (bar && !bar.dataset.pinFocus) {
+    bar.dataset.pinFocus = '1';
+    bar.addEventListener('focusin', (e) => showFocusBesidePin(e.target));
+  }
+}
+// フォーカスのあるボタン el が、固定した組（右端の組と、入りきらない幅の時の倍率の組）の下に隠れる時に、隠れない所までツールバーをスクロールする
+// （v2.3.1 の A14 の段階監査。scroll-padding-right では、固定した倍率の組の下のボタンは送られなかった）。固定した組の中のボタンは、いつも見えている
+function showFocusBesidePin(el) {
+  const bar = $('#toolbar');
+  if (!bar || !el || !el.getBoundingClientRect || !bar.contains(el) || el.closest('.ui-pin, .ui-zoom-pin')) return;
+  const pins = [bar.querySelector('.ui-pin'), bar.classList.contains('over') ? bar.querySelector('.ui-zoom-pin') : null].filter(Boolean);
+  if (!pins.length) return;
+  const r = el.getBoundingClientRect();
+  const edge = Math.min(...pins.map((p) => p.getBoundingClientRect().left));
+  if (r.right > edge && r.left < Math.max(...pins.map((p) => p.getBoundingClientRect().right))) bar.scrollLeft += Math.ceil(r.right - edge) + 4;
 }
 // ツールバーに入りきらない幅の時（横にスクロールする時）だけ、倍率の組（［−］・倍率・［＋］。.ui-zoom-pin）を、右端に固定した組（.ui-pin。K8）のすぐ左に固定する
 // （v2.3.1 の A14。前は、倍率の表示が右端の組の下に隠れた）。入りきる幅では固定せず、影も付けない（幅 1280 の見た目を変えない）。
@@ -20405,11 +20423,11 @@ function toolbarOffReason(b) {
   if (b.id === 'tb-paste') return 'アイテムか吹き出しをコピーすると、使用できます。';
   if (b.id === 'tb-renumber') return '番号の付いたアイテムを置くと、使用できます。';
   if (b.id === 'tb-del-screen') return LAST_SCREEN_REASON;
-  if (b.id === 'tb-prev') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません' : '最初の画面のため、前の画面へ移動できません';
-  if (b.id === 'tb-next') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません' : '最後の画面のため、次の画面へ移動できません';
+  if (b.id === 'tb-prev') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません。' : '最初の画面のため、前の画面へ移動できません。';
+  if (b.id === 'tb-next') return d.screens.length < 2 ? '画面が 1 つだけのため、移動できません。' : '最後の画面のため、次の画面へ移動できません。';
   return '';
 }
-const LAST_SCREEN_REASON = '最後の 1 つの画面は削除できません';
+const LAST_SCREEN_REASON = '最後の 1 つの画面は削除できません。';
 const OFF_REASON_FIELDS = '#toolbar button, #tb-pager button, #tb-pager input';
 function restoreOffTitles() {
   document.querySelectorAll(OFF_REASON_FIELDS).forEach((b) => {
@@ -20427,8 +20445,8 @@ function showOffReasons() {
   });
 }
 // 画面の「…」のメニューの、使用できない行の理由（v2.3.1 の C11。i は画面の順番、n は画面の数）
-const screenUpReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません' : i === 0 ? '最初の画面のため、前へ移動できません' : '');
-const screenDownReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません' : i === n - 1 ? '最後の画面のため、後ろへ移動できません' : '');
+const screenUpReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません。' : i === 0 ? '最初の画面のため、前へ移動できません。' : '');
+const screenDownReason = (i, n) => (n < 2 ? '画面が 1 つだけのため、移動できません。' : i === n - 1 ? '最後の画面のため、後ろへ移動できません。' : '');
 const offAttrs = (why) => (why ? ` disabled title="${esc(why)}"` : '');
 // 「← 一覧へ」は、システムの画面から開いたときは「← システムへ」（第 9 段階。命令は backToSystem。T9 の見直しで goHome と分けた）。
 // 文字が変わるときだけ書き換える（右の欄を離れたときの保存で描き直しても、押した文字の要素が click の前に消えないように。ボタンは作り直さない）
@@ -23300,13 +23318,18 @@ function isDefaultNameField(el) {
   return text === defaultPartLabel(p.type, p.tableKind);
 }
 // 既定の文字のままの名前の欄は、フォーカスが入った時に全部の文字を選択する（そのまま入力すると、名前に置き換わる）。名前を付けた後の欄は、今までどおり。
-// マウスで押した時は、ブラウザが押した位置にカーソルを入れるので、押し終わった時（click）に選択し直す。ドラッグで一部を選んだ時は、選んだ範囲を変えない
+// キー（Tab）と命令でフォーカスが入った時は、入った時（focusin）に選択する。
+// マウスで押してフォーカスが入る時は、入った時には選択せず（押した瞬間に全部を選択すると、ブラウザが「選択した文字のドラッグ」を始め、ドラッグで一部を選べない）、
+// 押し終わった時（click）に、選択が空（カーソルだけ）の時だけ全部を選択する。ドラッグで一部を選んだ時は、選んだ範囲を変えない。
+// defaultNamePressed は、マウスで押してフォーカスが入る途中の欄（フォーカスがない欄を押した時だけ。キーで入った欄は入れない）
 let defaultNamePressed = null;
+function noteDefaultNamePress(el) {
+  defaultNamePressed = document.activeElement !== el && isDefaultNameField(el) ? el : null;
+}
 function selectDefaultName(el) {
+  if (defaultNamePressed === el) return;
   defaultNamePressed = null;
-  if (!isDefaultNameField(el)) return;
-  el.select();
-  defaultNamePressed = el;
+  if (isDefaultNameField(el)) el.select();
 }
 function selectDefaultNameAfterPress(el) {
   const field = defaultNamePressed;
@@ -24309,6 +24332,12 @@ function addItemOfType(type) {
   leaveCheckList();
   revealSetting('[data-pf="label"]');
   focusSideField('[data-pf="label"]');
+  showAddedItemRow();
+}
+// 追加した項目の行と、その下の［＋ 同じ種類の項目を追加する］の行の両方が見える位置へ、項目一覧をスクロールする（v2.3.1 の B9 の段階監査。
+// 前は、項目が多い時に、ボタンが表示の範囲のすぐ下になり、追加のたびにスクロールが必要だった）。フォーカスは動かさない
+function showAddedItemRow() {
+  [$('#db-view tr.sel'), $('#db-view .item-more')].forEach((e) => { if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); });
 }
 
 // ほかのモックから項目を取り込む窓（画像 q21）。左で元のモック（ごみ箱にない、ほかの画面設計）を選び、右で項目に印を付ける
@@ -38525,6 +38554,7 @@ function bindGlobalEvents() {
   app.addEventListener('focusin', (e) => rememberFieldValue(e.target));
   // 既定の文字のままの名前の欄は、フォーカスが入った時に全部の文字を選択する（v2.3.1 の A4・B1）
   window.addEventListener('resize', layoutToolbarPins); // 倍率の組の固定（v2.3.1 の A14）
+  app.addEventListener('mousedown', (e) => noteDefaultNamePress(e.target), true);
   app.addEventListener('focusin', (e) => selectDefaultName(e.target));
   app.addEventListener('click', (e) => selectDefaultNameAfterPress(e.target));
   bindTypingSave(app); // 入力中の文字の保存（v2.2.0 段階 4。区画 8-2）

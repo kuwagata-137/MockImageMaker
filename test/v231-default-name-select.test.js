@@ -98,3 +98,31 @@ test('アイテムを置いた直後は、フォーカスを名前の欄へ移�
   assert.notEqual(app.document.activeElement, field());
   assert.ok(!app.document.activeElement.matches('input, textarea'), 'どの欄にもフォーカスがない');
 });
+
+// 段階監査の指摘: 押した瞬間に全部を選択すると、ブラウザが「選択した文字のドラッグ」を始め、ドラッグで一部を選べなかった。
+// マウスで押してフォーカスが入る時は、押し終わった時（click）にだけ選択する。本物のマウスの動作は、非表示の Chrome で確認する
+test('マウスで押してフォーカスが入った時は、押した時には選択しない。Tab で入った後に → キーを押し、欄の途中を押すと、カーソルが入る', async (t) => {
+  const { app, field, range, place } = await boot(t);
+  const fire = (el, type) => el.dispatchEvent(new app.window.MouseEvent(type, { bubbles: true, cancelable: true }));
+  place('button');
+  let el = field();
+  fire(el, 'mousedown');
+  el.setSelectionRange(1, 1); // ブラウザが、押した位置にカーソルを入れる
+  el.focus();
+  assert.deepEqual(range(el), [1, 1], '押した直後は、全部を選択しない（ドラッグで一部を選べる）');
+  el.setSelectionRange(1, 2); // ドラッグで 2 文字目を選ぶ
+  fire(el, 'mouseup');
+  fire(el, 'click');
+  assert.deepEqual(range(el), [1, 2], 'ドラッグで選んだ範囲を変えない');
+  // Tab で入る → → キー → 欄の途中を押す
+  app.document.activeElement.blur();
+  el = field();
+  el.focus();
+  assert.deepEqual(range(el), [0, 3], 'キーで入った時は、入った時に全部を選択する');
+  el.setSelectionRange(3, 3); // → キー
+  fire(el, 'mousedown');
+  el.setSelectionRange(1, 1);
+  fire(el, 'mouseup');
+  fire(el, 'click');
+  assert.deepEqual(range(el), [1, 1], 'フォーカスがある欄を押した時は、押した位置にカーソルが入る');
+});

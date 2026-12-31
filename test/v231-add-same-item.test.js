@@ -62,3 +62,17 @@ test('項目名の欄の Enter では、項目を追加しない。ほかの画�
   api.runCommand('openItems');
   assert.equal(same(), null);
 });
+
+// 段階監査の指摘: 項目が多い時に、ボタンが表示の範囲のすぐ下になり、追加のたびにスクロールが必要だった
+test('追加した後、追加した行と［＋ 同じ種類の項目を追加する］の行の両方が見える位置へスクロールする。フォーカスは項目名の欄のまま', async (t) => {
+  const { app, $, same, addByMenu, field } = await boot(t);
+  const seen = [];
+  app.window.Element.prototype.scrollIntoView = function scrollIntoView(opt) { seen.push([this.matches('#db-view tr.sel') ? '追加した行' : this.matches('#db-view .item-more') ? 'ボタンの行' : this.tagName, opt && opt.block]); };
+  addByMenu('number');
+  assert.deepEqual(seen.slice(-2), [['追加した行', 'nearest'], ['ボタンの行', 'nearest']]);
+  seen.length = 0;
+  same().click();
+  assert.deepEqual(seen.slice(-2), [['追加した行', 'nearest'], ['ボタンの行', 'nearest']]);
+  assert.ok($('#db-view .item-more').contains(same()));
+  assert.equal(app.document.activeElement, field());
+});
