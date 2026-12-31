@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('storageAPI', {
   replacedInfo: (name) => ipcRenderer.invoke('storage:replacedInfo', name),
   // 残したファイル name の内容を保存データにする（今の保存データは、別の名前で残す）。成功するとアプリが再起動する。戻り値 { ok, kept } か { ok: false, error }
   switchReplaced: (name) => ipcRenderer.invoke('storage:replacedSwitch', name),
+  // 残したファイルの数と、いちばん新しいファイルの名前 { ok, count, newest }（ウィンドウ「データの保存先」）
+  replacedList: () => ipcRenderer.invoke('storage:replacedList'),
+  // 今の保存データのままにすると選んだ時に、残したファイルの名前を変えて記録する（どのパソコンでも、起動した時に通知しない）。戻り値 { ok, file（新しい名前）}
+  keepReplaced: (name) => ipcRenderer.invoke('storage:replacedKeep', name),
   // ほかのパソコンが、同じデータの保存先を使い始めた時の通知文を受け取る（10 分ごとの確認。v2.2.2 の K2）
   onJoined: (cb) => {
     ipcRenderer.removeAllListeners('dataLocation:joined');

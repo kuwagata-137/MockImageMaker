@@ -19,12 +19,13 @@ function tmpDir(t) {
 }
 const SNAPSHOT = JSON.stringify({ id: 'd1', name: '前の名前' });
 // 見出しの版を version にした履歴ファイルを書く。戻り値は { name, key }
-async function putHistory(dir, version) {
+// body は、見出しの後ろに書く中身（省くと、今の版と同じ形。新しい版の、今の版では読めない形を試す時に渡す）
+async function putHistory(dir, version, body = SNAPSHOT) {
   const entry = H.snapshotEntry(SNAPSHOT);
   const name = H.historyFileName('design-d1', [entry]);
   const head = JSON.stringify({ format: H.HISTORY_FORMAT, version, keys: [entry.key] });
   fs.mkdirSync(path.join(dir, 'history'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'history', name), await H.compressData(Buffer.from(`${head}\n${SNAPSHOT}`)));
+  fs.writeFileSync(path.join(dir, 'history', name), await H.compressData(Buffer.from(`${head}\n${body}`)));
   return { name, key: entry.key, entry };
 }
 const stateText = (name, key) => JSON.stringify({ schemaVersion: 5, settings: { customTargets: [] }, systems: [], bizFlows: [], designs: [{ id: 'd1', name: '顧客管理', screens: [], items: [],
@@ -53,15 +54,15 @@ test('新しい版（99）の履歴ファイルは読まず、理由を「壊れ
 test('新しい版の履歴ファイルは、保存の時に、同じ名前で作り直さない（上書きしない）', async (t) => {
   const userData = tmpDir(t);
   const dir = path.join(userData, 'data');
-  const { name, key } = await putHistory(dir, 99);
+  // 今の版の読み方では中身を確認できない形にする（版を見ない時は「壊れている」と判定し、保存の時に同じ名前で作り直す）
+  const { name, key } = await putHistory(dir, 99, JSON.stringify({ wrapped: SNAPSHOT }));
   const file = path.join(dir, 'history', name);
   const before = fs.readFileSync(file);
   fs.writeFileSync(path.join(dir, 'designs.json'), stateText(name, key));
   const h = {};
   const storage = initStorage({ getPath: () => userData }, { handle: (n, f) => { h[n] = f; } }, { dataDir: dir });
   const loaded = await h['storage:load']();
-  assert.equal(loaded.ok, true);
-  assert.match(loaded.notice, /新しい版のモックイメージメーカーで作成された: 1 件/);
+  assert.equal(loaded.ok, true); // 通知の文は、上の試験で確認する（ここでは、ファイルを書き換えないことだけを確認する）
   // 同じ写しを持つ行を保存する（履歴ファイルの名前が同じになる）
   const mark = 'ab'.repeat(16);
   const state = JSON.parse(stateText(name, key));

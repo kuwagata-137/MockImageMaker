@@ -277,6 +277,7 @@ async function openStale(t, { switched = { ok: true, kept: 'designs.json.own-202
   t.after(async () => { await api.store.whenSaved().catch(() => {}); await tick(); app.close(); });
   const calls = [];
   app.window.storageAPI.replacedInfo = (n) => A.ipc('storage:replacedInfo', n);
+  app.window.storageAPI.keepReplaced = (n) => A.ipc('storage:replacedKeep', n);
   app.window.storageAPI.switchReplaced = async (n) => { calls.push(n); return switched; };
   const B = launch(p.root, 'pcB', p.share);
   const stateB = JSON.parse((await B.ipc('storage:load')).json);
@@ -329,9 +330,9 @@ test('画面: ［このパソコンの内容のままにする］で帯の通知
   await a.press('[data-dlg="cancel"]');
   assert.equal(a.$('#dialog-root .modal'), null);
   assert.equal(a.$('#banner').hidden, true);
-  assert.match(a.$('#toast').textContent, /このパソコンの内容のままにしました。ほかのパソコンが保存した内容は、データの保存先の designs\.json\.other-\d{8}T\d{6} に残しています。/);
+  assert.match(a.$('#toast').textContent, /このパソコンの内容のままにしました。ほかのパソコンが保存した内容は、データの保存先の designs\.json\.other-\d{8}T\d{6}\.checked に残しています。/);
   assert.deepEqual(a.calls, []);
-  assert.equal(a.p.kept().length, 1, '残したファイルは削除しない');
+  assert.equal(a.p.kept().length, 1, '残したファイルは削除しない（選んだ記録として、名前の末尾を .checked に変える）');
   // その後の変更は、今までどおり保存する
   a.api.actions.renameDesign('d2', '備品の貸出 2');
   await a.api.store.whenSaved();

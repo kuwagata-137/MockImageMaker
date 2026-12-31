@@ -129,30 +129,49 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
     dataHashes = new Set([hash]);
     used = { folder: true, state: true };
     lastStat = await Replaced.statOf(file).catch(() => undefined);
-    if (kept) replaced = kept;
+    touched = true;
+    if (kept) await tidyKept();
   }
 
   // ── ほかのパソコンが保存した内容を置き換える時（storage-replaced.js。v2.3.1 の D2）──
   // lastStat は、このアプリが最後に読み書きした時の designs.json の大きさと更新日時（ない時は null、まだ確認していない時と確認できなかった時は undefined）。
-  // replaced は、置き換える前の内容を残したことを、まだページに知らせていない時の { file, savedAt }
+  // touched は、この起動で designs.json を読み書きしたか（lastStat が undefined の時に、中身で比べてよいか）。
+  // replaced は、置き換える前の内容を残したことを、まだページに知らせていない時の { file, savedAt }。コピーを残した時に入れ、
+  // 書き込みが成功した時（書き直しの成功を含む）にページへ渡す（置き換えの途中で失敗した時も、通知が抜けないように）
   let lastStat;
+  let touched = false;
   let replaced = null;
   let keptOnce = null; // 残した後に置き換えられなかった時の { stat, info }（書き直しの時に、同じ内容を 2 回残さない）
   // 保存先の designs.json が、最後に読み書きした時から変わっていて、このアプリが書いた内容でもない時は、別の名前でコピーを残す。
   // 戻り値は { file（残したファイルの名前）, savedAt（ほかのパソコンが保存した時刻）} か null。保存は止めない。
   // コピーを残せない時は例外（残さずに置き換えない。保存の失敗として、30 秒後に書き直す）
   async function keepOthers(file) {
-    if (lastStat === undefined) return null;
+    if (!touched) return null;
     const now = await Replaced.statOf(file).catch(() => undefined);
     if (!now || Replaced.sameStat(now, lastStat)) return null; // 本体がない時は、残す物がない
+    // 大きさか更新日時が違う時と、前の読み書きの後に確認できなかった時（lastStat が undefined）は、中身で比べる
     const text = await retryBusy(() => fsp.readFile(file, 'utf8'));
     if (dataHashes.has(hashOf(text))) return null; // 結果を確認できなかった、自分の書き込み
     if (keptOnce && Replaced.sameStat(now, keptOnce.stat)) return keptOnce.info;
     keptOnce = { stat: now, info: { file: await Replaced.keepCopy(file, 'other'), savedAt: new Date(now.mtimeMs).toISOString() } };
+    replaced = keptOnce.info;
     return keptOnce.info;
   }
   const takeReplaced = () => { const r = replaced; replaced = null; return r; };
+  // 残したファイルを片付ける（残した直後と、起動の後）。失敗しても、保存は続ける
+  const tidyKept = () => Replaced.removeOldKept(dir).catch((err) => console.warn('置き換える前の内容を残したファイルを削除できませんでした:', err));
 
+  // 残したファイルの数と、いちばん新しいファイルの名前（ウィンドウ「データの保存先」）
+  async function replacedList() {
+    const names = await Replaced.keptNames(dir);
+    return { ok: true, count: names.length, newest: names[0] || null };
+  }
+  // 利用者が、今の保存データのままにすることを選んだ時。残したファイルの名前を変えて、どのパソコンでも、起動した時に通知しないようにする
+  async function replacedKeep(name) {
+    const file = await Replaced.markChecked(dir, name);
+    if (replaced && replaced.file === name) replaced = null;
+    return { ok: true, file };
+  }
   // 今の designs.json と、残したファイル name を比べる（ウィンドウ「ほかのパソコンが保存した内容」）。canSwitch は、切り替えられるか
   async function replacedInfo(name) {
     await queue.whenIdle();
@@ -162,12 +181,13 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       : queue.unsaved() !== null ? '保存できていない変更があるため、切り替えられません。保存できてから、もう一度操作してください。' : null;
     return { ok: true, ...r, canSwitch: !reason, reason };
   }
-  // 残したファイル name（ほかのパソコンが保存した内容）を、保存データにする。先に、今の designs.json（このパソコンの内容）を別の名前で残す。
-  // 成功した後は、保存を止めたまま再起動する（ページは、切り替える前の内容を表示しているため）。戻り値 { ok, kept（このパソコンの内容を残したファイルの名前）}
+  // 残したファイル name の内容を、保存データにする。先に、今の designs.json を別の名前で残す
+  // （置き換える前の内容〔other〕に切り替える時は own、切り替える前の内容〔own〕に戻す時は、選んだ後の other の名前。どちらも、起動した時には通知しない）。
+  // 成功した後は、保存を止めたまま再起動する（ページは、切り替える前の内容を表示しているため）。戻り値 { ok, kept（今の保存データを残したファイルの名前）}
   async function switchToKept(name) {
     if (blocked) throw new Error(blocked);
     if (frozen) throw new Error(FROZEN_MESSAGE);
-    if (!Replaced.isKeptName(name, 'other')) throw new Error('残したファイルの名前が正しくありません。');
+    if (!Replaced.isKeptName(name)) throw new Error('残したファイルの名前が正しくありません。');
     frozen = true;
     try {
       await queue.whenIdle();
@@ -176,7 +196,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       const other = await readJsonFile(path.join(dir, name));
       if (other.status !== 'ok') throw new Error(`残したファイル（${name}）を読めません（${other.error || 'ファイルがありません'}）。`);
       if (!isWritableText(other.text)) throw new Error('残したファイルは、新しい版のモックイメージメーカーで保存した内容のため、この版では切り替えられません。');
-      const kept = await Replaced.keepCopy(file, 'own');
+      const kept = Replaced.kindOf(name) === 'own' ? await Replaced.keepCopy(file, 'other', Date.now(), { checked: true }) : await Replaced.keepCopy(file, 'own');
       const tmp = file + '.tmp';
       await retryBusy(() => fsp.writeFile(tmp, other.text, 'utf8'));
       await retryBusy(() => fsp.rename(file, file + '.bak')).catch(() => {});
@@ -185,6 +205,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       lastStat = await Replaced.statOf(file).catch(() => undefined);
       replaced = null;
       await fsp.unlink(path.join(dir, name)).catch(() => {}); // 内容は designs.json になった
+      await tidyKept();
       if (restart) setTimeout(restart, RESTART_MS);
       return { ok: true, kept };
     } catch (err) {
@@ -263,7 +284,7 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   let cleaning = Promise.resolve();
   async function cleanUp() {
     await removeOldBackups(dir).catch((err) => console.warn('移行前の控えを削除できませんでした:', err));
-    await Replaced.removeOldKept(dir).catch((err) => console.warn('置き換える前の内容を残したファイルを削除できませんでした:', err));
+    await tidyKept();
     await queue.whenIdle();
     if (frozen || queue.newest() !== null) return;
     sweeping = sweepHistory({ dir, listKept }).catch((err) => console.warn('参照されない履歴ファイルを削除しませんでした（次の起動でやり直します）:', err));
@@ -283,15 +304,19 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
       const stat = await Replaced.statOf(stateFile()).catch(() => undefined); // 読む前に確認する（読んだ後に変わった時は、次の保存で中身を比べる）
       const r = await readStateJson();
       if (queue.newest() === null) lastStat = stat;
+      touched = true;
       used = { folder: !isDefaultDir || r.json !== null, state: r.json !== null };
       if (queue.newest() === null) dataHashes = new Set([hashOf(r.json)]);
       blocked = await migration.blockedNotice(r.version);
+      // 利用者が、どちらの内容を使用するかを、まだ選んでいない残したファイル（通知を見ないまま終了した時と、ほかのパソコンが残した時）
+      const pending = await Replaced.newestUnchecked(dir).catch(() => null);
+      const more = pending ? { replaced: pending } : {};
       if (blocked) return { ok: true, json: r.json, notice: [r.notice, ...(rescue.use ? [RESCUE_LATER] : rescue.notices), startNotice].filter(Boolean).join(' ') || null, blocked };
       const { text: json, lost } = await inflateHistory(dir, rescue.use && !rescueSaved ? loadRescue(rescue.use) : r.json);
       if (r.version === KNOWN_SCHEMA_VERSION && !r.notice && !lost.size) cleaning = cleanUp();
       lost.forEach((reason, name) => { if (reason === 'broken') brokenHistory.add(name); });
       const notice = [r.notice, await migration.revertedNotice(r.json, r.version), lostNotice(lost), ...rescue.notices, startNotice].filter(Boolean).join(' ') || null;
-      return { ok: true, json, notice };
+      return { ok: true, json, notice, ...more };
     } catch (err) {
       return { ok: false, error: [String(err.message || err), ...rescue.notices].join('。'), ...(err.busy ? { busy: true } : {}) };
     }
@@ -320,6 +345,8 @@ function initStorage(app, ipcMain, { dataDir: fixedDir = null, onRecovered = nul
   const answered = (task) => task().catch((err) => ({ ok: false, error: String(err.message || err) }));
   ipcMain.handle('storage:replacedInfo', (_e, name) => answered(() => replacedInfo(name)));
   ipcMain.handle('storage:replacedSwitch', (_e, name) => answered(() => switchToKept(name)));
+  ipcMain.handle('storage:replacedList', () => answered(replacedList));
+  ipcMain.handle('storage:replacedKeep', (_e, name) => answered(() => replacedKeep(name)));
 
   // 終了の前に、保存に失敗したままの中身があれば、このパソコンにコピーを残す（戻り値はコピーの場所か null）。
   // 書き込みが timeoutMs で終わらない時は、書いている途中の中身と並んでいる最新の中身（queue.newest）をコピーに残す（検査の指摘 B3）

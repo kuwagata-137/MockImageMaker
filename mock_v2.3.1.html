@@ -6927,9 +6927,11 @@ const BUSY_LOAD_NEXT = '画面設計は削除されていません。しばら�
 const busyLoadReason = (message) => `保存データを読み込めませんでした（${message}）。${BUSY_LOAD_NEXT}何度起動しても読み込めない時は、データの保存先のフォルダを読み取る権限を確認してください。`;
 const busyLoadHtml = () => `<p class="empty" id="home-busy">保存データが使用中のため、一覧を表示できません。${BUSY_LOAD_NEXT}</p>`;
 
-// 戻り値 { store, blockReason, notice, loadBusy }。blockReason があるときは保存を止める。notice は知らせるだけ（保存は続ける）。loadBusy は、使用中で読めなかった印
+// 戻り値 { store, blockReason, notice, loadBusy, replaced }。blockReason があるときは保存を止める。notice は知らせるだけ（保存は続ける）。loadBusy は、使用中で読めなかった印。
+// replaced は、どちらの内容を使用するかを、まだ選んでいない残したファイル（v2.3.1 の D2。onOthersReplaced）
 async function createAppStore() {
   let raw;
+  let replaced = null;
   let notice = null;
   let blocked = null; // main が、この起動の保存を停止した理由（版 5 への移行の前に、ほかのパソコンが使用中。v2.3.0）
   try {
@@ -6939,6 +6941,7 @@ async function createAppStore() {
       raw = res.json == null ? null : JSON.parse(res.json);
       notice = res.notice || null;
       blocked = res.blocked || null;
+      replaced = res.replaced || null;
     } else {
       raw = new LocalStorageAdapter().load();
     }
@@ -6958,7 +6961,7 @@ async function createAppStore() {
   const blockReason = migrated.blockReason || blocked;
   if (blockReason) return { store: new Store(new BlockedAdapter(), state), blockReason: [blockReason, notice].filter(Boolean).join(' ') };
   const adapter = window.storageAPI ? new FileAdapter() : new LocalStorageAdapter();
-  return { store: new Store(adapter, state), blockReason: null, notice };
+  return { store: new Store(adapter, state), blockReason: null, notice, replaced };
 }
 
 // ── 4. 元に戻す ───────────────────────────────────────────────────────────────
@@ -30241,7 +30244,9 @@ function setSaveState(kind) {
 // 保存できた後に、保存の失敗の赤い帯を残さない（ほかの通知の帯は残す）
 function hideSaveFailBanner() {
   const el = $('#banner');
-  if (!el.hidden && [SAVE_FAILED_HEAD, SAVE_FULL_HEAD].some((head) => el.textContent.startsWith(head))) el.hidden = true;
+  if (el.hidden || ![SAVE_FAILED_HEAD, SAVE_FULL_HEAD].some((head) => el.textContent.startsWith(head))) return;
+  el.hidden = true;
+  if (replacedOther && joinedNotice) showBanner(joinedNotice); // まだ選んでいない、置き換える前の内容の通知を出し直す（v2.3.1 の D2）
 }
 // 続けて変更した時は、最後に頼んだ保存の返事だけを見る（前の返事が先に届いても「保存中」のままにする）
 function noteSaving(st) {
@@ -36075,6 +36080,7 @@ function dataLocationBodyHtml(info) {
     <table class="dl-table">
       <tr><th>今の保存先</th><td><div class="dl-path">${esc(info.dir)}</div><div class="hint">${esc(kind)}</div></td></tr>
       <tr><th>画面設計のデータ</th><td>${esc(dataSizeText(info.designsBytes))}</td></tr>
+      ${info.kept ? `<tr><th>置き換える前の内容</th><td>${info.kept.count} 件<div class="hint">ほかのパソコンが保存した内容を置き換えた時と、内容を切り替えた時に残したファイルです。新しい 10 件まで残し、30 日を過ぎたファイルは、新しい 3 件を除いて、自動で削除します。</div></td></tr>` : ''}
       <tr><th>資料</th><td>${esc(`${info.materials.files} 件・${dataSizeText(info.materials.bytes)}`)}</td></tr>
       ${info.ai ? `<tr><th>AI の出力</th><td>${info.ai.missing ? '見つかりません' : info.ai.unreachable ? '接続できません' : esc(`${info.ai.files} 件・${dataSizeText(info.ai.bytes)}`)}<div class="dl-path-inline hint">${esc(info.ai.dir)}</div></td></tr>` : ''}
       ${info.ai && info.ai.old ? `<tr><th>旧版</th><td>${esc(`${info.ai.old.files} 件・${dataSizeText(info.ai.old.bytes)}`)}<div class="hint">AI の出力のうち、「旧版」フォルダにある前のファイルです。出力元ごとに新しい 3 件を残し、30 日を過ぎたファイルは、次に AI が出力する時に自動で削除します。</div></td></tr>` : ''}
@@ -36086,6 +36092,7 @@ function dataLocationBodyHtml(info) {
       <button class="btn" data-dl="default"${info.isDefault ? ' disabled' : ''}>既定の場所に戻す</button>
       ${info.aiLeft ? '<button class="btn" data-dl-ai="move">AI の出力を保存先へ移す…</button>' : ''}
       ${dataFolderButtonsHtml(info)}
+      ${info.kept ? '<button class="btn" data-dl-kept>ほかのパソコンが保存した内容を確認する…</button>' : ''}
     </div>
     ${info.ai && info.ai.custom ? '<p class="dl-note">AI の出力を、データの保存先と別のフォルダに保存しています。v2.2.3 から、AI の出力はデータの保存先の中に保存します。［AI の出力の保存先を既定に戻す…］を押すと、今ある出力をデータの保存先の中へコピーし、これからの出力もデータの保存先の中に保存します。</p>' : ''}
     ${info.ai && !info.ai.loose ? `<p class="hint">${info.ai.missing ? 'AI の出力の保存先が見つからないため、［出力ファイルを整理する…］を押せません。フォルダを移動したか削除した可能性があります。元の場所に戻すか、［AI の出力の保存先を既定に戻す…］で、データの保存先の中に戻してください。' : info.ai.unreachable ? 'AI の出力の保存先に接続できないため、［出力ファイルを整理する…］を押せません。' : info.ai.inbox ? '整理する出力ファイルがないため、［出力ファイルを整理する…］を押せません。' : '「AI の出力」の直下にファイルがないため、［出力ファイルを整理する…］を押せません。'}</p>` : ''}
@@ -36098,6 +36105,10 @@ async function openDataLocationDialog() {
   if (!api || standalone || isDialogOpen()) return;
   const res = await api.info();
   if (!res || !res.ok) { toast(dataLocationFail(res)); return; }
+  // 置き換える前の内容を残したファイルがある時だけ、件数とボタンを表示する（v2.3.1 の D2。いちばん新しいファイルを比べる）
+  const sapi = window.storageAPI;
+  const kept = sapi && typeof sapi.replacedList === 'function' ? await sapi.replacedList().catch(() => null) : null;
+  res.kept = kept && kept.ok && kept.count ? kept : null;
   if (isDialogOpen()) return;
   let next = null; // 押したボタンの確認のウィンドウを開く関数。このウィンドウを閉じてから開く
   await showDialog({
@@ -36134,6 +36145,7 @@ async function openDataLocationDialog() {
       on('[data-dl-up]', () => go(() => confirmMoveUp(res)));
       on('[data-dl-organize]', () => ask(() => planOutputFiles(modal), confirmOrganize));
       on('[data-dl-old]', () => ask(() => api.oldPlan(), confirmRemoveOld));
+      on('[data-dl-kept]', () => go(() => openReplacedDialog({ file: res.kept.newest, mine: !!(replacedOther && replacedOther.mine && replacedOther.file === res.kept.newest) })));
     },
   });
   if (next) await next();
@@ -36477,12 +36489,16 @@ function onOtherUserJoined(notice) {
 // ほかのパソコンが保存した内容を、このパソコンの保存で置き換えた時（v2.3.1 の D2。質問 q224 の案B。main の storage-replaced.js）。
 // 同じデータの保存先を使用するパソコンを開いたまま（休止を含む）にして、ほかのパソコンが保存した後に、このパソコンで変更した時に起きる。
 // 保存は止めない。main が、置き換える前の内容を別の名前で残すので、帯で通知し、［内容を確認する…］で 2 つの内容を比べて、どちらを使用するかを選ぶ。
-// replacedOther は、残したファイル { file, savedAt }（選ぶまで）
+// 通知を見ないまま終了した時と、ほかのパソコンが残した時は、起動した時に通知する（REPLACED_START_NOTICE。どのパソコンが置き換えたかは分からないので、文を分ける）。
+// 選んだ記録は、main が、残したファイルの名前に残す（.checked）。保存の失敗の帯が文を置き換えた後は、保存できた時に出し直す（hideSaveFailBanner・onSaveRecovered）。
+// replacedOther は、まだ選んでいない残したファイル { file, savedAt, mine（この起動で、このパソコンが置き換えたか）}
 const REPLACED_NOTICE = 'ほかのパソコンが保存した内容を、このパソコンの保存で置き換えました。置き換える前の内容は残しています。';
+const REPLACED_START_NOTICE = '保存データを置き換えた時に残した内容があります。どちらの内容を使用するかを、まだ選んでいません。';
 const REPLACED_BUTTON = '内容を確認する…';
 let replacedOther = null;
+const replacedNoticeIn = (text) => [REPLACED_NOTICE, REPLACED_START_NOTICE].find((n) => String(text).includes(n)) || '';
 function addReplacedButton(el, message) {
-  if (!replacedOther || !String(message).includes(REPLACED_NOTICE)) return;
+  if (!replacedOther || !replacedNoticeIn(message)) return;
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'banner-btn';
@@ -36491,75 +36507,120 @@ function addReplacedButton(el, message) {
   b.addEventListener('click', () => { openReplacedDialog().catch(reportPageError); });
   el.append(b);
 }
-function onOthersReplaced(info) {
+// start は、起動した時の通知か（main の storage:load の replaced）
+function onOthersReplaced(info, { start = false } = {}) {
   if (!info || typeof info.file !== 'string') return;
-  replacedOther = { file: info.file, savedAt: str(info.savedAt) };
-  if (!joinedNotice.includes(REPLACED_NOTICE)) { onOtherUserJoined(REPLACED_NOTICE); return; }
-  const el = $('#banner'); // 前の通知が残っている時は、文を増やさずに、新しく残したファイルを指す
-  showBanner(el.hidden || !el.textContent.includes(REPLACED_NOTICE) ? [el.hidden ? '' : el.textContent, REPLACED_NOTICE].filter(Boolean).join(' ') : el.textContent);
+  replacedOther = { file: info.file, savedAt: str(info.savedAt), mine: !start || !!(replacedOther && replacedOther.mine) };
+  const shown = replacedNoticeIn(joinedNotice);
+  if (!shown) { onOtherUserJoined(start ? REPLACED_START_NOTICE : REPLACED_NOTICE); return; }
+  const el = $('#banner'); // 前の通知が残っている時は、文を出し直さずに、新しく残したファイルを指す
+  showBanner(el.hidden || !replacedNoticeIn(el.textContent) ? [el.hidden ? '' : el.textContent, shown].filter(Boolean).join(' ') : el.textContent);
 }
 // どちらを使用するかを選んだ後に、帯の通知を消す（ほかの通知は残す）
 function clearReplacedNotice() {
   replacedOther = null;
-  const without = (text) => text.split(REPLACED_NOTICE).join('').replace(/ {2,}/g, ' ').trim();
+  const without = (text) => text.split(REPLACED_NOTICE).join('').split(REPLACED_START_NOTICE).join('').replace(/ {2,}/g, ' ').trim();
   joinedNotice = without(joinedNotice);
   const el = $('#banner');
   if (el.hidden) return;
   const rest = without(el.textContent);
   if (rest) showBanner(rest); else el.hidden = true;
 }
+// ウィンドウの文。残したファイルの種類（info.kind）と、この起動でこのパソコンが置き換えたか（mine）で分ける
+function replacedWords(info, mine) {
+  if (info.kind === 'own') {
+    return {
+      title: '切り替える前の内容',
+      intro: 'ほかの内容に切り替えた時に、切り替える前の内容を残しました。切り替える前の内容に戻すかを選んでください。',
+      cols: ['今の保存データ', '切り替える前の内容（残したファイル）'],
+      ok: '切り替える前の内容に戻す',
+      cancel: '今の保存データのままにする',
+      note: '戻すと、今の保存データをファイルとして残してから、モックイメージメーカーを再起動します。',
+      doing: '切り替える前の内容に戻しています',
+      kept: (name) => `今の保存データを ${name} として残しました。`,
+    };
+  }
+  if (mine) {
+    return {
+      title: 'ほかのパソコンが保存した内容',
+      intro: 'このパソコンのモックイメージメーカーを開いたままにしている間に、ほかのパソコンが保存しました。このパソコンの保存で、その内容を置き換えています。どちらの内容を使用するかを選んでください。選ばなかった内容は、ファイルとして残します。',
+      cols: ['このパソコンの内容（今、保存されている）', 'ほかのパソコンが保存した内容（残したファイル）'],
+      ok: 'ほかのパソコンの内容に切り替える',
+      cancel: 'このパソコンの内容のままにする',
+      note: '切り替えると、このパソコンの内容をファイルとして残してから、モックイメージメーカーを再起動します。',
+      doing: 'ほかのパソコンが保存した内容に切り替えています',
+      kept: (name) => `このパソコンの内容を ${name} として残しました。`,
+      stay: (name) => `このパソコンの内容のままにしました。ほかのパソコンが保存した内容は、データの保存先の ${name} に残しています。`,
+    };
+  }
+  return {
+    title: '置き換える前の内容',
+    intro: '同じデータの保存先を使用するパソコンが、ほかのパソコンが保存した内容を置き換えた時に、置き換える前の内容を残しました。どちらの内容を使用するかを選んでください。選ばなかった内容は、ファイルとして残します。',
+    cols: ['今の保存データ', '置き換える前の内容（残したファイル）'],
+    ok: '置き換える前の内容に切り替える',
+    cancel: '今の保存データのままにする',
+    note: '切り替えると、今の保存データをファイルとして残してから、モックイメージメーカーを再起動します。',
+    doing: '置き換える前の内容に切り替えています',
+    kept: (name) => `今の保存データを ${name} として残しました。`,
+    stay: (name) => `今の保存データのままにしました。置き換える前の内容は、データの保存先の ${name} に残しています。`,
+  };
+}
 function replacedSideHtml(side) {
   if (!side.different.length) return '';
   const rows = side.different.map((d) => `<div>${esc(d.name)}${d.only ? '（こちらだけにある）' : d.updatedAt ? `（${esc(fmtDateTime(d.updatedAt))} に変更）` : ''}</div>`);
   return rows.join('') + (side.more ? `<div>ほか ${side.more} 個</div>` : '');
 }
-function replacedBodyHtml(info) {
+// 時刻は、ファイルの更新日時を、このパソコンの現地の時刻で表示する（残したファイルの名前の日時は UTC なので、表示に使用しない）
+function replacedBodyHtml(info, words) {
   const none = info.same ? '違いはありません' : '画面設計は同じです（アプリ・業務フロー図・設定のどれかが違います）';
   const diff = info.sameDesigns ? `<td colspan="2">${none}</td>` : `<td>${replacedSideHtml(info.own) || 'なし'}</td><td>${replacedSideHtml(info.other) || 'なし'}</td>`;
-  return `<p>このパソコンのモックイメージメーカーを開いたままにしている間に、ほかのパソコンが保存しました。このパソコンの保存で、その内容を置き換えています。どちらの内容を使用するかを選んでください。選ばなかった内容は、ファイルとして残します。</p>
-    <table class="imp-cmp rep-cmp"><thead><tr><th></th><th>このパソコンの内容（今、保存されている）</th><th>ほかのパソコンが保存した内容（残したファイル）</th></tr></thead><tbody>
+  return `<p>${esc(words.intro)}</p>
+    <table class="imp-cmp rep-cmp"><thead><tr><th></th><th>${esc(words.cols[0])}</th><th>${esc(words.cols[1])}</th></tr></thead><tbody>
       <tr><th>最後に保存した時刻</th><td>${esc(fmtDateTime(info.own.savedAt))}</td><td>${esc(fmtDateTime(info.other.savedAt))}</td></tr>
       <tr><th>画面設計の数</th><td>${info.own.designs} 個</td><td${info.own.designs !== info.other.designs ? ' class="diff"' : ''}>${info.other.designs} 個</td></tr>
       <tr><th>内容が違う画面設計</th>${diff}</tr>
     </tbody></table>
-    <p class="hint">残したファイル: <span class="dl-path-inline">${esc(info.file)}</span>（データの保存先）。残したファイルは、新しい 3 件を残し、30 日を過ぎると、起動した時に自動で削除します。2 つの内容を 1 つにまとめることはできません。</p>
-    ${info.canSwitch ? '<p class="hint">切り替えると、このパソコンの内容をファイルとして残してから、モックイメージメーカーを再起動します。</p>' : `<p class="dl-note">${esc(info.reason)}</p>`}
+    <p class="hint">残したファイル: <span class="dl-path-inline">${esc(info.file)}</span>（データの保存先）。残したファイルは、新しい 10 件まで残し、30 日を過ぎたファイルは、新しい 3 件を除いて、自動で削除します。2 つの内容を 1 つにまとめることはできません。</p>
+    ${info.canSwitch ? `<p class="hint">${esc(words.note)}</p>` : `<p class="dl-note">${esc(info.reason)}</p>`}
     <div class="dl-progress" id="dl-progress" hidden></div>`;
 }
-async function openReplacedDialog() {
+// target は、比べる残したファイル { file, mine }。省くと、帯で通知しているファイル。ウィンドウ「データの保存先」からは、いちばん新しい残したファイルで開く
+async function openReplacedDialog(target = null) {
   const api = window.storageAPI;
-  if (!replacedOther || !api || typeof api.replacedInfo !== 'function' || isDialogOpen()) return;
-  const { file } = replacedOther;
+  const picked = target || replacedOther;
+  if (!picked || !api || typeof api.replacedInfo !== 'function' || isDialogOpen()) return;
+  const { file } = picked;
   const info = await api.replacedInfo(file);
   if (!info || !info.ok) { toast(`残したファイルを確認できませんでした（${(info && info.error) || 'わからない理由'}）。`, { ms: 8000 }); return; }
   if (isDialogOpen()) return;
-  let keepOwn = false; // ［このパソコンの内容のままにする］を押した（Esc で閉じた時は、帯の通知を残す）
+  const words = replacedWords(info, !!picked.mine);
+  let stay = false; // 右のボタン（今の内容のままにする）を押した（Esc で閉じた時は、選んでいないので、帯の通知を残す）
   await showDialog({
-    title: 'ほかのパソコンが保存した内容',
+    title: words.title,
     width: 820,
-    okLabel: 'ほかのパソコンの内容に切り替える',
+    okLabel: words.ok,
     okClass: 'danger',
-    cancelLabel: 'このパソコンの内容のままにする',
+    cancelLabel: words.cancel,
     escNotice: false,
-    body: replacedBodyHtml(info),
+    body: replacedBodyHtml(info, words),
     init: (modal) => {
       $('[data-dlg="ok"]', modal).disabled = !info.canSwitch;
-      $('[data-dlg="cancel"]', modal).addEventListener('click', () => { keepOwn = true; });
+      $('[data-dlg="cancel"]', modal).addEventListener('click', () => { stay = true; });
     },
     collect: async (modal) => {
       if (dataMoving) return { keepOpen: true };
       dataMoving = true;
       const prev = { adapter: store.adapter, reason: store.blockReason };
       store.adapter = new BlockedAdapter();
-      store.blockReason = 'ほかのパソコンが保存した内容に切り替えています。';
+      store.blockReason = `${words.doing}。`;
       const buttons = [...modal.querySelectorAll('.modal-actions button')];
       buttons.forEach((b) => { b.disabled = true; });
       const progress = $('#dl-progress', modal);
       progress.hidden = false;
-      progress.textContent = 'ほかのパソコンが保存した内容に切り替えています…';
+      progress.textContent = `${words.doing}…`;
       const res = await api.switchReplaced(file);
       if (res && res.ok) {
-        progress.textContent = `このパソコンの内容を ${res.kept} として残しました。モックイメージメーカーを再起動します…`;
+        progress.textContent = `${words.kept(res.kept)}モックイメージメーカーを再起動します…`;
         return { keepOpen: true };
       }
       store.adapter = prev.adapter;
@@ -36570,10 +36631,17 @@ async function openReplacedDialog() {
       return { error: `切り替えられませんでした（${(res && res.error) || 'わからない理由'}）。` };
     },
   });
-  if (keepOwn) {
-    clearReplacedNotice();
-    toast(`このパソコンの内容のままにしました。ほかのパソコンが保存した内容は、データの保存先の ${file} に残しています。`, { ms: 8000 });
+  // 今の内容のままにすると選んだ時は、main が、残したファイルの名前を変えて記録する（どのパソコンでも、次の起動から通知しない）。
+  // 選んだ後のファイルと、切り替える前の内容（own）は、もう記録があるので、何もしない
+  if (!stay || info.kind !== 'other' || info.checked) return;
+  let name = file;
+  if (typeof api.keepReplaced === 'function') {
+    const r = await api.keepReplaced(file);
+    if (!r || !r.ok) { toast(`選んだことを記録できませんでした（${(r && r.error) || 'わからない理由'}）。もう一度、［${REPLACED_BUTTON}］から選んでください。`, { ms: 8000 }); return; }
+    name = r.file;
   }
+  if (replacedOther && replacedOther.file === file) clearReplacedNotice();
+  toast(words.stay(name), { ms: 8000 });
 }
 
 // データの保存先のフォルダが移動か削除された時（main が 10 分ごとに確認する）。戻った時は notice が null。保存の失敗の帯は、同じ案内が入っているので置き換えない（v2.2.2）
@@ -38300,6 +38368,7 @@ async function boot() {
     if (created.blockReason) showBanner(created.blockReason + (created.failed ? '' : ' この HTML は、新しい版のモックイメージメーカーで開いてください。'));
   } else if (created.blockReason) showBanner(created.blockReason + ' 今のデータを消さないように、保存を止めています。');
   else if (created.notice) showBanner(created.notice);
+  if (created.replaced) onOthersReplaced(created.replaced, { start: true });
   if (!embedded) sweepMaterialFiles(created);
   store.subscribe(onStoreChange);
   loadPanelPrefs(); // 右のパネルとアイテム一覧の開閉・幅（v2.2.0）

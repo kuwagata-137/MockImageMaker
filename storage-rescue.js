@@ -20,7 +20,7 @@ const RESCUE_DIR = 'unsaved-changes';
 const COPY_FILE_PATTERN = /^designs(-[0-9a-f]{12})?\.json$/;
 const NOT_LOADED_PATTERN = /^designs-not-loaded-.*\.json$/;
 const UNREADABLE_PATTERN = /^designs\.json\.unreadable-/;
-const REPLACED_PATTERN = /^designs\.json\.(other|own)-\d{8}T\d{6}(-\d+)?$/; // ほかのパソコンが保存した内容と、切り替える前の内容（storage-replaced.js の KEPT_PATTERN と同じ形。v2.3.1 の D2）
+const REPLACED_PATTERN = /^designs\.json\.(other|own)-\d{8}T\d{6}(-\d+)?(\.checked)?$/; // ほかのパソコンが保存した内容と、切り替える前の内容（storage-replaced.js の KEPT_PATTERN と同じ形。v2.3.1 の D2）
 
 const rescueDir = (userData) => path.join(userData, RESCUE_DIR);
 const dirKey = (dir) => crypto.createHash('sha256').update(pathKey(dir)).digest('hex').slice(0, 12);
