@@ -1,0 +1,1021 @@
+{
+ "schemaVersion": 1,
+ "settings": {
+  "customTargets": []
+ },
+ "designs": [
+  {
+   "id": "d-lend",
+   "name": "備品貸出管理",
+   "target": "claude",
+   "description": "",
+   "createdAt": "2026-12-01T00:00:00.000Z",
+   "updatedAt": "2026-12-01T00:00:00.000Z",
+   "trashedAt": null,
+   "revisions": [],
+   "mapPos": {},
+   "items": [
+    {
+     "id": "i0",
+     "name": "備品番号",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i1",
+     "name": "備品名",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i2",
+     "name": "分類",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i3",
+     "name": "メーカー",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i4",
+     "name": "型番",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i5",
+     "name": "購入日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i6",
+     "name": "購入金額",
+     "type": "number",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i7",
+     "name": "保管場所",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i8",
+     "name": "貸出状態",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i9",
+     "name": "申請者",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i10",
+     "name": "申請日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i11",
+     "name": "貸出開始日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i12",
+     "name": "返却予定日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i13",
+     "name": "利用目的",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i14",
+     "name": "利用場所",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i15",
+     "name": "承認者",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i16",
+     "name": "承認日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i17",
+     "name": "承認コメント",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i18",
+     "name": "返却日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i19",
+     "name": "返却時の状態",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i20",
+     "name": "破損の有無",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i21",
+     "name": "修理依頼日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i22",
+     "name": "修理費用",
+     "type": "number",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i23",
+     "name": "点検担当者",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i24",
+     "name": "点検日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "i25",
+     "name": "備考",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "iu1",
+     "name": "廃棄予定日",
+     "type": "date",
+     "required": false,
+     "memo": "",
+     "props": {},
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "iu2",
+     "name": "保険証券番号",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "ie1",
+     "name": "",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    },
+    {
+     "id": "ie2",
+     "name": "項目名",
+     "type": "text1",
+     "required": false,
+     "memo": "",
+     "props": {
+      "maxLen": "",
+      "initial": ""
+     },
+     "lookup": null,
+     "link": null
+    }
+   ],
+   "screens": [
+    {
+     "id": "s1",
+     "name": "備品の一覧",
+     "device": "pc",
+     "width": 1280,
+     "height": 800,
+     "showHeader": true,
+     "tablePos": "right",
+     "callouts": [],
+     "parts": [
+      {
+       "id": "b1",
+       "type": "button",
+       "x": 1000,
+       "y": 72,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "新規申請",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "screen",
+        "designId": "",
+        "screenId": "s2",
+        "url": ""
+       }
+      },
+      {
+       "id": "l1",
+       "type": "link",
+       "x": 32,
+       "y": 72,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "使い方を見る",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "",
+        "designId": "",
+        "screenId": "",
+        "url": ""
+       }
+      },
+      {
+       "id": "b2",
+       "type": "button",
+       "x": 800,
+       "y": 72,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "CSV を出力する",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "",
+        "designId": "",
+        "screenId": "",
+        "url": ""
+       }
+      },
+      {
+       "id": "p0",
+       "type": "text1",
+       "itemId": "i0",
+       "x": 32,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 1,
+       "labelPos": "top"
+      },
+      {
+       "id": "p1",
+       "type": "text1",
+       "itemId": "i1",
+       "x": 352,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 2,
+       "labelPos": "top"
+      },
+      {
+       "id": "p2",
+       "type": "text1",
+       "itemId": "i2",
+       "x": 672,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 3,
+       "labelPos": "top"
+      }
+     ]
+    },
+    {
+     "id": "s2",
+     "name": "貸出の申請",
+     "device": "pc",
+     "width": 1280,
+     "height": 800,
+     "showHeader": true,
+     "tablePos": "right",
+     "callouts": [],
+     "parts": [
+      {
+       "id": "p9",
+       "type": "text1",
+       "itemId": "i9",
+       "x": 32,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 1,
+       "labelPos": "top"
+      },
+      {
+       "id": "p10",
+       "type": "date",
+       "itemId": "i10",
+       "x": 352,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 2,
+       "labelPos": "top"
+      },
+      {
+       "id": "p11",
+       "type": "date",
+       "itemId": "i11",
+       "x": 672,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 3,
+       "labelPos": "top"
+      },
+      {
+       "id": "p12",
+       "type": "date",
+       "itemId": "i12",
+       "x": 32,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 4,
+       "labelPos": "top"
+      },
+      {
+       "id": "p13",
+       "type": "text1",
+       "itemId": "i13",
+       "x": 352,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 5,
+       "labelPos": "top"
+      },
+      {
+       "id": "p14",
+       "type": "text1",
+       "itemId": "i14",
+       "x": 672,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 6,
+       "labelPos": "top"
+      },
+      {
+       "id": "b3",
+       "type": "button",
+       "x": 32,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "申請する",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "screen",
+        "designId": "",
+        "screenId": "s3",
+        "url": ""
+       }
+      },
+      {
+       "id": "b4",
+       "type": "button",
+       "x": 240,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "下書きを保存する",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "",
+        "designId": "",
+        "screenId": "",
+        "url": ""
+       }
+      }
+     ]
+    },
+    {
+     "id": "s3",
+     "name": "申請の詳細",
+     "device": "pc",
+     "width": 1280,
+     "height": 800,
+     "showHeader": true,
+     "tablePos": "right",
+     "callouts": [],
+     "parts": [
+      {
+       "id": "p3",
+       "type": "text1",
+       "itemId": "i3",
+       "x": 32,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 1,
+       "labelPos": "top"
+      },
+      {
+       "id": "p4",
+       "type": "text1",
+       "itemId": "i4",
+       "x": 352,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 2,
+       "labelPos": "top"
+      },
+      {
+       "id": "p5",
+       "type": "date",
+       "itemId": "i5",
+       "x": 672,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 3,
+       "labelPos": "top"
+      },
+      {
+       "id": "p6",
+       "type": "number",
+       "itemId": "i6",
+       "x": 32,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 4,
+       "labelPos": "top"
+      },
+      {
+       "id": "p7",
+       "type": "text1",
+       "itemId": "i7",
+       "x": 352,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 5,
+       "labelPos": "top"
+      },
+      {
+       "id": "p8",
+       "type": "text1",
+       "itemId": "i8",
+       "x": 672,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 6,
+       "labelPos": "top"
+      },
+      {
+       "id": "pe2",
+       "type": "text1",
+       "itemId": "ie2",
+       "x": 32,
+       "y": 400,
+       "w": 300,
+       "h": 64,
+       "no": 7,
+       "labelPos": "top"
+      },
+      {
+       "id": "b5",
+       "type": "button",
+       "x": 32,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "承認の画面へ",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "screen",
+        "designId": "",
+        "screenId": "s4",
+        "url": ""
+       }
+      }
+     ]
+    },
+    {
+     "id": "s4",
+     "name": "申請の承認",
+     "device": "pc",
+     "width": 1280,
+     "height": 800,
+     "showHeader": true,
+     "tablePos": "right",
+     "callouts": [],
+     "parts": [
+      {
+       "id": "p15",
+       "type": "text1",
+       "itemId": "i15",
+       "x": 32,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 1,
+       "labelPos": "top"
+      },
+      {
+       "id": "p16",
+       "type": "date",
+       "itemId": "i16",
+       "x": 352,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 2,
+       "labelPos": "top"
+      },
+      {
+       "id": "p17",
+       "type": "text1",
+       "itemId": "i17",
+       "x": 672,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 3,
+       "labelPos": "top"
+      },
+      {
+       "id": "b7",
+       "type": "button",
+       "x": 32,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "承認する",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "screen",
+        "designId": "",
+        "screenId": "s1",
+        "url": ""
+       }
+      },
+      {
+       "id": "b8",
+       "type": "button",
+       "x": 240,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "差し戻す",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "",
+        "designId": "",
+        "screenId": "",
+        "url": ""
+       }
+      }
+     ]
+    },
+    {
+     "id": "s5",
+     "name": "返却の登録",
+     "device": "pc",
+     "width": 1280,
+     "height": 800,
+     "showHeader": true,
+     "tablePos": "right",
+     "callouts": [],
+     "parts": [
+      {
+       "id": "p18",
+       "type": "date",
+       "itemId": "i18",
+       "x": 32,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 1,
+       "labelPos": "top"
+      },
+      {
+       "id": "p19",
+       "type": "text1",
+       "itemId": "i19",
+       "x": 352,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 2,
+       "labelPos": "top"
+      },
+      {
+       "id": "p20",
+       "type": "text1",
+       "itemId": "i20",
+       "x": 672,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 3,
+       "labelPos": "top"
+      },
+      {
+       "id": "p21",
+       "type": "date",
+       "itemId": "i21",
+       "x": 32,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 4,
+       "labelPos": "top"
+      },
+      {
+       "id": "p22",
+       "type": "number",
+       "itemId": "i22",
+       "x": 352,
+       "y": 216,
+       "w": 300,
+       "h": 64,
+       "no": 5,
+       "labelPos": "top"
+      },
+      {
+       "id": "pe1",
+       "type": "text1",
+       "itemId": "ie1",
+       "x": 32,
+       "y": 400,
+       "w": 300,
+       "h": 64,
+       "no": 6,
+       "labelPos": "top"
+      },
+      {
+       "id": "b9",
+       "type": "button",
+       "x": 32,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "返却を登録する",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "",
+        "designId": "",
+        "screenId": "",
+        "url": ""
+       }
+      }
+     ]
+    },
+    {
+     "id": "s6",
+     "name": "点検の記録",
+     "device": "pc",
+     "width": 1280,
+     "height": 800,
+     "showHeader": true,
+     "tablePos": "right",
+     "callouts": [],
+     "parts": [
+      {
+       "id": "p23",
+       "type": "text1",
+       "itemId": "i23",
+       "x": 32,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 1,
+       "labelPos": "top"
+      },
+      {
+       "id": "p24",
+       "type": "date",
+       "itemId": "i24",
+       "x": 352,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 2,
+       "labelPos": "top"
+      },
+      {
+       "id": "p25",
+       "type": "text1",
+       "itemId": "i25",
+       "x": 672,
+       "y": 128,
+       "w": 300,
+       "h": 64,
+       "no": 3,
+       "labelPos": "top"
+      },
+      {
+       "id": "t1",
+       "type": "tabs",
+       "x": 32,
+       "y": 400,
+       "w": 600,
+       "h": 40,
+       "no": null,
+       "label": "タブ",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "tabs": [
+         "記録",
+         "写真",
+         "修理の履歴"
+        ],
+        "current": "記録",
+        "tabTargets": [
+         null,
+         {
+          "designId": "",
+          "screenId": "s1"
+         },
+         null
+        ]
+       }
+      },
+      {
+       "id": "b10",
+       "type": "button",
+       "x": 32,
+       "y": 680,
+       "w": 176,
+       "h": 40,
+       "no": null,
+       "label": "記録する",
+       "labelPos": "top",
+       "sample": "",
+       "placeholder": "",
+       "required": false,
+       "memo": "",
+       "props": {
+        "style": "primary",
+        "action": "",
+        "to": "screen",
+        "designId": "",
+        "screenId": "s1",
+        "url": ""
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
